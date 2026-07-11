@@ -1,13 +1,19 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.deps import DbSession, WorldContext, require_world_access
-from app.models import RelationshipType
-from app.schemas.relationship_type import RelationshipTypeCreate, RelationshipTypeOut
+from app.models import Relationship, RelationshipType
+from app.schemas.relationship_type import (
+    RelationshipTypeCreate,
+    RelationshipTypeOut,
+    RelationshipTypeUpdate,
+)
 from app.services import relationship_types as svc
+from app.services.relationships import get_type_in_world
 
 router = APIRouter(
     prefix="/worlds/{world_id}/relationships/types", tags=["relationships"]
@@ -59,3 +65,53 @@ async def create_relationship_type(
         ) from None
     await db.refresh(rtype)
     return RelationshipTypeOut.model_validate(rtype)
+
+
+@router.patch("/{type_id}")
+async def update_relationship_type(
+    type_id: uuid.UUID, payload: RelationshipTypeUpdate, ctx: Editor, db: DbSession
+) -> RelationshipTypeOut:
+    rtype = await get_type_in_world(db, ctx.world.id, type_id)
+    if rtype is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship type not found")
+    if rtype.is_builtin:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Built-in relationship types cannot be edited"
+        )
+    changes = payload.model_dump(exclude_unset=True)
+    if rtype.is_symmetric and "inverse_label" in changes:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Symmetric types read one label from both ends",
+        )
+    for field, value in changes.items():
+        setattr(rtype, field, value)
+    if rtype.is_symmetric:
+        rtype.inverse_label = rtype.forward_label  # keep the invariant
+    await db.commit()
+    await db.refresh(rtype)
+    return RelationshipTypeOut.model_validate(rtype)
+
+
+@router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_relationship_type(
+    type_id: uuid.UUID, ctx: Editor, db: DbSession
+) -> None:
+    rtype = await get_type_in_world(db, ctx.world.id, type_id)
+    if rtype is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship type not found")
+    if rtype.is_builtin:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Built-in relationship types cannot be deleted"
+        )
+    in_use = await db.scalar(
+        select(func.count())
+        .select_from(Relationship)
+        .where(Relationship.relationship_type_id == type_id)
+    )
+    if in_use:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"{in_use} relationships still use this type"
+        )
+    await db.delete(rtype)
+    await db.commit()
