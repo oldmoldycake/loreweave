@@ -7,6 +7,7 @@ import EntityBrowserPage from './features/entities/EntityBrowserPage'
 import EntityDetailPage from './features/entities/EntityDetailPage'
 import EntityFormPage from './features/entities/EntityFormPage'
 import GraphPage from './features/graph/GraphPage'
+import TypeManagerPage from './features/types/TypeManagerPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
 
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/" element={<WorldListPage />} />
         <Route path="/worlds/:worldId" element={<WorldDashboardPage />} />
         <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
+        <Route path="/worlds/:worldId/types" element={<TypeManagerPage />} />
         <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
         <Route path="/worlds/:worldId/entities/new" element={<EntityFormPage mode="create" />} />
         <Route path="/worlds/:worldId/entities/:entityId" element={<EntityDetailPage />} />

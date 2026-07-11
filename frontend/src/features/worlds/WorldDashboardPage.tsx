@@ -42,6 +42,14 @@ export default function WorldDashboardPage() {
             <p className="mt-1 text-xs text-stone-500">People, places, events and more</p>
           </Card>
         </Link>
+        <Link to={`/worlds/${worldId}/types`}>
+          <Card className="h-full transition-colors hover:border-indigo-300">
+            <h2 className="font-medium text-stone-900">Types & fields</h2>
+            <p className="mt-1 text-xs text-stone-500">
+              Custom entity types, custom fields, templates
+            </p>
+          </Card>
+        </Link>
         {LIVE_HINTS.map((item) => (
           <Link key={item.title} to={`/worlds/${worldId}/entities`}>
             <Card className="h-full transition-colors hover:border-indigo-300">
