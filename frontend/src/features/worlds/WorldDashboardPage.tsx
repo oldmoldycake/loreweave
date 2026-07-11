@@ -4,9 +4,9 @@ import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Card, ErrorText } from '../../components/ui'
 
-const UPCOMING = [
-  { title: 'Relationships', hint: 'The web between everything — coming in v0.3' },
-  { title: 'Graph', hint: 'Visual exploration — coming in v0.3' },
+const LIVE_HINTS = [
+  { title: 'Relationships', hint: 'Connect entities from any entity page' },
+  { title: 'Graph', hint: 'View any entity’s web via "View graph" on its page' },
 ]
 
 export default function WorldDashboardPage() {
@@ -42,11 +42,13 @@ export default function WorldDashboardPage() {
             <p className="mt-1 text-xs text-stone-500">People, places, events and more</p>
           </Card>
         </Link>
-        {UPCOMING.map((item) => (
-          <Card key={item.title} className="bg-stone-50/50">
-            <h2 className="font-medium text-stone-400">{item.title}</h2>
-            <p className="mt-1 text-xs text-stone-400">{item.hint}</p>
-          </Card>
+        {LIVE_HINTS.map((item) => (
+          <Link key={item.title} to={`/worlds/${worldId}/entities`}>
+            <Card className="h-full transition-colors hover:border-indigo-300">
+              <h2 className="font-medium text-stone-900">{item.title}</h2>
+              <p className="mt-1 text-xs text-stone-500">{item.hint}</p>
+            </Card>
+          </Link>
         ))}
       </section>
     </div>

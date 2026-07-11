@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, World, WorldMember
 from app.services.entity_types import seed_builtin_types
+from app.services.relationship_types import seed_builtin_relationship_types
 
 
 def _slugify(name: str) -> str:
@@ -40,6 +41,7 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     await db.flush()
     db.add(WorldMember(world_id=world.id, user_id=owner.id, role="owner"))
     seed_builtin_types(db, world.id)
+    seed_builtin_relationship_types(db, world.id)
     await db.commit()
     await db.refresh(world)
     return world
