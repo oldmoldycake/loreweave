@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import RelationshipType
@@ -48,6 +49,13 @@ async def create_relationship_type(
         sort_order=await svc.next_sort_order(db, ctx.world.id),
     )
     db.add(rtype)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A relationship type with this name already exists",
+        ) from None
     await db.refresh(rtype)
     return RelationshipTypeOut.model_validate(rtype)

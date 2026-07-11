@@ -80,7 +80,7 @@ async def build_graph(
         ordered = (
             await db.scalars(
                 select(Entity.id)
-                .where(Entity.id.in_(candidates))
+                .where(Entity.id.in_(candidates), Entity.world_id == world_id)
                 .order_by(Entity.name, Entity.id)
             )
         ).all()
@@ -120,7 +120,9 @@ async def build_graph(
 
     entities = (
         await db.scalars(
-            select(Entity).where(Entity.id.in_(included)).order_by(Entity.name)
+            select(Entity)
+            .where(Entity.id.in_(included), Entity.world_id == world_id)
+            .order_by(Entity.name)
         )
     ).all()
     nodes = [
