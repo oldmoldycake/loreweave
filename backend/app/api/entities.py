@@ -41,7 +41,7 @@ async def list_entity_types(ctx: Viewer, db: DbSession) -> list[EntityTypeOut]:
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> EntityOut:
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown entity type")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
 
     entity = Entity(
         world_id=ctx.world.id,
@@ -94,7 +94,7 @@ async def update_entity(
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown entity type")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
     for field, value in changes.items():
         setattr(entity, field, value)
     await db.commit()
