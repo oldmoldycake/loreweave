@@ -9,6 +9,7 @@ import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { labelOptions } from './labels'
+import RelationshipDetailFields from './RelationshipDetailFields'
 
 const toInt = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
 
@@ -66,15 +67,6 @@ export default function AddRelationshipForm({
       },
     })
   }
-
-  const dateField = (key: keyof typeof dates, label: string) => (
-    <input
-      aria-label={label}
-      className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-xs"
-      value={dates[key]}
-      onChange={(e) => setDates((d) => ({ ...d, [key]: e.target.value }))}
-    />
-  )
 
   return (
     <div className="space-y-2 rounded-md border border-stone-200 bg-stone-50 p-3">
@@ -139,35 +131,17 @@ export default function AddRelationshipForm({
       </button>
       {showDetails && (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-1 text-xs text-stone-500">
-            from {dateField('sy', 'start year')} {dateField('sm', 'start month')}{' '}
-            {dateField('sd', 'start day')} to {dateField('ey', 'end year')}{' '}
-            {dateField('em', 'end month')} {dateField('ed', 'end day')}
-          </div>
-          <textarea
-            aria-label="note"
-            className="w-full rounded border border-stone-300 px-2 py-1 text-sm"
-            placeholder="markdown note…"
-            rows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+          <RelationshipDetailFields
+            dates={dates}
+            onDatesChange={setDates}
+            note={note}
+            onNoteChange={setNote}
+            notePlaceholder="markdown note…"
+            weight={weight}
+            onWeightChange={setWeight}
+            tags={tags}
+            onTagsChange={setTags}
           />
-          <div className="flex gap-2">
-            <input
-              aria-label="weight"
-              className="w-20 rounded border border-stone-300 px-2 py-1 text-sm"
-              placeholder="weight"
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
-            />
-            <input
-              aria-label="tags"
-              className="flex-1 rounded border border-stone-300 px-2 py-1 text-sm"
-              placeholder="tags, comma separated"
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-            />
-          </div>
         </div>
       )}
       <div className="flex items-center gap-2">
