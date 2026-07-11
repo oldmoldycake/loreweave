@@ -25,14 +25,20 @@ becomes the instance admin), and create your first world.
 - **Backend:** Python + FastAPI, SQLAlchemy 2.0 (async), Alembic, Pydantic v2
 - **Database:** PostgreSQL · **Object storage:** MinIO (S3-compatible)
 
+The interactive API docs are served at <http://localhost:8800/api/docs>
+(port configurable via `BACKEND_PORT`).
+
 ## Development
 
-Backend (requires [uv](https://docs.astral.sh/uv/)):
+Backend tests need the compose `postgres` service running
+(`docker compose up -d postgres`). Backend (requires
+[uv](https://docs.astral.sh/uv/)):
 
 ```bash
 cd backend
 uv sync
 uv run pytest
+uv run uvicorn app.main:app --reload   # dev server on :8000
 ```
 
 Frontend (requires Node 20+ and pnpm):
@@ -43,6 +49,10 @@ pnpm install
 pnpm test
 pnpm dev
 ```
+
+The Vite dev server proxies `/api` to a local backend on port 8000. After
+changing backend endpoints, regenerate the typed API client with
+`pnpm generate`.
 
 See `.env.example` for all configuration options.
 
