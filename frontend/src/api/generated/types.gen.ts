@@ -99,6 +99,28 @@ export type EntityOut = {
 };
 
 /**
+ * EntityRef
+ */
+export type EntityRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+};
+
+/**
  * EntityTypeOut
  */
 export type EntityTypeOut = {
@@ -159,6 +181,84 @@ export type EntityUpdate = {
 };
 
 /**
+ * GraphEdge
+ */
+export type GraphEdge = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Type Key
+     */
+    type_key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Is Directional
+     */
+    is_directional: boolean;
+};
+
+/**
+ * GraphNode
+ */
+export type GraphNode = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Has More
+     */
+    has_more: boolean;
+};
+
+/**
+ * GraphOut
+ */
+export type GraphOut = {
+    /**
+     * Root
+     */
+    root: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+    /**
+     * Nodes
+     */
+    nodes: Array<GraphNode>;
+    /**
+     * Edges
+     */
+    edges: Array<GraphEdge>;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -198,6 +298,240 @@ export type RegisterRequest = {
      * Display Name
      */
     display_name: string;
+};
+
+/**
+ * RelationshipCreate
+ */
+export type RelationshipCreate = {
+    /**
+     * Relationship Type Id
+     */
+    relationship_type_id: string;
+    /**
+     * Source Entity Id
+     */
+    source_entity_id: string;
+    /**
+     * Target Entity Id
+     */
+    target_entity_id: string;
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
+    /**
+     * Note
+     */
+    note?: string;
+    /**
+     * Weight
+     */
+    weight?: number | null;
+    /**
+     * Tags
+     */
+    tags?: Array<string>;
+};
+
+/**
+ * RelationshipListPage
+ */
+export type RelationshipListPage = {
+    /**
+     * Items
+     */
+    items: Array<RelationshipOut>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
+ * RelationshipOut
+ */
+export type RelationshipOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Relationship Type Id
+     */
+    relationship_type_id: string;
+    source: EntityRef;
+    target: EntityRef;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Weight
+     */
+    weight: number | null;
+    /**
+     * Tags
+     */
+    tags: Array<TagOut>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * RelationshipTypeCreate
+ */
+export type RelationshipTypeCreate = {
+    /**
+     * Forward Label
+     */
+    forward_label: string;
+    /**
+     * Inverse Label
+     */
+    inverse_label?: string | null;
+    /**
+     * Is Directional
+     */
+    is_directional: boolean;
+};
+
+/**
+ * RelationshipTypeOut
+ */
+export type RelationshipTypeOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Forward Label
+     */
+    forward_label: string;
+    /**
+     * Inverse Label
+     */
+    inverse_label: string;
+    /**
+     * Is Directional
+     */
+    is_directional: boolean;
+    /**
+     * Is Symmetric
+     */
+    is_symmetric: boolean;
+    /**
+     * Is Builtin
+     */
+    is_builtin: boolean;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+};
+
+/**
+ * RelationshipUpdate
+ */
+export type RelationshipUpdate = {
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Weight
+     */
+    weight?: number | null;
+    /**
+     * Tags
+     */
+    tags?: Array<string> | null;
 };
 
 /**
@@ -958,3 +1292,291 @@ export type SearchWorldResponses = {
 };
 
 export type SearchWorldResponse = SearchWorldResponses[keyof SearchWorldResponses];
+
+export type ListRelationshipTypesData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/types';
+};
+
+export type ListRelationshipTypesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListRelationshipTypesError = ListRelationshipTypesErrors[keyof ListRelationshipTypesErrors];
+
+export type ListRelationshipTypesResponses = {
+    /**
+     * Response List Relationship Types
+     *
+     * Successful Response
+     */
+    200: Array<RelationshipTypeOut>;
+};
+
+export type ListRelationshipTypesResponse = ListRelationshipTypesResponses[keyof ListRelationshipTypesResponses];
+
+export type CreateRelationshipTypeData = {
+    body: RelationshipTypeCreate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/types';
+};
+
+export type CreateRelationshipTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateRelationshipTypeError = CreateRelationshipTypeErrors[keyof CreateRelationshipTypeErrors];
+
+export type CreateRelationshipTypeResponses = {
+    /**
+     * Successful Response
+     */
+    201: RelationshipTypeOut;
+};
+
+export type CreateRelationshipTypeResponse = CreateRelationshipTypeResponses[keyof CreateRelationshipTypeResponses];
+
+export type ListRelationshipsData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: {
+        /**
+         * Entity
+         */
+        entity?: string | null;
+        /**
+         * Type
+         */
+        type?: string | null;
+        /**
+         * Tag
+         */
+        tag?: Array<string> | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/worlds/{world_id}/relationships';
+};
+
+export type ListRelationshipsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListRelationshipsError = ListRelationshipsErrors[keyof ListRelationshipsErrors];
+
+export type ListRelationshipsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RelationshipListPage;
+};
+
+export type ListRelationshipsResponse = ListRelationshipsResponses[keyof ListRelationshipsResponses];
+
+export type CreateRelationshipData = {
+    body: RelationshipCreate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships';
+};
+
+export type CreateRelationshipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateRelationshipError = CreateRelationshipErrors[keyof CreateRelationshipErrors];
+
+export type CreateRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    201: RelationshipOut;
+};
+
+export type CreateRelationshipResponse = CreateRelationshipResponses[keyof CreateRelationshipResponses];
+
+export type DeleteRelationshipData = {
+    body?: never;
+    path: {
+        /**
+         * Relationship Id
+         */
+        relationship_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/{relationship_id}';
+};
+
+export type DeleteRelationshipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteRelationshipError = DeleteRelationshipErrors[keyof DeleteRelationshipErrors];
+
+export type DeleteRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRelationshipResponse = DeleteRelationshipResponses[keyof DeleteRelationshipResponses];
+
+export type GetRelationshipData = {
+    body?: never;
+    path: {
+        /**
+         * Relationship Id
+         */
+        relationship_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/{relationship_id}';
+};
+
+export type GetRelationshipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetRelationshipError = GetRelationshipErrors[keyof GetRelationshipErrors];
+
+export type GetRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    200: RelationshipOut;
+};
+
+export type GetRelationshipResponse = GetRelationshipResponses[keyof GetRelationshipResponses];
+
+export type UpdateRelationshipData = {
+    body: RelationshipUpdate;
+    path: {
+        /**
+         * Relationship Id
+         */
+        relationship_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/{relationship_id}';
+};
+
+export type UpdateRelationshipErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateRelationshipError = UpdateRelationshipErrors[keyof UpdateRelationshipErrors];
+
+export type UpdateRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    200: RelationshipOut;
+};
+
+export type UpdateRelationshipResponse = UpdateRelationshipResponses[keyof UpdateRelationshipResponses];
+
+export type GetGraphData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query: {
+        /**
+         * Root
+         */
+        root: string;
+        /**
+         * Depth
+         */
+        depth?: number;
+        /**
+         * Types
+         */
+        types?: Array<string> | null;
+    };
+    url: '/api/worlds/{world_id}/graph';
+};
+
+export type GetGraphErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetGraphError = GetGraphErrors[keyof GetGraphErrors];
+
+export type GetGraphResponses = {
+    /**
+     * Successful Response
+     */
+    200: GraphOut;
+};
+
+export type GetGraphResponse = GetGraphResponses[keyof GetGraphResponses];
