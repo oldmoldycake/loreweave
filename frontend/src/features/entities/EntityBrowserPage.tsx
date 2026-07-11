@@ -47,6 +47,7 @@ export default function EntityBrowserPage() {
             {t.name}
           </button>
         ))}
+        {types.isError && <ErrorText>Could not load entity types</ErrorText>}
         {/* Task 6 mounts tag filter chips here via setTagNames */}
         {tagNames.length > 0 && (
           <button

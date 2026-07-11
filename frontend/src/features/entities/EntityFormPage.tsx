@@ -71,6 +71,9 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               })
           }}
         >
+          {types.isError && (
+            <ErrorText>Could not load entity types — try reloading.</ErrorText>
+          )}
           <div>
             <Label htmlFor="type">Type</Label>
             <select
@@ -117,7 +120,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           </div>
           <ErrorText>{active.isError ? errorDetail(active.error) : null}</ErrorText>
           <div className="flex gap-2">
-            <Button type="submit" disabled={active.isPending}>
+            <Button type="submit" disabled={active.isPending || !types.data?.length}>
               {active.isPending ? 'Saving…' : 'Save'}
             </Button>
             <Button type="button" variant="ghost" onClick={() => navigate(-1)}>
