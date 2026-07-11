@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import RelationshipsSection from './RelationshipsSection'
+
+const RTYPES = [
+  { id: 'rt-born', key: 'born-in', forward_label: 'born in', inverse_label: 'birthplace of',
+    is_directional: true, is_symmetric: false, is_builtin: true, sort_order: 3 },
+  { id: 'rt-ally', key: 'ally-of', forward_label: 'ally of', inverse_label: 'ally of',
+    is_directional: false, is_symmetric: true, is_builtin: true, sort_order: 8 },
+]
+
+const REF = (id: string, name: string) => ({ id, name, slug: id, entity_type_id: 't-person' })
+const REL = (id: string, typeId: string, source: ReturnType<typeof REF>, target: ReturnType<typeof REF>) => ({
+  id, relationship_type_id: typeId, source, target,
+  start_year: null, start_month: null, start_day: null,
+  end_year: null, end_month: null, end_day: null,
+  note: '', weight: null, tags: [],
+  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
+})
+
+const FRODO = REF('e-frodo', 'Frodo')
+const SAM = REF('e-sam', 'Sam')
+const SHIRE = REF('e-shire', 'The Shire')
+
+function stubApi({
+  rels = [] as unknown[],
+  createStatus = 201,
+} = {}) {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    if (url.includes('/relationships/types')) return jsonResponse(RTYPES)
+    if (url.includes('/search')) return jsonResponse([
+      { id: SAM.id, name: 'Sam', slug: 'sam', entity_type_id: 't-person', rank: 1, snippet: '' },
+    ])
+    if (req?.method === 'POST')
+      return createStatus === 201
+        ? jsonResponse(REL('r-new', 'rt-born', FRODO, SHIRE), 201)
+        : jsonResponse({ detail: 'These entities are already linked with this type' }, createStatus)
+    if (req?.method === 'DELETE') return new Response(null, { status: 204 })
+    if (req?.method === 'PATCH')
+      return jsonResponse({ ...REL('r1', 'rt-born', FRODO, SHIRE), note: 'met at Bag End' })
+    return jsonResponse({ items: rels, total: rels.length, limit: 200, offset: 0 })
+  })
+}
+
+function renderSection() {
+  return renderWithProviders(
+    <Routes>
+      <Route
+        path="/worlds/:worldId/entities/:entityId"
+        element={<RelationshipsSection worldId="w1" entityId={FRODO.id} />}
+      />
+    </Routes>,
+    { route: `/worlds/w1/entities/${FRODO.id}` },
+  )
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('RelationshipsSection', () => {
+  it('groups by label with direction-correct headings from both endpoints', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      rels: [
+        REL('r1', 'rt-born', FRODO, SHIRE),   // Frodo is source → "born in"
+        REL('r2', 'rt-born', SAM, FRODO),     // Frodo is target → "birthplace of"
+        REL('r3', 'rt-ally', SAM, FRODO),     // symmetric → "ally of"
+      ],
+    }))
+    renderSection()
+    expect(await screen.findByRole('heading', { name: 'born in' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'birthplace of' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ally of' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'The Shire' })).toBeInTheDocument()
+  })
+
+  it('creates a relationship with endpoints swapped for inverse labels', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
+    // "birthplace of" is the inverse option of born-in: picked entity = source.
+    await userEvent.selectOptions(
+      screen.getByLabelText(/label/i),
+      screen.getByRole('option', { name: 'birthplace of' }),
+    )
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+    await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
+
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'POST')
+    expect(post).toBeDefined()
+    const body = await post!.clone().json()
+    expect(body.relationship_type_id).toBe('rt-born')
+    expect(body.source_entity_id).toBe(SAM.id)   // swapped: Sam born in Frodo? No —
+    expect(body.target_entity_id).toBe(FRODO.id) // "Frodo birthplace of Sam" = Sam born-in Frodo.
+  })
+
+  it('removes a relationship', async () => {
+    const fetchMock = stubApi({ rels: [REL('r1', 'rt-born', FRODO, SHIRE)] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    await userEvent.click(screen.getByRole('button', { name: /remove relationship/i }))
+    const urls = fetchMock.mock.calls.map((c) =>
+      String(c[0] instanceof Request ? c[0].url : c[0]),
+    )
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'DELETE' && c[0].url.includes('/r1'),
+      ),
+    ).toBe(true)
+    expect(urls.some((u) => u.includes('/relationships'))).toBe(true)
+  })
+
+  it('edits mutable fields via PATCH', async () => {
+    const fetchMock = stubApi({ rels: [REL('r1', 'rt-born', FRODO, SHIRE)] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    await userEvent.click(screen.getByRole('button', { name: /edit relationship/i }))
+    await userEvent.type(screen.getByLabelText(/note/i), 'met at Bag End')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    const patch = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'PATCH')
+    expect(patch).toBeDefined()
+    expect(patch!.url).toContain('/r1')
+    const body = await patch!.clone().json()
+    expect(body.note).toBe('met at Bag End')
+  })
+
+  it('surfaces duplicate-link 409s', async () => {
+    vi.stubGlobal('fetch', stubApi({ createStatus: 409 }))
+    renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
+    await userEvent.selectOptions(
+      screen.getByLabelText(/label/i),
+      screen.getByRole('option', { name: 'born in' }),
+    )
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+    await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
+    expect(
+      await screen.findByText(/already linked with this type/i),
+    ).toBeInTheDocument()
+  })
+})

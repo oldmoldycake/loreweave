@@ -12,6 +12,7 @@ import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { typeBadgeStyle } from './typeStyles'
 import TagPicker from './TagPicker'
+import RelationshipsSection from '../relationships/RelationshipsSection'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -77,6 +78,10 @@ export default function EntityDetailPage() {
 
       <section data-slot="tags">
         <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags} />
+      </section>
+
+      <section data-slot="relationships">
+        <RelationshipsSection worldId={worldId!} entityId={entityId!} />
       </section>
 
       {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
