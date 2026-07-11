@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import type { FieldDefinitionOut } from '../../api/generated/types.gen'
+import { coerceBatchValue } from './batchValue'
+
+const DEF = (field_type: FieldDefinitionOut['field_type']): FieldDefinitionOut => ({
+  id: 'f-x', entity_type_id: 't-person', key: 'x', label: 'X', field_type,
+  config: {}, required: false, sort_order: 0,
+  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
+})
+
+describe('coerceBatchValue', () => {
+  it('types the raw bar input per field kind', () => {
+    expect(coerceBatchValue(DEF('number'), ' 42 ', false)).toBe(42)
+    expect(coerceBatchValue(DEF('boolean'), '', true)).toBe(true)
+    expect(coerceBatchValue(DEF('boolean'), '', false)).toBe(false)
+    expect(coerceBatchValue(DEF('multi_select'), 'a, b ,', false)).toEqual(['a', 'b'])
+    expect(coerceBatchValue(DEF('text'), 'hello', false)).toBe('hello')
+    expect(coerceBatchValue(DEF('date'), '2968-09-22', false)).toBe('2968-09-22')
+  })
+  it('maps empty input to null (clears the field)', () => {
+    expect(coerceBatchValue(DEF('text'), '  ', false)).toBeNull()
+    expect(coerceBatchValue(DEF('number'), '', false)).toBeNull()
+  })
+})
