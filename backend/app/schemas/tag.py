@@ -1,0 +1,17 @@
+import uuid
+
+from pydantic import BaseModel, Field
+
+
+class TagCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class TagNamesIn(BaseModel):
+    names: list[str] = Field(max_length=50)
+
+
+class TagWithCount(BaseModel):
+    id: uuid.UUID
+    name: str
+    entity_count: int
