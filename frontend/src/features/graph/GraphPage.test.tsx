@@ -44,6 +44,42 @@ function stubApi() {
   })
 }
 
+const REL_TYPES = [
+  {
+    id: 'rt1',
+    key: 'born-in',
+    forward_label: 'born in',
+    inverse_label: 'birthplace of',
+    is_directional: true,
+    is_symmetric: false,
+    is_builtin: true,
+    sort_order: 0,
+  },
+]
+
+function stubApiWithRelTypes() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/graph')) return jsonResponse(GRAPH)
+    if (url.includes('/entities/types')) return jsonResponse([])
+    if (url.includes('/relationships/types')) return jsonResponse(REL_TYPES)
+    return jsonResponse([])
+  })
+}
+
+function stubApiWithFailingExpand() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/graph') && url.includes('root=e2')) {
+      return jsonResponse({}, 500)
+    }
+    if (url.includes('/graph')) return jsonResponse(GRAPH)
+    if (url.includes('/entities/types')) return jsonResponse([])
+    if (url.includes('/relationships/types')) return jsonResponse([])
+    return jsonResponse([])
+  })
+}
+
 function renderPage() {
   return renderWithProviders(
     <Routes>
@@ -78,5 +114,53 @@ describe('GraphPage', () => {
       String(c[0] instanceof Request ? c[0].url : c[0]),
     )
     expect(urls.some((u) => u.includes('depth=2'))).toBe(true)
+  })
+
+  it('gates the graph query and shows a message when every relationship type is unchecked', async () => {
+    const fetchMock = stubApiWithRelTypes()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText(/first 2 nodes/i)
+
+    const depthCallsBefore = fetchMock.mock.calls.filter((c) =>
+      String(c[0] instanceof Request ? c[0].url : c[0]).includes('depth='),
+    ).length
+
+    await userEvent.click(screen.getByLabelText('born in'))
+
+    expect(
+      await screen.findByText(
+        /no relationship types selected — pick at least one to draw the graph/i,
+      ),
+    ).toBeInTheDocument()
+
+    const depthCallsAfter = fetchMock.mock.calls.filter((c) =>
+      String(c[0] instanceof Request ? c[0].url : c[0]).includes('depth='),
+    ).length
+    expect(depthCallsAfter).toBe(depthCallsBefore)
+  })
+
+  it('surfaces expand-on-tap failures near the graph instead of an unhandled rejection', async () => {
+    const fetchMock = stubApiWithFailingExpand()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText(/first 2 nodes/i)
+
+    // cyStub.on accumulates calls across every test in this file (it's a module-level
+    // stub, never cleared), so take the most recent 'tap'/'node' registration — the
+    // one from this test's own mounted GraphPage instance.
+    const tapCalls = cyStub.on.mock.calls.filter((c) => c[0] === 'tap' && c[1] === 'node')
+    const handler = tapCalls.at(-1)?.[2] as ((evt: unknown) => void) | undefined
+    expect(handler).toBeTypeOf('function')
+
+    const evt = {
+      target: {
+        id: () => 'e2',
+        data: (key: string) => ({ name: 'The Shire', hasMore: true })[key as 'name' | 'hasMore'],
+      },
+    }
+    handler?.(evt)
+
+    expect(await screen.findByText(/could not expand that node/i)).toBeInTheDocument()
   })
 })

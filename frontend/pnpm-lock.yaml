@@ -51,9 +51,6 @@ importers:
       '@testing-library/user-event':
         specifier: ^14.6.1
         version: 14.6.1(@testing-library/dom@10.4.1)
-      '@types/cytoscape':
-        specifier: ^3.31.0
-        version: 3.31.0
       '@types/cytoscape-fcose':
         specifier: ^2.2.5
         version: 2.2.5
@@ -605,10 +602,6 @@ packages:
 
   '@types/cytoscape-fcose@2.2.5':
     resolution: {integrity: sha512-FaM6MM5zC4Yh72E60vkpbM4tstJS90wj3u1Vq/SMiK/MShhLaMd17QkmR39S14aUWdfNSlUEfx/g/XkDdFmXDA==}
-
-  '@types/cytoscape@3.31.0':
-    resolution: {integrity: sha512-EXHOHxqQjGxLDEh5cP4te6J0bi7LbCzmZkzsR6f703igUac8UGMdEohMyU3GHAayCTZrLQOMnaE/lqB2Ekh8Ww==}
-    deprecated: This is a stub types definition. cytoscape provides its own type definitions, so you do not need this installed.
 
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
@@ -2045,10 +2038,6 @@ snapshots:
       assertion-error: 2.0.1
 
   '@types/cytoscape-fcose@2.2.5':
-    dependencies:
-      cytoscape: 3.34.0
-
-  '@types/cytoscape@3.31.0':
     dependencies:
       cytoscape: 3.34.0
 
