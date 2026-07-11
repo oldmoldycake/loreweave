@@ -98,3 +98,20 @@ async def test_non_member_gets_404(client, world) -> None:
     )
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{created['id']}")
     assert resp.status_code == 404
+
+
+async def test_patch_explicit_null_rejected(client, world) -> None:
+    created = await _create(client, world, name="Frodo")
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{created['id']}", json={"name": None}
+    )
+    assert resp.status_code == 422
+
+
+async def test_patch_empty_body_is_noop(client, world) -> None:
+    created = await _create(client, world, name="Frodo")
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{created['id']}", json={}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "Frodo"

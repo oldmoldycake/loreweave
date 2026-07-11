@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class EntityTypeOut(BaseModel):
@@ -37,6 +37,13 @@ class EntityUpdate(BaseModel):
     summary: str | None = Field(default=None, max_length=1000)
     body: str | None = None
     dev_notes: str | None = None
+
+    @field_validator("entity_type_id", "name", "summary", "body", "dev_notes")
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("field may not be null")
+        return value
 
 
 class EntityOut(BaseModel):
