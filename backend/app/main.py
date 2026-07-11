@@ -30,6 +30,9 @@ def create_app() -> FastAPI:
         version="0.1.0",
         openapi_url="/api/openapi.json",
         docs_url="/api/docs",
+        # Clean operation ids ("login", "list_worlds") → clean generated
+        # client names. Route function names must stay globally unique.
+        generate_unique_id_function=lambda route: route.name,
     )
 
     @app.middleware("http")
