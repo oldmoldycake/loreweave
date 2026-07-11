@@ -54,6 +54,19 @@ The Vite dev server proxies `/api` to a local backend on port 8000. After
 changing backend endpoints, regenerate the typed API client with
 `pnpm generate`.
 
+### Demo data
+
+Populate a richly connected example world (entities, tags, dated
+relationships, custom relationship types) through the running app:
+
+```bash
+cd backend
+uv run python -m scripts.seed_demo --email you@example.com --password 'your-password'
+```
+
+Registers the account if it doesn't exist; defaults target the compose
+stack at `localhost:5173`.
+
 See `.env.example` for all configuration options.
 
 ## License
