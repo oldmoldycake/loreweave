@@ -137,3 +137,29 @@ async def test_same_target_from_two_spellings_is_one_row(
         client, world, "person", "Frodo", body="[[Merry]] and [[merry]]."
     )
     assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
+
+
+async def test_adoption_collapses_into_existing_resolved_row(
+    client, world, database_engine
+) -> None:
+    # Collision guard: adoption targets an entity the source ALREADY has a
+    # resolved row for. Frodo links [[Merry]] (resolved) and
+    # [[Meriadoc Brandybuck]] (unresolved); renaming Merry to the unresolved
+    # name must DELETE the unresolved row rather than update it into a
+    # (source_entity_id, target_entity_id) unique violation.
+    merry = await _entity(client, world, "person", "Merry")
+    frodo = await _entity(
+        client, world, "person", "Frodo",
+        body="[[Merry]] and [[Meriadoc Brandybuck]].",
+    )
+    assert await _mentions(database_engine, frodo["id"]) == {
+        (merry["id"], None),
+        (None, "Meriadoc Brandybuck"),
+    }
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{merry['id']}",
+        json={"name": "Meriadoc Brandybuck"},
+    )
+    assert resp.status_code == 200, resp.text
+    # Exactly one row targeting the renamed entity; no unresolved leftovers.
+    assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
