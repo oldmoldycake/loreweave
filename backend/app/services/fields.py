@@ -3,10 +3,11 @@ import uuid
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, FieldDefinition
+from app.services.entities import get_type_in_world
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -148,3 +149,104 @@ async def validate_custom_fields(
             if definition.required and values.get(key) is None:
                 raise ValueError(f"'{definition.label}' is required")
     return values
+
+
+def _slugify_key(label: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+    return key or "field"
+
+
+async def unique_field_key(
+    db: AsyncSession, entity_type_id: uuid.UUID, label: str
+) -> str:
+    base = _slugify_key(label)[:40]
+    taken = set(
+        (
+            await db.scalars(
+                select(FieldDefinition.key).where(
+                    FieldDefinition.entity_type_id == entity_type_id,
+                    (FieldDefinition.key == base)
+                    | (FieldDefinition.key.like(f"{base}-%")),
+                )
+            )
+        ).all()
+    )
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
+
+
+async def next_field_sort_order(
+    db: AsyncSession, entity_type_id: uuid.UUID
+) -> int:
+    highest = await db.scalar(
+        select(func.max(FieldDefinition.sort_order)).where(
+            FieldDefinition.entity_type_id == entity_type_id
+        )
+    )
+    return (highest if highest is not None else -1) + 1
+
+
+async def get_field_in_world(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    entity_type_id: uuid.UUID,
+    field_id: uuid.UUID,
+) -> FieldDefinition | None:
+    return await db.scalar(
+        select(FieldDefinition).where(
+            FieldDefinition.id == field_id,
+            FieldDefinition.world_id == world_id,
+            FieldDefinition.entity_type_id == entity_type_id,
+        )
+    )
+
+
+async def validate_field_config(
+    db: AsyncSession, world_id: uuid.UUID, field_type: str, config: dict[str, Any]
+) -> dict[str, Any]:
+    """Raise ValueError unless `config` fits the field type. Recognized keys:
+    `options` (selects), `target_entity_type_id` (reference), `default`
+    (any type — a form preset, validated with the same value rules).
+    Returns the config (with target id normalized to string form)."""
+    allowed_keys = {"default"}
+    if field_type in ("single_select", "multi_select"):
+        allowed_keys.add("options")
+        options = config.get("options")
+        if (
+            not isinstance(options, list)
+            or not options
+            or not all(isinstance(o, str) and o.strip() for o in options)
+            or len(set(options)) != len(options)
+        ):
+            raise ValueError(
+                "Select fields need a non-empty list of unique string options"
+            )
+    if field_type == "reference":
+        allowed_keys.add("target_entity_type_id")
+        target = config.get("target_entity_type_id")
+        if target is not None:
+            try:
+                target_id = uuid.UUID(str(target))
+            except ValueError:
+                raise ValueError(
+                    "target_entity_type_id must be an entity-type id"
+                ) from None
+            if await get_type_in_world(db, world_id, target_id) is None:
+                raise ValueError(
+                    "target_entity_type_id must be an entity type in this world"
+                )
+            config = {**config, "target_entity_type_id": str(target_id)}
+    unknown = set(config) - allowed_keys
+    if unknown:
+        raise ValueError(f"Unknown config keys: {', '.join(sorted(unknown))}")
+    default = config.get("default")
+    if default is not None:
+        await check_field_value(
+            db, world_id,
+            field_type=field_type, config=config, label="default", value=default,
+        )
+    return config
