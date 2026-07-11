@@ -1,3 +1,105 @@
-from fastapi import APIRouter
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+
+from app.api.entities import entity_out
+from app.deps import DbSession, WorldContext, require_world_access
+from app.models import Entity, EntityType, FieldDefinition
+from app.schemas.entity import EntityOut, EntityTypeOut
+from app.services import fields as fields_svc
+from app.services import wikilinks
+from app.services.entities import (
+    get_entity_in_world,
+    get_type_in_world,
+    unique_entity_slug,
+)
+from app.services.entity_types import next_type_sort_order, unique_entity_type_key
 
 router = APIRouter(prefix="/worlds/{world_id}", tags=["templates"])
+
+Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
+
+
+def _copy_name(name: str, cap: int) -> str:
+    suffix = " (copy)"
+    return name[: cap - len(suffix)] + suffix
+
+
+@router.post("/entities/{entity_id}/duplicate", status_code=status.HTTP_201_CREATED)
+async def duplicate_entity(
+    entity_id: uuid.UUID, ctx: Editor, db: DbSession
+) -> EntityOut:
+    """Use an entity as a template: copies content, custom-field values and
+    tags — never relationships (a copy has its own social life)."""
+    original = await get_entity_in_world(db, ctx.world.id, entity_id)
+    if original is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    name = _copy_name(original.name, 200)
+    clone = Entity(
+        world_id=ctx.world.id,
+        entity_type_id=original.entity_type_id,
+        name=name,
+        slug=await unique_entity_slug(db, ctx.world.id, name),
+        summary=original.summary,
+        body=original.body,
+        dev_notes=original.dev_notes,
+        # Copied verbatim, orphans included — reads strip them anyway.
+        custom_fields=dict(original.custom_fields),
+    )
+    clone.tags = list(original.tags)
+    db.add(clone)
+    await db.flush()
+    # A duplicate is a create: index its prose and adopt matching unresolved.
+    await wikilinks.rebuild_mentions(db, clone)
+    await wikilinks.adopt_unresolved_mentions(db, clone)
+    await db.commit()
+    await db.refresh(clone)
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    return entity_out(clone, ctx.role, by_type.get(clone.entity_type_id, set()))
+
+
+@router.post(
+    "/entities/types/{type_id}/duplicate", status_code=status.HTTP_201_CREATED
+)
+async def duplicate_entity_type(
+    type_id: uuid.UUID, ctx: Editor, db: DbSession
+) -> EntityTypeOut:
+    """Copy a type and all its field definitions; the copy is never builtin."""
+    original = await get_type_in_world(db, ctx.world.id, type_id)
+    if original is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity type not found")
+    name = _copy_name(original.name, 100)
+    clone = EntityType(
+        world_id=ctx.world.id,
+        key=await unique_entity_type_key(db, ctx.world.id, name),
+        name=name,
+        icon=original.icon,
+        color=original.color,
+        is_builtin=False,
+        sort_order=await next_type_sort_order(db, ctx.world.id),
+    )
+    db.add(clone)
+    await db.flush()
+    definitions = await db.scalars(
+        select(FieldDefinition)
+        .where(FieldDefinition.entity_type_id == original.id)
+        .order_by(FieldDefinition.sort_order, FieldDefinition.label)
+    )
+    for fd in definitions.all():
+        db.add(
+            FieldDefinition(
+                world_id=ctx.world.id,
+                entity_type_id=clone.id,
+                key=fd.key,
+                label=fd.label,
+                field_type=fd.field_type,
+                config=dict(fd.config),
+                required=fd.required,
+                sort_order=fd.sort_order,
+            )
+        )
+    await db.commit()
+    await db.refresh(clone)
+    return EntityTypeOut.model_validate(clone)
