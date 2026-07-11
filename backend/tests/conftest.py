@@ -2,8 +2,11 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-TEST_DATABASE_URL = (
-    "postgresql+asyncpg://loreweave:loreweave-dev-password@localhost:5432/loreweave_test"
+# Override with LOREWEAVE_TEST_DB_URL to run suites in parallel checkouts
+# against the same Postgres server without database-name collisions.
+TEST_DATABASE_URL = os.environ.get(
+    "LOREWEAVE_TEST_DB_URL",
+    "postgresql+asyncpg://loreweave:loreweave-dev-password@localhost:5432/loreweave_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
@@ -31,11 +34,11 @@ def _run_upgrade(connection: Connection) -> None:
 @pytest.fixture(scope="session")
 async def database_engine() -> AsyncEngine:
     """Recreate the test database and bring it to alembic head."""
-    admin_url = TEST_DATABASE_URL.rsplit("/", 1)[0] + "/postgres"
-    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+    base_url, db_name = TEST_DATABASE_URL.rsplit("/", 1)
+    admin_engine = create_async_engine(f"{base_url}/postgres", isolation_level="AUTOCOMMIT")
     async with admin_engine.connect() as conn:
-        await conn.execute(text("DROP DATABASE IF EXISTS loreweave_test"))
-        await conn.execute(text("CREATE DATABASE loreweave_test"))
+        await conn.execute(text(f'DROP DATABASE IF EXISTS "{db_name}"'))
+        await conn.execute(text(f'CREATE DATABASE "{db_name}"'))
     await admin_engine.dispose()
 
     engine = create_async_engine(TEST_DATABASE_URL)
