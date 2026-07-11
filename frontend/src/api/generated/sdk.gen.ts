@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateWorldData, CreateWorldErrors, CreateWorldResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses } from './types.gen';
+import type { CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, GetEntityData, GetEntityErrors, GetEntityResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -83,3 +83,86 @@ export const createWorld = <ThrowOnError extends boolean = false>(options: Optio
  * Get World
  */
 export const getWorld = <ThrowOnError extends boolean = false>(options: Options<GetWorldData, ThrowOnError>): RequestResult<GetWorldResponses, GetWorldErrors, ThrowOnError> => (options.client ?? client).get<GetWorldResponses, GetWorldErrors, ThrowOnError>({ url: '/api/worlds/{world_id}', ...options });
+
+/**
+ * List Entity Types
+ */
+export const listEntityTypes = <ThrowOnError extends boolean = false>(options: Options<ListEntityTypesData, ThrowOnError>): RequestResult<ListEntityTypesResponses, ListEntityTypesErrors, ThrowOnError> => (options.client ?? client).get<ListEntityTypesResponses, ListEntityTypesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types', ...options });
+
+/**
+ * List Entities
+ */
+export const listEntities = <ThrowOnError extends boolean = false>(options: Options<ListEntitiesData, ThrowOnError>): RequestResult<ListEntitiesResponses, ListEntitiesErrors, ThrowOnError> => (options.client ?? client).get<ListEntitiesResponses, ListEntitiesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities', ...options });
+
+/**
+ * Create Entity
+ */
+export const createEntity = <ThrowOnError extends boolean = false>(options: Options<CreateEntityData, ThrowOnError>): RequestResult<CreateEntityResponses, CreateEntityErrors, ThrowOnError> => (options.client ?? client).post<CreateEntityResponses, CreateEntityErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Entity
+ */
+export const deleteEntity = <ThrowOnError extends boolean = false>(options: Options<DeleteEntityData, ThrowOnError>): RequestResult<DeleteEntityResponses, DeleteEntityErrors, ThrowOnError> => (options.client ?? client).delete<DeleteEntityResponses, DeleteEntityErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}', ...options });
+
+/**
+ * Get Entity
+ */
+export const getEntity = <ThrowOnError extends boolean = false>(options: Options<GetEntityData, ThrowOnError>): RequestResult<GetEntityResponses, GetEntityErrors, ThrowOnError> => (options.client ?? client).get<GetEntityResponses, GetEntityErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}', ...options });
+
+/**
+ * Update Entity
+ */
+export const updateEntity = <ThrowOnError extends boolean = false>(options: Options<UpdateEntityData, ThrowOnError>): RequestResult<UpdateEntityResponses, UpdateEntityErrors, ThrowOnError> => (options.client ?? client).patch<UpdateEntityResponses, UpdateEntityErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/{entity_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Tags
+ */
+export const listTags = <ThrowOnError extends boolean = false>(options: Options<ListTagsData, ThrowOnError>): RequestResult<ListTagsResponses, ListTagsErrors, ThrowOnError> => (options.client ?? client).get<ListTagsResponses, ListTagsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/tags', ...options });
+
+/**
+ * Create Tag
+ */
+export const createTag = <ThrowOnError extends boolean = false>(options: Options<CreateTagData, ThrowOnError>): RequestResult<CreateTagResponses, CreateTagErrors, ThrowOnError> => (options.client ?? client).post<CreateTagResponses, CreateTagErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/tags',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Tag
+ */
+export const deleteTag = <ThrowOnError extends boolean = false>(options: Options<DeleteTagData, ThrowOnError>): RequestResult<DeleteTagResponses, DeleteTagErrors, ThrowOnError> => (options.client ?? client).delete<DeleteTagResponses, DeleteTagErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/tags/{tag_id}', ...options });
+
+/**
+ * Set Entity Tags
+ */
+export const setEntityTags = <ThrowOnError extends boolean = false>(options: Options<SetEntityTagsData, ThrowOnError>): RequestResult<SetEntityTagsResponses, SetEntityTagsErrors, ThrowOnError> => (options.client ?? client).put<SetEntityTagsResponses, SetEntityTagsErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/{entity_id}/tags',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Search World
+ */
+export const searchWorld = <ThrowOnError extends boolean = false>(options: Options<SearchWorldData, ThrowOnError>): RequestResult<SearchWorldResponses, SearchWorldErrors, ThrowOnError> => (options.client ?? client).get<SearchWorldResponses, SearchWorldErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/search', ...options });

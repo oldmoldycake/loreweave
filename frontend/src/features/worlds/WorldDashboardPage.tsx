@@ -5,7 +5,6 @@ import { errorDetail } from '../../api/errors'
 import { Card, ErrorText } from '../../components/ui'
 
 const UPCOMING = [
-  { title: 'Entities', hint: 'People, places, events and more — coming in v0.2' },
   { title: 'Relationships', hint: 'The web between everything — coming in v0.3' },
   { title: 'Graph', hint: 'Visual exploration — coming in v0.3' },
 ]
@@ -37,6 +36,12 @@ export default function WorldDashboardPage() {
         )}
       </header>
       <section className="grid gap-3 sm:grid-cols-3">
+        <Link to={`/worlds/${worldId}/entities`}>
+          <Card className="h-full transition-colors hover:border-indigo-300">
+            <h2 className="font-medium text-stone-900">Entities</h2>
+            <p className="mt-1 text-xs text-stone-500">People, places, events and more</p>
+          </Card>
+        </Link>
         {UPCOMING.map((item) => (
           <Card key={item.title} className="bg-stone-50/50">
             <h2 className="font-medium text-stone-400">{item.title}</h2>

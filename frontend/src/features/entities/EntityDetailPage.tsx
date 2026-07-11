@@ -1,0 +1,98 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { Link, useNavigate, useParams } from 'react-router'
+import {
+  deleteEntityMutation,
+  getEntityOptions,
+  listEntitiesQueryKey,
+  listEntityTypesOptions,
+} from '../../api/generated/@tanstack/react-query.gen'
+import { errorDetail } from '../../api/errors'
+import { Button, ErrorText } from '../../components/ui'
+import { typeBadgeStyle } from './typeStyles'
+import TagPicker from './TagPicker'
+
+export default function EntityDetailPage() {
+  const { worldId, entityId } = useParams()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const path = { world_id: worldId!, entity_id: entityId! }
+
+  const entity = useQuery(getEntityOptions({ path }))
+  const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
+
+  const remove = useMutation({
+    ...deleteEntityMutation(),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
+      })
+      navigate(`/worlds/${worldId}/entities`)
+    },
+  })
+
+  if (entity.isPending) return <p className="px-4 py-10 text-center text-sm text-stone-400">Loading…</p>
+  if (entity.isError)
+    return (
+      <div className="px-4 py-10 text-center">
+        <ErrorText>{errorDetail(entity.error, 'Entity not found')}</ErrorText>
+      </div>
+    )
+
+  const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
+          <div className="mt-1 flex items-center gap-2">
+            {type && (
+              <span
+                className="rounded-full px-2 py-0.5 text-xs font-medium"
+                style={typeBadgeStyle(type.color)}
+              >
+                {type.name}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
+            <Button variant="ghost">Edit</Button>
+          </Link>
+          <Button
+            variant="ghost"
+            className="text-red-600"
+            onClick={() => {
+              if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
+                remove.mutate({ path })
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      </div>
+
+      <section data-slot="tags">
+        <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags} />
+      </section>
+
+      {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
+
+      <article className="prose prose-stone max-w-none">
+        <Markdown remarkPlugins={[remarkGfm]}>{entity.data.body}</Markdown>
+      </article>
+
+      {entity.data.dev_notes && (
+        <aside className="rounded-md border border-amber-200 bg-amber-50 p-4">
+          <p className="mb-1 text-xs font-semibold tracking-wide text-amber-700 uppercase">
+            Dev notes · private, non-canon
+          </p>
+          <p className="text-sm whitespace-pre-wrap text-amber-900">{entity.data.dev_notes}</p>
+        </aside>
+      )}
+    </div>
+  )
+}
