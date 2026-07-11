@@ -1,0 +1,53 @@
+import re
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import User, World, WorldMember
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or "world"
+
+
+async def _unique_slug(db: AsyncSession, name: str) -> str:
+    base = _slugify(name)[:200]
+    taken = set(
+        (
+            await db.scalars(
+                select(World.slug).where((World.slug == base) | (World.slug.like(f"{base}-%")))
+            )
+        ).all()
+    )
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
+
+
+async def create_world(db: AsyncSession, owner: User, *, name: str, description: str) -> World:
+    world = World(
+        name=name,
+        slug=await _unique_slug(db, name),
+        description=description,
+        owner_id=owner.id,
+    )
+    db.add(world)
+    await db.flush()
+    db.add(WorldMember(world_id=world.id, user_id=owner.id, role="owner"))
+    await db.commit()
+    await db.refresh(world)
+    return world
+
+
+async def list_worlds_for_user(db: AsyncSession, user: User) -> list[World]:
+    result = await db.scalars(
+        select(World)
+        .join(WorldMember, WorldMember.world_id == World.id)
+        .where(WorldMember.user_id == user.id)
+        .order_by(World.created_at)
+    )
+    return list(result.all())

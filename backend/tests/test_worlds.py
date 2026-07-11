@@ -1,0 +1,67 @@
+import httpx
+
+ANA = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
+BEN = {"email": "ben@example.com", "password": "another fine passphrase", "display_name": "Ben"}
+
+
+async def _register(client: httpx.AsyncClient, user: dict) -> dict:
+    resp = await client.post("/api/auth/register", json=user)
+    assert resp.status_code == 201
+    return resp.json()
+
+
+async def test_create_world_requires_auth(client: httpx.AsyncClient) -> None:
+    resp = await client.post("/api/worlds", json={"name": "Middle Earth"})
+    assert resp.status_code == 401
+
+
+async def test_create_world_returns_world_with_slug(client: httpx.AsyncClient) -> None:
+    ana = await _register(client, ANA)
+    resp = await client.post(
+        "/api/worlds", json={"name": "Middle Earth", "description": "There and back again"}
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["name"] == "Middle Earth"
+    assert body["slug"] == "middle-earth"
+    assert body["description"] == "There and back again"
+    assert body["owner_id"] == ana["id"]
+
+
+async def test_duplicate_names_get_unique_slugs(client: httpx.AsyncClient) -> None:
+    await _register(client, ANA)
+    first = await client.post("/api/worlds", json={"name": "Aria"})
+    second = await client.post("/api/worlds", json={"name": "Aria"})
+    assert first.json()["slug"] == "aria"
+    assert second.json()["slug"] == "aria-2"
+
+
+async def test_list_my_worlds(client: httpx.AsyncClient) -> None:
+    await _register(client, ANA)
+    await client.post("/api/worlds", json={"name": "Aria"})
+    await client.post("/api/worlds", json={"name": "Bellum"})
+
+    resp = await client.get("/api/worlds")
+    assert resp.status_code == 200
+    assert [w["name"] for w in resp.json()] == ["Aria", "Bellum"]
+
+
+async def test_get_world_by_id(client: httpx.AsyncClient) -> None:
+    await _register(client, ANA)
+    created = await client.post("/api/worlds", json={"name": "Aria"})
+    world_id = created.json()["id"]
+
+    resp = await client.get(f"/api/worlds/{world_id}")
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "Aria"
+
+
+async def test_other_users_world_is_invisible(client: httpx.AsyncClient) -> None:
+    await _register(client, ANA)
+    created = await client.post("/api/worlds", json={"name": "Anas Secret World"})
+    world_id = created.json()["id"]
+    await client.post("/api/auth/logout")
+
+    await _register(client, BEN)
+    assert (await client.get(f"/api/worlds/{world_id}")).status_code == 404
+    assert (await client.get("/api/worlds")).json() == []
