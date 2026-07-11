@@ -26,6 +26,7 @@ APP_TABLES = [
     "users", "sessions", "worlds", "world_members",
     "entity_types", "entities", "tags", "entity_tags",
     "relationship_types", "relationships", "relationship_tags",
+    "field_definitions", "entity_mentions",
 ]
 
 
