@@ -1,58 +1,15 @@
-import uuid as uuidlib
-
 import httpx
-import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from tests.conftest import TEST_DATABASE_URL
-
-ANA_USER = {
-    "email": "ana@example.com",
-    "password": "correct horse battery",
-    "display_name": "Ana",
-}
 
 
-# TODO(merge): move to conftest (Task 2 adds the shared version)
-@pytest.fixture
-async def world(client):
-    resp = await client.post("/api/auth/register", json=ANA_USER)
-    assert resp.status_code == 201
-    resp = await client.post("/api/worlds", json={"name": "Aria"})
+async def _entity(client: httpx.AsyncClient, world: dict, name: str, **extra) -> dict:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    type_id = next(t["id"] for t in types if t["key"] == "person")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": type_id, "name": name, **extra},
+    )
     assert resp.status_code == 201
     return resp.json()
-
-
-# TODO(merge): replace with the API-based helper once Task 2 lands
-async def _entity(client: httpx.AsyncClient, world: dict, name: str, **extra) -> dict:
-    engine = create_async_engine(TEST_DATABASE_URL)
-    eid = str(uuidlib.uuid4())
-    async with engine.begin() as conn:
-        type_id = (
-            await conn.execute(
-                text("SELECT id FROM entity_types WHERE world_id = :w AND key = 'person'"),
-                {"w": world["id"]},
-            )
-        ).scalar_one()
-        await conn.execute(
-            text(
-                "INSERT INTO entities (id, world_id, entity_type_id, name, slug, summary,"
-                " body, dev_notes, created_at, updated_at) VALUES (:id, :w, :t, :n,"
-                " :slug, :summary, :body, '', now(), now())"
-            ),
-            {
-                "id": eid,
-                "w": world["id"],
-                "t": type_id,
-                "n": name,
-                "slug": name.lower().replace(" ", "-") + "-" + eid[:8],
-                "summary": extra.get("summary", ""),
-                "body": extra.get("body", ""),
-            },
-        )
-    await engine.dispose()
-    return {"id": eid, "name": name}
 
 
 async def test_search_ranks_name_matches_first(client, world) -> None:
