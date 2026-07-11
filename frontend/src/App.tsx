@@ -3,6 +3,9 @@ import AppLayout from './AppLayout'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
 import RequireAuth from './features/auth/RequireAuth'
+import EntityBrowserPage from './features/entities/EntityBrowserPage'
+import EntityDetailPage from './features/entities/EntityDetailPage'
+import EntityFormPage from './features/entities/EntityFormPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
 
@@ -20,6 +23,13 @@ export default function App() {
       >
         <Route path="/" element={<WorldListPage />} />
         <Route path="/worlds/:worldId" element={<WorldDashboardPage />} />
+        <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
+        <Route path="/worlds/:worldId/entities/new" element={<EntityFormPage mode="create" />} />
+        <Route path="/worlds/:worldId/entities/:entityId" element={<EntityDetailPage />} />
+        <Route
+          path="/worlds/:worldId/entities/:entityId/edit"
+          element={<EntityFormPage mode="edit" />}
+        />
       </Route>
     </Routes>
   )
