@@ -104,3 +104,39 @@ async def adopt_unresolved_mentions(db: AsyncSession, entity: Entity) -> None:
             mention.unresolved_name = None
             already_linked.add(mention.source_entity_id)
     await db.flush()
+
+
+async def list_links(
+    db: AsyncSession, entity_id: uuid.UUID
+) -> tuple[list[Entity], list[str]]:
+    """(resolved target entities ordered by name, unresolved names sorted)."""
+    resolved = (
+        await db.scalars(
+            select(Entity)
+            .join(EntityMention, EntityMention.target_entity_id == Entity.id)
+            .where(EntityMention.source_entity_id == entity_id)
+            .order_by(Entity.name)
+        )
+    ).all()
+    unresolved = (
+        await db.scalars(
+            select(EntityMention.unresolved_name)
+            .where(
+                EntityMention.source_entity_id == entity_id,
+                EntityMention.unresolved_name.is_not(None),
+            )
+            .order_by(EntityMention.unresolved_name)
+        )
+    ).all()
+    return list(resolved), list(unresolved)
+
+
+async def list_backlinks(db: AsyncSession, entity_id: uuid.UUID) -> list[Entity]:
+    """'Referenced by': source entities whose prose mentions this one."""
+    rows = await db.scalars(
+        select(Entity)
+        .join(EntityMention, EntityMention.source_entity_id == Entity.id)
+        .where(EntityMention.target_entity_id == entity_id)
+        .order_by(Entity.name)
+    )
+    return list(rows.all())
