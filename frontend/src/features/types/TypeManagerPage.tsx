@@ -100,7 +100,7 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
         </div>
         {dirty && (
           <Button
-            disabled={update.isPending}
+            disabled={update.isPending || !name.trim()}
             onClick={() =>
               update.mutate({
                 path: { world_id: worldId, type_id: type.id },

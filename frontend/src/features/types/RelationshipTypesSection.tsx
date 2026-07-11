@@ -86,7 +86,11 @@ function CustomTypeRow({
       {!type.is_directional && <span className="text-xs text-stone-400">symmetric</span>}
       {dirty && (
         <Button
-          disabled={update.isPending}
+          disabled={
+            update.isPending ||
+            !forward.trim() ||
+            (type.is_directional && !inverse.trim())
+          }
           onClick={() =>
             update.mutate({
               path: { world_id: worldId, type_id: type.id },
