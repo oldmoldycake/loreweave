@@ -43,9 +43,11 @@ class Entity(TimestampMixin, Base):
     world_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("worlds.id", ondelete="CASCADE"), index=True
     )
-    entity_type_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("entity_types.id", ondelete="RESTRICT")
-    )
+    # No ondelete (NO ACTION) rather than RESTRICT: NO ACTION defers the
+    # referencing check to the end of the statement, so it survives a
+    # world's cascade delete (which drops entity_types and entities
+    # together); RESTRICT checks per cascaded row and would abort partway.
+    entity_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("entity_types.id"))
     name: Mapped[str] = mapped_column(String(200))
     slug: Mapped[str] = mapped_column(String(220))
     summary: Mapped[str] = mapped_column(String(1000), default="")

@@ -62,3 +62,29 @@ async def test_search_tsv_is_generated_and_queryable(
             )
         ).scalar_one()
     assert hits == 1
+
+
+async def test_world_cascade_delete_succeeds_with_entities(
+    client: httpx.AsyncClient, database_engine: AsyncEngine
+) -> None:
+    await client.post("/api/auth/register", json=ANA)
+    world = (await client.post("/api/worlds", json={"name": "Doomed"})).json()
+    async with database_engine.begin() as conn:
+        type_id = (
+            await conn.execute(
+                text("SELECT id FROM entity_types WHERE world_id = :w AND key = 'person'"),
+                {"w": world["id"]},
+            )
+        ).scalar_one()
+        await conn.execute(
+            text(
+                "INSERT INTO entities (id, world_id, entity_type_id, name, slug, summary,"
+                " body, dev_notes, created_at, updated_at) VALUES (gen_random_uuid(), :w,"
+                " :t, 'Doomed Soul', 'doomed-soul', '', '', '', now(), now())"
+            ),
+            {"w": world["id"], "t": type_id},
+        )
+        await conn.execute(
+            text("DELETE FROM world_members WHERE world_id = :w"), {"w": world["id"]}
+        )
+        await conn.execute(text("DELETE FROM worlds WHERE id = :w"), {"w": world["id"]})
