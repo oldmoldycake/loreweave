@@ -96,3 +96,23 @@ async def test_tags_are_world_scoped(client, world) -> None:
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
     resp = await client.post(f"/api/worlds/{other['id']}/tags", json={"name": "dead"})
     assert resp.status_code == 201  # same name, different world → no conflict
+
+
+async def test_delete_tag_from_other_world_is_404(client, world) -> None:
+    await client.post(f"/api/worlds/{world['id']}/tags", json={"name": "dead"})
+    tag_id = (await client.get(f"/api/worlds/{world['id']}/tags")).json()[0]["id"]
+    other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
+
+    assert (
+        await client.delete(f"/api/worlds/{other['id']}/tags/{tag_id}")
+    ).status_code == 404
+
+
+async def test_set_tags_on_other_worlds_entity_is_404(client, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+    other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
+
+    resp = await client.put(
+        f"/api/worlds/{other['id']}/entities/{frodo['id']}/tags", json={"names": ["x"]}
+    )
+    assert resp.status_code == 404

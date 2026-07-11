@@ -37,3 +37,9 @@ async def test_search_is_world_scoped(client, world) -> None:
 async def test_search_rejects_short_query(client, world) -> None:
     resp = await client.get(f"/api/worlds/{world['id']}/search?q=a")
     assert resp.status_code == 422
+
+
+async def test_dev_notes_are_not_searchable(client, world) -> None:
+    await _entity(client, world, "Bilbo", dev_notes="secret xyzzy backstory")
+    results = (await client.get(f"/api/worlds/{world['id']}/search?q=xyzzy")).json()
+    assert results == []
