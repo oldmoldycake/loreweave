@@ -1,0 +1,80 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.entity import TagOut
+
+
+class EntityRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    entity_type_id: uuid.UUID
+
+
+class RelationshipCreate(BaseModel):
+    relationship_type_id: uuid.UUID
+    source_entity_id: uuid.UUID
+    target_entity_id: uuid.UUID
+    start_year: int | None = None
+    start_month: int | None = Field(default=None, ge=1, le=12)
+    start_day: int | None = Field(default=None, ge=1, le=31)
+    end_year: int | None = None
+    end_month: int | None = Field(default=None, ge=1, le=12)
+    end_day: int | None = Field(default=None, ge=1, le=31)
+    note: str = ""
+    weight: int | None = Field(default=None, ge=1)
+    tags: list[str] = Field(default_factory=list)
+
+
+class RelationshipUpdate(BaseModel):
+    # source/target/type are deliberately absent: rewiring is delete+recreate,
+    # which keeps the symmetric canonical-order invariant write-once.
+    start_year: int | None = None
+    start_month: int | None = Field(default=None, ge=1, le=12)
+    start_day: int | None = Field(default=None, ge=1, le=31)
+    end_year: int | None = None
+    end_month: int | None = Field(default=None, ge=1, le=12)
+    end_day: int | None = Field(default=None, ge=1, le=31)
+    note: str | None = None
+    weight: int | None = Field(default=None, ge=1)
+    tags: list[str] | None = None
+
+    @field_validator("note", "tags")
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        # Dates and weight are genuinely nullable (null clears them); note and
+        # tags are not — explicit null would violate NOT NULL / list semantics.
+        if value is None:
+            raise ValueError("field may not be null")
+        return value
+
+
+class RelationshipOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    relationship_type_id: uuid.UUID
+    source: EntityRef
+    target: EntityRef
+    start_year: int | None
+    start_month: int | None
+    start_day: int | None
+    end_year: int | None
+    end_month: int | None
+    end_day: int | None
+    note: str
+    weight: int | None
+    tags: list[TagOut]
+    created_at: datetime
+    updated_at: datetime
+
+
+class RelationshipListPage(BaseModel):
+    items: list[RelationshipOut]
+    total: int
+    limit: int
+    offset: int
