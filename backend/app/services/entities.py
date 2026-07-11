@@ -1,0 +1,75 @@
+import re
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Entity, EntityTag, EntityType, Tag
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or "entity"
+
+
+async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
+    base = _slugify(name)[:200]
+    taken = set(
+        (
+            await db.scalars(
+                select(Entity.slug).where(
+                    Entity.world_id == world_id,
+                    (Entity.slug == base) | (Entity.slug.like(f"{base}-%")),
+                )
+            )
+        ).all()
+    )
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
+
+
+async def get_type_in_world(
+    db: AsyncSession, world_id: uuid.UUID, type_id: uuid.UUID
+) -> EntityType | None:
+    return await db.scalar(
+        select(EntityType).where(EntityType.id == type_id, EntityType.world_id == world_id)
+    )
+
+
+async def get_entity_in_world(
+    db: AsyncSession, world_id: uuid.UUID, entity_id: uuid.UUID
+) -> Entity | None:
+    return await db.scalar(
+        select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
+    )
+
+
+async def list_entities(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    *,
+    type_key: str | None,
+    tag_names: list[str],
+    limit: int,
+    offset: int,
+) -> tuple[list[Entity], int]:
+    query = select(Entity).where(Entity.world_id == world_id)
+    if type_key:
+        query = query.join(EntityType, Entity.entity_type_id == EntityType.id).where(
+            EntityType.key == type_key
+        )
+    for name in tag_names:  # AND semantics: entity must carry every tag
+        sub = (
+            select(EntityTag.entity_id)
+            .join(Tag, EntityTag.tag_id == Tag.id)
+            .where(Tag.world_id == world_id, Tag.name == name)
+        )
+        query = query.where(Entity.id.in_(sub))
+
+    total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = await db.scalars(query.order_by(Entity.name).limit(limit).offset(offset))
+    return list(rows.all()), total
