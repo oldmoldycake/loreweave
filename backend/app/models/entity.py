@@ -1,0 +1,61 @@
+import uuid
+
+from sqlalchemy import Computed, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin
+from app.models.tag import Tag
+
+
+class EntityType(Base):
+    __tablename__ = "entity_types"
+    __table_args__ = (UniqueConstraint("world_id", "key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    world_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("worlds.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(String(50))
+    name: Mapped[str] = mapped_column(String(100))
+    icon: Mapped[str] = mapped_column(String(50), default="box")
+    color: Mapped[str] = mapped_column(String(7), default="#6366f1")
+    is_builtin: Mapped[bool] = mapped_column(default=False)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+
+_SEARCH_TSV_SQL = (
+    "setweight(to_tsvector('english', coalesce(name, '')), 'A') || "
+    "setweight(to_tsvector('english', coalesce(summary, '')), 'B') || "
+    "setweight(to_tsvector('english', coalesce(body, '')), 'C')"
+)
+
+
+class Entity(TimestampMixin, Base):
+    __tablename__ = "entities"
+    __table_args__ = (
+        UniqueConstraint("world_id", "slug"),
+        Index("ix_entities_world_type", "world_id", "entity_type_id"),
+        Index("ix_entities_search_tsv", "search_tsv", postgresql_using="gin"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    world_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("worlds.id", ondelete="CASCADE"), index=True
+    )
+    entity_type_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entity_types.id", ondelete="RESTRICT")
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    slug: Mapped[str] = mapped_column(String(220))
+    summary: Mapped[str] = mapped_column(String(1000), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    # Private, non-canon notes for builders; hidden from viewers (v0.5 roles).
+    dev_notes: Mapped[str] = mapped_column(Text, default="")
+    search_tsv: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(_SEARCH_TSV_SQL, persisted=True), deferred=True
+    )
+
+    tags: Mapped[list[Tag]] = relationship(
+        secondary="entity_tags", lazy="selectin", order_by="Tag.name", passive_deletes=True
+    )

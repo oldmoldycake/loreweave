@@ -22,7 +22,10 @@ from app.main import create_app  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
-APP_TABLES = ["users", "sessions", "worlds", "world_members"]
+APP_TABLES = [
+    "users", "sessions", "worlds", "world_members",
+    "entity_types", "entities", "tags", "entity_tags",
+]
 
 
 def _run_upgrade(connection: Connection) -> None:
