@@ -40,4 +40,26 @@ describe('TagPicker', () => {
       .find((r) => r instanceof Request && r.method === 'PUT') as Request
     expect(await put.json()).toEqual({ names: [] })
   })
+
+  it('disables editing while a tag update is in flight', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(() => {})))
+    renderWithProviders(
+      <TagPicker worldId="w1" entityId="e1" currentTags={[{ id: '1', name: 'hobbit' }]} />,
+    )
+    await userEvent.type(screen.getByPlaceholderText(/add tag/i), 'ring{Enter}')
+    expect(screen.getByPlaceholderText(/add tag/i)).toBeDisabled()
+    expect(screen.getByRole('button', { name: /remove hobbit/i })).toBeDisabled()
+  })
+
+  it('shows an error when the tag update fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ detail: 'nope' }, 422))),
+    )
+    renderWithProviders(
+      <TagPicker worldId="w1" entityId="e1" currentTags={[]} />,
+    )
+    await userEvent.type(screen.getByPlaceholderText(/add tag/i), 'bad{Enter}')
+    expect(await screen.findByText('nope')).toBeInTheDocument()
+  })
 })
