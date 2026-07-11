@@ -2,18 +2,13 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
 
 from app.deps import DbSession, WorldContext, require_world_access
-from app.models import Entity, EntityType
-from app.schemas.entity import (
-    EntityCreate,
-    EntityListPage,
-    EntityOut,
-    EntityTypeOut,
-    EntityUpdate,
-)
+from app.models import Entity
+from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUpdate
 from app.services import entities as svc
+from app.services import fields as fields_svc
+from app.services import wikilinks
 
 router = APIRouter(prefix="/worlds/{world_id}/entities", tags=["entities"])
 
@@ -21,27 +16,27 @@ Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
-def _out(entity, role: str) -> EntityOut:
+def entity_out(entity: Entity, role: str, allowed_field_ids: set[str]) -> EntityOut:
+    """Shared response shaping (also used by Task 2's duplicate endpoint):
+    viewers never see dev notes; orphaned custom-field keys are stripped."""
     out = EntityOut.model_validate(entity)
+    out.custom_fields = fields_svc.strip_orphans(out.custom_fields, allowed_field_ids)
     if role == "viewer":  # dev notes are editors-only (non-canon, private)
         out.dev_notes = ""
     return out
-
-
-@router.get("/types")
-async def list_entity_types(ctx: Viewer, db: DbSession) -> list[EntityTypeOut]:
-    rows = await db.scalars(
-        select(EntityType)
-        .where(EntityType.world_id == ctx.world.id)
-        .order_by(EntityType.sort_order, EntityType.name)
-    )
-    return [EntityTypeOut.model_validate(t) for t in rows.all()]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> EntityOut:
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
+    try:
+        values = await fields_svc.validate_custom_fields(
+            db, ctx.world.id, payload.entity_type_id, payload.custom_fields,
+            enforce_required=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
     entity = Entity(
         world_id=ctx.world.id,
@@ -51,11 +46,16 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         summary=payload.summary,
         body=payload.body,
         dev_notes=payload.dev_notes,
+        custom_fields={k: v for k, v in values.items() if v is not None},
     )
     db.add(entity)
+    await db.flush()
+    await wikilinks.rebuild_mentions(db, entity)
+    await wikilinks.adopt_unresolved_mentions(db, entity)
     await db.commit()
     await db.refresh(entity)
-    return _out(entity, ctx.role)
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()))
 
 
 @router.get("")
@@ -70,8 +70,13 @@ async def list_entities(
     items, total = await svc.list_entities(
         db, ctx.world.id, type_key=type_key, tag_names=tag or [], limit=limit, offset=offset
     )
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     return EntityListPage(
-        items=[_out(e, ctx.role) for e in items], total=total, limit=limit, offset=offset
+        items=[
+            entity_out(e, ctx.role, by_type.get(e.entity_type_id, set()))
+            for e in items
+        ],
+        total=total, limit=limit, offset=offset,
     )
 
 
@@ -80,7 +85,8 @@ async def get_entity(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> Entity
     entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
-    return _out(entity, ctx.role)
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()))
 
 
 @router.patch("/{entity_id}")
@@ -95,11 +101,36 @@ async def update_entity(
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
+
+    field_updates = changes.pop("custom_fields", None)
+    if field_updates is not None:
+        # Validated against the (possibly just-changed) type; provided values
+        # only — required-ness is a CREATE-time rule.
+        target_type = changes.get("entity_type_id", entity.entity_type_id)
+        try:
+            validated = await fields_svc.validate_custom_fields(
+                db, ctx.world.id, target_type, field_updates
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
+            ) from None
+        entity.custom_fields = fields_svc.merge_custom_fields(
+            entity.custom_fields, validated
+        )
+
+    renamed = "name" in changes and changes["name"] != entity.name
+    body_changed = "body" in changes and changes["body"] != entity.body
     for field, value in changes.items():
         setattr(entity, field, value)
+    if body_changed:
+        await wikilinks.rebuild_mentions(db, entity)
+    if renamed:
+        await wikilinks.adopt_unresolved_mentions(db, entity)
     await db.commit()
     await db.refresh(entity)
-    return _out(entity, ctx.role)
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()))
 
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
