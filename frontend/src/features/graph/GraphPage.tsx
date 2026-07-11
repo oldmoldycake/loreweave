@@ -65,37 +65,50 @@ export default function GraphPage() {
   const [hiddenEntityTypes, setHiddenEntityTypes] = useState<Set<string>>(new Set())
   const [graph, setGraph] = useState<GraphOut | null>(null)
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null)
+  const [expandError, setExpandError] = useState<unknown>(null)
 
   const entityTypes = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const relTypes = useQuery(listRelationshipTypesOptions({ path: { world_id: worldId! } }))
 
   const typesParam = activeKeys ? [...activeKeys] : undefined
+  // An explicitly empty selection means "show nothing", not "show everything" —
+  // the generated client drops an empty types=[] from the query string, which the
+  // server would otherwise interpret as unfiltered. So we don't run the query at all.
+  const hasTypesSelected = activeKeys === null || activeKeys.size > 0
   const rootQuery = useQuery({
     ...getGraphOptions({
       path: { world_id: worldId! },
       query: { root, depth, types: typesParam },
     }),
-    enabled: root !== '',
+    enabled: root !== '' && hasTypesSelected,
   })
 
   // A fresh root/depth/filter fetch resets the canvas; expansions merge in.
   useEffect(() => {
-    if (rootQuery.data) setGraph(rootQuery.data)
+    if (rootQuery.data) {
+      setGraph(rootQuery.data)
+      setExpandError(null)
+    }
   }, [rootQuery.data])
 
   const typesKey = typesParam?.join(',') ?? ''
   const expand = useCallback(
     async (nodeId: string) => {
-      const res = await getGraph({
-        path: { world_id: worldId! },
-        query: {
-          root: nodeId,
-          depth: 1,
-          types: typesKey ? typesKey.split(',') : undefined,
-        },
-        throwOnError: true,
-      })
-      setGraph((g) => (g ? mergeGraphs(g, res.data) : res.data))
+      try {
+        const res = await getGraph({
+          path: { world_id: worldId! },
+          query: {
+            root: nodeId,
+            depth: 1,
+            types: typesKey ? typesKey.split(',') : undefined,
+          },
+          throwOnError: true,
+        })
+        setExpandError(null)
+        setGraph((g) => (g ? mergeGraphs(g, res.data) : res.data))
+      } catch (err) {
+        setExpandError(err)
+      }
     },
     [worldId, typesKey],
   )
@@ -127,8 +140,9 @@ export default function GraphPage() {
 
   useEffect(() => {
     const cy = cyRef.current
-    if (!cy || !graph) return
+    if (!cy) return
     cy.elements().remove()
+    if (!graph || !hasTypesSelected) return
     cy.add(
       toElements(graph, {
         rootId: root,
@@ -137,7 +151,7 @@ export default function GraphPage() {
       }),
     )
     cy.layout(FCOSE_LAYOUT).run()
-  }, [graph, hiddenEntityTypes, colorFor, root])
+  }, [graph, hiddenEntityTypes, colorFor, root, hasTypesSelected])
 
   const toggleRelType = (key: string) => {
     setActiveKeys((prev) => {
@@ -222,7 +236,7 @@ export default function GraphPage() {
         </p>
       </aside>
       <main className="relative flex-1">
-        {graph?.truncated && (
+        {graph?.truncated && hasTypesSelected && (
           <p className="absolute top-2 left-2 z-10 rounded bg-amber-50 px-2 py-1 text-xs text-amber-700">
             Showing the first {graph.nodes.length} nodes — expand nodes to see more.
           </p>
@@ -232,9 +246,19 @@ export default function GraphPage() {
             <ErrorText>{errorDetail(rootQuery.error, 'Could not load graph')}</ErrorText>
           </div>
         )}
+        {expandError !== null && (
+          <div className="p-4">
+            <ErrorText>{errorDetail(expandError, 'Could not expand that node')}</ErrorText>
+          </div>
+        )}
         {!root && (
           <p className="p-4 text-sm text-stone-400">
             Open the graph from an entity to choose a starting point.
+          </p>
+        )}
+        {root && !hasTypesSelected && (
+          <p className="p-4 text-sm text-stone-400">
+            No relationship types selected — pick at least one to draw the graph.
           </p>
         )}
         <div ref={containerRef} className="h-full w-full" data-testid="graph-canvas" />
