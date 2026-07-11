@@ -135,7 +135,7 @@ function FieldRow({
       </label>
       {dirty && (
         <Button
-          disabled={update.isPending}
+          disabled={update.isPending || !label.trim()}
           onClick={() =>
             update.mutate({
               path: { world_id: worldId, type_id: typeId, field_id: field.id },

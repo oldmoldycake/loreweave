@@ -94,6 +94,22 @@ describe('TypeManagerPage', () => {
     expect(await patch!.clone().json()).toMatchObject({ name: 'Character' })
   })
 
+  it('disables save when a type name is cleared, and fires no PATCH', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const nameInput = await screen.findByDisplayValue('Deity')
+    await userEvent.clear(nameInput)
+    const save = screen.getByRole('button', { name: /save type/i })
+    expect(save).toBeDisabled()
+    await userEvent.click(save)
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'PATCH',
+      ),
+    ).toBe(false)
+  })
+
   it('surfaces delete 409s', async () => {
     vi.stubGlobal('fetch', stubApi({ deleteStatus: 409 }))
     vi.spyOn(window, 'confirm').mockReturnValue(true)
