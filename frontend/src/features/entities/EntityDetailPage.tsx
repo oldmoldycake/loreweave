@@ -60,6 +60,9 @@ export default function EntityDetailPage() {
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
+          <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
+            <Button variant="ghost">View graph</Button>
+          </Link>
           <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
             <Button variant="ghost">Edit</Button>
           </Link>
