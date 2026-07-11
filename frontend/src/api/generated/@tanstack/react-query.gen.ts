@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createEntity, createRelationship, createRelationshipType, createTag, createWorld, deleteEntity, deleteRelationship, deleteTag, getEntity, getGraph, getRelationship, getWorld, healthz, listEntities, listEntityTypes, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, type Options, readyz, register, searchWorld, setEntityTags, updateEntity, updateRelationship } from '../sdk.gen';
-import type { CreateEntityData, CreateEntityError, CreateEntityResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, GetEntityData, GetEntityError, GetEntityResponse, GetGraphData, GetGraphError, GetGraphResponse, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse } from '../types.gen';
+import { batchUpdateEntities, createEntity, createEntityType, createFieldDefinition, createRelationship, createRelationshipType, createTag, createWorld, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getRelationship, getWorld, healthz, listEntities, listEntityTypes, listFieldDefinitions, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, type Options, readyz, register, searchWorld, setEntityTags, updateEntity, updateEntityType, updateFieldDefinition, updateRelationship, updateRelationshipType } from '../sdk.gen';
+import type { BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphResponse, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -213,6 +213,230 @@ export const listEntityTypesOptions = (options: Options<ListEntityTypesData>) =>
         return data;
     },
     queryKey: listEntityTypesQueryKey(options)
+});
+
+/**
+ * Create Entity Type
+ */
+export const createEntityTypeMutation = (options?: Partial<Options<CreateEntityTypeData>>): UseMutationOptions<CreateEntityTypeResponse, CreateEntityTypeError, Options<CreateEntityTypeData>> => {
+    const mutationOptions: UseMutationOptions<CreateEntityTypeResponse, CreateEntityTypeError, Options<CreateEntityTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createEntityType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Entity Type
+ */
+export const deleteEntityTypeMutation = (options?: Partial<Options<DeleteEntityTypeData>>): UseMutationOptions<DeleteEntityTypeResponse, DeleteEntityTypeError, Options<DeleteEntityTypeData>> => {
+    const mutationOptions: UseMutationOptions<DeleteEntityTypeResponse, DeleteEntityTypeError, Options<DeleteEntityTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteEntityType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Entity Type
+ */
+export const updateEntityTypeMutation = (options?: Partial<Options<UpdateEntityTypeData>>): UseMutationOptions<UpdateEntityTypeResponse, UpdateEntityTypeError, Options<UpdateEntityTypeData>> => {
+    const mutationOptions: UseMutationOptions<UpdateEntityTypeResponse, UpdateEntityTypeError, Options<UpdateEntityTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateEntityType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listFieldDefinitionsQueryKey = (options: Options<ListFieldDefinitionsData>) => createQueryKey('listFieldDefinitions', options);
+
+/**
+ * List Field Definitions
+ */
+export const listFieldDefinitionsOptions = (options: Options<ListFieldDefinitionsData>) => queryOptions<ListFieldDefinitionsResponse, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ReturnType<typeof listFieldDefinitionsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listFieldDefinitions({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listFieldDefinitionsQueryKey(options)
+});
+
+/**
+ * Create Field Definition
+ */
+export const createFieldDefinitionMutation = (options?: Partial<Options<CreateFieldDefinitionData>>): UseMutationOptions<CreateFieldDefinitionResponse, CreateFieldDefinitionError, Options<CreateFieldDefinitionData>> => {
+    const mutationOptions: UseMutationOptions<CreateFieldDefinitionResponse, CreateFieldDefinitionError, Options<CreateFieldDefinitionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createFieldDefinition({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Field Definition
+ *
+ * Always allowed, even when entities hold values for this definition:
+ * those become orphaned keys, ignored and stripped from every read; the
+ * stored JSONB is never rewritten.
+ */
+export const deleteFieldDefinitionMutation = (options?: Partial<Options<DeleteFieldDefinitionData>>): UseMutationOptions<DeleteFieldDefinitionResponse, DeleteFieldDefinitionError, Options<DeleteFieldDefinitionData>> => {
+    const mutationOptions: UseMutationOptions<DeleteFieldDefinitionResponse, DeleteFieldDefinitionError, Options<DeleteFieldDefinitionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteFieldDefinition({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Field Definition
+ */
+export const updateFieldDefinitionMutation = (options?: Partial<Options<UpdateFieldDefinitionData>>): UseMutationOptions<UpdateFieldDefinitionResponse, UpdateFieldDefinitionError, Options<UpdateFieldDefinitionData>> => {
+    const mutationOptions: UseMutationOptions<UpdateFieldDefinitionResponse, UpdateFieldDefinitionError, Options<UpdateFieldDefinitionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateFieldDefinition({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Batch Update Entities
+ *
+ * One transaction, all-or-nothing: the session commits exactly once at
+ * the end; any error before that leaves the batch unapplied.
+ */
+export const batchUpdateEntitiesMutation = (options?: Partial<Options<BatchUpdateEntitiesData>>): UseMutationOptions<BatchUpdateEntitiesResponse, BatchUpdateEntitiesError, Options<BatchUpdateEntitiesData>> => {
+    const mutationOptions: UseMutationOptions<BatchUpdateEntitiesResponse, BatchUpdateEntitiesError, Options<BatchUpdateEntitiesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await batchUpdateEntities({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Duplicate Entity
+ *
+ * Use an entity as a template: copies content, custom-field values and
+ * tags — never relationships (a copy has its own social life).
+ */
+export const duplicateEntityMutation = (options?: Partial<Options<DuplicateEntityData>>): UseMutationOptions<DuplicateEntityResponse, DuplicateEntityError, Options<DuplicateEntityData>> => {
+    const mutationOptions: UseMutationOptions<DuplicateEntityResponse, DuplicateEntityError, Options<DuplicateEntityData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await duplicateEntity({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Duplicate Entity Type
+ *
+ * Copy a type and all its field definitions; the copy is never builtin.
+ */
+export const duplicateEntityTypeMutation = (options?: Partial<Options<DuplicateEntityTypeData>>): UseMutationOptions<DuplicateEntityTypeResponse, DuplicateEntityTypeError, Options<DuplicateEntityTypeData>> => {
+    const mutationOptions: UseMutationOptions<DuplicateEntityTypeResponse, DuplicateEntityTypeError, Options<DuplicateEntityTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await duplicateEntityType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getEntityLinksQueryKey = (options: Options<GetEntityLinksData>) => createQueryKey('getEntityLinks', options);
+
+/**
+ * Get Entity Links
+ *
+ * What this entity's prose points at — the derived wiki-link layer,
+ * deliberately separate from explicit relationships.
+ */
+export const getEntityLinksOptions = (options: Options<GetEntityLinksData>) => queryOptions<GetEntityLinksResponse, GetEntityLinksError, GetEntityLinksResponse, ReturnType<typeof getEntityLinksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getEntityLinks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getEntityLinksQueryKey(options)
+});
+
+export const getEntityBacklinksQueryKey = (options: Options<GetEntityBacklinksData>) => createQueryKey('getEntityBacklinks', options);
+
+/**
+ * Get Entity Backlinks
+ *
+ * 'Referenced by' — entities whose prose wiki-links to this one.
+ */
+export const getEntityBacklinksOptions = (options: Options<GetEntityBacklinksData>) => queryOptions<GetEntityBacklinksResponse, GetEntityBacklinksError, GetEntityBacklinksResponse, ReturnType<typeof getEntityBacklinksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getEntityBacklinks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getEntityBacklinksQueryKey(options)
 });
 
 export const listEntitiesQueryKey = (options: Options<ListEntitiesData>) => createQueryKey('listEntities', options);
@@ -473,6 +697,40 @@ export const createRelationshipTypeMutation = (options?: Partial<Options<CreateR
     const mutationOptions: UseMutationOptions<CreateRelationshipTypeResponse, CreateRelationshipTypeError, Options<CreateRelationshipTypeData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await createRelationshipType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Relationship Type
+ */
+export const deleteRelationshipTypeMutation = (options?: Partial<Options<DeleteRelationshipTypeData>>): UseMutationOptions<DeleteRelationshipTypeResponse, DeleteRelationshipTypeError, Options<DeleteRelationshipTypeData>> => {
+    const mutationOptions: UseMutationOptions<DeleteRelationshipTypeResponse, DeleteRelationshipTypeError, Options<DeleteRelationshipTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteRelationshipType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Relationship Type
+ */
+export const updateRelationshipTypeMutation = (options?: Partial<Options<UpdateRelationshipTypeData>>): UseMutationOptions<UpdateRelationshipTypeResponse, UpdateRelationshipTypeError, Options<UpdateRelationshipTypeData>> => {
+    const mutationOptions: UseMutationOptions<UpdateRelationshipTypeResponse, UpdateRelationshipTypeError, Options<UpdateRelationshipTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateRelationshipType({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

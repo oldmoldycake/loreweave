@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, GetEntityData, GetEntityErrors, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses } from './types.gen';
+import type { BatchUpdateEntitiesData, BatchUpdateEntitiesErrors, BatchUpdateEntitiesResponses, CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateEntityTypeData, CreateEntityTypeErrors, CreateEntityTypeResponses, CreateFieldDefinitionData, CreateFieldDefinitionErrors, CreateFieldDefinitionResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteEntityTypeData, DeleteEntityTypeErrors, DeleteEntityTypeResponses, DeleteFieldDefinitionData, DeleteFieldDefinitionErrors, DeleteFieldDefinitionResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelationshipTypeData, DeleteRelationshipTypeErrors, DeleteRelationshipTypeResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, DuplicateEntityData, DuplicateEntityErrors, DuplicateEntityResponses, DuplicateEntityTypeData, DuplicateEntityTypeErrors, DuplicateEntityTypeResponses, GetEntityBacklinksData, GetEntityBacklinksErrors, GetEntityBacklinksResponses, GetEntityData, GetEntityErrors, GetEntityLinksData, GetEntityLinksErrors, GetEntityLinksResponses, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListFieldDefinitionsData, ListFieldDefinitionsErrors, ListFieldDefinitionsResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateEntityTypeData, UpdateEntityTypeErrors, UpdateEntityTypeResponses, UpdateFieldDefinitionData, UpdateFieldDefinitionErrors, UpdateFieldDefinitionResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelationshipTypeData, UpdateRelationshipTypeErrors, UpdateRelationshipTypeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -88,6 +88,118 @@ export const getWorld = <ThrowOnError extends boolean = false>(options: Options<
  * List Entity Types
  */
 export const listEntityTypes = <ThrowOnError extends boolean = false>(options: Options<ListEntityTypesData, ThrowOnError>): RequestResult<ListEntityTypesResponses, ListEntityTypesErrors, ThrowOnError> => (options.client ?? client).get<ListEntityTypesResponses, ListEntityTypesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types', ...options });
+
+/**
+ * Create Entity Type
+ */
+export const createEntityType = <ThrowOnError extends boolean = false>(options: Options<CreateEntityTypeData, ThrowOnError>): RequestResult<CreateEntityTypeResponses, CreateEntityTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateEntityTypeResponses, CreateEntityTypeErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Entity Type
+ */
+export const deleteEntityType = <ThrowOnError extends boolean = false>(options: Options<DeleteEntityTypeData, ThrowOnError>): RequestResult<DeleteEntityTypeResponses, DeleteEntityTypeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteEntityTypeResponses, DeleteEntityTypeErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types/{type_id}', ...options });
+
+/**
+ * Update Entity Type
+ */
+export const updateEntityType = <ThrowOnError extends boolean = false>(options: Options<UpdateEntityTypeData, ThrowOnError>): RequestResult<UpdateEntityTypeResponses, UpdateEntityTypeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateEntityTypeResponses, UpdateEntityTypeErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/types/{type_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Field Definitions
+ */
+export const listFieldDefinitions = <ThrowOnError extends boolean = false>(options: Options<ListFieldDefinitionsData, ThrowOnError>): RequestResult<ListFieldDefinitionsResponses, ListFieldDefinitionsErrors, ThrowOnError> => (options.client ?? client).get<ListFieldDefinitionsResponses, ListFieldDefinitionsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types/{type_id}/fields', ...options });
+
+/**
+ * Create Field Definition
+ */
+export const createFieldDefinition = <ThrowOnError extends boolean = false>(options: Options<CreateFieldDefinitionData, ThrowOnError>): RequestResult<CreateFieldDefinitionResponses, CreateFieldDefinitionErrors, ThrowOnError> => (options.client ?? client).post<CreateFieldDefinitionResponses, CreateFieldDefinitionErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Field Definition
+ *
+ * Always allowed, even when entities hold values for this definition:
+ * those become orphaned keys, ignored and stripped from every read; the
+ * stored JSONB is never rewritten.
+ */
+export const deleteFieldDefinition = <ThrowOnError extends boolean = false>(options: Options<DeleteFieldDefinitionData, ThrowOnError>): RequestResult<DeleteFieldDefinitionResponses, DeleteFieldDefinitionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteFieldDefinitionResponses, DeleteFieldDefinitionErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types/{type_id}/fields/{field_id}', ...options });
+
+/**
+ * Update Field Definition
+ */
+export const updateFieldDefinition = <ThrowOnError extends boolean = false>(options: Options<UpdateFieldDefinitionData, ThrowOnError>): RequestResult<UpdateFieldDefinitionResponses, UpdateFieldDefinitionErrors, ThrowOnError> => (options.client ?? client).patch<UpdateFieldDefinitionResponses, UpdateFieldDefinitionErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields/{field_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Batch Update Entities
+ *
+ * One transaction, all-or-nothing: the session commits exactly once at
+ * the end; any error before that leaves the batch unapplied.
+ */
+export const batchUpdateEntities = <ThrowOnError extends boolean = false>(options: Options<BatchUpdateEntitiesData, ThrowOnError>): RequestResult<BatchUpdateEntitiesResponses, BatchUpdateEntitiesErrors, ThrowOnError> => (options.client ?? client).post<BatchUpdateEntitiesResponses, BatchUpdateEntitiesErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/entities/batch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Duplicate Entity
+ *
+ * Use an entity as a template: copies content, custom-field values and
+ * tags — never relationships (a copy has its own social life).
+ */
+export const duplicateEntity = <ThrowOnError extends boolean = false>(options: Options<DuplicateEntityData, ThrowOnError>): RequestResult<DuplicateEntityResponses, DuplicateEntityErrors, ThrowOnError> => (options.client ?? client).post<DuplicateEntityResponses, DuplicateEntityErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/duplicate', ...options });
+
+/**
+ * Duplicate Entity Type
+ *
+ * Copy a type and all its field definitions; the copy is never builtin.
+ */
+export const duplicateEntityType = <ThrowOnError extends boolean = false>(options: Options<DuplicateEntityTypeData, ThrowOnError>): RequestResult<DuplicateEntityTypeResponses, DuplicateEntityTypeErrors, ThrowOnError> => (options.client ?? client).post<DuplicateEntityTypeResponses, DuplicateEntityTypeErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/types/{type_id}/duplicate', ...options });
+
+/**
+ * Get Entity Links
+ *
+ * What this entity's prose points at — the derived wiki-link layer,
+ * deliberately separate from explicit relationships.
+ */
+export const getEntityLinks = <ThrowOnError extends boolean = false>(options: Options<GetEntityLinksData, ThrowOnError>): RequestResult<GetEntityLinksResponses, GetEntityLinksErrors, ThrowOnError> => (options.client ?? client).get<GetEntityLinksResponses, GetEntityLinksErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/links', ...options });
+
+/**
+ * Get Entity Backlinks
+ *
+ * 'Referenced by' — entities whose prose wiki-links to this one.
+ */
+export const getEntityBacklinks = <ThrowOnError extends boolean = false>(options: Options<GetEntityBacklinksData, ThrowOnError>): RequestResult<GetEntityBacklinksResponses, GetEntityBacklinksErrors, ThrowOnError> => (options.client ?? client).get<GetEntityBacklinksResponses, GetEntityBacklinksErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/backlinks', ...options });
 
 /**
  * List Entities
@@ -177,6 +289,23 @@ export const listRelationshipTypes = <ThrowOnError extends boolean = false>(opti
  */
 export const createRelationshipType = <ThrowOnError extends boolean = false>(options: Options<CreateRelationshipTypeData, ThrowOnError>): RequestResult<CreateRelationshipTypeResponses, CreateRelationshipTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateRelationshipTypeResponses, CreateRelationshipTypeErrors, ThrowOnError>({
     url: '/api/worlds/{world_id}/relationships/types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Relationship Type
+ */
+export const deleteRelationshipType = <ThrowOnError extends boolean = false>(options: Options<DeleteRelationshipTypeData, ThrowOnError>): RequestResult<DeleteRelationshipTypeResponses, DeleteRelationshipTypeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelationshipTypeResponses, DeleteRelationshipTypeErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/relationships/types/{type_id}', ...options });
+
+/**
+ * Update Relationship Type
+ */
+export const updateRelationshipType = <ThrowOnError extends boolean = false>(options: Options<UpdateRelationshipTypeData, ThrowOnError>): RequestResult<UpdateRelationshipTypeResponses, UpdateRelationshipTypeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelationshipTypeResponses, UpdateRelationshipTypeErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/relationships/types/{type_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
