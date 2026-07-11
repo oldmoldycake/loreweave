@@ -7,7 +7,7 @@ define yourself. Entities are tied together through typed relationships, so you
 can visually navigate the webs of your world: everyone who shares a hometown,
 the full network of alliances around one character, and more.
 
-> **Status:** v0.2 — entities, tags, dev notes, and world-scoped full-text search.
+> **Status:** v0.3 — typed relationships between entities and an interactive world graph.
 
 ## Quickstart (docker compose)
 
