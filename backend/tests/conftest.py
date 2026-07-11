@@ -25,6 +25,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 APP_TABLES = [
     "users", "sessions", "worlds", "world_members",
     "entity_types", "entities", "tags", "entity_tags",
+    "relationship_types", "relationships", "relationship_tags",
 ]
 
 

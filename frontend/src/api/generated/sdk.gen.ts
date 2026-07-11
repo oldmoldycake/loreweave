@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, GetEntityData, GetEntityErrors, GetEntityResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses } from './types.gen';
+import type { CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, GetEntityData, GetEntityErrors, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -166,3 +166,64 @@ export const setEntityTags = <ThrowOnError extends boolean = false>(options: Opt
  * Search World
  */
 export const searchWorld = <ThrowOnError extends boolean = false>(options: Options<SearchWorldData, ThrowOnError>): RequestResult<SearchWorldResponses, SearchWorldErrors, ThrowOnError> => (options.client ?? client).get<SearchWorldResponses, SearchWorldErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/search', ...options });
+
+/**
+ * List Relationship Types
+ */
+export const listRelationshipTypes = <ThrowOnError extends boolean = false>(options: Options<ListRelationshipTypesData, ThrowOnError>): RequestResult<ListRelationshipTypesResponses, ListRelationshipTypesErrors, ThrowOnError> => (options.client ?? client).get<ListRelationshipTypesResponses, ListRelationshipTypesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/relationships/types', ...options });
+
+/**
+ * Create Relationship Type
+ */
+export const createRelationshipType = <ThrowOnError extends boolean = false>(options: Options<CreateRelationshipTypeData, ThrowOnError>): RequestResult<CreateRelationshipTypeResponses, CreateRelationshipTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateRelationshipTypeResponses, CreateRelationshipTypeErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/relationships/types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Relationships
+ */
+export const listRelationships = <ThrowOnError extends boolean = false>(options: Options<ListRelationshipsData, ThrowOnError>): RequestResult<ListRelationshipsResponses, ListRelationshipsErrors, ThrowOnError> => (options.client ?? client).get<ListRelationshipsResponses, ListRelationshipsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/relationships', ...options });
+
+/**
+ * Create Relationship
+ */
+export const createRelationship = <ThrowOnError extends boolean = false>(options: Options<CreateRelationshipData, ThrowOnError>): RequestResult<CreateRelationshipResponses, CreateRelationshipErrors, ThrowOnError> => (options.client ?? client).post<CreateRelationshipResponses, CreateRelationshipErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/relationships',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Relationship
+ */
+export const deleteRelationship = <ThrowOnError extends boolean = false>(options: Options<DeleteRelationshipData, ThrowOnError>): RequestResult<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/relationships/{relationship_id}', ...options });
+
+/**
+ * Get Relationship
+ */
+export const getRelationship = <ThrowOnError extends boolean = false>(options: Options<GetRelationshipData, ThrowOnError>): RequestResult<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError> => (options.client ?? client).get<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/relationships/{relationship_id}', ...options });
+
+/**
+ * Update Relationship
+ */
+export const updateRelationship = <ThrowOnError extends boolean = false>(options: Options<UpdateRelationshipData, ThrowOnError>): RequestResult<UpdateRelationshipResponses, UpdateRelationshipErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelationshipResponses, UpdateRelationshipErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/relationships/{relationship_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Graph
+ */
+export const getGraph = <ThrowOnError extends boolean = false>(options: Options<GetGraphData, ThrowOnError>): RequestResult<GetGraphResponses, GetGraphErrors, ThrowOnError> => (options.client ?? client).get<GetGraphResponses, GetGraphErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/graph', ...options });

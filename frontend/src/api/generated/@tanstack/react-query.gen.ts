@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createEntity, createTag, createWorld, deleteEntity, deleteTag, getEntity, getWorld, healthz, listEntities, listEntityTypes, listTags, listWorlds, login, logout, me, type Options, readyz, register, searchWorld, setEntityTags, updateEntity } from '../sdk.gen';
-import type { CreateEntityData, CreateEntityError, CreateEntityResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, GetEntityData, GetEntityError, GetEntityResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse } from '../types.gen';
+import { createEntity, createRelationship, createRelationshipType, createTag, createWorld, deleteEntity, deleteRelationship, deleteTag, getEntity, getGraph, getRelationship, getWorld, healthz, listEntities, listEntityTypes, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, type Options, readyz, register, searchWorld, setEntityTags, updateEntity, updateRelationship } from '../sdk.gen';
+import type { CreateEntityData, CreateEntityError, CreateEntityResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, GetEntityData, GetEntityError, GetEntityResponse, GetGraphData, GetGraphError, GetGraphResponse, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -446,4 +446,174 @@ export const searchWorldOptions = (options: Options<SearchWorldData>) => queryOp
         return data;
     },
     queryKey: searchWorldQueryKey(options)
+});
+
+export const listRelationshipTypesQueryKey = (options: Options<ListRelationshipTypesData>) => createQueryKey('listRelationshipTypes', options);
+
+/**
+ * List Relationship Types
+ */
+export const listRelationshipTypesOptions = (options: Options<ListRelationshipTypesData>) => queryOptions<ListRelationshipTypesResponse, ListRelationshipTypesError, ListRelationshipTypesResponse, ReturnType<typeof listRelationshipTypesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listRelationshipTypes({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listRelationshipTypesQueryKey(options)
+});
+
+/**
+ * Create Relationship Type
+ */
+export const createRelationshipTypeMutation = (options?: Partial<Options<CreateRelationshipTypeData>>): UseMutationOptions<CreateRelationshipTypeResponse, CreateRelationshipTypeError, Options<CreateRelationshipTypeData>> => {
+    const mutationOptions: UseMutationOptions<CreateRelationshipTypeResponse, CreateRelationshipTypeError, Options<CreateRelationshipTypeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createRelationshipType({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listRelationshipsQueryKey = (options: Options<ListRelationshipsData>) => createQueryKey('listRelationships', options);
+
+/**
+ * List Relationships
+ */
+export const listRelationshipsOptions = (options: Options<ListRelationshipsData>) => queryOptions<ListRelationshipsResponse, ListRelationshipsError, ListRelationshipsResponse, ReturnType<typeof listRelationshipsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listRelationships({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listRelationshipsQueryKey(options)
+});
+
+export const listRelationshipsInfiniteQueryKey = (options: Options<ListRelationshipsData>): QueryKey<Options<ListRelationshipsData>> => createQueryKey('listRelationships', options, true);
+
+/**
+ * List Relationships
+ */
+export const listRelationshipsInfiniteOptions = (options: Options<ListRelationshipsData>) => {
+    const opts = infiniteQueryOptions<ListRelationshipsResponse, ListRelationshipsError, InfiniteData<ListRelationshipsResponse>, QueryKey<Options<ListRelationshipsData>>, number | Pick<QueryKey<Options<ListRelationshipsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ListRelationshipsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    offset: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await listRelationships({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listRelationshipsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Create Relationship
+ */
+export const createRelationshipMutation = (options?: Partial<Options<CreateRelationshipData>>): UseMutationOptions<CreateRelationshipResponse, CreateRelationshipError, Options<CreateRelationshipData>> => {
+    const mutationOptions: UseMutationOptions<CreateRelationshipResponse, CreateRelationshipError, Options<CreateRelationshipData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createRelationship({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Relationship
+ */
+export const deleteRelationshipMutation = (options?: Partial<Options<DeleteRelationshipData>>): UseMutationOptions<DeleteRelationshipResponse, DeleteRelationshipError, Options<DeleteRelationshipData>> => {
+    const mutationOptions: UseMutationOptions<DeleteRelationshipResponse, DeleteRelationshipError, Options<DeleteRelationshipData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteRelationship({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getRelationshipQueryKey = (options: Options<GetRelationshipData>) => createQueryKey('getRelationship', options);
+
+/**
+ * Get Relationship
+ */
+export const getRelationshipOptions = (options: Options<GetRelationshipData>) => queryOptions<GetRelationshipResponse, GetRelationshipError, GetRelationshipResponse, ReturnType<typeof getRelationshipQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRelationship({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRelationshipQueryKey(options)
+});
+
+/**
+ * Update Relationship
+ */
+export const updateRelationshipMutation = (options?: Partial<Options<UpdateRelationshipData>>): UseMutationOptions<UpdateRelationshipResponse, UpdateRelationshipError, Options<UpdateRelationshipData>> => {
+    const mutationOptions: UseMutationOptions<UpdateRelationshipResponse, UpdateRelationshipError, Options<UpdateRelationshipData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateRelationship({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getGraphQueryKey = (options: Options<GetGraphData>) => createQueryKey('getGraph', options);
+
+/**
+ * Get Graph
+ */
+export const getGraphOptions = (options: Options<GetGraphData>) => queryOptions<GetGraphResponse, GetGraphError, GetGraphResponse, ReturnType<typeof getGraphQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getGraph({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getGraphQueryKey(options)
 });

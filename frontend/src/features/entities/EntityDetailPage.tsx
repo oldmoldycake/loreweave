@@ -12,6 +12,7 @@ import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { typeBadgeStyle } from './typeStyles'
 import TagPicker from './TagPicker'
+import RelationshipsSection from '../relationships/RelationshipsSection'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -59,6 +60,9 @@ export default function EntityDetailPage() {
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
+          <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
+            <Button variant="ghost">View graph</Button>
+          </Link>
           <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
             <Button variant="ghost">Edit</Button>
           </Link>
@@ -77,6 +81,10 @@ export default function EntityDetailPage() {
 
       <section data-slot="tags">
         <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags} />
+      </section>
+
+      <section data-slot="relationships">
+        <RelationshipsSection worldId={worldId!} entityId={entityId!} />
       </section>
 
       {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
