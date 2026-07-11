@@ -36,6 +36,7 @@ export default function RelationshipDetailFields({
   const dateField = (key: keyof RelationshipDates, label: string) => (
     <input
       aria-label={label}
+      inputMode="numeric"
       className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-xs"
       value={dates[key]}
       onChange={(e) => onDatesChange({ ...dates, [key]: e.target.value })}
@@ -60,6 +61,7 @@ export default function RelationshipDetailFields({
       <div className="flex gap-2">
         <input
           aria-label="weight"
+          inputMode="numeric"
           className="w-20 rounded border border-stone-300 px-2 py-1 text-sm"
           placeholder="weight"
           value={weight}
