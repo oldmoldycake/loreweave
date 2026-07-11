@@ -11,6 +11,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { typeBadgeStyle } from './typeStyles'
+import TagPicker from './TagPicker'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -74,12 +75,8 @@ export default function EntityDetailPage() {
         </div>
       </div>
 
-      <section data-slot="tags" className="flex flex-wrap gap-1.5">
-        {entity.data.tags.map((t) => (
-          <span key={t.id} className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
-            #{t.name}
-          </span>
-        ))}
+      <section data-slot="tags">
+        <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags} />
       </section>
 
       {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
