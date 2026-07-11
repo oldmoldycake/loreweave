@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api import api_router
@@ -30,6 +31,20 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
         docs_url="/api/docs",
     )
+
+    @app.middleware("http")
+    async def csrf_protect(request: Request, call_next):
+        # Cookie auth + SameSite=Lax covers top-level navigation; requiring a
+        # custom header on mutations blocks cross-site form posts entirely.
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not request.headers.get(
+            "x-requested-with"
+        ):
+            return JSONResponse(
+                {"detail": "Missing X-Requested-With header"},
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        return await call_next(request)
+
     app.include_router(api_router, prefix="/api")
     return app
 
