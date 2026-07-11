@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import {
   listEntitiesOptions,
   listEntityTypesOptions,
+  listTagsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText } from '../../components/ui'
@@ -15,6 +16,7 @@ export default function EntityBrowserPage() {
   const [tagNames, setTagNames] = useState<string[]>([])
 
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
+  const tags = useQuery(listTagsOptions({ path: { world_id: worldId! } }))
   const entities = useQuery(
     listEntitiesOptions({
       path: { world_id: worldId! },
@@ -48,7 +50,28 @@ export default function EntityBrowserPage() {
           </button>
         ))}
         {types.isError && <ErrorText>Could not load entity types</ErrorText>}
-        {/* Task 6 mounts tag filter chips here via setTagNames */}
+        {(tags.data ?? [])
+          .filter((t) => t.entity_count > 0)
+          .map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() =>
+                setTagNames(
+                  tagNames.includes(t.name)
+                    ? tagNames.filter((n) => n !== t.name)
+                    : [...tagNames, t.name],
+                )
+              }
+              className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                tagNames.includes(t.name)
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
+                  : 'border-stone-200 text-stone-500 hover:border-stone-300'
+              }`}
+            >
+              #{t.name}
+            </button>
+          ))}
         {tagNames.length > 0 && (
           <button
             type="button"
