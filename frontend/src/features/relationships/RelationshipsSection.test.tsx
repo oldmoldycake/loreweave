@@ -135,6 +135,42 @@ describe('RelationshipsSection', () => {
     expect(body.note).toBe('met at Bag End')
   })
 
+  it('blocks add-submit and shows an error on a non-numeric weight, without calling the API', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
+    await userEvent.selectOptions(
+      screen.getByLabelText(/label/i),
+      screen.getByRole('option', { name: 'born in' }),
+    )
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+    await userEvent.click(screen.getByRole('button', { name: /dates, note, weight, tags/i }))
+    await userEvent.type(screen.getByLabelText('weight'), 'abc')
+    await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
+
+    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'POST'),
+    ).toBe(false)
+  })
+
+  it('blocks edit-submit and shows an error on a non-numeric year, without calling the API', async () => {
+    const fetchMock = stubApi({ rels: [REL('r1', 'rt-born', FRODO, SHIRE)] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    await userEvent.click(screen.getByRole('button', { name: /edit relationship/i }))
+    await userEvent.type(screen.getByLabelText('start year'), 'abc')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'PATCH'),
+    ).toBe(false)
+  })
+
   it('surfaces duplicate-link 409s', async () => {
     vi.stubGlobal('fetch', stubApi({ createStatus: 409 }))
     renderSection()

@@ -1,4 +1,5 @@
 import type { EntityRef, RelationshipOut, RelationshipTypeOut } from '../../api/generated/types.gen'
+import type { RelationshipDates } from './RelationshipDetailFields'
 
 export type LabelOption = {
   typeId: string
@@ -45,4 +46,18 @@ export function fmtDateRange(rel: RelationshipOut): string {
   if (start) return `from ${start}`
   if (end) return `until ${end}`
   return ''
+}
+
+export const NUMERIC_FIELD_ERROR = 'Dates and weight must be numbers'
+
+/**
+ * True if every date part and the weight are either blank (unset) or parse
+ * as a real number. A typo like "abc" parses to NaN, which JSON.stringify
+ * turns into null — an explicit null on PATCH clears the saved value, so
+ * callers must check this before submitting rather than trusting Number().
+ */
+export function numericFieldsAreValid(dates: RelationshipDates, weight: string): boolean {
+  return [dates.sy, dates.sm, dates.sd, dates.ey, dates.em, dates.ed, weight].every(
+    (v) => v.trim() === '' || !Number.isNaN(Number(v)),
+  )
 }

@@ -8,7 +8,7 @@ import {
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
-import { labelOptions } from './labels'
+import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
 
 const toInt = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
@@ -34,6 +34,7 @@ export default function AddRelationshipForm({
   const [weight, setWeight] = useState('')
   const [tags, setTags] = useState('')
   const [dates, setDates] = useState({ sy: '', sm: '', sd: '', ey: '', em: '', ed: '' })
+  const [formError, setFormError] = useState<string | null>(null)
 
   const results = useQuery({
     ...searchWorldOptions({ path: { world_id: worldId }, query: { q: search } }),
@@ -53,6 +54,11 @@ export default function AddRelationshipForm({
   const submit = () => {
     const opt = options[Number(optionIdx)]
     if (!opt || !picked || create.isPending) return
+    if (!numericFieldsAreValid(dates, weight)) {
+      setFormError(NUMERIC_FIELD_ERROR)
+      return
+    }
+    setFormError(null)
     create.mutate({
       path: { world_id: worldId },
       body: {
@@ -153,7 +159,8 @@ export default function AddRelationshipForm({
         </Button>
       </div>
       <ErrorText>
-        {create.isError ? errorDetail(create.error, 'Could not add relationship') : null}
+        {formError ??
+          (create.isError ? errorDetail(create.error, 'Could not add relationship') : null)}
       </ErrorText>
     </div>
   )

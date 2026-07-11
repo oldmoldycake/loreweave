@@ -12,7 +12,13 @@ import type { RelationshipOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import AddRelationshipForm from './AddRelationshipForm'
-import { fmtDateRange, otherEnd, relationshipLabel } from './labels'
+import {
+  fmtDateRange,
+  NUMERIC_FIELD_ERROR,
+  numericFieldsAreValid,
+  otherEnd,
+  relationshipLabel,
+} from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
 
 export default function RelationshipsSection({
@@ -182,6 +188,7 @@ function EditRelationshipForm({
     em: rel.end_month == null ? '' : String(rel.end_month),
     ed: rel.end_day == null ? '' : String(rel.end_day),
   })
+  const [formError, setFormError] = useState<string | null>(null)
 
   const update = useMutation({
     ...updateRelationshipMutation(),
@@ -196,7 +203,12 @@ function EditRelationshipForm({
   // Dates and weight are nullable server-side: explicit null clears them.
   const toIntOrNull = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
-  const save = () =>
+  const save = () => {
+    if (!numericFieldsAreValid(dates, weight)) {
+      setFormError(NUMERIC_FIELD_ERROR)
+      return
+    }
+    setFormError(null)
     update.mutate({
       path: { world_id: worldId, relationship_id: rel.id },
       body: {
@@ -211,6 +223,7 @@ function EditRelationshipForm({
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
       },
     })
+  }
 
   return (
     <div className="mt-2 w-full space-y-2 rounded bg-stone-50 p-2">
@@ -233,7 +246,8 @@ function EditRelationshipForm({
         </Button>
       </div>
       <ErrorText>
-        {update.isError ? errorDetail(update.error, 'Could not update relationship') : null}
+        {formError ??
+          (update.isError ? errorDetail(update.error, 'Could not update relationship') : null)}
       </ErrorText>
     </div>
   )
