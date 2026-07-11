@@ -14,15 +14,6 @@ def normalize_tag_name(raw: str) -> str:
     return name
 
 
-# TODO(merge): dedupe with services.entities.get_entity_in_world
-async def _get_entity_in_world(
-    db: AsyncSession, world_id: uuid.UUID, entity_id: uuid.UUID
-) -> Entity | None:
-    return await db.scalar(
-        select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
-    )
-
-
 async def get_or_create_tags(
     db: AsyncSession, world_id: uuid.UUID, names: list[str]
 ) -> list[Tag]:

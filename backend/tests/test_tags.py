@@ -1,51 +1,15 @@
-import uuid as uuidlib
-
 import httpx
-import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from tests.conftest import TEST_DATABASE_URL
-
-ANA_USER = {
-    "email": "ana@example.com",
-    "password": "correct horse battery",
-    "display_name": "Ana",
-}
 
 
-# TODO(merge): move to conftest (Task 2 adds the shared version)
-@pytest.fixture
-async def world(client):
-    resp = await client.post("/api/auth/register", json=ANA_USER)
-    assert resp.status_code == 201
-    resp = await client.post("/api/worlds", json={"name": "Aria"})
+async def _person(client: httpx.AsyncClient, world: dict, name: str) -> dict:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    type_id = next(t["id"] for t in types if t["key"] == "person")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": type_id, "name": name},
+    )
     assert resp.status_code == 201
     return resp.json()
-
-
-# TODO(merge): replace with the API-based _person helper once Task 2 lands
-async def _person(client: httpx.AsyncClient, world: dict, name: str) -> dict:
-    engine = create_async_engine(TEST_DATABASE_URL)
-    eid = str(uuidlib.uuid4())
-    async with engine.begin() as conn:
-        type_id = (
-            await conn.execute(
-                text("SELECT id FROM entity_types WHERE world_id = :w AND key = 'person'"),
-                {"w": world["id"]},
-            )
-        ).scalar_one()
-        await conn.execute(
-            text(
-                "INSERT INTO entities (id, world_id, entity_type_id, name, slug, summary,"
-                " body, dev_notes, created_at, updated_at) VALUES (:id, :w, :t, :n,"
-                " :slug, '', '', '', now(), now())"
-            ),
-            {"id": eid, "w": world["id"], "t": type_id, "n": name,
-             "slug": name.lower().replace(" ", "-") + "-" + eid[:8]},
-        )
-    await engine.dispose()
-    return {"id": eid, "name": name}
 
 
 async def test_create_tag_normalizes_name(client, world) -> None:
@@ -77,7 +41,8 @@ async def test_set_entity_tags_creates_and_replaces(client, world) -> None:
     )
     assert sorted(t["name"] for t in resp.json()) == ["incomplete", "magic-user"]
 
-    # TODO(merge): also assert via GET /entities/{id} once Task 2 lands
+    detail = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}")).json()
+    assert sorted(t["name"] for t in detail["tags"]) == ["incomplete", "magic-user"]
 
 
 async def test_list_tags_with_counts(client, world) -> None:
@@ -93,7 +58,6 @@ async def test_list_tags_with_counts(client, world) -> None:
     assert hobbit["entity_count"] == 2
 
 
-@pytest.mark.skip(reason="TODO(merge): needs Task 2 list_entities tag filter")
 async def test_filter_entities_by_tags_is_and(client, world) -> None:
     frodo = await _person(client, world, "Frodo")
     sam = await _person(client, world, "Sam")
@@ -121,9 +85,10 @@ async def test_delete_tag_detaches_from_entities(client, world) -> None:
     resp = await client.delete(f"/api/worlds/{world['id']}/tags/{tags[0]['id']}")
     assert resp.status_code == 204
 
-    # TODO(merge): also assert via GET /entities/{id} once Task 2 lands
     tags_after = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
     assert len(tags_after) == 0
+    detail = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}")).json()
+    assert detail["tags"] == []
 
 
 async def test_tags_are_world_scoped(client, world) -> None:
