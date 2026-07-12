@@ -90,4 +90,10 @@ async def delete_entity_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
         )
     # Field definitions cascade with the type (FK ondelete=CASCADE).
     await db.delete(etype)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The type came into use concurrently"
+        ) from None

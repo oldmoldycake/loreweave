@@ -116,6 +116,16 @@ describe('TypeManagerPage', () => {
     ).toBe(false)
   })
 
+  it('refuses to save a whitespace-only icon', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    const icon = (await screen.findAllByLabelText('Icon'))[0]
+    await userEvent.clear(icon)
+    await userEvent.type(icon, '   ')
+    const save = await screen.findByRole('button', { name: /save type/i })
+    expect(save).toBeDisabled()
+  })
+
   it('surfaces delete 409s', async () => {
     vi.stubGlobal('fetch', stubApi({ deleteStatus: 409 }))
     vi.spyOn(window, 'confirm').mockReturnValue(true)

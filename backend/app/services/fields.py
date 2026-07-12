@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, FieldDefinition
 from app.services.entities import get_type_in_world
+from app.services.slugs import slugify_key
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -151,15 +152,10 @@ async def validate_custom_fields(
     return values
 
 
-def _slugify_key(label: str) -> str:
-    key = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
-    return key or "field"
-
-
 async def unique_field_key(
     db: AsyncSession, entity_type_id: uuid.UUID, label: str
 ) -> str:
-    base = _slugify_key(label)[:40]
+    base = slugify_key(label, "field")[:40]
     taken = set(
         (
             await db.scalars(
