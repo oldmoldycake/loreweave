@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { searchWorld } from '../../api/generated/sdk.gen'
 import {
   createEntityMutation,
   getEntityOptions,
@@ -12,6 +13,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
 import CustomFieldInputs from '../fields/CustomFieldInputs'
+import MarkdownEditor from '../editor/MarkdownEditor'
 import {
   defaultDraft,
   draftFromEntity,
@@ -34,7 +36,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   })
 
   const [typeId, setTypeId] = useState('')
-  const [name, setName] = useState('')
+  const [searchParams] = useSearchParams()
+  const [name, setName] = useState(
+    mode === 'create' ? (searchParams.get('name') ?? '') : '',
+  )
   const [summary, setSummary] = useState('')
   const [body, setBody] = useState('')
   const [devNotes, setDevNotes] = useState('')
@@ -82,6 +87,18 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const create = useMutation({ ...createEntityMutation(), onSuccess: (e) => afterSave(e.id) })
   const update = useMutation({ ...updateEntityMutation(), onSuccess: (e) => afterSave(e.id) })
   const active = mode === 'create' ? create : update
+
+  const searchNames = useCallback(
+    async (q: string) => {
+      const res = await searchWorld({
+        path: { world_id: worldId! },
+        query: { q },
+        throwOnError: true,
+      })
+      return res.data.map((r) => r.name)
+    },
+    [worldId],
+  )
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
@@ -154,14 +171,18 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             onChange={(id, value) => setFieldDraft((d) => ({ ...d, [id]: value }))}
           />
           <div>
-            <Label htmlFor="body">Body (markdown)</Label>
-            <textarea
-              id="body"
-              rows={12}
-              className="w-full rounded-md border border-stone-300 px-3 py-2 font-mono text-sm"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-            />
+            <span className="mb-1 block text-sm font-medium text-stone-700">Body (markdown)</span>
+            <div id="body">
+              <MarkdownEditor
+                value={body}
+                onChange={setBody}
+                search={searchNames}
+                ariaLabel="Body (markdown)"
+              />
+              <p className="mt-1 text-xs text-stone-400">
+                Type [[ to link another entity; [[Name|display]] shows custom text.
+              </p>
+            </div>
           </div>
           <div>
             <Label htmlFor="dev_notes">Dev notes (private, non-canon)</Label>

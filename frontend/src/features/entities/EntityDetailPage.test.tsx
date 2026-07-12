@@ -31,7 +31,10 @@ function stubApi() {
     if (url.includes('/entities/types')) return jsonResponse(TYPES)
     if (url.includes('/relationships/types')) return jsonResponse([])
     if (url.includes('/relationships')) return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
+    if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
+    if (url.includes('/backlinks')) return jsonResponse([])
     if (url.includes('/e-frodo')) return jsonResponse(FRODO)
+    if (url.includes('/e-copy')) return jsonResponse({ ...FRODO, id: 'e-copy', name: 'Frodo (copy)' })
     return jsonResponse([])
   })
 }

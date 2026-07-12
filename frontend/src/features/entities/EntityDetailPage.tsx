@@ -1,6 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   deleteEntityMutation,
@@ -16,6 +14,8 @@ import { Button, ErrorText } from '../../components/ui'
 import { typeBadgeStyle } from './typeStyles'
 import TagPicker from './TagPicker'
 import RelationshipsSection from '../relationships/RelationshipsSection'
+import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
+import BacklinksSection from '../wikilinks/BacklinksSection'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -125,8 +125,12 @@ export default function EntityDetailPage() {
       {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
 
       <article className="prose prose-stone max-w-none">
-        <Markdown remarkPlugins={[remarkGfm]}>{entity.data.body}</Markdown>
+        <WikiLinkMarkdown worldId={worldId!} entityId={entityId!}>
+          {entity.data.body}
+        </WikiLinkMarkdown>
       </article>
+
+      <BacklinksSection worldId={worldId!} entityId={entityId!} />
 
       {entity.data.dev_notes && (
         <aside className="rounded-md border border-amber-200 bg-amber-50 p-4">
