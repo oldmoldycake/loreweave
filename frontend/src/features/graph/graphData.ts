@@ -41,6 +41,7 @@ export function toElements(graph: GraphOut, opts: ElementsOptions) {
         hasMore: n.has_more,
       },
     }))
+  const typeByNode = new Map(graph.nodes.map((n) => [n.id, n.entity_type_id]))
   const edges = graph.edges
     .filter((e) => visible.has(e.source) && visible.has(e.target))
     .map((e) => ({
@@ -50,6 +51,7 @@ export function toElements(graph: GraphOut, opts: ElementsOptions) {
         target: e.target,
         label: e.label,
         directional: e.is_directional,
+        color: opts.colorFor(typeByNode.get(e.source) ?? ''),
       },
     }))
   return [...nodes, ...edges]
