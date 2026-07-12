@@ -24,7 +24,7 @@ export default function TypeManagerPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-ink">Types & fields</h1>
+        <h1 className="font-display text-2xl font-semibold text-ink">Types & fields</h1>
         <Link
           to={`/worlds/${worldId}/entities`}
           className="text-sm text-primary hover:underline"

@@ -71,7 +71,9 @@ async def create_invitation(
                     join_url=join_url,
                 )
             except Exception:
-                log.warning("invitation_email_failed", to=to, world=world_name)
+                log.warning(
+                    "invitation_email_failed", to=to, world=world_name, exc_info=True
+                )
 
         background.add_task(send_safely)
     return InvitationCreated(

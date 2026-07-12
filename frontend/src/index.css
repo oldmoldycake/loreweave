@@ -50,6 +50,7 @@
    Precedence: an explicit data-theme wins; otherwise the OS decides.
    CSS has no mixins — keep these two blocks BYTE-IDENTICAL. */
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --color-ground: #151b2e;
   --color-surface: #1c2440;
   --color-hairline: #2a3350;
@@ -67,6 +68,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --color-ground: #151b2e;
     --color-surface: #1c2440;
     --color-hairline: #2a3350;
@@ -85,6 +87,7 @@
 
 @layer base {
   html {
+    color-scheme: light;
     background-color: var(--color-ground);
     color: var(--color-ink);
   }

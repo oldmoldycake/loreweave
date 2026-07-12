@@ -24,7 +24,6 @@ const FCOSE_LAYOUT: FcoseLayoutOptions = { name: 'fcose', animate: true }
 const FALLBACK = {
   ink: '#23305a',
   inkFaint: '#8b8778',
-  hairline: '#d6d2c4',
 } as const
 
 function themeColor(name: string, fallback: string): string {
