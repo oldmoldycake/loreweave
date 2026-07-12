@@ -27,11 +27,15 @@ export default function WikiLinkMarkdown({
     getEntityLinksOptions({ path: { world_id: worldId, entity_id: entityId } }),
   )
   // Prose spellings match resolved entries case-insensitively (the server
-  // resolves that way and stores the target's current name).
+  // resolves that way and stores the target's current name). Normalize
+  // first so visually-identical names typed with different Unicode
+  // composition (e.g. NFC vs. NFD accents from different input sources)
+  // still compare equal.
+  const foldName = (name: string) => name.normalize('NFC').toLowerCase()
   const resolvedByName = useMemo(
     () =>
       new Map<string, EntityRef>(
-        (links.data?.resolved ?? []).map((r) => [r.name.toLowerCase(), r.entity]),
+        (links.data?.resolved ?? []).map((r) => [foldName(r.name), r.entity]),
       ),
     [links.data],
   )
@@ -41,15 +45,19 @@ export default function WikiLinkMarkdown({
       remarkPlugins={[remarkGfm]}
       urlTransform={urlTransform}
       components={{
-        a: ({ href, children: linkChildren }) => {
+        a: ({ href, children: linkChildren, ...rest }) => {
           const name = href ? wikilinkName(href) : null
-          if (name === null) return <a href={href}>{linkChildren}</a>
+          if (name === null) return (
+            <a href={href} {...rest}>
+              {linkChildren}
+            </a>
+          )
           // Resolved vs. unresolved styling shares the same display text, so
           // rendering a guess before the links query settles would flash the
           // wrong state (and race consumers awaiting the final href). Hold
           // off on the anchor — but not the rest of the body — until we know.
           if (links.isPending) return <>{linkChildren}</>
-          const entity = resolvedByName.get(name.toLowerCase())
+          const entity = resolvedByName.get(foldName(name))
           if (entity) {
             return (
               <Link

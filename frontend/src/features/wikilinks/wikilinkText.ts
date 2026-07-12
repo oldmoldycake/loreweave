@@ -18,8 +18,16 @@ export function preprocessWikilinks(markdown: string): string {
   })
 }
 
-/** The name inside a wikilink: href, or null for ordinary links. */
+/** The name inside a wikilink: href, or null for ordinary links. The editor
+ * is a raw text box, so a user can type/paste malformed percent-encoding
+ * directly (e.g. `[x](wikilink:%zz)`) bypassing the `[[ ]]` UI that always
+ * produces well-formed encoding — treat that as "not a wikilink" rather
+ * than letting `decodeURIComponent` throw and crash the render. */
 export function wikilinkName(href: string): string | null {
   if (!href.startsWith('wikilink:')) return null
-  return decodeURIComponent(href.slice('wikilink:'.length))
+  try {
+    return decodeURIComponent(href.slice('wikilink:'.length))
+  } catch {
+    return null
+  }
 }
