@@ -35,7 +35,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
 
   return (
     <Card>
-      <h2 className="mb-3 font-medium text-stone-900">Invitations</h2>
+      <h2 className="mb-3 font-display font-medium text-ink">Invitations</h2>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
@@ -61,7 +61,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
           <Label htmlFor="invite-role">Role</Label>
           <select
             id="invite-role"
-            className="rounded border border-stone-300 px-2 py-2 text-sm"
+            className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
             value={role}
             onChange={(e) => setRole(e.target.value as 'editor' | 'viewer')}
           >
@@ -77,8 +77,8 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
         {create.isError ? errorDetail(create.error, 'Could not create invitation') : null}
       </ErrorText>
       {created && (
-        <div className="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3">
-          <p className="text-xs font-semibold tracking-wide text-indigo-700 uppercase">
+        <div className="mt-3 rounded border border-primary/40 bg-primary/10 p-3">
+          <p className="text-xs font-semibold tracking-wide text-primary uppercase">
             Invitation link — shown only once
           </p>
           <div className="mt-1 flex gap-2">
@@ -102,7 +102,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
               {copied ? 'Copied' : 'Copy link'}
             </Button>
           </div>
-          <p className="mt-1 text-xs text-indigo-700">
+          <p className="mt-1 text-xs text-primary">
             {created.email_sent
               ? `An email invitation was also sent to ${created.email}.`
               : 'Email delivery is not configured — share this link yourself.'}
@@ -110,26 +110,34 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
         </div>
       )}
       <ul className="mt-4 space-y-1">
-        {(invitations.data ?? []).map((inv) => (
-          <li key={inv.id} className="flex items-center gap-2 text-sm text-stone-600">
-            <span>{inv.email}</span>
-            <span className="text-xs text-stone-400">
-              {inv.role} · expires {new Date(inv.expires_at).toLocaleDateString()}
-            </span>
-            <button
-              type="button"
-              className="ml-auto text-xs text-stone-400 hover:text-red-600"
-              disabled={revoke.isPending}
-              onClick={() =>
-                revoke.mutate({
-                  path: { world_id: worldId, invitation_id: inv.id },
-                })
-              }
+        {(invitations.data ?? []).map((inv) => {
+          const expired = new Date(inv.expires_at).getTime() < Date.now()
+          return (
+            <li
+              key={inv.id}
+              data-expired={expired ? 'true' : undefined}
+              className={`flex items-center gap-2 text-sm text-ink-muted ${expired ? 'opacity-50' : ''}`}
             >
-              Revoke {inv.email}
-            </button>
-          </li>
-        ))}
+              <span>{inv.email}</span>
+              <span className="text-xs text-ink-faint">
+                {inv.role} · {expired ? 'expired' : 'expires'}{' '}
+                {new Date(inv.expires_at).toLocaleDateString()}
+              </span>
+              <button
+                type="button"
+                className="ml-auto text-xs text-ink-faint hover:text-danger"
+                disabled={revoke.isPending}
+                onClick={() =>
+                  revoke.mutate({
+                    path: { world_id: worldId, invitation_id: inv.id },
+                  })
+                }
+              >
+                Revoke {inv.email}
+              </button>
+            </li>
+          )
+        })}
       </ul>
       <ErrorText>
         {revoke.isError ? errorDetail(revoke.error, 'Could not revoke invitation') : null}

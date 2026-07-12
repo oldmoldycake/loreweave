@@ -1,14 +1,32 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import api_router
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+
+log = structlog.get_logger()
+
+_DEV_SECRET = "dev-only-change-me"
+
+
+def warn_if_insecure_config(settings: Settings) -> bool:
+    """OIDC signs its state/nonce cookie with SECRET_KEY; the shipped dev
+    default makes that signature forgeable. Warn loudly at startup.
+    Returns True if a warning was emitted (unit-testable without an app)."""
+    if settings.oidc_enabled and settings.secret_key == _DEV_SECRET:
+        log.warning(
+            "secret_key_is_dev_default",
+            hint="Set SECRET_KEY before enabling OIDC — the OIDC state cookie is signed with it.",
+        )
+        return True
+    return False
 
 
 @asynccontextmanager
@@ -27,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
+    warn_if_insecure_config(settings)
 
     app = FastAPI(
         lifespan=lifespan,

@@ -19,41 +19,70 @@ cytoscape.use(fcose)
 
 const FCOSE_LAYOUT: FcoseLayoutOptions = { name: 'fcose', animate: true }
 
-const STYLE: cytoscape.CytoscapeOptions['style'] = [
-  {
-    selector: 'node',
-    style: {
-      label: 'data(name)',
-      'background-color': 'data(color)',
-      'font-size': '10px',
-      'text-valign': 'bottom',
-      'text-margin-y': 4,
+// jsdom (tests) can't resolve CSS custom properties from stylesheets, so
+// every read falls back to the light "linen" value of the same token.
+const FALLBACK = {
+  ink: '#23305a',
+  inkFaint: '#8b8778',
+} as const
+
+function themeColor(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+const GRAPH_FONT = "'Bricolage Grotesque Variable', ui-sans-serif, sans-serif"
+
+// Typed as StylesheetJsonBlock[] (not CytoscapeOptions['style'], which also
+// allows a Promise) so the same return value works both for the
+// cytoscape({ style }) constructor option and the cy.style(...) call below.
+function buildGraphStyle(): cytoscape.StylesheetJsonBlock[] {
+  const ink = themeColor('--color-ink', FALLBACK.ink)
+  const faint = themeColor('--color-ink-faint', FALLBACK.inkFaint)
+  return [
+    {
+      selector: 'node',
+      style: {
+        label: 'data(name)',
+        'background-color': 'data(color)',
+        color: ink,
+        'font-family': GRAPH_FONT,
+        'font-size': '10px',
+        'text-valign': 'bottom',
+        'text-margin-y': 4,
+      },
     },
-  },
-  {
-    selector: 'node[?hasMore]',
-    style: { 'border-width': 2, 'border-style': 'dashed', 'border-color': '#78716c' },
-  },
-  {
-    selector: 'node[?isRoot]',
-    style: { 'border-width': 3, 'border-style': 'solid', 'border-color': '#1c1917' },
-  },
-  {
-    selector: 'edge',
-    style: {
-      label: 'data(label)',
-      'curve-style': 'bezier',
-      width: 1.5,
-      'line-color': '#d6d3d1',
-      'font-size': '8px',
-      'text-rotation': 'autorotate',
+    {
+      selector: 'node[?hasMore]',
+      style: { 'border-width': 2, 'border-style': 'dashed', 'border-color': faint },
     },
-  },
-  {
-    selector: 'edge[?directional]',
-    style: { 'target-arrow-shape': 'triangle', 'target-arrow-color': '#d6d3d1' },
-  },
-]
+    {
+      selector: 'node[?isRoot]',
+      style: { 'border-width': 3, 'border-style': 'solid', 'border-color': ink },
+    },
+    {
+      selector: 'edge',
+      style: {
+        label: 'data(label)',
+        'curve-style': 'bezier',
+        width: 1.5,
+        // Threads: dashed, tinted by the source entity's type color.
+        'line-style': 'dashed',
+        'line-dash-pattern': [6, 4],
+        'line-color': 'data(color)',
+        'line-opacity': 0.7,
+        color: faint,
+        'font-family': GRAPH_FONT,
+        'font-size': '8px',
+        'text-rotation': 'autorotate',
+      },
+    },
+    {
+      selector: 'edge[?directional]',
+      style: { 'target-arrow-shape': 'triangle', 'target-arrow-color': 'data(color)' },
+    },
+  ]
+}
 
 export default function GraphPage() {
   const { worldId } = useParams()
@@ -117,7 +146,7 @@ export default function GraphPage() {
 
   const colorFor = useMemo(() => {
     const byId = new Map((entityTypes.data ?? []).map((t) => [t.id, t.color]))
-    return (typeId: string) => byId.get(typeId) ?? '#a8a29e'
+    return (typeId: string) => byId.get(typeId) ?? themeColor('--color-ink-faint', FALLBACK.inkFaint)
   }, [entityTypes.data])
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -125,7 +154,7 @@ export default function GraphPage() {
 
   useEffect(() => {
     if (!containerRef.current) return
-    const cy = cytoscape({ container: containerRef.current, style: STYLE })
+    const cy = cytoscape({ container: containerRef.current, style: buildGraphStyle() })
     cy.on('tap', 'node', (evt) => {
       const node = evt.target
       setSelected({ id: node.id(), name: node.data('name') })
@@ -143,6 +172,11 @@ export default function GraphPage() {
     if (!cy) return
     cy.elements().remove()
     if (!graph || !hasTypesSelected) return
+    // Re-tints on the next data render (expand/filter/depth change), not
+    // instantly on a theme toggle with a static graph on screen — there's
+    // no theme event bus this sprint, so the canvas just doesn't know a
+    // toggle happened until something else already redraws it.
+    cy.style(buildGraphStyle())
     cy.add(
       toElements(graph, {
         rootId: root,
@@ -174,14 +208,17 @@ export default function GraphPage() {
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)]">
-      <aside className="w-64 shrink-0 space-y-4 overflow-y-auto border-r border-stone-200 p-4">
+      <aside className="w-64 shrink-0 space-y-4 overflow-y-auto border-r border-hairline bg-ground p-4">
         <div>
-          <label htmlFor="graph-depth" className="mb-1 block text-xs font-semibold text-stone-500 uppercase">
+          <label
+            htmlFor="graph-depth"
+            className="mb-1 block font-display text-xs font-semibold text-ink-muted uppercase"
+          >
             Depth
           </label>
           <select
             id="graph-depth"
-            className="w-full rounded border border-stone-300 px-2 py-1 text-sm"
+            className="w-full rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
             value={String(depth)}
             onChange={(e) => setDepth(Number(e.target.value))}
           >
@@ -191,13 +228,14 @@ export default function GraphPage() {
           </select>
         </div>
         <fieldset>
-          <legend className="mb-1 text-xs font-semibold text-stone-500 uppercase">
+          <legend className="mb-1 font-display text-xs font-semibold text-ink-muted uppercase">
             Relationship types
           </legend>
           {(relTypes.data ?? []).map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm text-stone-700">
+            <label key={t.id} className="flex items-center gap-2 text-sm text-ink-muted">
               <input
                 type="checkbox"
+                className="accent-primary"
                 checked={activeKeys === null || activeKeys.has(t.key)}
                 onChange={() => toggleRelType(t.key)}
               />
@@ -206,13 +244,14 @@ export default function GraphPage() {
           ))}
         </fieldset>
         <fieldset>
-          <legend className="mb-1 text-xs font-semibold text-stone-500 uppercase">
+          <legend className="mb-1 font-display text-xs font-semibold text-ink-muted uppercase">
             Entity types
           </legend>
           {(entityTypes.data ?? []).map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm text-stone-700">
+            <label key={t.id} className="flex items-center gap-2 text-sm text-ink-muted">
               <input
                 type="checkbox"
+                className="accent-primary"
                 checked={!hiddenEntityTypes.has(t.id)}
                 onChange={() => toggleEntityType(t.id)}
               />
@@ -221,23 +260,23 @@ export default function GraphPage() {
           ))}
         </fieldset>
         {selected && (
-          <div className="rounded border border-stone-200 p-2">
-            <p className="text-sm font-medium text-stone-800">{selected.name}</p>
+          <div className="rounded border border-hairline p-2">
+            <p className="text-sm font-medium text-ink">{selected.name}</p>
             <Link
               to={`/worlds/${worldId}/entities/${selected.id}`}
-              className="text-sm text-indigo-700 hover:underline"
+              className="text-sm text-primary hover:underline"
             >
               Open entity
             </Link>
           </div>
         )}
-        <p className="text-xs text-stone-400">
+        <p className="text-xs text-ink-faint">
           Tap a dashed node to expand it. Tap any node to select it.
         </p>
       </aside>
       <main className="relative flex-1">
         {graph?.truncated && hasTypesSelected && (
-          <p className="absolute top-2 left-2 z-10 rounded bg-amber-50 px-2 py-1 text-xs text-amber-700">
+          <p className="absolute top-2 left-2 z-10 rounded bg-note-wash px-2 py-1 text-xs text-note-ink">
             Showing the first {graph.nodes.length} nodes — expand nodes to see more.
           </p>
         )}
@@ -252,12 +291,12 @@ export default function GraphPage() {
           </div>
         )}
         {!root && (
-          <p className="p-4 text-sm text-stone-400">
+          <p className="p-4 text-sm text-ink-faint">
             Open the graph from an entity to choose a starting point.
           </p>
         )}
         {root && !hasTypesSelected && (
-          <p className="p-4 text-sm text-stone-400">
+          <p className="p-4 text-sm text-ink-faint">
             No relationship types selected — pick at least one to draw the graph.
           </p>
         )}

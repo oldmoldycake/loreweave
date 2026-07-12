@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   deleteMediaMutation,
@@ -9,7 +9,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { MediaOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText, Label } from '../../components/ui'
+import { ErrorText, Label, SectionRule } from '../../components/ui'
 import { mediaFileUrl, mediaThumbUrl } from './urls'
 
 type UploadRole = 'portrait' | 'map' | 'gallery'
@@ -24,7 +24,6 @@ export default function EntityMediaSection({
   canEdit: boolean
 }) {
   const queryClient = useQueryClient()
-  const fileInput = useRef<HTMLInputElement>(null)
   const [role, setRole] = useState<UploadRole>('gallery')
 
   const media = useQuery({
@@ -67,20 +66,18 @@ export default function EntityMediaSection({
 
   return (
     <div className="space-y-3">
-      <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">
-        Media
-      </h2>
+      <SectionRule>Media</SectionRule>
       {media.isSuccess && items.length === 0 && (
-        <p className="text-sm text-stone-400">No media yet.</p>
+        <p className="text-sm text-ink-faint">No media yet.</p>
       )}
       {maps.map((m) => (
-        <figure key={m.id} className="rounded-lg border border-stone-200 bg-white p-2">
+        <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
           <img
             src={mediaFileUrl(worldId, m.id)}
             alt={m.filename}
-            className="w-full rounded-md"
+            className="w-full rounded"
           />
-          <figcaption className="mt-1 flex items-center gap-2 text-xs text-stone-500">
+          <figcaption className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
             {m.filename} · map
             {canEdit && (
               <MediaControls
@@ -105,7 +102,7 @@ export default function EntityMediaSection({
         {gallery.map((m) => (
           <figure key={m.id} className="space-y-1">
             {m.thumb_status === 'pending' ? (
-              <div className="flex aspect-square items-center justify-center rounded-md bg-stone-100 text-xs text-stone-400">
+              <div className="flex aspect-square items-center justify-center rounded bg-ink/10 text-xs text-ink-faint">
                 Processing…
               </div>
             ) : (
@@ -123,11 +120,11 @@ export default function EntityMediaSection({
                       : mediaFileUrl(worldId, m.id)
                   }
                   alt={m.filename}
-                  className="aspect-square w-full rounded-md object-cover"
+                  className="aspect-square w-full rounded object-cover"
                 />
               </a>
             )}
-            <figcaption className="flex items-center gap-1 text-xs text-stone-500">
+            <figcaption className="flex items-center gap-1 text-xs text-ink-muted">
               <span className="truncate">
                 {m.media_role === 'portrait' ? `${m.filename} · portrait` : m.filename}
               </span>
@@ -152,12 +149,12 @@ export default function EntityMediaSection({
         ))}
       </div>
       {canEdit && (
-        <div className="flex flex-wrap items-end gap-2 rounded-md bg-stone-50 p-3">
+        <div className="flex flex-wrap items-end gap-2 rounded bg-ink/5 p-3">
           <div>
             <Label htmlFor="media-role">Upload as</Label>
             <select
               id="media-role"
-              className="rounded border border-stone-300 px-2 py-2 text-sm"
+              className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
               value={role}
               onChange={(e) => setRole(e.target.value as UploadRole)}
             >
@@ -167,7 +164,6 @@ export default function EntityMediaSection({
             </select>
           </div>
           <input
-            ref={fileInput}
             type="file"
             aria-label="Upload image"
             accept="image/jpeg,image/png,image/webp,image/gif"
@@ -184,7 +180,7 @@ export default function EntityMediaSection({
             }}
           />
           {upload.isPending && (
-            <span className="text-sm text-stone-400">Uploading…</span>
+            <span className="text-sm text-ink-faint">Uploading…</span>
           )}
         </div>
       )}
@@ -210,7 +206,7 @@ function MediaControls({
     <span className="ml-auto flex shrink-0 items-center gap-1">
       <select
         aria-label={`role ${item.filename}`}
-        className="rounded border border-stone-200 px-1 py-0.5 text-xs"
+        className="rounded border border-hairline bg-ground px-1 py-0.5 text-xs text-ink"
         value={item.media_role}
         onChange={(e) => onRole(e.target.value as UploadRole)}
       >
@@ -221,7 +217,7 @@ function MediaControls({
       <button
         type="button"
         aria-label={`move ${item.filename} earlier`}
-        className="text-stone-300 hover:text-stone-600"
+        className="text-ink-faint hover:text-ink"
         onClick={onMoveEarlier}
       >
         ↑
@@ -229,7 +225,7 @@ function MediaControls({
       <button
         type="button"
         aria-label={`delete ${item.filename}`}
-        className="text-stone-300 hover:text-red-600"
+        className="text-ink-faint hover:text-danger"
         onClick={onDelete}
       >
         Delete {item.filename}

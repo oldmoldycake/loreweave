@@ -24,10 +24,10 @@ export default function TypeManagerPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-stone-900">Types & fields</h1>
+        <h1 className="font-display text-2xl font-semibold text-ink">Types & fields</h1>
         <Link
           to={`/worlds/${worldId}/entities`}
-          className="text-sm text-indigo-600 hover:underline"
+          className="text-sm text-primary hover:underline"
         >
           Back to entities
         </Link>
@@ -48,12 +48,12 @@ export default function TypeManagerPage() {
       ) : (
         <section className="space-y-2" aria-label="entity types">
           {(types.data ?? []).map((t) => (
-            <div key={t.id} className="flex items-center gap-2 rounded border border-stone-200 bg-white px-3 py-2">
+            <div key={t.id} className="flex items-center gap-2 rounded border border-hairline bg-surface px-3 py-2">
               <span className="h-4 w-4 rounded-full" style={{ backgroundColor: t.color }} aria-hidden />
-              <span className="text-sm text-stone-800">{t.name}</span>
+              <span className="text-sm text-ink">{t.name}</span>
             </div>
           ))}
-          <p className="text-xs text-stone-400">Viewers can browse types but not change them.</p>
+          <p className="text-xs text-ink-faint">Viewers can browse types but not change them.</p>
         </section>
       )}
     </div>
@@ -109,7 +109,7 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
           <input
             id={`type-color-${type.id}`}
             type="color"
-            className="h-9 w-14 cursor-pointer rounded border border-stone-300"
+            className="h-9 w-14 cursor-pointer rounded border border-hairline"
             value={color}
             onChange={(e) => setColor(e.target.value)}
           />
@@ -141,8 +141,7 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
         </Button>
         {!type.is_builtin && (
           <Button
-            variant="ghost"
-            className="text-red-600"
+            variant="danger"
             disabled={remove.isPending}
             onClick={() => {
               if (window.confirm(`Delete type "${type.name}"?`))
@@ -200,7 +199,7 @@ function NewTypeForm({ worldId }: { worldId: string }) {
           <input
             id="new-type-color"
             type="color"
-            className="h-9 w-14 cursor-pointer rounded border border-stone-300"
+            className="h-9 w-14 cursor-pointer rounded border border-hairline"
             value={color}
             onChange={(e) => setColor(e.target.value)}
           />

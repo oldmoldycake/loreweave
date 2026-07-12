@@ -11,8 +11,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText } from '../../components/ui'
-import { typeBadgeStyle } from './typeStyles'
+import { Badge, Button, ErrorText, Selvage } from '../../components/ui'
 import TagPicker from './TagPicker'
 import RelationshipsSection from '../relationships/RelationshipsSection'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
@@ -62,7 +61,7 @@ export default function EntityDetailPage() {
     },
   })
 
-  if (entity.isPending) return <p className="px-4 py-10 text-center text-sm text-stone-400">Loading…</p>
+  if (entity.isPending) return <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
   if (entity.isError)
     return (
       <div className="px-4 py-10 text-center">
@@ -84,22 +83,15 @@ export default function EntityDetailPage() {
                   : mediaFileUrl(worldId!, portrait.id)
               }
               alt={`${entity.data.name} portrait`}
-              className="h-24 w-24 shrink-0 rounded-lg border border-stone-200 object-cover"
+              className="h-24 w-24 shrink-0 rounded border border-hairline object-cover"
             />
           )}
-          <div>
-            <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
+          <Selvage color={type?.color ?? 'var(--color-hairline)'}>
+            <h1 className="font-display text-2xl font-semibold text-ink">{entity.data.name}</h1>
             <div className="mt-1 flex items-center gap-2">
-              {type && (
-                <span
-                  className="rounded-full px-2 py-0.5 text-xs font-medium"
-                  style={typeBadgeStyle(type.color)}
-                >
-                  {type.name}
-                </span>
-              )}
+              {type && <Badge color={type.color}>{type.name}</Badge>}
             </div>
-          </div>
+          </Selvage>
         </div>
         <div className="flex shrink-0 gap-2">
           <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
@@ -118,8 +110,7 @@ export default function EntityDetailPage() {
                 <Button variant="ghost">Edit</Button>
               </Link>
               <Button
-                variant="ghost"
-                className="text-red-600"
+                variant="danger"
                 onClick={() => {
                   if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
                     remove.mutate({ path })
@@ -140,7 +131,7 @@ export default function EntityDetailPage() {
             {(entity.data.tags ?? []).map((t) => (
               <span
                 key={t.id}
-                className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+                className="rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted"
               >
                 #{t.name}
               </span>
@@ -165,9 +156,11 @@ export default function EntityDetailPage() {
         <RelationshipsSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
       </section>
 
-      {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}
+      {entity.data.summary && (
+        <p className="font-prose text-lg text-ink-muted italic">{entity.data.summary}</p>
+      )}
 
-      <article className="prose prose-stone max-w-none">
+      <article className="prose prose-loom">
         <WikiLinkMarkdown worldId={worldId!} entityId={entityId!}>
           {entity.data.body}
         </WikiLinkMarkdown>
@@ -176,11 +169,11 @@ export default function EntityDetailPage() {
       <BacklinksSection worldId={worldId!} entityId={entityId!} />
 
       {entity.data.dev_notes && (
-        <aside className="rounded-md border border-amber-200 bg-amber-50 p-4">
-          <p className="mb-1 text-xs font-semibold tracking-wide text-amber-700 uppercase">
+        <aside className="rounded border border-note/50 bg-note-wash p-4">
+          <p className="mb-1 font-display text-xs font-semibold tracking-wide text-note-ink uppercase">
             Dev notes · private, non-canon
           </p>
-          <p className="text-sm whitespace-pre-wrap text-amber-900">{entity.data.dev_notes}</p>
+          <p className="text-sm whitespace-pre-wrap text-ink">{entity.data.dev_notes}</p>
         </aside>
       )}
     </div>

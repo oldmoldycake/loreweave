@@ -22,7 +22,7 @@ export default function CustomFieldInputs({
   if (definitions.length === 0) return null
   return (
     <fieldset className="space-y-4">
-      <legend className="mb-1 text-sm font-semibold tracking-wide text-stone-500 uppercase">
+      <legend className="mb-1 font-display text-sm font-semibold tracking-wide text-ink-muted uppercase">
         Fields
       </legend>
       {definitions.map((def) => (
@@ -72,7 +72,7 @@ function FieldInput({
           <textarea
             id={inputId}
             rows={4}
-            className="w-full rounded-md border border-stone-300 px-3 py-2 font-mono text-sm"
+            className="w-full rounded border border-hairline bg-ground px-3 py-2 font-mono text-sm text-ink"
             value={typeof value === 'string' ? value : ''}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -114,7 +114,7 @@ function FieldInput({
       )
     case 'boolean':
       return (
-        <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+        <label className="flex items-center gap-2 text-sm font-medium text-ink-muted">
           <input
             type="checkbox"
             aria-label={label}
@@ -142,7 +142,7 @@ function FieldInput({
           <Label htmlFor={inputId}>{label}</Label>
           <select
             id={inputId}
-            className="w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+            className="w-full rounded border border-hairline bg-ground px-3 py-2 text-sm text-ink"
             value={typeof value === 'string' ? value : ''}
             onChange={(e) => onChange(e.target.value)}
           >
@@ -159,10 +159,12 @@ function FieldInput({
       const picked = Array.isArray(value) ? value : []
       return (
         <fieldset>
-          <legend className="mb-1 block text-sm font-medium text-stone-700">{label}</legend>
+          <legend className="mb-1 block font-display text-sm font-medium text-ink-muted">
+            {label}
+          </legend>
           <div className="flex flex-wrap gap-3">
             {options.map((o) => (
-              <label key={o} className="flex items-center gap-1 text-sm text-stone-600">
+              <label key={o} className="flex items-center gap-1 text-sm text-ink-muted">
                 <input
                   type="checkbox"
                   aria-label={o}
@@ -222,12 +224,12 @@ function ReferencePicker({
 
   if (value) {
     return (
-      <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-sm text-indigo-700">
+      <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
         {picked.data?.name ?? '…'}
         <button
           type="button"
           aria-label="clear reference"
-          className="text-indigo-400 hover:text-indigo-700"
+          className="text-primary/60 hover:text-primary"
           onClick={() => onChange('')}
         >
           ×
@@ -249,7 +251,7 @@ function ReferencePicker({
             <button
               key={r.id}
               type="button"
-              className="rounded-full border border-stone-300 px-2 py-0.5 text-xs hover:bg-stone-100"
+              className="rounded-full border border-hairline px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 onChange(r.id)
                 setSearch('')

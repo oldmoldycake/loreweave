@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from 'react-router'
 import { logoutMutation } from './api/generated/@tanstack/react-query.gen'
 import { useMe } from './features/auth/useAuth'
 import { Button } from './components/ui'
+import ThemeToggle from './components/ThemeToggle'
 
 export default function AppLayout() {
   const navigate = useNavigate()
@@ -18,14 +19,15 @@ export default function AppLayout() {
   })
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      <header className="border-b border-stone-200 bg-white">
+    <div className="min-h-screen bg-ground">
+      <header className="border-b border-hairline bg-surface">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <Link to="/" className="font-semibold tracking-tight text-stone-900">
+          <Link to="/" className="font-display text-lg font-semibold tracking-tight text-ink">
             Loreweave
           </Link>
           <div className="flex items-center gap-3">
-            {me.data && <span className="text-sm text-stone-500">{me.data.display_name}</span>}
+            {me.data && <span className="text-sm text-ink-muted">{me.data.display_name}</span>}
+            <ThemeToggle />
             <Button variant="ghost" onClick={() => logout.mutate({})}>
               Log out
             </Button>

@@ -32,10 +32,10 @@ export default function RegisterPage() {
   const loginHref = next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
+    <div className="flex min-h-screen items-center justify-center bg-ground px-4">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-xl font-semibold text-stone-900">Create your account</h1>
-        <p className="mb-6 text-sm text-stone-500">Start weaving worlds</p>
+        <h1 className="mb-1 font-display text-xl font-semibold text-ink">Create your account</h1>
+        <p className="mb-6 text-sm text-ink-muted">Start weaving worlds</p>
         {showPasswordForm ? (
           <form
             className="space-y-4"
@@ -85,18 +85,18 @@ export default function RegisterPage() {
             </Button>
           </form>
         ) : (
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-ink-muted">
             Registration uses your identity provider.{' '}
-            <Link className="font-medium text-indigo-600 hover:underline" to={loginHref}>
+            <Link className="font-medium text-primary hover:underline" to={loginHref}>
               Log in
             </Link>{' '}
             to continue with SSO.
           </p>
         )}
         {showPasswordForm && (
-          <p className="mt-4 text-center text-sm text-stone-500">
+          <p className="mt-4 text-center text-sm text-ink-muted">
             Already have an account?{' '}
-            <Link className="font-medium text-indigo-600 hover:underline" to={loginHref}>
+            <Link className="font-medium text-primary hover:underline" to={loginHref}>
               Log in
             </Link>
           </p>

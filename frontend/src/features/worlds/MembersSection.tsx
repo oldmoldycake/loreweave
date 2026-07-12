@@ -26,35 +26,39 @@ export default function MembersSection({
       queryKey: listMembersQueryKey({ path: { world_id: worldId } }),
     })
   const changeRole = useMutation({ ...updateMemberRoleMutation(), onSuccess: invalidate })
-  const remove = useMutation({ ...removeMemberMutation(), onSuccess: invalidate })
-  const leave = useMutation({
+  const remove = useMutation({
     ...removeMemberMutation(),
-    onSuccess: () => {
-      queryClient.clear()
-      navigate('/')
+    onSuccess: (_data, variables) => {
+      if (variables.path.user_id === me.data?.id) {
+        // Leaving the world: local caches are all world-scoped garbage now.
+        queryClient.clear()
+        navigate('/')
+        return
+      }
+      invalidate()
     },
   })
-  const failed = [changeRole, remove, leave].find((m) => m.isError)
+  const failed = [changeRole, remove].find((m) => m.isError)
 
   return (
     <Card>
-      <h2 className="mb-3 font-medium text-stone-900">Members</h2>
+      <h2 className="mb-3 font-display font-medium text-ink">Members</h2>
       {members.isError && (
         <ErrorText>{errorDetail(members.error, 'Could not load members')}</ErrorText>
       )}
       <ul className="space-y-2">
         {(members.data ?? []).map((m) => (
           <li key={m.user_id} className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-stone-800">{m.display_name}</span>
-            <span className="text-xs text-stone-400">{m.email}</span>
+            <span className="text-sm font-medium text-ink">{m.display_name}</span>
+            <span className="text-xs text-ink-faint">{m.email}</span>
             {m.role === 'owner' ? (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              <span className="rounded-full bg-note-wash px-2 py-0.5 text-xs font-medium text-note-ink">
                 <span aria-hidden>♛</span> owner
               </span>
             ) : isOwner ? (
               <select
                 aria-label={`role ${m.display_name}`}
-                className="rounded border border-stone-300 px-2 py-1 text-xs"
+                className="rounded border border-hairline bg-ground px-2 py-1 text-xs text-ink"
                 value={m.role}
                 onChange={(e) =>
                   changeRole.mutate({
@@ -67,14 +71,14 @@ export default function MembersSection({
                 <option value="viewer">viewer</option>
               </select>
             ) : (
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted">
                 {m.role}
               </span>
             )}
             {isOwner && m.role !== 'owner' && (
               <button
                 type="button"
-                className="ml-auto text-xs text-stone-400 hover:text-red-600"
+                className="ml-auto text-xs text-ink-faint hover:text-danger"
                 onClick={() => {
                   if (window.confirm(`Remove ${m.display_name} from this world?`))
                     remove.mutate({ path: { world_id: worldId, user_id: m.user_id } })
@@ -85,12 +89,12 @@ export default function MembersSection({
             )}
             {!isOwner && me.data?.id === m.user_id && (
               <Button
-                variant="ghost"
-                className="ml-auto text-red-600"
-                disabled={leave.isPending}
+                variant="danger"
+                className="ml-auto"
+                disabled={remove.isPending}
                 onClick={() => {
                   if (window.confirm('Leave this world? You will lose access.'))
-                    leave.mutate({ path: { world_id: worldId, user_id: m.user_id } })
+                    remove.mutate({ path: { world_id: worldId, user_id: m.user_id } })
                 }}
               >
                 Leave world

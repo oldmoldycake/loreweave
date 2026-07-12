@@ -33,12 +33,12 @@ export default function FieldDefinitionsEditor({
   const remove = useMutation({ ...deleteFieldDefinitionMutation(), onSuccess: invalidate })
 
   return (
-    <div className="mt-4 space-y-3 border-t border-stone-100 pt-3">
+    <div className="mt-4 space-y-3 border-t border-hairline pt-3">
       {fields.isError && (
         <ErrorText>{errorDetail(fields.error, 'Could not load fields')}</ErrorText>
       )}
       {fields.isSuccess && fields.data.length === 0 && (
-        <p className="text-sm text-stone-400">No custom fields yet.</p>
+        <p className="text-sm text-ink-faint">No custom fields yet.</p>
       )}
       <ul className="space-y-2">
         {(fields.data ?? []).map((f) => (
@@ -83,18 +83,18 @@ function FieldRow({
   const dirty = label !== field.label || required !== field.required
 
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded border border-stone-100 px-2 py-1">
+    <li className="flex flex-wrap items-center gap-2 rounded border border-hairline px-2 py-1">
       <input
         aria-label={`label ${field.label}`}
-        className="rounded border border-stone-300 px-2 py-1 text-sm"
+        className="rounded border border-hairline px-2 py-1 text-sm"
         maxLength={100}
         value={label}
         onChange={(e) => setLabel(e.target.value)}
       />
-      <span className="text-xs text-stone-400">
+      <span className="text-xs text-ink-faint">
         {field.field_type} · {field.key}
       </span>
-      <label className="flex items-center gap-1 text-xs text-stone-500">
+      <label className="flex items-center gap-1 text-xs text-ink-faint">
         <input
           type="checkbox"
           aria-label={`required ${field.label}`}
@@ -119,7 +119,7 @@ function FieldRow({
       <button
         type="button"
         aria-label={`delete ${field.label}`}
-        className="ml-auto text-stone-300 hover:text-red-600"
+        className="ml-auto text-ink-faint hover:text-danger"
         onClick={onDelete}
       >
         Delete {field.label}
@@ -160,7 +160,7 @@ function NewFieldForm({
   })
 
   return (
-    <div className="space-y-2 rounded-md bg-stone-50 p-3">
+    <div className="space-y-2 rounded bg-ink/5 p-3">
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor={`new-field-${typeId}`}>New field label</Label>
@@ -175,7 +175,7 @@ function NewFieldForm({
           <Label htmlFor={`new-field-type-${typeId}`}>Field type</Label>
           <select
             id={`new-field-type-${typeId}`}
-            className="rounded border border-stone-300 px-2 py-2 text-sm"
+            className="rounded border border-hairline px-2 py-2 text-sm"
             value={fieldType}
             onChange={(e) => setFieldType(e.target.value as FieldTypeName)}
           >
@@ -201,7 +201,7 @@ function NewFieldForm({
             <Label htmlFor={`new-field-target-${typeId}`}>Target type (optional)</Label>
             <select
               id={`new-field-target-${typeId}`}
-              className="rounded border border-stone-300 px-2 py-2 text-sm"
+              className="rounded border border-hairline px-2 py-2 text-sm"
               value={targetTypeId}
               onChange={(e) => setTargetTypeId(e.target.value)}
             >
@@ -222,7 +222,7 @@ function NewFieldForm({
             onChange={(e) => setDefaultRaw(e.target.value)}
           />
         </div>
-        <label className="flex items-center gap-1 pb-2 text-xs text-stone-500">
+        <label className="flex items-center gap-1 pb-2 text-xs text-ink-faint">
           <input
             type="checkbox"
             checked={required}

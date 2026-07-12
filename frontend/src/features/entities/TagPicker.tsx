@@ -44,13 +44,13 @@ export default function TagPicker({
         {currentTags.map((t) => (
           <span
             key={t.id}
-            className="flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+            className="flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted"
           >
             #{t.name}
             <button
               type="button"
               aria-label={`remove ${t.name}`}
-              className="text-stone-400 hover:text-stone-700"
+              className="text-ink-faint hover:text-ink"
               disabled={setTags.isPending}
               onClick={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
             >
@@ -59,7 +59,7 @@ export default function TagPicker({
           </span>
         ))}
         <input
-          className="w-28 rounded-full border border-dashed border-stone-300 px-2 py-0.5 text-xs focus:border-indigo-400 focus:outline-none"
+          className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs focus:border-primary focus:outline-none"
           placeholder="add tag…"
           value={draft}
           disabled={setTags.isPending}

@@ -22,12 +22,12 @@ export default function WorldSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-stone-900">
+        <h1 className="font-display text-2xl font-semibold text-ink">
           {world.data ? `${world.data.name} — members` : 'Members'}
         </h1>
         <Link
           to={`/worlds/${worldId}`}
-          className="text-sm text-indigo-600 hover:underline"
+          className="text-sm text-primary hover:underline"
         >
           Back to dashboard
         </Link>
