@@ -68,7 +68,8 @@ export function ErrorText({ children }: { children: ReactNode }) {
  * matrices) + WCAG relative luminance, brute-forcing the full sRGB gamut
  * (step-4 grid plus exhaustive near-white/near-black corners) — see
  * task-1-report.md "Fix report". Do not raise 30% without re-running that
- * check: 32% already fails near-white inputs on light (4.37:1). */
+ * check: 32% already fails near-white inputs on light (4.37:1).
+ * Verify with: frontend/scripts/check-badge-contrast.mjs */
 export function Badge({
   color,
   children,

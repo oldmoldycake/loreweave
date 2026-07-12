@@ -107,6 +107,6 @@ describe('WorldSettingsPage', () => {
     renderPage()
     const row = (await screen.findByText('old@example.com')).closest('li')!
     expect(row).toHaveTextContent(/expired/)
-    expect(row.className).toContain('opacity-50')
+    expect(row).toHaveAttribute('data-expired', 'true')
   })
 })

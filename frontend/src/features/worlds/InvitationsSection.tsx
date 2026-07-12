@@ -77,7 +77,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
         {create.isError ? errorDetail(create.error, 'Could not create invitation') : null}
       </ErrorText>
       {created && (
-        <div className="mt-3 rounded-md border border-primary/40 bg-primary/10 p-3">
+        <div className="mt-3 rounded border border-primary/40 bg-primary/10 p-3">
           <p className="text-xs font-semibold tracking-wide text-primary uppercase">
             Invitation link — shown only once
           </p>
@@ -115,6 +115,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
           return (
             <li
               key={inv.id}
+              data-expired={expired ? 'true' : undefined}
               className={`flex items-center gap-2 text-sm text-ink-muted ${expired ? 'opacity-50' : ''}`}
             >
               <span>{inv.email}</span>
