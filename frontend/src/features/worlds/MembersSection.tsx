@@ -54,7 +54,7 @@ export default function MembersSection({
             ) : isOwner ? (
               <select
                 aria-label={`role ${m.display_name}`}
-                className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
+                className="rounded border border-hairline bg-ground px-2 py-1 text-xs text-ink"
                 value={m.role}
                 onChange={(e) =>
                   changeRole.mutate({
