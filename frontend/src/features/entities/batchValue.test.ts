@@ -28,6 +28,11 @@ describe('batchValueIsValid', () => {
     expect(batchValueIsValid(DEF('number'), 'abc')).toBe(false)
     expect(batchValueIsValid(DEF('number'), '4 score')).toBe(false)
   })
+  it('rejects non-finite numbers (JSON.stringify nulls them into a silent clear)', () => {
+    expect(batchValueIsValid(DEF('number'), '1e999')).toBe(false)
+    expect(batchValueIsValid(DEF('number'), 'Infinity')).toBe(false)
+    expect(batchValueIsValid(DEF('number'), '-Infinity')).toBe(false)
+  })
   it('accepts numeric input, blank input (clear), and non-number kinds', () => {
     expect(batchValueIsValid(DEF('number'), ' 42 ')).toBe(true)
     expect(batchValueIsValid(DEF('number'), '')).toBe(true)
