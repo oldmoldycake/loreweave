@@ -1,2 +1,140 @@
 @import 'tailwindcss';
 @plugin "@tailwindcss/typography";
+
+/* dark: variant for rare structural needs. Keyed to BOTH dark signals so it
+   matches the token precedence exactly. Prefer tokens — components should
+   almost never need this. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  /* Purge the default palette: any leftover stone- or indigo- class now
+     compiles to NOTHING, so strays are impossible to ship silently. */
+  --color-*: initial;
+
+  --font-sans:
+    'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-prose: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  --font-mono:
+    'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The Loom — light "linen". Dark lives OUTSIDE @theme (plain CSS
+     redefinitions below) so utilities stay var() references. Never convert
+     this block to `@theme inline`. */
+  --color-ground: #f1efe9;
+  --color-surface: #eae7de;
+  --color-hairline: #d6d2c4;
+  --color-ink: #23305a;
+  --color-ink-muted: #5a648c;
+  --color-ink-faint: #8b8778;
+  --color-primary: #3e5ba9;
+  --color-primary-strong: #34519e;
+  --color-on-accent: #f1efe9;
+  --color-danger: #b4423a;
+  --color-note: #c9a227;
+  --color-note-ink: #8a6e16;
+  --color-note-wash: #f6ecd9;
+}
+
+/* Dark "vat night".
+   Precedence: an explicit data-theme wins; otherwise the OS decides.
+   CSS has no mixins — keep these two blocks BYTE-IDENTICAL. */
+:root[data-theme='dark'] {
+  --color-ground: #151b2e;
+  --color-surface: #1c2440;
+  --color-hairline: #2a3350;
+  --color-ink: #e8e4d8;
+  --color-ink-muted: #9aa3c4;
+  --color-ink-faint: #6e7796;
+  --color-primary: #8ea3e8;
+  --color-primary-strong: #a4b5ee;
+  --color-on-accent: #151b2e;
+  --color-danger: #d4756b;
+  --color-note: #dcc069;
+  --color-note-ink: #dcc069;
+  --color-note-wash: #302c22;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-ground: #151b2e;
+    --color-surface: #1c2440;
+    --color-hairline: #2a3350;
+    --color-ink: #e8e4d8;
+    --color-ink-muted: #9aa3c4;
+    --color-ink-faint: #6e7796;
+    --color-primary: #8ea3e8;
+    --color-primary-strong: #a4b5ee;
+    --color-on-accent: #151b2e;
+    --color-danger: #d4756b;
+    --color-note: #dcc069;
+    --color-note-ink: #dcc069;
+    --color-note-wash: #302c22;
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-ground);
+    color: var(--color-ink);
+  }
+  /* Search-result highlights (renderSnippet emits <mark>). */
+  mark {
+    border-radius: 2px;
+    background-color: color-mix(in oklab, var(--color-note) 32%, transparent);
+    color: inherit;
+    padding: 0 0.1em;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-primary) 28%, transparent);
+  }
+}
+
+/* Horizontal stitched thread: 6px dash / 5px gap, 1px high. Apply to an
+   element with h-px (SectionRule does). */
+@utility thread-rule {
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-hairline) 0,
+    var(--color-hairline) 6px,
+    transparent 6px,
+    transparent 11px
+  );
+}
+
+/* Reading surface: serif prose on the tokens. Used as `prose prose-loom`
+   (the plugin's own 65ch max-width is kept — do NOT add max-w-none).
+   Deliberately a PLAIN (unlayered) class, not @utility: the typography
+   plugin's .prose sets default --tw-prose-* values inside the utilities
+   layer, and unlayered author CSS always outranks layered rules — so these
+   overrides win regardless of emission order. */
+.prose-loom {
+  --tw-prose-body: var(--color-ink);
+  --tw-prose-headings: var(--color-ink);
+  --tw-prose-lead: var(--color-ink-muted);
+  --tw-prose-links: var(--color-primary);
+  --tw-prose-bold: var(--color-ink);
+  --tw-prose-counters: var(--color-ink-faint);
+  --tw-prose-bullets: var(--color-hairline);
+  --tw-prose-hr: var(--color-hairline);
+  --tw-prose-quotes: var(--color-ink-muted);
+  --tw-prose-quote-borders: var(--color-hairline);
+  --tw-prose-captions: var(--color-ink-faint);
+  --tw-prose-code: var(--color-ink);
+  --tw-prose-pre-code: var(--color-ink);
+  --tw-prose-pre-bg: var(--color-surface);
+  --tw-prose-th-borders: var(--color-hairline);
+  --tw-prose-td-borders: var(--color-hairline);
+  font-family: var(--font-prose);
+  line-height: 1.7;
+}
