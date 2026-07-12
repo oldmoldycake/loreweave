@@ -17,6 +17,12 @@ const CREATED = {
   token: 'tok-once', join_url: 'http://localhost:5173/join/tok-once',
   email_sent: false,
 }
+const INVITATIONS = [
+  { id: 'i2', email: 'live@example.com', role: 'viewer',
+    expires_at: '2026-07-19T12:00:00Z', created_at: '2026-07-12T12:00:00Z' },
+  { id: 'i3', email: 'old@example.com', role: 'viewer',
+    expires_at: '2020-01-01T00:00:00Z', created_at: '2019-12-25T12:00:00Z' },
+]
 
 function stubApi({ role = 'owner', meId = 'u1' } = {}) {
   const world = {
@@ -31,7 +37,7 @@ function stubApi({ role = 'owner', meId = 'u1' } = {}) {
     if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
     if (req?.method === 'POST' && url.endsWith('/invitations'))
       return jsonResponse(CREATED, 201)
-    if (url.includes('/invitations')) return jsonResponse([])
+    if (url.includes('/invitations')) return jsonResponse(INVITATIONS)
     if (req?.method === 'PATCH' && url.includes('/members/u2'))
       return jsonResponse({ ...MEMBERS[1], role: 'editor' })
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
@@ -92,5 +98,15 @@ describe('WorldSettingsPage', () => {
     expect(await screen.findByText('home')).toBeInTheDocument()
     // No invitations section for non-owners.
     expect(screen.queryByText('Invitations')).not.toBeInTheDocument()
+  })
+
+  it('dims expired invitations and labels them expired', async () => {
+    // reuse the file's owner-view render; the stub list now contains one
+    // live and one expired invitation
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    const row = (await screen.findByText('old@example.com')).closest('li')!
+    expect(row).toHaveTextContent(/expired/)
+    expect(row.className).toContain('opacity-50')
   })
 })

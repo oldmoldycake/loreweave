@@ -152,3 +152,13 @@ def test_empty_smtp_env_means_disabled() -> None:
 
     assert Settings(smtp_host="").smtp_host is None  # compose passes ""
     assert Settings(smtp_host="mail.example.com").smtp_host == "mail.example.com"
+
+
+async def test_media_single_column_entity_index_dropped(
+    database_engine: AsyncEngine,
+) -> None:
+    async with database_engine.connect() as conn:
+        indexes = await conn.run_sync(lambda c: inspect(c).get_indexes("media"))
+    names = {i["name"] for i in indexes}
+    assert "ix_media_entity_id" not in names  # redundant prefix of…
+    assert "ix_media_entity_role" in names  # …the composite that stays

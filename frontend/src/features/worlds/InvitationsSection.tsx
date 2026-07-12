@@ -110,26 +110,33 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
         </div>
       )}
       <ul className="mt-4 space-y-1">
-        {(invitations.data ?? []).map((inv) => (
-          <li key={inv.id} className="flex items-center gap-2 text-sm text-ink-muted">
-            <span>{inv.email}</span>
-            <span className="text-xs text-ink-faint">
-              {inv.role} · expires {new Date(inv.expires_at).toLocaleDateString()}
-            </span>
-            <button
-              type="button"
-              className="ml-auto text-xs text-ink-faint hover:text-danger"
-              disabled={revoke.isPending}
-              onClick={() =>
-                revoke.mutate({
-                  path: { world_id: worldId, invitation_id: inv.id },
-                })
-              }
+        {(invitations.data ?? []).map((inv) => {
+          const expired = new Date(inv.expires_at).getTime() < Date.now()
+          return (
+            <li
+              key={inv.id}
+              className={`flex items-center gap-2 text-sm text-ink-muted ${expired ? 'opacity-50' : ''}`}
             >
-              Revoke {inv.email}
-            </button>
-          </li>
-        ))}
+              <span>{inv.email}</span>
+              <span className="text-xs text-ink-faint">
+                {inv.role} · {expired ? 'expired' : 'expires'}{' '}
+                {new Date(inv.expires_at).toLocaleDateString()}
+              </span>
+              <button
+                type="button"
+                className="ml-auto text-xs text-ink-faint hover:text-danger"
+                disabled={revoke.isPending}
+                onClick={() =>
+                  revoke.mutate({
+                    path: { world_id: worldId, invitation_id: inv.id },
+                  })
+                }
+              >
+                Revoke {inv.email}
+              </button>
+            </li>
+          )
+        })}
       </ul>
       <ErrorText>
         {revoke.isError ? errorDetail(revoke.error, 'Could not revoke invitation') : null}
