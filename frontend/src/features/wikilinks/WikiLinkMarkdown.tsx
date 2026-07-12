@@ -39,6 +39,15 @@ export default function WikiLinkMarkdown({
       ),
     [links.data],
   )
+  // Create-offers are a promise the target doesn't exist — only make that
+  // promise for names the server has actually confirmed unresolved. Names
+  // in neither list (e.g. the target was renamed since this prose was
+  // written — the links API reports the CURRENT name) are unknown, not
+  // confirmed-missing, so they fall through to plain text below.
+  const unresolvedNames = useMemo(
+    () => new Set((links.data?.unresolved ?? []).map(foldName)),
+    [links.data],
+  )
 
   return (
     <Markdown
@@ -59,7 +68,10 @@ export default function WikiLinkMarkdown({
           // rendering a guess before the links query settles would flash the
           // wrong state (and race consumers awaiting the final href). Hold
           // off on the anchor — but not the rest of the body — until we know.
-          if (links.isPending) return <>{linkChildren}</>
+          // Same for a failed fetch: with no data, everything would fall
+          // through to "unknown", and we must not treat unknown as
+          // confirmed-missing (see unresolvedNames above).
+          if (links.isPending || links.isError) return <>{linkChildren}</>
           const entity = resolvedByName.get(foldName(name))
           if (entity) {
             return (
@@ -71,15 +83,18 @@ export default function WikiLinkMarkdown({
               </Link>
             )
           }
-          return (
-            <Link
-              to={`/worlds/${worldId}/entities/new?name=${encodeURIComponent(name)}`}
-              className="border-b border-dashed border-red-400 font-medium text-red-700 no-underline"
-              title={`"${name}" doesn't exist yet — click to create it`}
-            >
-              {linkChildren}
-            </Link>
-          )
+          if (unresolvedNames.has(foldName(name))) {
+            return (
+              <Link
+                to={`/worlds/${worldId}/entities/new?name=${encodeURIComponent(name)}`}
+                className="border-b border-dashed border-red-400 font-medium text-red-700 no-underline"
+                title={`"${name}" doesn't exist yet — click to create it`}
+              >
+                {linkChildren}
+              </Link>
+            )
+          }
+          return <>{linkChildren}</>
         },
       }}
     >
