@@ -65,3 +65,18 @@ async def test_other_users_world_is_invisible(client: httpx.AsyncClient) -> None
     await _register(client, BEN)
     assert (await client.get(f"/api/worlds/{world_id}")).status_code == 404
     assert (await client.get("/api/worlds")).json() == []
+
+
+async def test_world_responses_expose_caller_role(
+    client, world, bob, grant_role
+) -> None:
+    bob_client, bob_user = bob
+    await grant_role(world["id"], bob_user["id"], "editor")
+    # create response carried it too
+    assert world["role"] == "owner"
+    assert (await client.get(f"/api/worlds/{world['id']}")).json()["role"] == "owner"
+    assert (
+        await bob_client.get(f"/api/worlds/{world['id']}")
+    ).json()["role"] == "editor"
+    [listed] = (await bob_client.get("/api/worlds")).json()
+    assert listed["role"] == "editor"

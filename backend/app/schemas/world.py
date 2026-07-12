@@ -17,5 +17,8 @@ class WorldOut(BaseModel):
     slug: str
     description: str
     owner_id: uuid.UUID
+    # The CALLER's role in this world (not an attribute of the world row) —
+    # populated by app/api/worlds.py::world_out.
+    role: str
     created_at: datetime
     updated_at: datetime
