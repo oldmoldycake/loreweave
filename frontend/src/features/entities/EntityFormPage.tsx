@@ -6,10 +6,21 @@ import {
   getEntityOptions,
   listEntitiesQueryKey,
   listEntityTypesOptions,
+  listFieldDefinitionsOptions,
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import CustomFieldInputs from '../fields/CustomFieldInputs'
+import {
+  defaultDraft,
+  draftFromEntity,
+  draftToPatch,
+  draftToPayload,
+  NUMBER_FIELD_ERROR,
+  numberFieldsAreValid,
+  type FieldDraft,
+} from '../fields/fieldValues'
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
@@ -27,6 +38,15 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [summary, setSummary] = useState('')
   const [body, setBody] = useState('')
   const [devNotes, setDevNotes] = useState('')
+  const [fieldDraft, setFieldDraft] = useState<FieldDraft>({})
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const definitions = useQuery({
+    ...listFieldDefinitionsOptions({
+      path: { world_id: worldId!, type_id: typeId },
+    }),
+    enabled: typeId !== '',
+  })
 
   useEffect(() => {
     if (mode === 'edit' && existing.data) {
@@ -41,6 +61,17 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   useEffect(() => {
     if (mode === 'create' && !typeId && types.data?.length) setTypeId(types.data[0].id)
   }, [mode, typeId, types.data])
+
+  // Seed field drafts: create pre-fills config.default presets (frontend
+  // concern — the server never auto-writes them); edit loads stored values.
+  useEffect(() => {
+    if (!definitions.data) return
+    if (mode === 'create') {
+      setFieldDraft(defaultDraft(definitions.data))
+    } else if (existing.data) {
+      setFieldDraft(draftFromEntity(definitions.data, existing.data.custom_fields))
+    }
+  }, [mode, definitions.data, existing.data])
 
   const afterSave = async (id: string) => {
     await queryClient.invalidateQueries({
@@ -62,7 +93,25 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            const fields = { entity_type_id: typeId, name, summary, body, dev_notes: devNotes }
+            // Non-finite parses (e.g. 1e400 → Infinity) JSON-serialize to null —
+            // the clear-sentinel — so they must never reach a payload.
+            if (!numberFieldsAreValid(definitions.data ?? [], fieldDraft)) {
+              setFormError(NUMBER_FIELD_ERROR)
+              return
+            }
+            setFormError(null)
+            const customFields =
+              mode === 'create'
+                ? draftToPayload(fieldDraft)
+                : draftToPatch(fieldDraft, existing.data?.custom_fields ?? {})
+            const fields = {
+              entity_type_id: typeId,
+              name,
+              summary,
+              body,
+              dev_notes: devNotes,
+              custom_fields: customFields,
+            }
             if (mode === 'create') create.mutate({ path: { world_id: worldId! }, body: fields })
             else
               update.mutate({
@@ -98,6 +147,12 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             <Label htmlFor="summary">Summary</Label>
             <Input id="summary" maxLength={1000} value={summary} onChange={(e) => setSummary(e.target.value)} />
           </div>
+          <CustomFieldInputs
+            worldId={worldId!}
+            definitions={definitions.data ?? []}
+            draft={fieldDraft}
+            onChange={(id, value) => setFieldDraft((d) => ({ ...d, [id]: value }))}
+          />
           <div>
             <Label htmlFor="body">Body (markdown)</Label>
             <textarea
@@ -118,7 +173,9 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               onChange={(e) => setDevNotes(e.target.value)}
             />
           </div>
-          <ErrorText>{active.isError ? errorDetail(active.error) : null}</ErrorText>
+          <ErrorText>
+            {formError ?? (active.isError ? errorDetail(active.error) : null)}
+          </ErrorText>
           <div className="flex gap-2">
             <Button type="submit" disabled={active.isPending || !types.data?.length}>
               {active.isPending ? 'Saving…' : 'Save'}
