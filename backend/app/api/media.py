@@ -1,5 +1,241 @@
-from fastapi import APIRouter
+import hashlib
+import uuid
+from typing import Annotated
+
+import anyio.to_thread
+import structlog
+from botocore.exceptions import ClientError
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.core.config import Settings, get_settings
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
+from app.models import Media
+from app.schemas.media import MediaOut, MediaRole, MediaUpdate
+from app.services import media as svc
+from app.services import storage
+from app.services.entities import get_entity_in_world
+from app.services.jobs import Enqueuer
+
+log = structlog.get_logger()
 
 # Two path families share this router: /entities/{entity_id}/media (attach
 # to an entity) and /media/{media_id}[/file|/thumb] (manage/serve by id).
 router = APIRouter(prefix="/worlds/{world_id}", tags=["media"])
+
+Viewer = Annotated[WorldContext, Depends(require_world_access())]
+Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+@router.post("/entities/{entity_id}/media", status_code=status.HTTP_201_CREATED)
+async def upload_entity_media(
+    entity_id: uuid.UUID,
+    ctx: Editor,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    enqueue: Enqueuer,
+    file: Annotated[UploadFile, File()],
+    media_role: Annotated[MediaRole, Form()] = "gallery",
+) -> MediaOut:
+    entity = await get_entity_in_world(db, ctx.world.id, entity_id)
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    content_type = (file.content_type or "").lower()
+    if content_type not in svc.ALLOWED_TYPES:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "Only JPEG, PNG, WebP and GIF images are accepted",
+        )
+    data = await file.read(settings.media_max_bytes + 1)
+    if len(data) > settings.media_max_bytes:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            f"File exceeds the {settings.media_max_bytes}-byte limit",
+        )
+    if not data:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
+    try:
+        clean = await anyio.to_thread.run_sync(
+            svc.sanitize_image, data, content_type
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
+        ) from None
+
+    if media_role == "portrait":
+        await svc.demote_existing_portrait(db, entity.id)
+    media = Media(
+        world_id=ctx.world.id,
+        entity_id=entity.id,
+        uploader_id=user.id,
+        media_role=media_role,
+        sort_order=await svc.next_sort_order(db, entity.id),
+        filename=(file.filename or "upload")[:255],
+        content_type=content_type,
+        size_bytes=len(clean),
+        object_key="",  # needs the flushed id
+    )
+    db.add(media)
+    await db.flush()
+    object_key = (
+        f"worlds/{ctx.world.id}/media/{media.id}"
+        f"/original.{svc.ALLOWED_TYPES[content_type]}"
+    )
+    media.object_key = object_key
+    try:
+        await storage.put_object(object_key, clean, content_type)
+    except Exception:
+        await db.rollback()
+        log.exception("media_upload_storage_failed", key=object_key)
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Object storage upload failed"
+        ) from None
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        try:  # the object landed but the row lost a portrait race: clean up
+            await storage.delete_object(object_key)
+        except Exception:
+            log.warning("media_cleanup_failed", key=object_key)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Another upload claimed the portrait slot concurrently",
+        ) from None
+    # Enqueue seam NEVER raises for infra failures — it returns False
+    # (Redis down, pool creation failed, etc). The upload still succeeds;
+    # only the thumbnail enhancement is lost, so we flip thumb_status.
+    enqueued = await enqueue("generate_thumbnail", str(media.id))
+    if not enqueued:
+        log.warning("thumbnail_enqueue_failed", media_id=str(media.id))
+        media.thumb_status = "failed"
+        await db.commit()
+    return MediaOut.model_validate(media)
+
+
+@router.get("/entities/{entity_id}/media")
+async def list_entity_media(
+    entity_id: uuid.UUID, ctx: Viewer, db: DbSession
+) -> list[MediaOut]:
+    if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    rows = await db.scalars(
+        select(Media)
+        .where(Media.entity_id == entity_id)
+        .order_by(Media.sort_order, Media.created_at)
+    )
+    return [MediaOut.model_validate(m) for m in rows.all()]
+
+
+@router.patch("/media/{media_id}")
+async def update_media(
+    media_id: uuid.UUID, payload: MediaUpdate, ctx: Editor, db: DbSession
+) -> MediaOut:
+    media = await svc.get_media_in_world(db, ctx.world.id, media_id)
+    if media is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
+    changes = payload.model_dump(exclude_unset=True)
+    if changes.get("media_role") == "portrait" and media.media_role != "portrait":
+        await svc.demote_existing_portrait(db, media.entity_id, exclude_id=media.id)
+        # Flush the demote's UPDATE before setting the promote below: both
+        # are same-mapper UPDATEs on independent rows in one flush, and the
+        # unit of work does not guarantee their relative order (unlike the
+        # upload path's INSERT+UPDATE pair). Without this, the two updates
+        # can interleave as promote-then-demote and trip the partial unique
+        # index on media_role='portrait' mid-flush.
+        await db.flush()
+    for field, value in changes.items():
+        setattr(media, field, value)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Another upload claimed the portrait slot concurrently",
+        ) from None
+    return MediaOut.model_validate(media)
+
+
+@router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_media(media_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
+    media = await svc.get_media_in_world(db, ctx.world.id, media_id)
+    if media is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
+    keys = [k for k in (media.object_key, media.thumb_key) if k]
+    await db.delete(media)
+    await db.commit()
+    for key in keys:
+        try:  # AFTER commit — best-effort; an orphaned object beats a
+            await storage.delete_object(key)  # phantom row.
+        except Exception:
+            log.warning("media_object_delete_failed", key=key)
+
+
+def _etag(object_key: str) -> str:
+    # Content per media id is immutable (replace = new row), so a key-derived
+    # ETag is stable and always correct.
+    return f'"{hashlib.sha256(object_key.encode()).hexdigest()[:32]}"'
+
+
+async def _object_response(
+    request: Request, object_key: str, content_type: str, filename: str
+) -> Response:
+    headers = {
+        "ETag": _etag(object_key),
+        "Cache-Control": "private, max-age=3600",
+        "Content-Disposition": (
+            f'inline; filename="{filename.replace(chr(34), "")[:150]}"'
+        ),
+    }
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    try:
+        stream = await storage.open_object_stream(object_key)
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code")
+        if code in ("NoSuchKey", "404"):
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Object missing from storage"
+            ) from None
+        raise
+    return StreamingResponse(stream, media_type=content_type, headers=headers)
+
+
+@router.get("/media/{media_id}/file")
+async def get_media_file(
+    media_id: uuid.UUID, ctx: Viewer, db: DbSession, request: Request
+) -> Response:
+    media = await svc.get_media_in_world(db, ctx.world.id, media_id)
+    if media is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
+    return await _object_response(
+        request, media.object_key, media.content_type, media.filename
+    )
+
+
+@router.get("/media/{media_id}/thumb")
+async def get_media_thumb(
+    media_id: uuid.UUID, ctx: Viewer, db: DbSession, request: Request
+) -> Response:
+    media = await svc.get_media_in_world(db, ctx.world.id, media_id)
+    if media is None or media.thumb_status != "ready" or media.thumb_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
+    thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
+    return await _object_response(
+        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+    )
