@@ -11,7 +11,7 @@ import {
 import type { BatchResult, EntityOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
-import { coerceBatchValue } from './batchValue'
+import { batchValueIsValid, coerceBatchValue, NUMBER_VALUE_ERROR } from './batchValue'
 
 type Operation = 'add_tags' | 'remove_tags' | 'set_field' | 'add_relationship'
 
@@ -74,12 +74,14 @@ export default function BatchBar({
 
   const tagList = tags.split(',').map((t) => t.trim()).filter(Boolean)
   const selectedDef = (definitions.data ?? []).find((d) => d.id === fieldId)
+  const valueValid = selectedDef === undefined || batchValueIsValid(selectedDef, rawValue)
   const canApply =
     !batch.isPending &&
+    selected.length > 0 &&
     (operation === 'add_tags' || operation === 'remove_tags'
       ? tagList.length > 0
       : operation === 'set_field'
-        ? selectedDef !== undefined
+        ? selectedDef !== undefined && valueValid
         : relTypeId !== '' && target !== null)
 
   const apply = () => {
@@ -89,7 +91,7 @@ export default function BatchBar({
         path: { world_id: worldId },
         body: { operation, entity_ids: entityIds, tags: tagList },
       })
-    } else if (operation === 'set_field' && selectedDef) {
+    } else if (operation === 'set_field' && selectedDef && valueValid) {
       batch.mutate({
         path: { world_id: worldId },
         body: {
@@ -205,6 +207,9 @@ export default function BatchBar({
                   value={rawValue}
                   onChange={(e) => setRawValue(e.target.value)}
                 />
+              )}
+              {!valueValid && (
+                <span className="text-sm text-red-600">{NUMBER_VALUE_ERROR}</span>
               )}
             </>
           ))}
