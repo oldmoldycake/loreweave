@@ -159,6 +159,14 @@ async def oidc_callback(
             status.HTTP_400_BAD_REQUEST,
             "OIDC error: identity provider request failed",
         ) from None
+    except ValueError:
+        # A 200 response with a non-JSON body makes Authlib's resp.json()
+        # raise json.JSONDecodeError (a ValueError subclass) — NOT
+        # httpx.HTTPError and NOT OAuthError — same controlled 400 path.
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "OIDC error: identity provider returned malformed data",
+        ) from None
     if "sub" not in claims:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "OIDC userinfo lacked a subject"
