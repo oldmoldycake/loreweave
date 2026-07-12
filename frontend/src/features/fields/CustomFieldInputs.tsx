@@ -85,10 +85,26 @@ function FieldInput({
           <Input
             id={inputId}
             type="number"
-            value={typeof value === 'number' ? String(value) : ''}
-            onChange={(e) =>
-              onChange(e.target.value.trim() === '' ? '' : Number(e.target.value))
+            value={
+              typeof value === 'number'
+                ? String(value)
+                : typeof value === 'string'
+                  ? value
+                  : ''
             }
+            onChange={(e) => {
+              const raw = e.target.value
+              if (raw.trim() === '') {
+                onChange('')
+                return
+              }
+              const parsed = Number(raw)
+              // A non-finite parse (e.g. "1e400" → Infinity) would JSON-serialize
+              // to null — the clear-sentinel — so keep the raw string in the draft
+              // (the user still sees their input) and let numberFieldsAreValid
+              // block the submit with a visible error.
+              onChange(Number.isFinite(parsed) ? parsed : raw)
+            }}
           />
         </div>
       )
