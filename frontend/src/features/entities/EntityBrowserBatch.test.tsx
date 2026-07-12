@@ -18,6 +18,12 @@ const ENTITY = (id: string, name: string) => ({
 function stubApi({ total = 2 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
+    if (url.endsWith('/api/worlds/w1'))
+      return jsonResponse({
+        id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+        role: 'owner', created_at: '2026-07-12T12:00:00Z',
+        updated_at: '2026-07-12T12:00:00Z',
+      })
     if (url.includes('/entities/types')) return jsonResponse(TYPES)
     if (url.includes('/tags')) return jsonResponse([])
     if (url.includes('/relationships/types')) return jsonResponse([])

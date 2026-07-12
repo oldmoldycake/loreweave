@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -27,6 +27,8 @@ const DEFS = [
   DEF('f-epi', 'Epithets', 'multi_select', { config: { options: ['brave', 'kind'] } }),
   DEF('f-home', 'Hometown', 'reference'),
 ]
+
+const NUMBER_DEF = DEF('f-age', 'Age', 'number')
 
 function Harness() {
   const [draft, setDraft] = useState<FieldDraft>({})
@@ -89,5 +91,22 @@ describe('CustomFieldInputs', () => {
       'f-epi': ['brave'],
       'f-home': 'e-shire',
     })
+  })
+
+  it('treats badInput (Firefox letters-in-number) as invalid, not as a clear', () => {
+    const onChange = vi.fn()
+    render(
+      <CustomFieldInputs
+        worldId="w1"
+        definitions={[NUMBER_DEF]}
+        draft={{ [NUMBER_DEF.id]: 42 }}
+        onChange={onChange}
+      />,
+    )
+    const input = screen.getByLabelText('Age') as HTMLInputElement
+    // Firefox reports letters typed into type=number as value '' + badInput.
+    Object.defineProperty(input, 'validity', { value: { badInput: true } })
+    fireEvent.change(input, { target: { value: '' } })
+    expect(onChange).toHaveBeenCalledWith(NUMBER_DEF.id, 'invalid')
   })
 })

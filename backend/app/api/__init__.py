@@ -8,7 +8,10 @@ from app.api import (
     fields,
     graph,
     health,
+    invitations,
     links,
+    media,
+    members,
     relationship_types,
     relationships,
     search,
@@ -35,3 +38,7 @@ api_router.include_router(search.router)
 api_router.include_router(relationship_types.router)
 api_router.include_router(relationships.router)
 api_router.include_router(graph.router)
+api_router.include_router(members.router)
+api_router.include_router(invitations.router)
+api_router.include_router(invitations.public_router)
+api_router.include_router(media.router)

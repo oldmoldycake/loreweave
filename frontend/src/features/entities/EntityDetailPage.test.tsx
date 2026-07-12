@@ -25,6 +25,13 @@ function stubApi() {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
+    if (url.endsWith('/api/worlds/w1'))
+      return jsonResponse({
+        id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+        role: 'owner', created_at: '2026-07-12T12:00:00Z',
+        updated_at: '2026-07-12T12:00:00Z',
+      })
+    if (url.includes('/media')) return jsonResponse([])
     if (req?.method === 'POST' && url.includes('/duplicate'))
       return jsonResponse({ ...FRODO, id: 'e-copy', name: 'Frodo (copy)' }, 201)
     if (url.includes('/fields')) return jsonResponse(FIELDS)

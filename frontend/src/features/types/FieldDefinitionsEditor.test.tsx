@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
-import FieldDefinitionsEditor, { buildConfig } from './FieldDefinitionsEditor'
+import FieldDefinitionsEditor from './FieldDefinitionsEditor'
+import { buildConfig } from './fieldConfig'
 
 describe('buildConfig', () => {
   it('collects select options and typed defaults', () => {

@@ -114,4 +114,10 @@ async def delete_relationship_type(
             status.HTTP_409_CONFLICT, f"{in_use} relationships still use this type"
         )
     await db.delete(rtype)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The type came into use concurrently"
+        ) from None

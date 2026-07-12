@@ -5,6 +5,7 @@ import {
   duplicateEntityMutation,
   getEntityOptions,
   listEntitiesQueryKey,
+  listEntityMediaOptions,
   listEntityTypesOptions,
   listFieldDefinitionsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
@@ -16,15 +17,23 @@ import TagPicker from './TagPicker'
 import RelationshipsSection from '../relationships/RelationshipsSection'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 import BacklinksSection from '../wikilinks/BacklinksSection'
+import { useWorldRole } from '../worlds/useWorldRole'
+import EntityMediaSection from '../media/EntityMediaSection'
+import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const path = { world_id: worldId!, entity_id: entityId! }
+  const { canEdit } = useWorldRole(worldId)
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
+  const media = useQuery(
+    listEntityMediaOptions({ path: { world_id: worldId!, entity_id: entityId! } }),
+  )
+  const portrait = (media.data ?? []).find((m) => m.media_role === 'portrait')
 
   const remove = useMutation({
     ...deleteEntityMutation(),
@@ -66,48 +75,78 @@ export default function EntityDetailPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
-          <div className="mt-1 flex items-center gap-2">
-            {type && (
-              <span
-                className="rounded-full px-2 py-0.5 text-xs font-medium"
-                style={typeBadgeStyle(type.color)}
-              >
-                {type.name}
-              </span>
-            )}
+        <div className="flex items-start gap-4">
+          {portrait && (
+            <img
+              src={
+                portrait.thumb_status === 'ready'
+                  ? mediaThumbUrl(worldId!, portrait.id)
+                  : mediaFileUrl(worldId!, portrait.id)
+              }
+              alt={`${entity.data.name} portrait`}
+              className="h-24 w-24 shrink-0 rounded-lg border border-stone-200 object-cover"
+            />
+          )}
+          <div>
+            <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
+            <div className="mt-1 flex items-center gap-2">
+              {type && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-xs font-medium"
+                  style={typeBadgeStyle(type.color)}
+                >
+                  {type.name}
+                </span>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
           <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
             <Button variant="ghost">View graph</Button>
           </Link>
-          <Button
-            variant="ghost"
-            disabled={duplicate.isPending}
-            onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
-          >
-            Duplicate
-          </Button>
-          <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
-            <Button variant="ghost">Edit</Button>
-          </Link>
-          <Button
-            variant="ghost"
-            className="text-red-600"
-            onClick={() => {
-              if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
-                remove.mutate({ path })
-            }}
-          >
-            Delete
-          </Button>
+          {canEdit && (
+            <>
+              <Button
+                variant="ghost"
+                disabled={duplicate.isPending}
+                onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
+              >
+                Duplicate
+              </Button>
+              <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
+                <Button variant="ghost">Edit</Button>
+              </Link>
+              <Button
+                variant="ghost"
+                className="text-red-600"
+                onClick={() => {
+                  if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
+                    remove.mutate({ path })
+                }}
+              >
+                Delete
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
       <section data-slot="tags">
-        <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
+        {canEdit ? (
+          <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {(entity.data.tags ?? []).map((t) => (
+              <span
+                key={t.id}
+                className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+              >
+                #{t.name}
+              </span>
+            ))}
+          </div>
+        )}
       </section>
 
       <section data-slot="custom-fields">
@@ -118,8 +157,12 @@ export default function EntityDetailPage() {
         />
       </section>
 
+      <section data-slot="media">
+        <EntityMediaSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
+      </section>
+
       <section data-slot="relationships">
-        <RelationshipsSection worldId={worldId!} entityId={entityId!} />
+        <RelationshipsSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
       </section>
 
       {entity.data.summary && <p className="text-stone-600 italic">{entity.data.summary}</p>}

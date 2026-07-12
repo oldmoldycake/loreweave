@@ -153,3 +153,48 @@ async def test_delete_relationship_type_rules(client, world) -> None:
         f"/api/worlds/{world['id']}/relationships/{rel.json()['id']}"
     )
     assert (await client.delete(f"{base}/{custom['id']}")).status_code == 204
+
+
+async def test_delete_race_returns_409(client, world, monkeypatch) -> None:
+    """TOCTOU net: a row inserted between the in-use count and the delete's
+    commit must surface as 409, not a raw FK-violation 500. The race window
+    itself isn't reachable from a single test client, so the in-use count
+    is faked to 0 while a real relationship of this type exists — the
+    delete then proceeds and the commit hits the FK violation for real."""
+    custom = (
+        await _create_type(client, world, forward_label="rival of", is_directional=False)
+    ).json()
+    etypes = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in etypes if t["key"] == "person")
+    ids = []
+    for name in ("Frodo", "Sam"):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": name},
+        )
+        ids.append(resp.json()["id"])
+    rel = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": custom["id"],
+            "source_entity_id": ids[0],
+            "target_entity_id": ids[1],
+        },
+    )
+    assert rel.status_code == 201, rel.text
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    original_scalar = AsyncSession.scalar
+
+    async def _fake_scalar(self, statement, *args, **kwargs):
+        if "count(" in str(statement).lower():
+            return 0
+        return await original_scalar(self, statement, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "scalar", _fake_scalar)
+
+    resp = await client.delete(
+        f"/api/worlds/{world['id']}/relationships/types/{custom['id']}"
+    )
+    assert resp.status_code == 409

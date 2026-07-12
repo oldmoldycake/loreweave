@@ -22,6 +22,12 @@ function stubApi({ deleteStatus = 204 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
+    if (url.endsWith('/api/worlds/w1'))
+      return jsonResponse({
+        id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+        role: 'owner', created_at: '2026-07-12T12:00:00Z',
+        updated_at: '2026-07-12T12:00:00Z',
+      })
     if (req?.method === 'POST' && url.includes('/duplicate'))
       return jsonResponse({ ...TYPES[1], id: 't-copy', name: 'Deity (copy)' }, 201)
     if (req?.method === 'POST')
@@ -108,6 +114,16 @@ describe('TypeManagerPage', () => {
         (c) => c[0] instanceof Request && c[0].method === 'PATCH',
       ),
     ).toBe(false)
+  })
+
+  it('refuses to save a whitespace-only icon', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    const icon = (await screen.findAllByLabelText('Icon'))[0]
+    await userEvent.clear(icon)
+    await userEvent.type(icon, '   ')
+    const save = await screen.findByRole('button', { name: /save type/i })
+    expect(save).toBeDisabled()
   })
 
   it('surfaces delete 409s', async () => {
