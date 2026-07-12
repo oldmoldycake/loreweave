@@ -8,15 +8,13 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText } from '../../components/ui'
+import { Button, Card, ErrorText, SectionRule } from '../../components/ui'
 
 export default function RelationshipTypesSection({ worldId }: { worldId: string }) {
   const types = useQuery(listRelationshipTypesOptions({ path: { world_id: worldId } }))
   return (
     <section className="space-y-3" aria-label="relationship types">
-      <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">
-        Relationship types
-      </h2>
+      <SectionRule>Relationship types</SectionRule>
       {types.isError && (
         <ErrorText>{errorDetail(types.error, 'Could not load relationship types')}</ErrorText>
       )}
@@ -24,10 +22,10 @@ export default function RelationshipTypesSection({ worldId }: { worldId: string 
         <ul className="space-y-2">
           {(types.data ?? []).map((t) =>
             t.is_builtin ? (
-              <li key={t.id} className="flex items-center gap-2 text-sm text-stone-500">
+              <li key={t.id} className="flex items-center gap-2 text-sm text-ink-faint">
                 <span>{t.forward_label}</span>
-                {t.is_directional && <span className="text-stone-300">⇄ {t.inverse_label}</span>}
-                <span className="ml-auto text-xs text-stone-300">built-in</span>
+                {t.is_directional && <span className="text-ink-faint">⇄ {t.inverse_label}</span>}
+                <span className="ml-auto text-xs text-ink-faint">built-in</span>
               </li>
             ) : (
               <CustomTypeRow key={t.id} worldId={worldId} type={t} />
@@ -35,7 +33,7 @@ export default function RelationshipTypesSection({ worldId }: { worldId: string 
           )}
         </ul>
       </Card>
-      <p className="text-xs text-stone-400">
+      <p className="text-xs text-ink-faint">
         Built-in relationship types can't be renamed or deleted; direction flags are
         fixed at creation. New custom types are created from the relationship form on
         any entity page.
@@ -69,7 +67,7 @@ function CustomTypeRow({
     <li className="flex flex-wrap items-center gap-2 text-sm">
       <input
         aria-label={`forward label ${type.key}`}
-        className="rounded border border-stone-300 px-2 py-1 text-sm"
+        className="rounded border border-hairline px-2 py-1 text-sm"
         maxLength={100}
         value={forward}
         onChange={(e) => setForward(e.target.value)}
@@ -77,13 +75,13 @@ function CustomTypeRow({
       {type.is_directional && (
         <input
           aria-label={`inverse label ${type.key}`}
-          className="rounded border border-stone-300 px-2 py-1 text-sm"
+          className="rounded border border-hairline px-2 py-1 text-sm"
           maxLength={100}
           value={inverse}
           onChange={(e) => setInverse(e.target.value)}
         />
       )}
-      {!type.is_directional && <span className="text-xs text-stone-400">symmetric</span>}
+      {!type.is_directional && <span className="text-xs text-ink-faint">symmetric</span>}
       {dirty && (
         <Button
           disabled={
@@ -107,7 +105,7 @@ function CustomTypeRow({
       <button
         type="button"
         aria-label={`delete relationship type ${type.key}`}
-        className="ml-auto text-stone-300 hover:text-red-600"
+        className="ml-auto text-ink-faint hover:text-danger"
         disabled={remove.isPending}
         onClick={() => {
           if (window.confirm(`Delete relationship type "${type.forward_label}"?`))
