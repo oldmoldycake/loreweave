@@ -11,6 +11,7 @@ const { cyStub } = vi.hoisted(() => ({
     elements: vi.fn(() => ({ remove: vi.fn() })),
     layout: vi.fn(() => ({ run: vi.fn() })),
     on: vi.fn(),
+    style: vi.fn(),
     destroy: vi.fn(),
   },
 }))
