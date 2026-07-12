@@ -29,9 +29,12 @@ function renderLogin() {
 
 describe('LoginPage', () => {
   it('logs in and navigates home on success', async () => {
+    // A fresh Response per call: the page now also queries /api/auth/config
+    // on mount, and a Response body can only be read once, so a single
+    // shared mockResolvedValue instance would break on the second read.
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(jsonResponse(USER)),
+      vi.fn().mockImplementation(async () => jsonResponse(USER)),
     )
     renderLogin()
 
@@ -45,7 +48,9 @@ describe('LoginPage', () => {
   it('shows the server error message on failed login', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Invalid email or password' }, 401)),
+      vi.fn().mockImplementation(async () =>
+        jsonResponse({ detail: 'Invalid email or password' }, 401),
+      ),
     )
     renderLogin()
 
@@ -55,5 +60,39 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText(/invalid email or password/i)).toBeInTheDocument()
     expect(screen.queryByText('HOME PAGE')).not.toBeInTheDocument()
+  })
+})
+
+describe('LoginPage auth config', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function stubConfig(config: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input)
+        if (url.endsWith('/api/auth/config')) return jsonResponse(config)
+        return jsonResponse({ detail: 'nope' }, 401)
+      }),
+    )
+  }
+
+  it('shows an SSO anchor when OIDC is enabled', async () => {
+    stubConfig({ password_auth: true, oidc: { enabled: true, provider_name: 'Keycloak' } })
+    renderWithProviders(<LoginPage />, { route: '/login?next=%2Fjoin%2Ftok-1' })
+    const sso = await screen.findByRole('link', { name: /continue with keycloak/i })
+    expect(sso).toHaveAttribute(
+      'href',
+      '/api/auth/oidc/login?next=%2Fjoin%2Ftok-1',
+    )
+    expect(screen.getByLabelText('Email')).toBeInTheDocument() // both modes
+  })
+
+  it('hides the password form in SSO-only mode', async () => {
+    stubConfig({ password_auth: false, oidc: { enabled: true, provider_name: 'SSO' } })
+    renderWithProviders(<LoginPage />, { route: '/login' })
+    await screen.findByRole('link', { name: /continue with sso/i })
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /log in/i })).not.toBeInTheDocument()
   })
 })
