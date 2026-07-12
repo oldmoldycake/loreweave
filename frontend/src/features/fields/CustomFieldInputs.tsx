@@ -1,0 +1,245 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  getEntityOptions,
+  searchWorldOptions,
+} from '../../api/generated/@tanstack/react-query.gen'
+import type { FieldDefinitionOut } from '../../api/generated/types.gen'
+import { Input, Label } from '../../components/ui'
+import type { FieldDraft, FieldValue } from './fieldValues'
+
+export default function CustomFieldInputs({
+  worldId,
+  definitions,
+  draft,
+  onChange,
+}: {
+  worldId: string
+  definitions: FieldDefinitionOut[]
+  draft: FieldDraft
+  onChange: (id: string, value: FieldValue) => void
+}) {
+  if (definitions.length === 0) return null
+  return (
+    <fieldset className="space-y-4">
+      <legend className="mb-1 text-sm font-semibold tracking-wide text-stone-500 uppercase">
+        Fields
+      </legend>
+      {definitions.map((def) => (
+        <FieldInput
+          key={def.id}
+          worldId={worldId}
+          def={def}
+          value={draft[def.id]}
+          onChange={(v) => onChange(def.id, v)}
+        />
+      ))}
+    </fieldset>
+  )
+}
+
+function FieldInput({
+  worldId,
+  def,
+  value,
+  onChange,
+}: {
+  worldId: string
+  def: FieldDefinitionOut
+  value: FieldValue | undefined
+  onChange: (value: FieldValue) => void
+}) {
+  const inputId = `field-${def.id}`
+  const label = def.required ? `${def.label} *` : def.label
+  const options = ((def.config as { options?: string[] }).options ?? [])
+
+  switch (def.field_type) {
+    case 'text':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <Input
+            id={inputId}
+            value={typeof value === 'string' ? value : ''}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </div>
+      )
+    case 'markdown':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <textarea
+            id={inputId}
+            rows={4}
+            className="w-full rounded-md border border-stone-300 px-3 py-2 font-mono text-sm"
+            value={typeof value === 'string' ? value : ''}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </div>
+      )
+    case 'number':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <Input
+            id={inputId}
+            type="number"
+            value={typeof value === 'number' ? String(value) : ''}
+            onChange={(e) =>
+              onChange(e.target.value.trim() === '' ? '' : Number(e.target.value))
+            }
+          />
+        </div>
+      )
+    case 'boolean':
+      return (
+        <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+          <input
+            type="checkbox"
+            aria-label={label}
+            checked={value === true}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          {label}
+        </label>
+      )
+    case 'date':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <Input
+            id={inputId}
+            type="date"
+            value={typeof value === 'string' ? value : ''}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </div>
+      )
+    case 'single_select':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <select
+            id={inputId}
+            className="w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+            value={typeof value === 'string' ? value : ''}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            <option value="">—</option>
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
+    case 'multi_select': {
+      const picked = Array.isArray(value) ? value : []
+      return (
+        <fieldset>
+          <legend className="mb-1 block text-sm font-medium text-stone-700">{label}</legend>
+          <div className="flex flex-wrap gap-3">
+            {options.map((o) => (
+              <label key={o} className="flex items-center gap-1 text-sm text-stone-600">
+                <input
+                  type="checkbox"
+                  aria-label={o}
+                  checked={picked.includes(o)}
+                  onChange={(e) =>
+                    onChange(
+                      e.target.checked
+                        ? [...picked, o]
+                        : picked.filter((p) => p !== o),
+                    )
+                  }
+                />
+                {o}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )
+    }
+    case 'reference':
+      return (
+        <div>
+          <Label htmlFor={inputId}>{label}</Label>
+          <ReferencePicker
+            inputId={inputId}
+            worldId={worldId}
+            value={typeof value === 'string' ? value : null}
+            onChange={onChange}
+          />
+        </div>
+      )
+    default:
+      return null
+  }
+}
+
+function ReferencePicker({
+  inputId,
+  worldId,
+  value,
+  onChange,
+}: {
+  inputId: string
+  worldId: string
+  value: string | null
+  onChange: (value: FieldValue) => void
+}) {
+  const [search, setSearch] = useState('')
+  const picked = useQuery({
+    ...getEntityOptions({ path: { world_id: worldId, entity_id: value ?? '' } }),
+    enabled: value !== null && value !== '',
+  })
+  const results = useQuery({
+    ...searchWorldOptions({ path: { world_id: worldId }, query: { q: search } }),
+    enabled: search.trim().length >= 2,
+  })
+
+  if (value) {
+    return (
+      <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-sm text-indigo-700">
+        {picked.data?.name ?? '…'}
+        <button
+          type="button"
+          aria-label="clear reference"
+          className="text-indigo-400 hover:text-indigo-700"
+          onClick={() => onChange('')}
+        >
+          ×
+        </button>
+      </span>
+    )
+  }
+  return (
+    <div className="space-y-1">
+      <Input
+        id={inputId}
+        placeholder="find an entity…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      {(results.data ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {(results.data ?? []).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              className="rounded-full border border-stone-300 px-2 py-0.5 text-xs hover:bg-stone-100"
+              onClick={() => {
+                onChange(r.id)
+                setSearch('')
+              }}
+            >
+              {r.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

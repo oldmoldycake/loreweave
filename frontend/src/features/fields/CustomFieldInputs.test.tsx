@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { FieldDefinitionOut } from '../../api/generated/types.gen'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import CustomFieldInputs from './CustomFieldInputs'
+import type { FieldDraft } from './fieldValues'
+
+const DEF = (
+  id: string, label: string, field_type: FieldDefinitionOut['field_type'],
+  extra: Partial<FieldDefinitionOut> = {},
+): FieldDefinitionOut => ({
+  id, entity_type_id: 't-person', key: id, label, field_type,
+  config: {}, required: false, sort_order: 0,
+  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
+  ...extra,
+})
+
+const DEFS = [
+  DEF('f-title', 'Title', 'text'),
+  DEF('f-hymn', 'Hymn', 'markdown'),
+  DEF('f-age', 'Age', 'number', { required: true }),
+  DEF('f-alive', 'Alive', 'boolean'),
+  DEF('f-born', 'Born on', 'date'),
+  DEF('f-align', 'Alignment', 'single_select', { config: { options: ['good', 'evil'] } }),
+  DEF('f-epi', 'Epithets', 'multi_select', { config: { options: ['brave', 'kind'] } }),
+  DEF('f-home', 'Hometown', 'reference'),
+]
+
+function Harness() {
+  const [draft, setDraft] = useState<FieldDraft>({})
+  return (
+    <>
+      <CustomFieldInputs
+        worldId="w1"
+        definitions={DEFS}
+        draft={draft}
+        onChange={(id, value) => setDraft((d) => ({ ...d, [id]: value }))}
+      />
+      <output data-testid="draft">{JSON.stringify(draft)}</output>
+    </>
+  )
+}
+
+function stubApi() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/search'))
+      return jsonResponse([
+        { id: 'e-shire', name: 'The Shire', slug: 'the-shire',
+          entity_type_id: 't-place', rank: 1, snippet: '' },
+      ])
+    return jsonResponse({})
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('CustomFieldInputs', () => {
+  it('renders one control per kind and marks required fields', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderWithProviders(<Harness />)
+    expect(screen.getByLabelText('Title')).toBeInTheDocument()
+    expect(screen.getByLabelText('Hymn')).toBeInTheDocument()
+    expect(screen.getByLabelText('Age *')).toBeInTheDocument()
+    expect(screen.getByLabelText('Alive')).toBeInTheDocument()
+    expect(screen.getByLabelText('Born on')).toBeInTheDocument()
+    expect(screen.getByLabelText('Alignment')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'brave' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/find an entity/i)).toBeInTheDocument()
+  })
+
+  it('coerces values per kind into the draft', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderWithProviders(<Harness />)
+    await userEvent.type(screen.getByLabelText('Age *'), '33')
+    await userEvent.click(screen.getByLabelText('Alive'))
+    await userEvent.selectOptions(screen.getByLabelText('Alignment'), 'good')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'brave' }))
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sh')
+    await userEvent.click(await screen.findByRole('button', { name: 'The Shire' }))
+
+    const draft = JSON.parse(screen.getByTestId('draft').textContent!)
+    expect(draft).toMatchObject({
+      'f-age': 33,
+      'f-alive': true,
+      'f-align': 'good',
+      'f-epi': ['brave'],
+      'f-home': 'e-shire',
+    })
+  })
+})
