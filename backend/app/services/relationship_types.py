@@ -1,10 +1,10 @@
-import re
 import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RelationshipType
+from app.services.slugs import slugify_key
 
 # (key, forward label, inverse label, is_directional)
 BUILTIN_RELATIONSHIP_TYPES: list[tuple[str, str, str, bool]] = [
@@ -40,13 +40,8 @@ def seed_builtin_relationship_types(db: AsyncSession, world_id: uuid.UUID) -> No
         )
 
 
-def _slugify(label: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
-    return slug or "type"
-
-
 async def unique_type_key(db: AsyncSession, world_id: uuid.UUID, label: str) -> str:
-    base = _slugify(label)[:40]
+    base = slugify_key(label, "type")[:40]
     taken = set(
         (
             await db.scalars(

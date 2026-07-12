@@ -106,6 +106,36 @@ async def test_delete_empty_custom_cascades_field_definitions(
     assert remaining == 0
 
 
+async def test_delete_race_returns_409(client, world, monkeypatch) -> None:
+    """TOCTOU net: a row inserted between the in-use count and the delete's
+    commit must surface as 409, not a raw FK-violation 500. The race window
+    itself isn't reachable from a single test client, so the in-use count
+    is faked to 0 while a real entity of this type exists — the delete then
+    proceeds and the commit hits the FK violation for real."""
+    deity = (await _create(client, world, name="Deity")).json()
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": deity["id"], "name": "Elbereth"},
+    )
+    assert resp.status_code == 201, resp.text
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    original_scalar = AsyncSession.scalar
+
+    async def _fake_scalar(self, statement, *args, **kwargs):
+        if "count(" in str(statement).lower():
+            return 0
+        return await original_scalar(self, statement, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "scalar", _fake_scalar)
+
+    resp = await client.delete(
+        f"/api/worlds/{world['id']}/entities/types/{deity['id']}"
+    )
+    assert resp.status_code == 409
+
+
 async def test_type_isolated_between_worlds(client, world) -> None:
     deity = (await _create(client, world, name="Deity")).json()
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
