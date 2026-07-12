@@ -5,6 +5,17 @@ export type ClientOptions = {
 };
 
 /**
+ * AuthConfigOut
+ */
+export type AuthConfigOut = {
+    /**
+     * Password Auth
+     */
+    password_auth: boolean;
+    oidc: OidcConfigOut;
+};
+
+/**
  * BatchAddRelationship
  */
 export type BatchAddRelationship = {
@@ -96,6 +107,20 @@ export type BatchSetField = {
      * Value
      */
     value?: unknown;
+};
+
+/**
+ * Body_upload_entity_media
+ */
+export type BodyUploadEntityMedia = {
+    /**
+     * File
+     */
+    file: Blob | File;
+    /**
+     * Media Role
+     */
+    media_role?: 'portrait' | 'map' | 'gallery';
 };
 
 /**
@@ -527,6 +552,116 @@ export type HttpValidationError = {
 };
 
 /**
+ * InvitationAccepted
+ */
+export type InvitationAccepted = {
+    /**
+     * World Id
+     */
+    world_id: string;
+};
+
+/**
+ * InvitationCreate
+ */
+export type InvitationCreate = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Role
+     */
+    role: 'editor' | 'viewer';
+};
+
+/**
+ * InvitationCreated
+ */
+export type InvitationCreated = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Token
+     */
+    token: string;
+    /**
+     * Join Url
+     */
+    join_url: string;
+    /**
+     * Email Sent
+     */
+    email_sent: boolean;
+};
+
+/**
+ * InvitationOut
+ */
+export type InvitationOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * InvitationPreview
+ */
+export type InvitationPreview = {
+    /**
+     * World Name
+     */
+    world_name: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Inviter Display Name
+     */
+    inviter_display_name: string;
+    /**
+     * Email Hint
+     */
+    email_hint: string;
+};
+
+/**
  * LoginRequest
  */
 export type LoginRequest = {
@@ -538,6 +673,112 @@ export type LoginRequest = {
      * Password
      */
     password: string;
+};
+
+/**
+ * MediaOut
+ */
+export type MediaOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Entity Id
+     */
+    entity_id: string;
+    /**
+     * Media Role
+     */
+    media_role: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Thumb Status
+     */
+    thumb_status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * MediaUpdate
+ */
+export type MediaUpdate = {
+    /**
+     * Media Role
+     */
+    media_role?: 'portrait' | 'map' | 'gallery' | null;
+    /**
+     * Sort Order
+     */
+    sort_order?: number | null;
+};
+
+/**
+ * MemberOut
+ */
+export type MemberOut = {
+    /**
+     * User Id
+     */
+    user_id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Joined At
+     */
+    joined_at: string;
+};
+
+/**
+ * MemberRoleUpdate
+ */
+export type MemberRoleUpdate = {
+    /**
+     * Role
+     */
+    role: 'editor' | 'viewer';
+};
+
+/**
+ * OidcConfigOut
+ */
+export type OidcConfigOut = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Provider Name
+     */
+    provider_name: string;
 };
 
 /**
@@ -992,6 +1233,10 @@ export type WorldOut = {
      */
     owner_id: string;
     /**
+     * Role
+     */
+    role: string;
+    /**
      * Created At
      */
     created_at: string;
@@ -1122,6 +1367,64 @@ export type MeResponses = {
 };
 
 export type MeResponse = MeResponses[keyof MeResponses];
+
+export type GetAuthConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/config';
+};
+
+export type GetAuthConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuthConfigOut;
+};
+
+export type GetAuthConfigResponse = GetAuthConfigResponses[keyof GetAuthConfigResponses];
+
+export type OidcLoginData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Next
+         */
+        next?: string | null;
+    };
+    url: '/api/auth/oidc/login';
+};
+
+export type OidcLoginErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type OidcLoginError = OidcLoginErrors[keyof OidcLoginErrors];
+
+export type OidcLoginResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type OidcCallbackData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/oidc/callback';
+};
+
+export type OidcCallbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type ListWorldsData = {
     body?: never;
@@ -2354,3 +2657,461 @@ export type GetGraphResponses = {
 };
 
 export type GetGraphResponse = GetGraphResponses[keyof GetGraphResponses];
+
+export type ListMembersData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/members';
+};
+
+export type ListMembersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListMembersError = ListMembersErrors[keyof ListMembersErrors];
+
+export type ListMembersResponses = {
+    /**
+     * Response List Members
+     *
+     * Successful Response
+     */
+    200: Array<MemberOut>;
+};
+
+export type ListMembersResponse = ListMembersResponses[keyof ListMembersResponses];
+
+export type RemoveMemberData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/members/{user_id}';
+};
+
+export type RemoveMemberErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RemoveMemberError = RemoveMemberErrors[keyof RemoveMemberErrors];
+
+export type RemoveMemberResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveMemberResponse = RemoveMemberResponses[keyof RemoveMemberResponses];
+
+export type UpdateMemberRoleData = {
+    body: MemberRoleUpdate;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/members/{user_id}';
+};
+
+export type UpdateMemberRoleErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMemberRoleError = UpdateMemberRoleErrors[keyof UpdateMemberRoleErrors];
+
+export type UpdateMemberRoleResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberOut;
+};
+
+export type UpdateMemberRoleResponse = UpdateMemberRoleResponses[keyof UpdateMemberRoleResponses];
+
+export type ListInvitationsData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/invitations';
+};
+
+export type ListInvitationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListInvitationsError = ListInvitationsErrors[keyof ListInvitationsErrors];
+
+export type ListInvitationsResponses = {
+    /**
+     * Response List Invitations
+     *
+     * Successful Response
+     */
+    200: Array<InvitationOut>;
+};
+
+export type ListInvitationsResponse = ListInvitationsResponses[keyof ListInvitationsResponses];
+
+export type CreateInvitationData = {
+    body: InvitationCreate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/invitations';
+};
+
+export type CreateInvitationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateInvitationError = CreateInvitationErrors[keyof CreateInvitationErrors];
+
+export type CreateInvitationResponses = {
+    /**
+     * Successful Response
+     */
+    201: InvitationCreated;
+};
+
+export type CreateInvitationResponse = CreateInvitationResponses[keyof CreateInvitationResponses];
+
+export type RevokeInvitationData = {
+    body?: never;
+    path: {
+        /**
+         * Invitation Id
+         */
+        invitation_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/invitations/{invitation_id}';
+};
+
+export type RevokeInvitationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevokeInvitationError = RevokeInvitationErrors[keyof RevokeInvitationErrors];
+
+export type RevokeInvitationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeInvitationResponse = RevokeInvitationResponses[keyof RevokeInvitationResponses];
+
+export type PreviewInvitationData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/invitations/{token}';
+};
+
+export type PreviewInvitationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PreviewInvitationError = PreviewInvitationErrors[keyof PreviewInvitationErrors];
+
+export type PreviewInvitationResponses = {
+    /**
+     * Successful Response
+     */
+    200: InvitationPreview;
+};
+
+export type PreviewInvitationResponse = PreviewInvitationResponses[keyof PreviewInvitationResponses];
+
+export type AcceptInvitationRouteData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/invitations/{token}/accept';
+};
+
+export type AcceptInvitationRouteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AcceptInvitationRouteError = AcceptInvitationRouteErrors[keyof AcceptInvitationRouteErrors];
+
+export type AcceptInvitationRouteResponses = {
+    /**
+     * Successful Response
+     */
+    200: InvitationAccepted;
+};
+
+export type AcceptInvitationRouteResponse = AcceptInvitationRouteResponses[keyof AcceptInvitationRouteResponses];
+
+export type ListEntityMediaData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/media';
+};
+
+export type ListEntityMediaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEntityMediaError = ListEntityMediaErrors[keyof ListEntityMediaErrors];
+
+export type ListEntityMediaResponses = {
+    /**
+     * Response List Entity Media
+     *
+     * Successful Response
+     */
+    200: Array<MediaOut>;
+};
+
+export type ListEntityMediaResponse = ListEntityMediaResponses[keyof ListEntityMediaResponses];
+
+export type UploadEntityMediaData = {
+    body: BodyUploadEntityMedia;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/media';
+};
+
+export type UploadEntityMediaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadEntityMediaError = UploadEntityMediaErrors[keyof UploadEntityMediaErrors];
+
+export type UploadEntityMediaResponses = {
+    /**
+     * Successful Response
+     */
+    201: MediaOut;
+};
+
+export type UploadEntityMediaResponse = UploadEntityMediaResponses[keyof UploadEntityMediaResponses];
+
+export type DeleteMediaData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/media/{media_id}';
+};
+
+export type DeleteMediaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteMediaError = DeleteMediaErrors[keyof DeleteMediaErrors];
+
+export type DeleteMediaResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteMediaResponse = DeleteMediaResponses[keyof DeleteMediaResponses];
+
+export type UpdateMediaData = {
+    body: MediaUpdate;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/media/{media_id}';
+};
+
+export type UpdateMediaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMediaError = UpdateMediaErrors[keyof UpdateMediaErrors];
+
+export type UpdateMediaResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaOut;
+};
+
+export type UpdateMediaResponse = UpdateMediaResponses[keyof UpdateMediaResponses];
+
+export type GetMediaFileData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/media/{media_id}/file';
+};
+
+export type GetMediaFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMediaFileError = GetMediaFileErrors[keyof GetMediaFileErrors];
+
+export type GetMediaFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetMediaThumbData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/media/{media_id}/thumb';
+};
+
+export type GetMediaThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMediaThumbError = GetMediaThumbErrors[keyof GetMediaThumbErrors];
+
+export type GetMediaThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
