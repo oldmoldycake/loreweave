@@ -37,7 +37,7 @@ export default function RelationshipDetailFields({
     <input
       aria-label={label}
       inputMode="numeric"
-      className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-xs"
+      className="w-16 rounded border border-hairline px-1.5 py-0.5 text-xs"
       value={dates[key]}
       onChange={(e) => onDatesChange({ ...dates, [key]: e.target.value })}
     />
@@ -45,14 +45,14 @@ export default function RelationshipDetailFields({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1 text-xs text-stone-500">
+      <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
         from {dateField('sy', 'start year')} {dateField('sm', 'start month')}{' '}
         {dateField('sd', 'start day')} to {dateField('ey', 'end year')}{' '}
         {dateField('em', 'end month')} {dateField('ed', 'end day')}
       </div>
       <textarea
         aria-label="note"
-        className="w-full rounded border border-stone-300 px-2 py-1 text-sm"
+        className="w-full rounded border border-hairline px-2 py-1 text-sm"
         placeholder={notePlaceholder}
         rows={2}
         value={note}
@@ -62,14 +62,14 @@ export default function RelationshipDetailFields({
         <input
           aria-label="weight"
           inputMode="numeric"
-          className="w-20 rounded border border-stone-300 px-2 py-1 text-sm"
+          className="w-20 rounded border border-hairline px-2 py-1 text-sm"
           placeholder="weight"
           value={weight}
           onChange={(e) => onWeightChange(e.target.value)}
         />
         <input
           aria-label="tags"
-          className="flex-1 rounded border border-stone-300 px-2 py-1 text-sm"
+          className="flex-1 rounded border border-hairline px-2 py-1 text-sm"
           placeholder="tags, comma separated"
           value={tags}
           onChange={(e) => onTagsChange(e.target.value)}
