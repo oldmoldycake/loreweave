@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import api_router
 from app.core.config import get_settings
@@ -18,6 +19,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     yield
     await engine.dispose()
+    arq_pool = getattr(app.state, "arq_pool", None)
+    if arq_pool is not None:  # created lazily by app/services/jobs.py
+        await arq_pool.aclose()
 
 
 def create_app() -> FastAPI:
@@ -33,6 +37,18 @@ def create_app() -> FastAPI:
         # Clean operation ids ("login", "list_worlds") → clean generated
         # client names. Route function names must stay globally unique.
         generate_unique_id_function=lambda route: route.name,
+    )
+
+    # HANDSHAKE-ONLY session (signed cookie, itsdangerous): Authlib stores
+    # its OIDC state/nonce here between /oidc/login and /oidc/callback, plus
+    # our post-login redirect hint. App auth stays on the opaque
+    # loreweave_session cookie — nothing else reads or writes
+    # request.session.
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.secret_key,
+        same_site="lax",
+        https_only=settings.cookie_secure,
     )
 
     @app.middleware("http")
