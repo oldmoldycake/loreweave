@@ -11,10 +11,10 @@ export default function SearchResults({ worldId, query }: { worldId: string; que
     placeholderData: (prev) => prev,
   })
 
-  if (results.isPending) return <p className='text-sm text-ink-muted'>Searching</p>
+  if (results.isPending) return <p className="text-sm text-ink-muted">Searching…</p>
   if (results.isError) return <ErrorText>{errorDetail(results.error)}</ErrorText>
   if (results.data.length === 0)
-    return <p className='text-sm text-ink-muted'>No matches for “{query}”.</p>
+    return <p className="text-sm text-ink-muted">No matches for “{query}”.</p>
 
   return (
     <ul className="space-y-3">
