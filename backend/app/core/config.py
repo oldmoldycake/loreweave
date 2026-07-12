@@ -23,6 +23,35 @@ class Settings(BaseSettings):
     s3_bucket: str = "loreweave-media"
     s3_region: str = "us-east-1"
 
+    # Background jobs (arq). The API only ENQUEUES — it boots fine without
+    # Redis; the worker process (app/worker.py) consumes the queue.
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Browser-facing base URL: join links and the OIDC redirect_uri are built
+    # from it (the backend's own host/port is compose-internal).
+    app_base_url: str = "http://localhost:5173"
+
+    invitation_ttl_days: int = 7
+
+    media_max_bytes: int = 20 * 1024 * 1024  # 20 MiB
+
+    # Optional SMTP for invitation emails. Unset host = disabled; the UI
+    # copy-link flow is the delivery mechanism then.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+
+    # Optional OIDC SSO (Authlib). password-only / SSO-only / both are all
+    # valid combinations of these two flags.
+    oidc_enabled: bool = False
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_provider_name: str = "SSO"
+    password_auth_enabled: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

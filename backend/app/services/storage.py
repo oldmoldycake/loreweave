@@ -1,0 +1,95 @@
+"""The ONLY module that talks to S3/MinIO.
+
+boto3 (sync) over aioboto3: boto3 is first-party-maintained and stable; our
+media calls are short and few per request, so `anyio.to_thread` offloading
+is enough. Swapping in presigned URLs later only touches this file and the
+two serve routes (see the deferred-optimization note in app/api/media.py).
+"""
+
+import functools
+from collections.abc import AsyncIterator
+
+import anyio.to_thread
+import boto3
+from botocore.config import Config
+
+from app.core.config import get_settings
+
+_client = None
+
+
+def client():
+    global _client
+    if _client is None:
+        settings = get_settings()
+        _client = boto3.client(
+            "s3",
+            endpoint_url=settings.s3_endpoint_url,
+            aws_access_key_id=settings.s3_access_key,
+            aws_secret_access_key=settings.s3_secret_key,
+            region_name=settings.s3_region,
+            # MinIO serves buckets by path, not virtual host.
+            config=Config(s3={"addressing_style": "path"}),
+        )
+    return _client
+
+
+async def put_object(key: str, data: bytes, content_type: str) -> None:
+    settings = get_settings()
+    await anyio.to_thread.run_sync(
+        functools.partial(
+            client().put_object,
+            Bucket=settings.s3_bucket,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+        )
+    )
+
+
+async def get_object_bytes(key: str) -> bytes:
+    settings = get_settings()
+
+    def _read() -> bytes:
+        obj = client().get_object(Bucket=settings.s3_bucket, Key=key)
+        try:
+            return obj["Body"].read()
+        finally:
+            obj["Body"].close()
+
+    return await anyio.to_thread.run_sync(_read)
+
+
+async def open_object_stream(
+    key: str, chunk_size: int = 64 * 1024
+) -> AsyncIterator[bytes]:
+    """The S3 GET runs EAGERLY (missing keys raise ClientError here, where
+    the route can still turn them into a 404); bytes then stream lazily."""
+    settings = get_settings()
+    obj = await anyio.to_thread.run_sync(
+        functools.partial(
+            client().get_object, Bucket=settings.s3_bucket, Key=key
+        )
+    )
+    body = obj["Body"]
+
+    async def _iterate() -> AsyncIterator[bytes]:
+        try:
+            while True:
+                chunk = await anyio.to_thread.run_sync(body.read, chunk_size)
+                if not chunk:
+                    return
+                yield chunk
+        finally:
+            await anyio.to_thread.run_sync(body.close)
+
+    return _iterate()
+
+
+async def delete_object(key: str) -> None:
+    settings = get_settings()
+    await anyio.to_thread.run_sync(
+        functools.partial(
+            client().delete_object, Bucket=settings.s3_bucket, Key=key
+        )
+    )

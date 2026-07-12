@@ -27,6 +27,7 @@ APP_TABLES = [
     "entity_types", "entities", "tags", "entity_tags",
     "relationship_types", "relationships", "relationship_tags",
     "field_definitions", "entity_mentions",
+    "invitations", "media", "identities",
 ]
 
 
@@ -95,3 +96,55 @@ async def world(client):
     resp = await client.post("/api/worlds", json={"name": "Aria"})
     assert resp.status_code == 201
     return resp.json()
+
+
+BOB_USER = {
+    "email": "bob@example.com",
+    "password": "another fine passphrase",
+    "display_name": "Bob",
+}
+
+
+@pytest.fixture
+async def bob(database_engine: AsyncEngine):
+    """A second account with its OWN cookie jar: yields (client, user_json).
+    Sessions live in the DB, so two app instances share the login state."""
+    async with app_client(headers=CSRF_HEADER) as c:
+        resp = await c.post("/api/auth/register", json=BOB_USER)
+        assert resp.status_code == 201
+        yield c, resp.json()
+
+
+@pytest.fixture
+def grant_role(database_engine: AsyncEngine):
+    """Direct-SQL membership grant. Burst tasks must not call a sibling's
+    endpoints (the invitations API is Task 3) — v0.3/v0.4 precedent."""
+
+    async def _grant(world_id: str, user_id: str, role: str) -> None:
+        async with database_engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO world_members (world_id, user_id, role)"
+                    " VALUES (:w, :u, :r)"
+                ),
+                {"w": world_id, "u": user_id, "r": role},
+            )
+
+    return _grant
+
+
+@pytest.fixture
+async def jobs_recording_client(database_engine: AsyncEngine):
+    """Like `client`, but the arq enqueue seam records instead of needing
+    Redis: yields (client, recorded_jobs list of (job_name, *args))."""
+    from app.services.jobs import get_enqueuer
+
+    app = create_app()
+    recorded: list[tuple] = []
+
+    async def record(job_name: str, *args: object) -> None:
+        recorded.append((job_name, *args))
+
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    async with app_client(headers=CSRF_HEADER, app=app) as c:
+        yield c, recorded
