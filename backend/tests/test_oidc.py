@@ -296,6 +296,39 @@ async def test_callback_userinfo_failure_is_controlled_400(
     assert sessions == 0
 
 
+class _MalformedUserinfoOidcClient(_FakeOidcClient):
+    """userinfo() fallback path, but the IdP responds 200 with a non-JSON
+    body: Authlib's resp.json() raises a plain ValueError
+    (json.JSONDecodeError is a ValueError subclass), NOT httpx.HTTPError and
+    NOT OAuthError."""
+
+    async def userinfo(self, *, token) -> dict:
+        raise ValueError("not json")
+
+
+async def test_callback_malformed_userinfo_json_is_controlled_400(
+    database_engine, monkeypatch
+) -> None:
+    """A 200 response with a non-JSON body makes Authlib's resp.json() raise
+    ValueError (json.JSONDecodeError) — neither OAuthError nor
+    httpx.HTTPError. Must land on the same controlled 400 as other userinfo
+    failures, not an unhandled 500."""
+    monkeypatch.setattr(
+        "app.services.oidc.get_oidc_client",
+        lambda settings: _MalformedUserinfoOidcClient(),
+    )
+    app = _app(oidc_enabled=True, oidc_issuer=ISSUER)
+    async with app_client(app=app) as c:
+        resp = await c.get("/api/auth/oidc/callback")
+    assert resp.status_code == 400
+    assert "loreweave_session" not in resp.cookies
+    async with database_engine.connect() as conn:
+        sessions = (
+            await conn.execute(text("SELECT count(*) FROM sessions"))
+        ).scalar_one()
+    assert sessions == 0
+
+
 async def test_callback_string_false_email_verified_is_not_trusted(
     client, database_engine, monkeypatch
 ) -> None:
