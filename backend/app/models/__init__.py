@@ -1,11 +1,14 @@
 from app.models.entity import Entity, EntityType
+from app.models.field import FIELD_TYPES, FieldDefinition
+from app.models.mention import EntityMention
 from app.models.relationship import Relationship, RelationshipTag, RelationshipType
 from app.models.tag import EntityTag, Tag
 from app.models.user import User, UserSession
 from app.models.world import World, WorldMember
 
 __all__ = [
-    "Entity", "EntityTag", "EntityType",
+    "FIELD_TYPES",
+    "Entity", "EntityMention", "EntityTag", "EntityType", "FieldDefinition",
     "Relationship", "RelationshipTag", "RelationshipType", "Tag",
     "User", "UserSession", "World", "WorldMember",
 ]

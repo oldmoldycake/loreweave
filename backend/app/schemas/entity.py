@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -29,6 +30,7 @@ class EntityCreate(BaseModel):
     summary: str = Field(default="", max_length=1000)
     body: str = ""
     dev_notes: str = ""
+    custom_fields: dict[str, Any] = Field(default_factory=dict)
 
 
 class EntityUpdate(BaseModel):
@@ -37,8 +39,13 @@ class EntityUpdate(BaseModel):
     summary: str | None = Field(default=None, max_length=1000)
     body: str | None = None
     dev_notes: str | None = None
+    # Per-key merge on the server; a null VALUE clears that key, but the
+    # whole object may not be null.
+    custom_fields: dict[str, Any] | None = None
 
-    @field_validator("entity_type_id", "name", "summary", "body", "dev_notes")
+    @field_validator(
+        "entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields"
+    )
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:
@@ -56,6 +63,7 @@ class EntityOut(BaseModel):
     summary: str
     body: str
     dev_notes: str
+    custom_fields: dict[str, Any]
     tags: list[TagOut]
     created_at: datetime
     updated_at: datetime

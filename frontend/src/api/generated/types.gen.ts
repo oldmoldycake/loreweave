@@ -5,6 +5,100 @@ export type ClientOptions = {
 };
 
 /**
+ * BatchAddRelationship
+ */
+export type BatchAddRelationship = {
+    /**
+     * Entity Ids
+     */
+    entity_ids: Array<string>;
+    /**
+     * Operation
+     */
+    operation: 'add_relationship';
+    /**
+     * Relationship Type Id
+     */
+    relationship_type_id: string;
+    /**
+     * Target Entity Id
+     */
+    target_entity_id: string;
+};
+
+/**
+ * BatchAddTags
+ */
+export type BatchAddTags = {
+    /**
+     * Entity Ids
+     */
+    entity_ids: Array<string>;
+    /**
+     * Operation
+     */
+    operation: 'add_tags';
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+};
+
+/**
+ * BatchRemoveTags
+ */
+export type BatchRemoveTags = {
+    /**
+     * Entity Ids
+     */
+    entity_ids: Array<string>;
+    /**
+     * Operation
+     */
+    operation: 'remove_tags';
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+};
+
+/**
+ * BatchResult
+ */
+export type BatchResult = {
+    /**
+     * Updated
+     */
+    updated: number;
+    /**
+     * Skipped
+     */
+    skipped: number;
+};
+
+/**
+ * BatchSetField
+ */
+export type BatchSetField = {
+    /**
+     * Entity Ids
+     */
+    entity_ids: Array<string>;
+    /**
+     * Operation
+     */
+    operation: 'set_field';
+    /**
+     * Field Definition Id
+     */
+    field_definition_id: string;
+    /**
+     * Value
+     */
+    value?: unknown;
+};
+
+/**
  * EntityCreate
  */
 export type EntityCreate = {
@@ -28,6 +122,26 @@ export type EntityCreate = {
      * Dev Notes
      */
     dev_notes?: string;
+    /**
+     * Custom Fields
+     */
+    custom_fields?: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * EntityLinksOut
+ */
+export type EntityLinksOut = {
+    /**
+     * Resolved
+     */
+    resolved: Array<ResolvedLink>;
+    /**
+     * Unresolved
+     */
+    unresolved: Array<string>;
 };
 
 /**
@@ -85,6 +199,12 @@ export type EntityOut = {
      */
     dev_notes: string;
     /**
+     * Custom Fields
+     */
+    custom_fields: {
+        [key: string]: unknown;
+    };
+    /**
      * Tags
      */
     tags: Array<TagOut>;
@@ -118,6 +238,24 @@ export type EntityRef = {
      * Entity Type Id
      */
     entity_type_id: string;
+};
+
+/**
+ * EntityTypeCreate
+ */
+export type EntityTypeCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Icon
+     */
+    icon?: string;
+    /**
+     * Color
+     */
+    color?: string;
 };
 
 /**
@@ -155,6 +293,24 @@ export type EntityTypeOut = {
 };
 
 /**
+ * EntityTypeUpdate
+ */
+export type EntityTypeUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Icon
+     */
+    icon?: string | null;
+    /**
+     * Color
+     */
+    color?: string | null;
+};
+
+/**
  * EntityUpdate
  */
 export type EntityUpdate = {
@@ -178,6 +334,108 @@ export type EntityUpdate = {
      * Dev Notes
      */
     dev_notes?: string | null;
+    /**
+     * Custom Fields
+     */
+    custom_fields?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * FieldDefinitionCreate
+ */
+export type FieldDefinitionCreate = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Field Type
+     */
+    field_type: 'text' | 'markdown' | 'number' | 'boolean' | 'date' | 'single_select' | 'multi_select' | 'reference';
+    /**
+     * Config
+     */
+    config?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Required
+     */
+    required?: boolean;
+};
+
+/**
+ * FieldDefinitionOut
+ */
+export type FieldDefinitionOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Field Type
+     */
+    field_type: 'text' | 'markdown' | 'number' | 'boolean' | 'date' | 'single_select' | 'multi_select' | 'reference';
+    /**
+     * Config
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Required
+     */
+    required: boolean;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * FieldDefinitionUpdate
+ */
+export type FieldDefinitionUpdate = {
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Config
+     */
+    config?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Required
+     */
+    required?: boolean | null;
+    /**
+     * Sort Order
+     */
+    sort_order?: number | null;
 };
 
 /**
@@ -493,6 +751,20 @@ export type RelationshipTypeOut = {
 };
 
 /**
+ * RelationshipTypeUpdate
+ */
+export type RelationshipTypeUpdate = {
+    /**
+     * Forward Label
+     */
+    forward_label?: string | null;
+    /**
+     * Inverse Label
+     */
+    inverse_label?: string | null;
+};
+
+/**
  * RelationshipUpdate
  */
 export type RelationshipUpdate = {
@@ -532,6 +804,17 @@ export type RelationshipUpdate = {
      * Tags
      */
     tags?: Array<string> | null;
+};
+
+/**
+ * ResolvedLink
+ */
+export type ResolvedLink = {
+    /**
+     * Name
+     */
+    name: string;
+    entity: EntityRef;
 };
 
 /**
@@ -945,6 +1228,429 @@ export type ListEntityTypesResponses = {
 
 export type ListEntityTypesResponse = ListEntityTypesResponses[keyof ListEntityTypesResponses];
 
+export type CreateEntityTypeData = {
+    body: EntityTypeCreate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types';
+};
+
+export type CreateEntityTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateEntityTypeError = CreateEntityTypeErrors[keyof CreateEntityTypeErrors];
+
+export type CreateEntityTypeResponses = {
+    /**
+     * Successful Response
+     */
+    201: EntityTypeOut;
+};
+
+export type CreateEntityTypeResponse = CreateEntityTypeResponses[keyof CreateEntityTypeResponses];
+
+export type DeleteEntityTypeData = {
+    body?: never;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}';
+};
+
+export type DeleteEntityTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteEntityTypeError = DeleteEntityTypeErrors[keyof DeleteEntityTypeErrors];
+
+export type DeleteEntityTypeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteEntityTypeResponse = DeleteEntityTypeResponses[keyof DeleteEntityTypeResponses];
+
+export type UpdateEntityTypeData = {
+    body: EntityTypeUpdate;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}';
+};
+
+export type UpdateEntityTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateEntityTypeError = UpdateEntityTypeErrors[keyof UpdateEntityTypeErrors];
+
+export type UpdateEntityTypeResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityTypeOut;
+};
+
+export type UpdateEntityTypeResponse = UpdateEntityTypeResponses[keyof UpdateEntityTypeResponses];
+
+export type ListFieldDefinitionsData = {
+    body?: never;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields';
+};
+
+export type ListFieldDefinitionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListFieldDefinitionsError = ListFieldDefinitionsErrors[keyof ListFieldDefinitionsErrors];
+
+export type ListFieldDefinitionsResponses = {
+    /**
+     * Response List Field Definitions
+     *
+     * Successful Response
+     */
+    200: Array<FieldDefinitionOut>;
+};
+
+export type ListFieldDefinitionsResponse = ListFieldDefinitionsResponses[keyof ListFieldDefinitionsResponses];
+
+export type CreateFieldDefinitionData = {
+    body: FieldDefinitionCreate;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields';
+};
+
+export type CreateFieldDefinitionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateFieldDefinitionError = CreateFieldDefinitionErrors[keyof CreateFieldDefinitionErrors];
+
+export type CreateFieldDefinitionResponses = {
+    /**
+     * Successful Response
+     */
+    201: FieldDefinitionOut;
+};
+
+export type CreateFieldDefinitionResponse = CreateFieldDefinitionResponses[keyof CreateFieldDefinitionResponses];
+
+export type DeleteFieldDefinitionData = {
+    body?: never;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * Field Id
+         */
+        field_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields/{field_id}';
+};
+
+export type DeleteFieldDefinitionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteFieldDefinitionError = DeleteFieldDefinitionErrors[keyof DeleteFieldDefinitionErrors];
+
+export type DeleteFieldDefinitionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteFieldDefinitionResponse = DeleteFieldDefinitionResponses[keyof DeleteFieldDefinitionResponses];
+
+export type UpdateFieldDefinitionData = {
+    body: FieldDefinitionUpdate;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * Field Id
+         */
+        field_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/fields/{field_id}';
+};
+
+export type UpdateFieldDefinitionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateFieldDefinitionError = UpdateFieldDefinitionErrors[keyof UpdateFieldDefinitionErrors];
+
+export type UpdateFieldDefinitionResponses = {
+    /**
+     * Successful Response
+     */
+    200: FieldDefinitionOut;
+};
+
+export type UpdateFieldDefinitionResponse = UpdateFieldDefinitionResponses[keyof UpdateFieldDefinitionResponses];
+
+export type BatchUpdateEntitiesData = {
+    /**
+     * Payload
+     */
+    body: ({
+        operation: 'add_tags';
+    } & BatchAddTags) | ({
+        operation: 'remove_tags';
+    } & BatchRemoveTags) | ({
+        operation: 'set_field';
+    } & BatchSetField) | ({
+        operation: 'add_relationship';
+    } & BatchAddRelationship);
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/batch';
+};
+
+export type BatchUpdateEntitiesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type BatchUpdateEntitiesError = BatchUpdateEntitiesErrors[keyof BatchUpdateEntitiesErrors];
+
+export type BatchUpdateEntitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: BatchResult;
+};
+
+export type BatchUpdateEntitiesResponse = BatchUpdateEntitiesResponses[keyof BatchUpdateEntitiesResponses];
+
+export type DuplicateEntityData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/duplicate';
+};
+
+export type DuplicateEntityErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DuplicateEntityError = DuplicateEntityErrors[keyof DuplicateEntityErrors];
+
+export type DuplicateEntityResponses = {
+    /**
+     * Successful Response
+     */
+    201: EntityOut;
+};
+
+export type DuplicateEntityResponse = DuplicateEntityResponses[keyof DuplicateEntityResponses];
+
+export type DuplicateEntityTypeData = {
+    body?: never;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/types/{type_id}/duplicate';
+};
+
+export type DuplicateEntityTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DuplicateEntityTypeError = DuplicateEntityTypeErrors[keyof DuplicateEntityTypeErrors];
+
+export type DuplicateEntityTypeResponses = {
+    /**
+     * Successful Response
+     */
+    201: EntityTypeOut;
+};
+
+export type DuplicateEntityTypeResponse = DuplicateEntityTypeResponses[keyof DuplicateEntityTypeResponses];
+
+export type GetEntityLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/links';
+};
+
+export type GetEntityLinksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEntityLinksError = GetEntityLinksErrors[keyof GetEntityLinksErrors];
+
+export type GetEntityLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityLinksOut;
+};
+
+export type GetEntityLinksResponse = GetEntityLinksResponses[keyof GetEntityLinksResponses];
+
+export type GetEntityBacklinksData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/backlinks';
+};
+
+export type GetEntityBacklinksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEntityBacklinksError = GetEntityBacklinksErrors[keyof GetEntityBacklinksErrors];
+
+export type GetEntityBacklinksResponses = {
+    /**
+     * Response Get Entity Backlinks
+     *
+     * Successful Response
+     */
+    200: Array<EntityRef>;
+};
+
+export type GetEntityBacklinksResponse = GetEntityBacklinksResponses[keyof GetEntityBacklinksResponses];
+
 export type ListEntitiesData = {
     body?: never;
     path: {
@@ -1354,6 +2060,74 @@ export type CreateRelationshipTypeResponses = {
 };
 
 export type CreateRelationshipTypeResponse = CreateRelationshipTypeResponses[keyof CreateRelationshipTypeResponses];
+
+export type DeleteRelationshipTypeData = {
+    body?: never;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/types/{type_id}';
+};
+
+export type DeleteRelationshipTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteRelationshipTypeError = DeleteRelationshipTypeErrors[keyof DeleteRelationshipTypeErrors];
+
+export type DeleteRelationshipTypeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRelationshipTypeResponse = DeleteRelationshipTypeResponses[keyof DeleteRelationshipTypeResponses];
+
+export type UpdateRelationshipTypeData = {
+    body: RelationshipTypeUpdate;
+    path: {
+        /**
+         * Type Id
+         */
+        type_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/relationships/types/{type_id}';
+};
+
+export type UpdateRelationshipTypeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateRelationshipTypeError = UpdateRelationshipTypeErrors[keyof UpdateRelationshipTypeErrors];
+
+export type UpdateRelationshipTypeResponses = {
+    /**
+     * Successful Response
+     */
+    200: RelationshipTypeOut;
+};
+
+export type UpdateRelationshipTypeResponse = UpdateRelationshipTypeResponses[keyof UpdateRelationshipTypeResponses];
 
 export type ListRelationshipsData = {
     body?: never;

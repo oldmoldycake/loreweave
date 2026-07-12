@@ -78,3 +78,78 @@ async def test_non_member_gets_404(client, world) -> None:
     )
     resp = await client.get(f"/api/worlds/{world['id']}/relationships/types")
     assert resp.status_code == 404
+
+
+async def test_patch_custom_relationship_type_labels(client, world) -> None:
+    created = (
+        await _create_type(
+            client, world,
+            forward_label="apprentice of", inverse_label="mentor of",
+            is_directional=True,
+        )
+    ).json()
+    url = f"/api/worlds/{world['id']}/relationships/types/{created['id']}"
+    resp = await client.patch(url, json={"forward_label": "student of"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["forward_label"] == "student of"
+    assert resp.json()["inverse_label"] == "mentor of"
+    assert (await client.patch(url, json={"forward_label": None})).status_code == 422
+
+
+async def test_patch_symmetric_type_syncs_labels(client, world) -> None:
+    created = (
+        await _create_type(client, world, forward_label="rival of", is_directional=False)
+    ).json()
+    url = f"/api/worlds/{world['id']}/relationships/types/{created['id']}"
+    # Symmetric types read one label from both ends.
+    assert (await client.patch(url, json={"inverse_label": "nemesis of"})).status_code == 422
+    resp = await client.patch(url, json={"forward_label": "nemesis of"})
+    assert resp.json()["inverse_label"] == "nemesis of"
+
+
+async def test_patch_builtin_relationship_type_409(client, world) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    builtin = next(t for t in types if t["is_builtin"])
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/relationships/types/{builtin['id']}",
+        json={"forward_label": "renamed"},
+    )
+    assert resp.status_code == 409
+
+
+async def test_delete_relationship_type_rules(client, world) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    builtin = next(t for t in types if t["is_builtin"])
+    base = f"/api/worlds/{world['id']}/relationships/types"
+    assert (await client.delete(f"{base}/{builtin['id']}")).status_code == 409
+
+    custom = (
+        await _create_type(client, world, forward_label="rival of", is_directional=False)
+    ).json()
+
+    # In use → 409.
+    etypes = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in etypes if t["key"] == "person")
+    ids = []
+    for name in ("Frodo", "Sam"):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": name},
+        )
+        ids.append(resp.json()["id"])
+    rel = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": custom["id"],
+            "source_entity_id": ids[0],
+            "target_entity_id": ids[1],
+        },
+    )
+    assert rel.status_code == 201
+    assert (await client.delete(f"{base}/{custom['id']}")).status_code == 409
+
+    # Unused custom → 204.
+    await client.delete(
+        f"/api/worlds/{world['id']}/relationships/{rel.json()['id']}"
+    )
+    assert (await client.delete(f"{base}/{custom['id']}")).status_code == 204

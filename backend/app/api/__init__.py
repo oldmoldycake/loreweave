@@ -2,13 +2,18 @@ from fastapi import APIRouter
 
 from app.api import (
     auth,
+    batch,
     entities,
+    entity_types,
+    fields,
     graph,
     health,
+    links,
     relationship_types,
     relationships,
     search,
     tags,
+    templates,
     worlds,
 )
 
@@ -16,11 +21,17 @@ api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(worlds.router)
+# Literal /entities/... prefixes before /entities/{entity_id}: routers match
+# in include order, and a path-param route would otherwise capture the
+# literal segment (v0.3 lesson with /relationships/types).
+api_router.include_router(entity_types.router)
+api_router.include_router(fields.router)
+api_router.include_router(batch.router)
+api_router.include_router(templates.router)
+api_router.include_router(links.router)
 api_router.include_router(entities.router)
 api_router.include_router(tags.router)
 api_router.include_router(search.router)
-# types before relationships: /relationships/types must never be captured
-# by /relationships/{relationship_id} (routers match in include order).
 api_router.include_router(relationship_types.router)
 api_router.include_router(relationships.router)
 api_router.include_router(graph.router)

@@ -44,6 +44,13 @@ async def set_entity_tags(db: AsyncSession, entity: Entity, names: list[str]) ->
     return tags
 
 
+def normalize_tag_filters(names: list[str]) -> list[str]:
+    """Shared by the entity and relationship list endpoints: `tag` query
+    params accept any user spelling ('#Canon ') and filter on the canonical
+    form. Raises ValueError on unusable names."""
+    return [normalize_tag_name(n) for n in names]
+
+
 async def list_tags_with_counts(
     db: AsyncSession, world_id: uuid.UUID
 ) -> list[tuple[Tag, int]]:
