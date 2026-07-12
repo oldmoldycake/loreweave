@@ -99,8 +99,11 @@ async def batch_update_entities(
                 db, ctx.world.id, [payload.target_entity_id]
             )
         except LookupError:
+            # 422, not 404: mirrors create_relationship's "Unknown entity"
+            # for a bad reference (app/api/relationships.py). entity_ids
+            # stay 404 — those are the operation's subjects, not references.
             raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "Entity not found"
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity"
             ) from None
         existing = await svc.existing_pairs(db, rtype.id, target.id)
         for entity in entities:
