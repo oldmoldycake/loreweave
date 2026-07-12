@@ -17,6 +17,8 @@ import {
   draftFromEntity,
   draftToPatch,
   draftToPayload,
+  NUMBER_FIELD_ERROR,
+  numberFieldsAreValid,
   type FieldDraft,
 } from '../fields/fieldValues'
 
@@ -37,6 +39,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [body, setBody] = useState('')
   const [devNotes, setDevNotes] = useState('')
   const [fieldDraft, setFieldDraft] = useState<FieldDraft>({})
+  const [formError, setFormError] = useState<string | null>(null)
 
   const definitions = useQuery({
     ...listFieldDefinitionsOptions({
@@ -90,6 +93,13 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
+            // Non-finite parses (e.g. 1e400 → Infinity) JSON-serialize to null —
+            // the clear-sentinel — so they must never reach a payload.
+            if (!numberFieldsAreValid(definitions.data ?? [], fieldDraft)) {
+              setFormError(NUMBER_FIELD_ERROR)
+              return
+            }
+            setFormError(null)
             const customFields =
               mode === 'create'
                 ? draftToPayload(fieldDraft)
@@ -163,7 +173,9 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               onChange={(e) => setDevNotes(e.target.value)}
             />
           </div>
-          <ErrorText>{active.isError ? errorDetail(active.error) : null}</ErrorText>
+          <ErrorText>
+            {formError ?? (active.isError ? errorDetail(active.error) : null)}
+          </ErrorText>
           <div className="flex gap-2">
             <Button type="submit" disabled={active.isPending || !types.data?.length}>
               {active.isPending ? 'Saving…' : 'Save'}

@@ -42,6 +42,27 @@ export function draftToPayload(draft: FieldDraft): Record<string, FieldValue> {
   return out
 }
 
+export const NUMBER_FIELD_ERROR = 'Number fields must be finite numbers'
+
+/**
+ * True if every number-field draft is blank (unset) or a finite number.
+ * A syntactically valid entry like "1e400" parses to Infinity, which
+ * JSON.stringify turns into null — the clear-sentinel — so callers must
+ * check this before submitting rather than trusting Number(). Non-finite
+ * parses are kept in the draft as their raw string (see CustomFieldInputs).
+ */
+export function numberFieldsAreValid(
+  definitions: FieldDefinitionOut[],
+  draft: FieldDraft,
+): boolean {
+  return definitions.every((def) => {
+    if (def.field_type !== 'number') return true
+    const value = draft[def.id]
+    if (value === undefined || value === '') return true
+    return typeof value === 'number' && Number.isFinite(value)
+  })
+}
+
 /** PATCH payload: the server merges per key, so a key the entity HAD that
  * is now empty must be sent as explicit null (= clear). */
 export function draftToPatch(
