@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   deleteMediaMutation,
@@ -24,7 +24,6 @@ export default function EntityMediaSection({
   canEdit: boolean
 }) {
   const queryClient = useQueryClient()
-  const fileInput = useRef<HTMLInputElement>(null)
   const [role, setRole] = useState<UploadRole>('gallery')
 
   const media = useQuery({
@@ -165,7 +164,6 @@ export default function EntityMediaSection({
             </select>
           </div>
           <input
-            ref={fileInput}
             type="file"
             aria-label="Upload image"
             accept="image/jpeg,image/png,image/webp,image/gif"

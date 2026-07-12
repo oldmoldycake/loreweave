@@ -26,15 +26,19 @@ export default function MembersSection({
       queryKey: listMembersQueryKey({ path: { world_id: worldId } }),
     })
   const changeRole = useMutation({ ...updateMemberRoleMutation(), onSuccess: invalidate })
-  const remove = useMutation({ ...removeMemberMutation(), onSuccess: invalidate })
-  const leave = useMutation({
+  const remove = useMutation({
     ...removeMemberMutation(),
-    onSuccess: () => {
-      queryClient.clear()
-      navigate('/')
+    onSuccess: (_data, variables) => {
+      if (variables.path.user_id === me.data?.id) {
+        // Leaving the world: local caches are all world-scoped garbage now.
+        queryClient.clear()
+        navigate('/')
+        return
+      }
+      invalidate()
     },
   })
-  const failed = [changeRole, remove, leave].find((m) => m.isError)
+  const failed = [changeRole, remove].find((m) => m.isError)
 
   return (
     <Card>
@@ -87,10 +91,10 @@ export default function MembersSection({
               <Button
                 variant="danger"
                 className="ml-auto"
-                disabled={leave.isPending}
+                disabled={remove.isPending}
                 onClick={() => {
                   if (window.confirm('Leave this world? You will lose access.'))
-                    leave.mutate({ path: { world_id: worldId, user_id: m.user_id } })
+                    remove.mutate({ path: { world_id: worldId, user_id: m.user_id } })
                 }}
               >
                 Leave world
