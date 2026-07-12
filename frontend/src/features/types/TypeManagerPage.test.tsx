@@ -22,6 +22,12 @@ function stubApi({ deleteStatus = 204 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
+    if (url.endsWith('/api/worlds/w1'))
+      return jsonResponse({
+        id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+        role: 'owner', created_at: '2026-07-12T12:00:00Z',
+        updated_at: '2026-07-12T12:00:00Z',
+      })
     if (req?.method === 'POST' && url.includes('/duplicate'))
       return jsonResponse({ ...TYPES[1], id: 't-copy', name: 'Deity (copy)' }, 201)
     if (req?.method === 'POST')

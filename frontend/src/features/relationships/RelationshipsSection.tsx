@@ -24,9 +24,11 @@ import RelationshipDetailFields from './RelationshipDetailFields'
 export default function RelationshipsSection({
   worldId,
   entityId,
+  canEdit = true,
 }: {
   worldId: string
   entityId: string
+  canEdit?: boolean
 }) {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
@@ -69,13 +71,13 @@ export default function RelationshipsSection({
         <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">
           Relationships
         </h2>
-        {!adding && (
+        {canEdit && !adding && (
           <Button variant="ghost" onClick={() => setAdding(true)}>
             Add relationship
           </Button>
         )}
       </div>
-      {adding && types.data && (
+      {canEdit && adding && types.data && (
         <AddRelationshipForm
           worldId={worldId}
           entityId={entityId}
@@ -124,29 +126,33 @@ export default function RelationshipsSection({
                       note
                     </span>
                   )}
-                  <button
-                    type="button"
-                    aria-label={`edit relationship ${other.name}`}
-                    className="ml-auto text-stone-300 hover:text-stone-700"
-                    onClick={() =>
-                      setEditingId((cur) => (cur === rel.id ? null : rel.id))
-                    }
-                  >
-                    ✎
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`remove relationship ${other.name}`}
-                    className="text-stone-300 hover:text-red-600"
-                    disabled={remove.isPending}
-                    onClick={() =>
-                      remove.mutate({
-                        path: { world_id: worldId, relationship_id: rel.id },
-                      })
-                    }
-                  >
-                    ×
-                  </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`edit relationship ${other.name}`}
+                        className="ml-auto text-stone-300 hover:text-stone-700"
+                        onClick={() =>
+                          setEditingId((cur) => (cur === rel.id ? null : rel.id))
+                        }
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`remove relationship ${other.name}`}
+                        className="text-stone-300 hover:text-red-600"
+                        disabled={remove.isPending}
+                        onClick={() =>
+                          remove.mutate({
+                            path: { world_id: worldId, relationship_id: rel.id },
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </>
+                  )}
                   {editingId === rel.id && (
                     <EditRelationshipForm
                       worldId={worldId}

@@ -9,11 +9,13 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input } from '../../components/ui'
 import SearchResults from '../search/SearchResults'
+import { useWorldRole } from '../worlds/useWorldRole'
 import BatchBar from './BatchBar'
 import { typeBadgeStyle } from './typeStyles'
 
 export default function EntityBrowserPage() {
   const { worldId } = useParams()
+  const { canEdit } = useWorldRole(worldId)
   const [typeKey, setTypeKey] = useState<string | null>(null)
   const [tagNames, setTagNames] = useState<string[]>([])
   const [search, setSearch] = useState('')
@@ -49,9 +51,11 @@ export default function EntityBrowserPage() {
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-stone-900">Entities</h1>
-        <Link to={`/worlds/${worldId}/entities/new`}>
-          <Button>New entity</Button>
-        </Link>
+        {canEdit && (
+          <Link to={`/worlds/${worldId}/entities/new`}>
+            <Button>New entity</Button>
+          </Link>
+        )}
       </div>
 
       <Input
@@ -113,7 +117,7 @@ export default function EntityBrowserPage() {
             )}
           </section>
 
-          {selectedIds.size > 0 && (
+          {canEdit && selectedIds.size > 0 && (
             <BatchBar
               worldId={worldId!}
               selected={selectedEntities}
@@ -133,16 +137,18 @@ export default function EntityBrowserPage() {
                     const type = typeById.get(e.entity_type_id)
                     return (
                       <li key={e.id} className="relative">
-                        <input
-                          type="checkbox"
-                          aria-label={`select ${e.name}`}
-                          className="absolute top-3 left-3 z-10 h-4 w-4"
-                          checked={selectedIds.has(e.id)}
-                          onChange={() => toggleSelected(e.id)}
-                        />
+                        {canEdit && (
+                          <input
+                            type="checkbox"
+                            aria-label={`select ${e.name}`}
+                            className="absolute top-3 left-3 z-10 h-4 w-4"
+                            checked={selectedIds.has(e.id)}
+                            onChange={() => toggleSelected(e.id)}
+                          />
+                        )}
                         <Link
                           to={`/worlds/${worldId}/entities/${e.id}`}
-                          className="block h-full pl-6"
+                          className={canEdit ? 'block h-full pl-6' : 'block h-full'}
                         >
                           <Card className="h-full transition-colors hover:border-indigo-300">
                             <div className="flex items-start justify-between gap-2">

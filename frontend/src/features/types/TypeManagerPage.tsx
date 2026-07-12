@@ -12,11 +12,13 @@ import {
 import type { EntityTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import { useWorldRole } from '../worlds/useWorldRole'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
 import RelationshipTypesSection from './RelationshipTypesSection'
 
 export default function TypeManagerPage() {
   const { worldId } = useParams()
+  const { canEdit } = useWorldRole(worldId)
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
 
   return (
@@ -33,13 +35,27 @@ export default function TypeManagerPage() {
       {types.isError && (
         <ErrorText>{errorDetail(types.error, 'Could not load entity types')}</ErrorText>
       )}
-      <section className="space-y-3" aria-label="entity types">
-        {(types.data ?? []).map((t) => (
-          <TypeRow key={t.id} worldId={worldId!} type={t} />
-        ))}
-      </section>
-      <NewTypeForm worldId={worldId!} />
-      <RelationshipTypesSection worldId={worldId!} />
+      {canEdit ? (
+        <>
+          <section className="space-y-3" aria-label="entity types">
+            {(types.data ?? []).map((t) => (
+              <TypeRow key={t.id} worldId={worldId!} type={t} />
+            ))}
+          </section>
+          <NewTypeForm worldId={worldId!} />
+          <RelationshipTypesSection worldId={worldId!} />
+        </>
+      ) : (
+        <section className="space-y-2" aria-label="entity types">
+          {(types.data ?? []).map((t) => (
+            <div key={t.id} className="flex items-center gap-2 rounded border border-stone-200 bg-white px-3 py-2">
+              <span className="h-4 w-4 rounded-full" style={{ backgroundColor: t.color }} aria-hidden />
+              <span className="text-sm text-stone-800">{t.name}</span>
+            </div>
+          ))}
+          <p className="text-xs text-stone-400">Viewers can browse types but not change them.</p>
+        </section>
+      )}
     </div>
   )
 }

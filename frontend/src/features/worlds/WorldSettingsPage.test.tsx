@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import WorldSettingsPage from './WorldSettingsPage'
+
+const MEMBERS = [
+  { user_id: 'u1', email: 'ana@example.com', display_name: 'Ana',
+    role: 'owner', joined_at: '2026-07-12T12:00:00Z' },
+  { user_id: 'u2', email: 'bob@example.com', display_name: 'Bob',
+    role: 'viewer', joined_at: '2026-07-12T12:00:00Z' },
+]
+const CREATED = {
+  id: 'i1', email: 'eve@example.com', role: 'editor',
+  expires_at: '2026-07-19T12:00:00Z', created_at: '2026-07-12T12:00:00Z',
+  token: 'tok-once', join_url: 'http://localhost:5173/join/tok-once',
+  email_sent: false,
+}
+
+function stubApi({ role = 'owner', meId = 'u1' } = {}) {
+  const world = {
+    id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+    role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+  }
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    if (url.endsWith('/api/auth/me'))
+      return jsonResponse({ id: meId, email: 'x@example.com', display_name: 'Me' })
+    if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
+    if (req?.method === 'POST' && url.endsWith('/invitations'))
+      return jsonResponse(CREATED, 201)
+    if (url.includes('/invitations')) return jsonResponse([])
+    if (req?.method === 'PATCH' && url.includes('/members/u2'))
+      return jsonResponse({ ...MEMBERS[1], role: 'editor' })
+    if (req?.method === 'DELETE') return new Response(null, { status: 204 })
+    if (url.includes('/members')) return jsonResponse(MEMBERS)
+    return jsonResponse([])
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderPage() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/worlds/:worldId/settings" element={<WorldSettingsPage />} />
+      <Route path="/" element={<p>home</p>} />
+    </Routes>,
+    { route: '/worlds/w1/settings' },
+  )
+}
+
+describe('WorldSettingsPage', () => {
+  it('lists members with an owner badge and role controls', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    expect(await screen.findByText('Ana')).toBeInTheDocument()
+    expect(screen.getByText(/owner/)).toBeInTheDocument()
+    expect(screen.getByLabelText('role Bob')).toHaveValue('viewer')
+  })
+
+  it('changes a member role via PATCH', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await userEvent.selectOptions(await screen.findByLabelText('role Bob'), 'editor')
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'PATCH' &&
+          c[0].url.includes('/members/u2'),
+      ),
+    ).toBe(true)
+  })
+
+  it('creates an invitation and shows the once-only link', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await userEvent.type(await screen.findByLabelText('Invite by email'), 'eve@example.com')
+    await userEvent.click(screen.getByRole('button', { name: /create invitation/i }))
+    expect(await screen.findByText(/shown only once/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('join link')).toHaveValue(CREATED.join_url)
+    expect(screen.getByText(/not configured — share this link/i)).toBeInTheDocument()
+  })
+
+  it('offers Leave world to a non-owner and navigates home', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /leave world/i }))
+    expect(await screen.findByText('home')).toBeInTheDocument()
+    // No invitations section for non-owners.
+    expect(screen.queryByText('Invitations')).not.toBeInTheDocument()
+  })
+})
