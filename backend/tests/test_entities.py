@@ -115,3 +115,28 @@ async def test_patch_empty_body_is_noop(client, world) -> None:
     )
     assert resp.status_code == 200
     assert resp.json()["name"] == "Frodo"
+
+
+async def test_tag_filter_accepts_any_spelling(client, world) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    created = (
+        await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": "Frodo"},
+        )
+    ).json()
+    await client.put(
+        f"/api/worlds/{world['id']}/entities/{created['id']}/tags",
+        json={"names": ["magic user"]},
+    )
+    resp = await client.get(
+        f"/api/worlds/{world['id']}/entities", params={"tag": "#Magic User "}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+
+    resp = await client.get(
+        f"/api/worlds/{world['id']}/entities", params={"tag": "x" * 101}
+    )
+    assert resp.status_code == 422
