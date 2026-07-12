@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import EntityDetailPage from './EntityDetailPage'
+
+const TYPES = [
+  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1',
+    is_builtin: true, sort_order: 0 },
+]
+const FIELDS = [
+  { id: 'f-age', entity_type_id: 't-person', key: 'age', label: 'Age',
+    field_type: 'number', config: {}, required: false, sort_order: 0,
+    created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z' },
+]
+const FRODO = {
+  id: 'e-frodo', entity_type_id: 't-person', name: 'Frodo', slug: 'frodo',
+  summary: '', body: '', dev_notes: '', tags: [],
+  custom_fields: { 'f-age': 50 },
+  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
+}
+
+function stubApi() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    if (req?.method === 'POST' && url.includes('/duplicate'))
+      return jsonResponse({ ...FRODO, id: 'e-copy', name: 'Frodo (copy)' }, 201)
+    if (url.includes('/fields')) return jsonResponse(FIELDS)
+    if (url.includes('/entities/types')) return jsonResponse(TYPES)
+    if (url.includes('/relationships/types')) return jsonResponse([])
+    if (url.includes('/relationships')) return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
+    if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
+    if (url.includes('/backlinks')) return jsonResponse([])
+    if (url.includes('/e-frodo')) return jsonResponse(FRODO)
+    if (url.includes('/e-copy')) return jsonResponse({ ...FRODO, id: 'e-copy', name: 'Frodo (copy)' })
+    return jsonResponse([])
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderPage() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/worlds/:worldId/entities/:entityId" element={<EntityDetailPage />} />
+    </Routes>,
+    { route: '/worlds/w1/entities/e-frodo' },
+  )
+}
+
+describe('EntityDetailPage', () => {
+  it('shows custom field values with labels', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    expect(await screen.findByText('Age')).toBeInTheDocument()
+    expect(screen.getByText('50')).toBeInTheDocument()
+  })
+
+  it('duplicates the entity and navigates to the copy', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    await userEvent.click(screen.getByRole('button', { name: /duplicate/i }))
+    expect(
+      fetchMock.mock.calls.some(
+        (c) =>
+          c[0] instanceof Request &&
+          c[0].method === 'POST' &&
+          c[0].url.includes('/entities/e-frodo/duplicate'),
+      ),
+    ).toBe(true)
+  })
+})

@@ -1,7 +1,16 @@
 import uuid
+from typing import Any
 
-from sqlalchemy import Computed, ForeignKey, Index, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy import (
+    Computed,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -37,6 +46,7 @@ class Entity(TimestampMixin, Base):
         UniqueConstraint("world_id", "slug"),
         Index("ix_entities_world_type", "world_id", "entity_type_id"),
         Index("ix_entities_search_tsv", "search_tsv", postgresql_using="gin"),
+        Index("ix_entities_custom_fields", "custom_fields", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -54,6 +64,12 @@ class Entity(TimestampMixin, Base):
     body: Mapped[str] = mapped_column(Text, default="")
     # Private, non-canon notes for builders; hidden from viewers (v0.5 roles).
     dev_notes: Mapped[str] = mapped_column(Text, default="")
+    # Custom-field values keyed by field-definition UUID (string): renames
+    # never migrate data. ALWAYS assign a fresh dict — in-place mutation is
+    # invisible to SQLAlchemy change tracking.
+    custom_fields: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
     search_tsv: Mapped[str] = mapped_column(
         TSVECTOR, Computed(_SEARCH_TSV_SQL, persisted=True), deferred=True
     )

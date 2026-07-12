@@ -1,0 +1,150 @@
+import re
+import uuid
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Entity, EntityMention
+
+# [[Target]] or [[Target|display]]. Targets may not contain brackets or
+# pipes; the display part may contain pipes. Code fences/spans are NOT
+# excluded — a [[link]] in a code block is still indexed (known
+# simplification, mirrored by the frontend renderer).
+WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")
+
+
+# Entity names cap at String(200) (app/models/entity.py), so a target
+# longer than that could never resolve — and letting it through would push
+# an oversized value into EntityMention.unresolved_name, which sits under a
+# btree unique constraint that 500s once a single index tuple exceeds
+# Postgres's row-size limit. Skip it during parsing instead.
+MAX_TARGET_LENGTH = 200
+
+
+def parse_wikilinks(body: str) -> list[str]:
+    """Distinct link targets in order of first appearance, trimmed."""
+    seen: dict[str, None] = {}
+    for match in WIKILINK_RE.finditer(body):
+        target = match.group(1).strip()
+        if target and len(target) <= MAX_TARGET_LENGTH:
+            seen.setdefault(target, None)
+    return list(seen)
+
+
+async def resolve_name(
+    db: AsyncSession, world_id: uuid.UUID, name: str
+) -> Entity | None:
+    """Case-insensitive match against entity names in the world; an
+    exact-case match wins ties, otherwise the lowest slug does."""
+    candidates = (
+        await db.scalars(
+            select(Entity)
+            .where(
+                Entity.world_id == world_id,
+                func.lower(Entity.name) == name.lower(),
+            )
+            .order_by(Entity.slug)
+        )
+    ).all()
+    if not candidates:
+        return None
+    for entity in candidates:
+        if entity.name == name:
+            return entity
+    return candidates[0]
+
+
+async def rebuild_mentions(db: AsyncSession, entity: Entity) -> None:
+    """Re-derive the entity's outgoing mentions from its body. Adds to the
+    session and flushes; caller owns the commit. Self-mentions are skipped;
+    two spellings resolving to the same target collapse to one row."""
+    await db.execute(
+        delete(EntityMention).where(EntityMention.source_entity_id == entity.id)
+    )
+    resolved_ids: set[uuid.UUID] = set()
+    unresolved: set[str] = set()
+    for name in parse_wikilinks(entity.body):
+        target = await resolve_name(db, entity.world_id, name)
+        if target is None:
+            unresolved.add(name)
+        elif target.id != entity.id:
+            resolved_ids.add(target.id)
+    for target_id in resolved_ids:
+        db.add(EntityMention(source_entity_id=entity.id, target_entity_id=target_id))
+    for name in sorted(unresolved):
+        db.add(EntityMention(source_entity_id=entity.id, unresolved_name=name))
+    await db.flush()
+
+
+async def adopt_unresolved_mentions(db: AsyncSession, entity: Entity) -> None:
+    """On entity CREATE and RENAME: unresolved mentions matching the (new)
+    name, case-insensitively, re-resolve to it. Flushes; caller commits."""
+    mentions = (
+        await db.scalars(
+            select(EntityMention)
+            .join(Entity, EntityMention.source_entity_id == Entity.id)
+            .where(
+                Entity.world_id == entity.world_id,
+                EntityMention.unresolved_name.is_not(None),
+                func.lower(EntityMention.unresolved_name) == entity.name.lower(),
+            )
+        )
+    ).all()
+    already_linked = set(
+        (
+            await db.scalars(
+                select(EntityMention.source_entity_id).where(
+                    EntityMention.target_entity_id == entity.id
+                )
+            )
+        ).all()
+    )
+    for mention in mentions:
+        if (
+            mention.source_entity_id == entity.id
+            or mention.source_entity_id in already_linked
+        ):
+            # Resolved row for this pair already exists (or it would be a
+            # self-mention) — dropping the unresolved row is enough.
+            await db.delete(mention)
+        else:
+            mention.target_entity_id = entity.id
+            mention.unresolved_name = None
+            already_linked.add(mention.source_entity_id)
+    await db.flush()
+
+
+async def list_links(
+    db: AsyncSession, entity_id: uuid.UUID
+) -> tuple[list[Entity], list[str]]:
+    """(resolved target entities ordered by name, unresolved names sorted)."""
+    resolved = (
+        await db.scalars(
+            select(Entity)
+            .join(EntityMention, EntityMention.target_entity_id == Entity.id)
+            .where(EntityMention.source_entity_id == entity_id)
+            .order_by(Entity.name)
+        )
+    ).all()
+    unresolved = (
+        await db.scalars(
+            select(EntityMention.unresolved_name)
+            .where(
+                EntityMention.source_entity_id == entity_id,
+                EntityMention.unresolved_name.is_not(None),
+            )
+            .order_by(EntityMention.unresolved_name)
+        )
+    ).all()
+    return list(resolved), list(unresolved)
+
+
+async def list_backlinks(db: AsyncSession, entity_id: uuid.UUID) -> list[Entity]:
+    """'Referenced by': source entities whose prose mentions this one."""
+    rows = await db.scalars(
+        select(Entity)
+        .join(EntityMention, EntityMention.source_entity_id == Entity.id)
+        .where(EntityMention.target_entity_id == entity_id)
+        .order_by(Entity.name)
+    )
+    return list(rows.all())

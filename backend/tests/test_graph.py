@@ -1,7 +1,5 @@
 import httpx
 import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str) -> str:
@@ -15,23 +13,24 @@ async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str) -
     return resp.json()["id"]
 
 
-async def _link_sql(
-    engine: AsyncEngine, world_id: str, type_key: str, source_id: str, target_id: str
+async def _link(
+    client: httpx.AsyncClient, world: dict, type_key: str, source_id: str, target_id: str
 ) -> None:
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "INSERT INTO relationships (id, world_id, relationship_type_id,"
-                " source_entity_id, target_entity_id, note, created_at, updated_at)"
-                " SELECT gen_random_uuid(), :w, rt.id, :s, :t, '', now(), now()"
-                " FROM relationship_types rt WHERE rt.world_id = :w AND rt.key = :k"
-            ),
-            {"w": world_id, "s": source_id, "t": target_id, "k": type_key},
-        )
+    types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    type_id = next(t["id"] for t in types if t["key"] == type_key)
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": type_id,
+            "source_entity_id": source_id,
+            "target_entity_id": target_id,
+        },
+    )
+    assert resp.status_code == 201, resp.text
 
 
 @pytest.fixture
-async def web(client, world, database_engine):
+async def web(client, world):
     """frodo —born-in→ shire; sam —born-in→ shire; frodo —ally-of— sam;
     shire —located-in→ eriador. Returns name → id."""
     ids = {
@@ -40,12 +39,10 @@ async def web(client, world, database_engine):
         "shire": await _entity(client, world, "place", "The Shire"),
         "eriador": await _entity(client, world, "place", "Eriador"),
     }
-    await _link_sql(database_engine, world["id"], "born-in", ids["frodo"], ids["shire"])
-    await _link_sql(database_engine, world["id"], "born-in", ids["sam"], ids["shire"])
-    await _link_sql(database_engine, world["id"], "ally-of", ids["frodo"], ids["sam"])
-    await _link_sql(
-        database_engine, world["id"], "located-in", ids["shire"], ids["eriador"]
-    )
+    await _link(client, world, "born-in", ids["frodo"], ids["shire"])
+    await _link(client, world, "born-in", ids["sam"], ids["shire"])
+    await _link(client, world, "ally-of", ids["frodo"], ids["sam"])
+    await _link(client, world, "located-in", ids["shire"], ids["eriador"])
     return ids
 
 
