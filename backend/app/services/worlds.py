@@ -47,11 +47,13 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     return world
 
 
-async def list_worlds_for_user(db: AsyncSession, user: User) -> list[World]:
-    result = await db.scalars(
-        select(World)
+async def list_worlds_for_user(
+    db: AsyncSession, user: User
+) -> list[tuple[World, str]]:
+    result = await db.execute(
+        select(World, WorldMember.role)
         .join(WorldMember, WorldMember.world_id == World.id)
         .where(WorldMember.user_id == user.id)
         .order_by(World.created_at)
     )
-    return list(result.all())
+    return [(world, role) for world, role in result.all()]
