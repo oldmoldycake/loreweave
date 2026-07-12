@@ -59,7 +59,7 @@ export default function JoinPage() {
               Sent to {preview.data.email_hint} — any account can accept this
               link.
             </p>
-            {me.isSuccess ? (
+            {me.isPending ? null : me.isSuccess ? (
               <div className="mt-5">
                 <Button
                   className="w-full"

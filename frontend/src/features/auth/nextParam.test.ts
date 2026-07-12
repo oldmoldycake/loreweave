@@ -11,4 +11,10 @@ describe('safeNext', () => {
     expect(safeNext(null)).toBe('/')
     expect(safeNext('join/no-slash')).toBe('/')
   })
+  it('rejects backslash variants browsers normalize into protocol-relative URLs', () => {
+    // Browsers treat '\' as '/' for special schemes, so '/\evil.example'
+    // resolves to '//evil.example' — same open-redirect risk as '//host'.
+    expect(safeNext('/\\evil.example')).toBe('/')
+    expect(safeNext('/\\/evil.example')).toBe('/')
+  })
 })
