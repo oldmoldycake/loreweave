@@ -23,6 +23,20 @@ class OidcIdentityRaceError(Exception):
     not 403 — there is no untrusted claim in play, just a race."""
 
 
+def email_verified_claim(value: object) -> bool:
+    """STRICT predicate over the raw `email_verified` claim.
+
+    Some real-world IdPs emit this claim as a string, and `bool("false")` is
+    True — which would silently flip an unverified email to verified and
+    reopen the account-takeover hole this module exists to refuse. Only
+    boolean True and the case-insensitive string "true" count as verified;
+    everything else (False, "false", None/missing, 1, "1", ...) does not.
+    """
+    if value is True:
+        return True
+    return isinstance(value, str) and value.strip().lower() == "true"
+
+
 _oauth: OAuth | None = None
 
 

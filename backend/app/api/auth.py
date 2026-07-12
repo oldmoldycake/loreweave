@@ -1,5 +1,6 @@
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 
@@ -144,13 +145,20 @@ async def oidc_callback(
     client = oidc_service.get_oidc_client(settings)
     try:
         token = await client.authorize_access_token(request)
+        claims = token.get("userinfo")
+        if claims is None:  # provider without id_token claims: ask userinfo
+            claims = await client.userinfo(token=token)
     except OAuthError as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"OIDC error: {exc.error}"
         ) from None
-    claims = token.get("userinfo")
-    if claims is None:  # provider without id_token claims: ask userinfo
-        claims = await client.userinfo(token=token)
+    except httpx.HTTPError:
+        # Authlib's userinfo() raises httpx errors (raise_for_status /
+        # network failures), NOT OAuthError — same controlled 400 path.
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "OIDC error: identity provider request failed",
+        ) from None
     if "sub" not in claims:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "OIDC userinfo lacked a subject"
@@ -161,7 +169,9 @@ async def oidc_callback(
             issuer=str(claims.get("iss") or settings.oidc_issuer),
             subject=str(claims["sub"]),
             email=claims.get("email"),
-            email_verified=bool(claims.get("email_verified")),
+            email_verified=oidc_service.email_verified_claim(
+                claims.get("email_verified")
+            ),
             display_name=str(
                 claims.get("name") or claims.get("preferred_username") or ""
             ),
