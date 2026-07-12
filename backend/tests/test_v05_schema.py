@@ -145,3 +145,10 @@ async def test_identity_unique_issuer_subject(
     with pytest.raises(IntegrityError):
         async with database_engine.begin() as conn:
             await conn.execute(sql, {"u": user_b})
+
+
+def test_empty_smtp_env_means_disabled() -> None:
+    from app.core.config import Settings
+
+    assert Settings(smtp_host="").smtp_host is None  # compose passes ""
+    assert Settings(smtp_host="mail.example.com").smtp_host == "mail.example.com"
