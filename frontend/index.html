@@ -4,7 +4,15 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>Loreweave</title>
+    <script>
+      // Stamp an explicit stored theme before the bundle loads, so
+      // explicit-dark users never see a linen flash (and vice versa).
+      try {
+        var t = localStorage.getItem('loreweave-theme')
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
