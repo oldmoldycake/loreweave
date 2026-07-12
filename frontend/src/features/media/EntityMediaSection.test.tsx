@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import EntityMediaSection from './EntityMediaSection'
+
+const BASE = {
+  entity_id: 'e1', sort_order: 0, filename: 'x.png',
+  content_type: 'image/png', size_bytes: 123,
+  created_at: '2026-07-12T12:00:00Z',
+}
+const READY = { ...BASE, id: 'm1', media_role: 'gallery', thumb_status: 'ready' }
+const PENDING = { ...BASE, id: 'm2', media_role: 'gallery', thumb_status: 'pending' }
+const MAP = { ...BASE, id: 'm3', media_role: 'map', thumb_status: 'ready', filename: 'map.png' }
+
+function stubApi(items: unknown[]) {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    if (req?.method === 'POST' && url.endsWith('/media'))
+      return jsonResponse({ ...READY, id: 'm-new', thumb_status: 'pending' }, 201)
+    if (req?.method === 'DELETE') return new Response(null, { status: 204 })
+    if (url.includes('/entities/e1/media')) return jsonResponse(items)
+    return jsonResponse([])
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderSection(canEdit = true) {
+  return renderWithProviders(
+    <EntityMediaSection worldId="w1" entityId="e1" canEdit={canEdit} />,
+  )
+}
+
+describe('EntityMediaSection', () => {
+  it('renders ready thumbs, a pending placeholder, and a wide map card', async () => {
+    vi.stubGlobal('fetch', stubApi([READY, PENDING, MAP]))
+    renderSection()
+    const thumb = await screen.findByRole('img', { name: 'x.png' })
+    expect(thumb).toHaveAttribute('src', '/api/worlds/w1/media/m1/thumb')
+    expect(screen.getByText(/processing/i)).toBeInTheDocument()
+    const full = screen.getByRole('link', { name: /open x.png full size/i })
+    expect(full).toHaveAttribute('href', '/api/worlds/w1/media/m1/file')
+    expect(full).toHaveAttribute('target', '_blank')
+    const map = screen.getByRole('img', { name: 'map.png' })
+    expect(map).toHaveAttribute('src', '/api/worlds/w1/media/m3/file')
+  })
+
+  it('uploads the chosen file with the selected role', async () => {
+    const fetchMock = stubApi([])
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByText(/no media yet/i)
+    await userEvent.selectOptions(screen.getByLabelText('Upload as'), 'portrait')
+    const file = new File(['png-bytes'], 'hero.png', { type: 'image/png' })
+    await userEvent.upload(screen.getByLabelText('Upload image'), file)
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST' &&
+          c[0].url.includes('/entities/e1/media'),
+      ),
+    ).toBe(true)
+  })
+
+  it('deletes on request', async () => {
+    const fetchMock = stubApi([READY])
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderSection()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /delete x.png/i }),
+    )
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'DELETE' &&
+          c[0].url.includes('/media/m1'),
+      ),
+    ).toBe(true)
+  })
+
+  it('offers no write controls to viewers', async () => {
+    vi.stubGlobal('fetch', stubApi([READY]))
+    renderSection(false)
+    await screen.findByRole('img', { name: 'x.png' })
+    expect(screen.queryByLabelText('Upload image')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /delete/i }),
+    ).not.toBeInTheDocument()
+  })
+})
