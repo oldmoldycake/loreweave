@@ -7,7 +7,7 @@ define yourself. Entities are tied together through typed relationships, so you
 can visually navigate the webs of your world: everyone who shares a hometown,
 the full network of alliances around one character, and more.
 
-> **Status:** v0.4 — custom types & fields, templates, batch operations, and wiki-links with backlinks.
+> **Status:** v0.5 — media uploads with thumbnails, real multi-user collaboration (roles & invitations), and optional OIDC SSO.
 
 ## Quickstart (docker compose)
 
