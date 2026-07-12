@@ -142,8 +142,9 @@ async def jobs_recording_client(database_engine: AsyncEngine):
     app = create_app()
     recorded: list[tuple] = []
 
-    async def record(job_name: str, *args: object) -> None:
+    async def record(job_name: str, *args: object) -> bool:
         recorded.append((job_name, *args))
+        return True  # shape parity with a successful real enqueue
 
     app.dependency_overrides[get_enqueuer] = lambda: record
     async with app_client(headers=CSRF_HEADER, app=app) as c:
