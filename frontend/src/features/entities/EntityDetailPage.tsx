@@ -5,6 +5,7 @@ import {
   duplicateEntityMutation,
   getEntityOptions,
   listEntitiesQueryKey,
+  listEntityMediaOptions,
   listEntityTypesOptions,
   listFieldDefinitionsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
@@ -17,6 +18,8 @@ import RelationshipsSection from '../relationships/RelationshipsSection'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 import BacklinksSection from '../wikilinks/BacklinksSection'
 import { useWorldRole } from '../worlds/useWorldRole'
+import EntityMediaSection from '../media/EntityMediaSection'
+import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -27,6 +30,10 @@ export default function EntityDetailPage() {
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
+  const media = useQuery(
+    listEntityMediaOptions({ path: { world_id: worldId!, entity_id: entityId! } }),
+  )
+  const portrait = (media.data ?? []).find((m) => m.media_role === 'portrait')
 
   const remove = useMutation({
     ...deleteEntityMutation(),
@@ -68,17 +75,30 @@ export default function EntityDetailPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
-          <div className="mt-1 flex items-center gap-2">
-            {type && (
-              <span
-                className="rounded-full px-2 py-0.5 text-xs font-medium"
-                style={typeBadgeStyle(type.color)}
-              >
-                {type.name}
-              </span>
-            )}
+        <div className="flex items-start gap-4">
+          {portrait && (
+            <img
+              src={
+                portrait.thumb_status === 'ready'
+                  ? mediaThumbUrl(worldId!, portrait.id)
+                  : mediaFileUrl(worldId!, portrait.id)
+              }
+              alt={`${entity.data.name} portrait`}
+              className="h-24 w-24 shrink-0 rounded-lg border border-stone-200 object-cover"
+            />
+          )}
+          <div>
+            <h1 className="text-2xl font-semibold text-stone-900">{entity.data.name}</h1>
+            <div className="mt-1 flex items-center gap-2">
+              {type && (
+                <span
+                  className="rounded-full px-2 py-0.5 text-xs font-medium"
+                  style={typeBadgeStyle(type.color)}
+                >
+                  {type.name}
+                </span>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -135,6 +155,10 @@ export default function EntityDetailPage() {
           definitions={definitions.data ?? []}
           values={entity.data.custom_fields ?? {}}
         />
+      </section>
+
+      <section data-slot="media">
+        <EntityMediaSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
       </section>
 
       <section data-slot="relationships">
