@@ -45,7 +45,10 @@ export default function WikiLinkMarkdown({
       remarkPlugins={[remarkGfm]}
       urlTransform={urlTransform}
       components={{
-        a: ({ href, children: linkChildren, ...rest }) => {
+        // `node` is react-markdown's internal hast node injected into
+        // component props — discard it so it doesn't leak into the DOM
+        // as node="[object Object]" when the rest are spread through.
+        a: ({ href, children: linkChildren, node: _node, ...rest }) => {
           const name = href ? wikilinkName(href) : null
           if (name === null) return (
             <a href={href} {...rest}>

@@ -53,5 +53,8 @@ describe('WikiLinkMarkdown', () => {
     )
     const external = await screen.findByRole('link', { name: 'the docs' })
     expect(external).toHaveAttribute('href', 'https://example.com')
+    // react-markdown injects the internal hast `node` object into component
+    // props; it must not leak into the DOM as node="[object Object]".
+    expect(external).not.toHaveAttribute('node')
   })
 })
