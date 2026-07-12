@@ -78,7 +78,18 @@ async def upload_entity_media(
 
     if media_role == "portrait":
         await svc.demote_existing_portrait(db, entity.id)
+    # Pre-generate the id so the final object_key is known BEFORE the row
+    # exists. An object_key="" placeholder + flush would INSERT the same
+    # literal "" into a non-deferrable unique column, making every second
+    # concurrent upload block on its flush until the first transaction
+    # resolves (Pillow + MinIO + commit) — app-wide upload serialization.
+    media_id = uuid.uuid4()
+    object_key = (
+        f"worlds/{ctx.world.id}/media/{media_id}"
+        f"/original.{svc.ALLOWED_TYPES[content_type]}"
+    )
     media = Media(
+        id=media_id,
         world_id=ctx.world.id,
         entity_id=entity.id,
         uploader_id=user.id,
@@ -87,15 +98,9 @@ async def upload_entity_media(
         filename=(file.filename or "upload")[:255],
         content_type=content_type,
         size_bytes=len(clean),
-        object_key="",  # needs the flushed id
+        object_key=object_key,
     )
     db.add(media)
-    await db.flush()
-    object_key = (
-        f"worlds/{ctx.world.id}/media/{media.id}"
-        f"/original.{svc.ALLOWED_TYPES[content_type]}"
-    )
-    media.object_key = object_key
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
@@ -135,7 +140,7 @@ async def list_entity_media(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     rows = await db.scalars(
         select(Media)
-        .where(Media.entity_id == entity_id)
+        .where(Media.entity_id == entity_id, Media.world_id == ctx.world.id)
         .order_by(Media.sort_order, Media.created_at)
     )
     return [MediaOut.model_validate(m) for m in rows.all()]
