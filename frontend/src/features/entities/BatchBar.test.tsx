@@ -107,6 +107,45 @@ describe('BatchBar', () => {
     expect(screen.getByRole('button', { name: /apply/i })).toBeDisabled()
   })
 
+  it('disables Apply and posts nothing when no selected entities are visible', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <BatchBar worldId="w1" selected={[]} onClear={vi.fn()} />,
+    )
+    await userEvent.type(screen.getByLabelText(/tags/i), 'hobbit')
+    const apply = screen.getByRole('button', { name: /apply/i })
+    expect(apply).toBeDisabled()
+    await userEvent.click(apply)
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'POST')
+    expect(post).toBeUndefined()
+  })
+
+  it('blocks Apply with a message when a number value is not numeric', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <BatchBar
+        worldId="w1"
+        selected={[ENTITY('e1', 'Frodo'), ENTITY('e2', 'Sam')]}
+        onClear={vi.fn()}
+      />,
+    )
+    await userEvent.selectOptions(screen.getByLabelText(/operation/i), 'set_field')
+    await userEvent.selectOptions(await screen.findByLabelText(/^field$/i), 'f-age')
+    await userEvent.type(screen.getByLabelText(/value/i), 'abc')
+    expect(await screen.findByText(/value must be a number/i)).toBeInTheDocument()
+    const apply = screen.getByRole('button', { name: /apply/i })
+    expect(apply).toBeDisabled()
+    await userEvent.click(apply)
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'POST')
+    expect(post).toBeUndefined()
+  })
+
   it('bulk-adds a relationship and reports skips', async () => {
     const fetchMock = stubApi({ result: { updated: 1, skipped: 1 } })
     vi.stubGlobal('fetch', fetchMock)

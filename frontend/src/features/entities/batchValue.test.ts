@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
-import { coerceBatchValue } from './batchValue'
+import { batchValueIsValid, coerceBatchValue } from './batchValue'
 
 const DEF = (field_type: FieldDefinitionOut['field_type']): FieldDefinitionOut => ({
   id: 'f-x', entity_type_id: 't-person', key: 'x', label: 'X', field_type,
@@ -20,5 +20,18 @@ describe('coerceBatchValue', () => {
   it('maps empty input to null (clears the field)', () => {
     expect(coerceBatchValue(DEF('text'), '  ', false)).toBeNull()
     expect(coerceBatchValue(DEF('number'), '', false)).toBeNull()
+  })
+})
+
+describe('batchValueIsValid', () => {
+  it('rejects non-numeric input for number fields', () => {
+    expect(batchValueIsValid(DEF('number'), 'abc')).toBe(false)
+    expect(batchValueIsValid(DEF('number'), '4 score')).toBe(false)
+  })
+  it('accepts numeric input, blank input (clear), and non-number kinds', () => {
+    expect(batchValueIsValid(DEF('number'), ' 42 ')).toBe(true)
+    expect(batchValueIsValid(DEF('number'), '')).toBe(true)
+    expect(batchValueIsValid(DEF('number'), '  ')).toBe(true)
+    expect(batchValueIsValid(DEF('text'), 'abc')).toBe(true)
   })
 })
