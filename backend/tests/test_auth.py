@@ -2,7 +2,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
-from tests.conftest import app_client
+from tests.conftest import CSRF_HEADER, app_client
 
 ANA = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
 BEN = {"email": "ben@example.com", "password": "another fine passphrase", "display_name": "Ben"}
@@ -90,7 +90,6 @@ async def test_duplicate_email_conflict(client: httpx.AsyncClient) -> None:
 async def test_registration_disabled_returns_403(database_engine) -> None:
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: Settings(registration_enabled=False)
-    from tests.conftest import CSRF_HEADER
 
     async with app_client(headers=CSRF_HEADER, app=app) as client:
         resp = await client.post("/api/auth/register", json=ANA)
@@ -101,3 +100,22 @@ async def test_mutating_request_without_csrf_header_forbidden(database_engine) -
     async with app_client() as bare_client:
         resp = await bare_client.post("/api/auth/register", json=ANA)
     assert resp.status_code == 403
+
+
+async def test_password_auth_can_be_disabled(database_engine) -> None:
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        password_auth_enabled=False
+    )
+    async with app_client(headers=CSRF_HEADER, app=app) as c:
+        resp = await c.post(
+            "/api/auth/register",
+            json={"email": "x@example.com", "password": "long enough pass",
+                  "display_name": "X"},
+        )
+        assert resp.status_code == 403
+        resp = await c.post(
+            "/api/auth/login",
+            json={"email": "x@example.com", "password": "long enough pass"},
+        )
+        assert resp.status_code == 403

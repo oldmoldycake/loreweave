@@ -23,3 +23,13 @@ class UserOut(BaseModel):
     display_name: str
     is_admin: bool
     created_at: datetime
+
+
+class OidcConfigOut(BaseModel):
+    enabled: bool
+    provider_name: str
+
+
+class AuthConfigOut(BaseModel):
+    password_auth: bool
+    oidc: OidcConfigOut
