@@ -75,12 +75,12 @@ export default function AddRelationshipForm({
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-stone-200 bg-stone-50 p-3">
+    <div className="space-y-2 rounded border border-hairline bg-ink/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-stone-500">This entity is…</span>
+        <span className="text-sm text-ink-muted">This entity is…</span>
         <select
           aria-label="relationship label"
-          className="rounded border border-stone-300 px-2 py-1 text-sm"
+          className="rounded border border-hairline px-2 py-1 text-sm"
           value={optionIdx}
           onChange={(e) => setOptionIdx(e.target.value)}
         >
@@ -91,12 +91,12 @@ export default function AddRelationshipForm({
           ))}
         </select>
         {picked ? (
-          <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-sm text-indigo-700">
+          <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
             {picked.name}
             <button
               type="button"
               aria-label="clear entity"
-              className="text-indigo-400 hover:text-indigo-700"
+              className="text-primary/60 hover:text-primary"
               onClick={() => setPicked(null)}
             >
               ×
@@ -104,7 +104,7 @@ export default function AddRelationshipForm({
           </span>
         ) : (
           <input
-            className="rounded border border-stone-300 px-2 py-1 text-sm"
+            className="rounded border border-hairline px-2 py-1 text-sm"
             placeholder="find an entity…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -117,7 +117,7 @@ export default function AddRelationshipForm({
             <button
               key={r.id}
               type="button"
-              className="rounded-full border border-stone-300 px-2 py-0.5 text-xs hover:bg-stone-100"
+              className="rounded-full border border-hairline px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 setPicked({ id: r.id, name: r.name })
                 setSearch('')
@@ -130,7 +130,7 @@ export default function AddRelationshipForm({
       )}
       <button
         type="button"
-        className="text-xs text-stone-500 underline"
+        className="text-xs text-ink-muted underline"
         onClick={() => setShowDetails((s) => !s)}
       >
         {showDetails ? 'hide details' : 'dates, note, weight, tags…'}

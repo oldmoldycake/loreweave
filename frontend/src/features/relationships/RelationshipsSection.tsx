@@ -10,7 +10,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText } from '../../components/ui'
+import { Button, ErrorText, SectionRule } from '../../components/ui'
 import AddRelationshipForm from './AddRelationshipForm'
 import {
   fmtDateRange,
@@ -67,16 +67,17 @@ export default function RelationshipsSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">
-          Relationships
-        </h2>
-        {canEdit && !adding && (
-          <Button variant="ghost" onClick={() => setAdding(true)}>
-            Add relationship
-          </Button>
-        )}
-      </div>
+      <SectionRule
+        action={
+          canEdit && !adding ? (
+            <Button variant="ghost" onClick={() => setAdding(true)}>
+              Add relationship
+            </Button>
+          ) : undefined
+        }
+      >
+        Relationships
+      </SectionRule>
       {canEdit && adding && types.data && (
         <AddRelationshipForm
           worldId={worldId}
@@ -89,11 +90,11 @@ export default function RelationshipsSection({
         <ErrorText>{errorDetail(rels.error, 'Could not load relationships')}</ErrorText>
       )}
       {groups.length === 0 && !rels.isPending && !adding && (
-        <p className="text-sm text-stone-400">No relationships yet.</p>
+        <p className="text-sm text-ink-muted">No relationships yet — add one to weave this entity into the world.</p>
       )}
       {groups.map(([label, items]) => (
         <div key={label}>
-          <h3 className="mb-1 text-sm font-medium text-stone-600">{label}</h3>
+          <h3 className="mb-1 font-display text-sm font-medium text-ink-muted">{label}</h3>
           <ul className="space-y-1">
             {items.map((rel) => {
               const other = otherEnd(rel, entityId)
@@ -101,28 +102,29 @@ export default function RelationshipsSection({
               return (
                 <li
                   key={rel.id}
-                  className="flex flex-wrap items-center gap-2 rounded border border-stone-100 px-2 py-1 text-sm"
+                  className="flex flex-wrap items-center gap-2 rounded border border-hairline px-2 py-1 text-sm"
                 >
+                  <span aria-hidden className="thread-rule inline-block h-px w-4 shrink-0" />
                   <Link
                     to={`/worlds/${worldId}/entities/${other.id}`}
-                    className="font-medium text-indigo-700 hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     {other.name}
                   </Link>
-                  {range && <span className="text-xs text-stone-400">{range}</span>}
+                  {range && <span className="text-xs text-ink-faint">{range}</span>}
                   {rel.weight != null && (
-                    <span className="text-xs text-stone-400">w{rel.weight}</span>
+                    <span className="text-xs text-ink-faint">w{rel.weight}</span>
                   )}
                   {rel.tags.map((t) => (
                     <span
                       key={t.id}
-                      className="rounded-full bg-stone-100 px-1.5 text-xs text-stone-500"
+                      className="rounded-full bg-ink/5 px-1.5 text-xs text-ink-faint"
                     >
                       #{t.name}
                     </span>
                   ))}
                   {rel.note && (
-                    <span className="text-xs text-stone-400 italic" title={rel.note}>
+                    <span className="text-xs text-ink-faint italic" title={rel.note}>
                       note
                     </span>
                   )}
@@ -131,7 +133,7 @@ export default function RelationshipsSection({
                       <button
                         type="button"
                         aria-label={`edit relationship ${other.name}`}
-                        className="ml-auto text-stone-300 hover:text-stone-700"
+                        className="ml-auto text-ink-faint hover:text-ink"
                         onClick={() =>
                           setEditingId((cur) => (cur === rel.id ? null : rel.id))
                         }
@@ -141,7 +143,7 @@ export default function RelationshipsSection({
                       <button
                         type="button"
                         aria-label={`remove relationship ${other.name}`}
-                        className="text-stone-300 hover:text-red-600"
+                        className="text-ink-faint hover:text-danger"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate({
@@ -232,7 +234,7 @@ function EditRelationshipForm({
   }
 
   return (
-    <div className="mt-2 w-full space-y-2 rounded bg-stone-50 p-2">
+    <div className="mt-2 w-full space-y-2 rounded bg-ink/5 p-2">
       <RelationshipDetailFields
         dates={dates}
         onDatesChange={setDates}
