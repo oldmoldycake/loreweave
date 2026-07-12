@@ -1,5 +1,6 @@
 import asyncio
 
+import httpx
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -8,7 +9,12 @@ from app.api.auth import _safe_next_path
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.models import Identity
-from app.services.oidc import OidcAccountError, OidcIdentityRaceError, resolve_oidc_user
+from app.services.oidc import (
+    OidcAccountError,
+    OidcIdentityRaceError,
+    email_verified_claim,
+    resolve_oidc_user,
+)
 from tests.conftest import app_client
 
 ISSUER = "https://idp.example.com"
@@ -218,3 +224,108 @@ async def test_oidc_routes_404_when_disabled(client) -> None:
 )
 def test_safe_next_path(candidate: str | None, expected: str | None) -> None:
     assert _safe_next_path(candidate) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (True, True),  # the only spec-compliant verified form
+        ("true", True),  # tolerated real-world string variant
+        ("True", True),
+        ("TRUE", True),
+        (False, False),
+        ("false", False),  # documented IdP non-compliance: bool("false") is True!
+        ("False", False),
+        (None, False),  # claim missing
+        (1, False),  # not on the allowlist — no numeric coercion
+        ("1", False),
+        (0, False),
+        ("", False),
+        ("yes", False),
+    ],
+)
+def test_email_verified_claim_strict_allowlist(value: object, expected: bool) -> None:
+    assert email_verified_claim(value) is expected
+
+
+class _FakeOidcClient:
+    """Stub for the Authlib client seam (oidc_service.get_oidc_client).
+
+    `claims` given -> authorize_access_token returns them as id_token
+    userinfo (no userinfo endpoint call). `claims` omitted -> the token has
+    no userinfo, forcing the callback onto the userinfo() fallback, which
+    raises httpx.HTTPStatusError like Authlib's raise_for_status does on a
+    non-2xx provider response.
+    """
+
+    def __init__(self, claims: dict | None = None) -> None:
+        self._claims = claims
+
+    async def authorize_access_token(self, request) -> dict:
+        if self._claims is not None:
+            return {"access_token": "tok", "userinfo": self._claims}
+        return {"access_token": "tok"}
+
+    async def userinfo(self, *, token) -> dict:
+        req = httpx.Request("GET", f"{ISSUER}/userinfo")
+        raise httpx.HTTPStatusError(
+            "userinfo failed",
+            request=req,
+            response=httpx.Response(502, request=req),
+        )
+
+
+async def test_callback_userinfo_failure_is_controlled_400(
+    database_engine, monkeypatch
+) -> None:
+    """Authlib's userinfo() raises httpx.HTTPStatusError (NOT OAuthError) on
+    a non-2xx provider response; it must surface as a controlled 400, not an
+    unhandled exception, and no session may be minted."""
+    monkeypatch.setattr(
+        "app.services.oidc.get_oidc_client", lambda settings: _FakeOidcClient()
+    )
+    app = _app(oidc_enabled=True, oidc_issuer=ISSUER)
+    async with app_client(app=app) as c:
+        resp = await c.get("/api/auth/oidc/callback")
+    assert resp.status_code == 400
+    assert "loreweave_session" not in resp.cookies
+    async with database_engine.connect() as conn:
+        sessions = (
+            await conn.execute(text("SELECT count(*) FROM sessions"))
+        ).scalar_one()
+    assert sessions == 0
+
+
+async def test_callback_string_false_email_verified_is_not_trusted(
+    client, database_engine, monkeypatch
+) -> None:
+    """An IdP emitting email_verified as the STRING "false" (documented
+    non-compliance) must be treated as unverified: colliding with an
+    existing account -> 403 refusal, never a silent attach."""
+    resp = await client.post(
+        "/api/auth/register",
+        json={"email": "ana@example.com", "password": "correct horse battery",
+              "display_name": "Ana"},
+    )
+    assert resp.status_code == 201
+    claims = {
+        "iss": ISSUER,
+        "sub": "sub-mallory",
+        "email": "ana@example.com",
+        "email_verified": "false",
+        "name": "Mallory",
+    }
+    monkeypatch.setattr(
+        "app.services.oidc.get_oidc_client",
+        lambda settings: _FakeOidcClient(claims=claims),
+    )
+    app = _app(oidc_enabled=True, oidc_issuer=ISSUER)
+    async with app_client(app=app) as c:
+        resp = await c.get("/api/auth/oidc/callback")
+    assert resp.status_code == 403
+    assert "loreweave_session" not in resp.cookies
+    async with database_engine.connect() as conn:
+        identities = (
+            await conn.execute(text("SELECT count(*) FROM identities"))
+        ).scalar_one()
+    assert identities == 0  # Ana's account was NOT silently taken over
