@@ -9,6 +9,7 @@ from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUp
 from app.services import entities as svc
 from app.services import fields as fields_svc
 from app.services import wikilinks
+from app.services.tags import normalize_tag_filters
 
 router = APIRouter(prefix="/worlds/{world_id}/entities", tags=["entities"])
 
@@ -67,8 +68,12 @@ async def list_entities(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> EntityListPage:
+    try:
+        tag_names = normalize_tag_filters(tag or [])
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     items, total = await svc.list_entities(
-        db, ctx.world.id, type_key=type_key, tag_names=tag or [], limit=limit, offset=offset
+        db, ctx.world.id, type_key=type_key, tag_names=tag_names, limit=limit, offset=offset
     )
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     return EntityListPage(

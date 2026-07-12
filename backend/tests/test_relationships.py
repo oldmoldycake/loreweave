@@ -263,3 +263,38 @@ async def test_bad_references_are_422(client, database_engine, world) -> None:
 
     # Self-relation.
     assert (await _link(client, database_engine, world, "ally-of", frodo, frodo)).status_code == 422
+
+
+async def test_relationship_tag_filter_accepts_any_spelling(client, world) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    ids = []
+    for name in ("Frodo", "Sam"):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": name},
+        )
+        ids.append(resp.json()["id"])
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    ally_of = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": ally_of,
+            "source_entity_id": ids[0],
+            "target_entity_id": ids[1],
+            "tags": ["canon"],
+        },
+    )
+    assert resp.status_code == 201
+
+    resp = await client.get(
+        f"/api/worlds/{world['id']}/relationships", params={"tag": "#Canon "}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+
+    resp = await client.get(
+        f"/api/worlds/{world['id']}/relationships", params={"tag": "x" * 101}
+    )
+    assert resp.status_code == 422

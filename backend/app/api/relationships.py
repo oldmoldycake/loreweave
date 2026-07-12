@@ -14,7 +14,7 @@ from app.schemas.relationship import (
 )
 from app.services import relationships as svc
 from app.services.entities import get_entity_in_world
-from app.services.tags import get_or_create_tags
+from app.services.tags import get_or_create_tags, normalize_tag_filters
 
 router = APIRouter(prefix="/worlds/{world_id}/relationships", tags=["relationships"])
 
@@ -86,9 +86,13 @@ async def list_relationships(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> RelationshipListPage:
+    try:
+        tag_names = normalize_tag_filters(tag or [])
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     items, total = await svc.list_relationships(
         db, ctx.world.id, entity_id=entity, type_key=type_key,
-        tag_names=tag or [], limit=limit, offset=offset,
+        tag_names=tag_names, limit=limit, offset=offset,
     )
     return RelationshipListPage(
         items=[RelationshipOut.model_validate(r) for r in items],
