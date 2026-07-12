@@ -77,7 +77,7 @@ export default function WikiLinkMarkdown({
             return (
               <Link
                 to={`/worlds/${worldId}/entities/${entity.id}`}
-                className="font-medium text-indigo-700 no-underline hover:underline"
+                className="font-medium text-primary underline decoration-dashed decoration-primary/40 underline-offset-2 hover:decoration-primary"
               >
                 {linkChildren}
               </Link>
@@ -87,7 +87,7 @@ export default function WikiLinkMarkdown({
             return (
               <Link
                 to={`/worlds/${worldId}/entities/new?name=${encodeURIComponent(name)}`}
-                className="border-b border-dashed border-red-400 font-medium text-red-700 no-underline"
+                className="font-medium text-danger underline decoration-dashed decoration-1 decoration-danger/60 underline-offset-2"
                 title={`"${name}" doesn't exist yet — click to create it`}
               >
                 {linkChildren}
