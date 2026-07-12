@@ -1,11 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 
 from app.core.config import Settings, get_settings
 from app.deps import SESSION_COOKIE, CurrentUser, DbSession
-from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
+from app.schemas.auth import (
+    AuthConfigOut,
+    LoginRequest,
+    OidcConfigOut,
+    RegisterRequest,
+    UserOut,
+)
 from app.services import auth as auth_service
+from app.services import oidc as oidc_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -28,6 +36,8 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
 async def register(
     payload: RegisterRequest, response: Response, db: DbSession, settings: AppSettings
 ) -> UserOut:
+    if not settings.password_auth_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
     if not settings.registration_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is disabled")
     try:
@@ -49,6 +59,8 @@ async def register(
 async def login(
     payload: LoginRequest, response: Response, db: DbSession, settings: AppSettings
 ) -> UserOut:
+    if not settings.password_auth_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
     user = await auth_service.authenticate(db, email=payload.email, password=payload.password)
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
@@ -69,3 +81,100 @@ async def logout(request: Request, response: Response, db: DbSession) -> None:
 @router.get("/me")
 async def me(user: CurrentUser) -> UserOut:
     return UserOut.model_validate(user)
+
+
+@router.get("/config")
+async def get_auth_config(settings: AppSettings) -> AuthConfigOut:
+    """Public: the login page must know which flows exist BEFORE auth."""
+    return AuthConfigOut(
+        password_auth=settings.password_auth_enabled,
+        oidc=OidcConfigOut(
+            enabled=settings.oidc_enabled,
+            provider_name=settings.oidc_provider_name,
+        ),
+    )
+
+
+def _require_oidc(settings: Settings) -> None:
+    if not settings.oidc_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+
+
+def _safe_next_path(candidate: str | None) -> str | None:
+    """Only a same-origin relative path survives (no open redirect).
+
+    Rejects absolute URLs, protocol-relative `//host` paths, and the
+    backslash variant `/\\host` — browsers normalize `\\` to `/` for special
+    schemes (http/https), so `/\\evil.com` can behave as `//evil.com` even
+    though it passes a naive `startswith("//")` check.
+    """
+    if not candidate or "\\" in candidate:
+        return None
+    if candidate.startswith("/") and not candidate.startswith("//"):
+        return candidate
+    return None
+
+
+@router.get("/oidc/login")
+async def oidc_login(
+    request: Request,
+    settings: AppSettings,
+    next_url: Annotated[str | None, Query(alias="next")] = None,
+):
+    _require_oidc(settings)
+    # Handshake-only use of request.session (see main.py): Authlib stores
+    # state/nonce; we stash a VALIDATED relative next-path.
+    safe_next = _safe_next_path(next_url)
+    if safe_next:
+        request.session["post_login_next"] = safe_next
+    # Browser-facing redirect_uri: the backend's own host is
+    # compose-internal, so request.url_for would hand the IdP a dead URL.
+    redirect_uri = f"{settings.app_base_url.rstrip('/')}/api/auth/oidc/callback"
+    client = oidc_service.get_oidc_client(settings)
+    return await client.authorize_redirect(request, redirect_uri)
+
+
+@router.get("/oidc/callback")
+async def oidc_callback(
+    request: Request, settings: AppSettings, db: DbSession
+) -> RedirectResponse:
+    from authlib.integrations.starlette_client import OAuthError
+
+    _require_oidc(settings)
+    client = oidc_service.get_oidc_client(settings)
+    try:
+        token = await client.authorize_access_token(request)
+    except OAuthError as exc:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"OIDC error: {exc.error}"
+        ) from None
+    claims = token.get("userinfo")
+    if claims is None:  # provider without id_token claims: ask userinfo
+        claims = await client.userinfo(token=token)
+    if "sub" not in claims:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "OIDC userinfo lacked a subject"
+        )
+    try:
+        user = await oidc_service.resolve_oidc_user(
+            db,
+            issuer=str(claims.get("iss") or settings.oidc_issuer),
+            subject=str(claims["sub"]),
+            email=claims.get("email"),
+            email_verified=bool(claims.get("email_verified")),
+            display_name=str(
+                claims.get("name") or claims.get("preferred_username") or ""
+            ),
+        )
+    except oidc_service.OidcAccountError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
+    except oidc_service.OidcIdentityRaceError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    # The SAME opaque cookie session as password login.
+    session_token = await auth_service.create_session(
+        db, user, ttl_days=settings.session_ttl_days
+    )
+    next_path = request.session.pop("post_login_next", "/")
+    response = RedirectResponse(next_path)
+    _set_session_cookie(response, session_token, settings)
+    return response
