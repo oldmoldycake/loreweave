@@ -10,6 +10,7 @@ import GraphPage from './features/graph/GraphPage'
 import TypeManagerPage from './features/types/TypeManagerPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
+import WorldSettingsPage from './features/worlds/WorldSettingsPage'
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
       >
         <Route path="/" element={<WorldListPage />} />
         <Route path="/worlds/:worldId" element={<WorldDashboardPage />} />
+        <Route path="/worlds/:worldId/settings" element={<WorldSettingsPage />} />
         <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
         <Route path="/worlds/:worldId/types" element={<TypeManagerPage />} />
         <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
