@@ -13,12 +13,20 @@ from app.models import Entity, EntityMention
 WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")
 
 
+# Entity names cap at String(200) (app/models/entity.py), so a target
+# longer than that could never resolve — and letting it through would push
+# an oversized value into EntityMention.unresolved_name, which sits under a
+# btree unique constraint that 500s once a single index tuple exceeds
+# Postgres's row-size limit. Skip it during parsing instead.
+MAX_TARGET_LENGTH = 200
+
+
 def parse_wikilinks(body: str) -> list[str]:
     """Distinct link targets in order of first appearance, trimmed."""
     seen: dict[str, None] = {}
     for match in WIKILINK_RE.finditer(body):
         target = match.group(1).strip()
-        if target:
+        if target and len(target) <= MAX_TARGET_LENGTH:
             seen.setdefault(target, None)
     return list(seen)
 

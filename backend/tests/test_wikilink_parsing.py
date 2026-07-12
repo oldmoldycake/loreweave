@@ -139,6 +139,20 @@ async def test_same_target_from_two_spellings_is_one_row(
     assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
 
 
+async def test_overlong_target_is_skipped_not_500(
+    client, world, database_engine
+) -> None:
+    # Entity names cap at 200 chars (String(200)), so a longer target could
+    # never resolve; and unresolved_name sits under a btree unique
+    # constraint that 500s once a single index tuple gets too large. Skip
+    # it during parsing rather than trying to store it.
+    giant_name = "x" * 250
+    frodo = await _entity(
+        client, world, "person", "Frodo", body=f"Cousin of [[{giant_name}]]."
+    )
+    assert await _mentions(database_engine, frodo["id"]) == set()
+
+
 async def test_adoption_collapses_into_existing_resolved_row(
     client, world, database_engine
 ) -> None:

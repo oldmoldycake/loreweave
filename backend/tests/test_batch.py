@@ -247,7 +247,10 @@ async def test_batch_add_relationship_bad_refs(client, world) -> None:
         operation="add_relationship", entity_ids=[frodo["id"]],
         relationship_type_id=born_in, target_entity_id=MISSING,
     )
-    assert resp.status_code == 404  # target not in world
+    # 422, not 404: a bad target *reference* is a validation error, same as
+    # create_relationship's "Unknown entity" (app/api/relationships.py) —
+    # entity_ids failures stay 404 since those are the operation's subjects.
+    assert resp.status_code == 422  # target not in world
 
 
 async def test_batch_validates_operation_shape(client, world) -> None:
