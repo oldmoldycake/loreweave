@@ -95,7 +95,11 @@ function FieldInput({
             onChange={(e) => {
               const raw = e.target.value
               if (raw.trim() === '') {
-                onChange('')
+                // Firefox reports badInput (letters in a number input) as
+                // value '' — that's INVALID, not a clear: keep a non-numeric
+                // sentinel so numberFieldsAreValid blocks the submit instead
+                // of silently nulling the stored value.
+                onChange(e.target.validity.badInput ? 'invalid' : '')
                 return
               }
               const parsed = Number(raw)

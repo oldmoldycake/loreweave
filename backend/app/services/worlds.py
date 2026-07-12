@@ -1,20 +1,14 @@
-import re
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, World, WorldMember
 from app.services.entity_types import seed_builtin_types
 from app.services.relationship_types import seed_builtin_relationship_types
-
-
-def _slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or "world"
+from app.services.slugs import slugify_key
 
 
 async def _unique_slug(db: AsyncSession, name: str) -> str:
-    base = _slugify(name)[:200]
+    base = slugify_key(name, "world")[:200]
     taken = set(
         (
             await db.scalars(
@@ -47,11 +41,13 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     return world
 
 
-async def list_worlds_for_user(db: AsyncSession, user: User) -> list[World]:
-    result = await db.scalars(
-        select(World)
+async def list_worlds_for_user(
+    db: AsyncSession, user: User
+) -> list[tuple[World, str]]:
+    result = await db.execute(
+        select(World, WorldMember.role)
         .join(WorldMember, WorldMember.world_id == World.id)
         .where(WorldMember.user_id == user.id)
         .order_by(World.created_at)
     )
-    return list(result.all())
+    return [(world, role) for world, role in result.all()]

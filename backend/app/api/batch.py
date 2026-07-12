@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, assert_never
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import FieldDefinition, Relationship
 from app.schemas.batch import (
+    BatchAddRelationship,
     BatchAddTags,
     BatchOperation,
     BatchRemoveTags,
@@ -86,7 +87,7 @@ async def batch_update_entities(
         for entity in entities:
             svc.set_field(entity, key, payload.value)
 
-    else:  # BatchAddRelationship
+    elif isinstance(payload, BatchAddRelationship):
         rtype = await get_type_in_world(
             db, ctx.world.id, payload.relationship_type_id
         )
@@ -123,6 +124,9 @@ async def batch_update_entities(
                 )
             )
             existing.add(pair)
+
+    else:
+        assert_never(payload)
 
     try:
         await db.commit()

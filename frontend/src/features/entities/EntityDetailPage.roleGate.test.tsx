@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import { Route, Routes } from 'react-router'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import EntityDetailPage from './EntityDetailPage'
+
+const FRODO = {
+  id: 'e-frodo', entity_type_id: 't-person', name: 'Frodo', slug: 'frodo',
+  summary: '', body: '', dev_notes: '', tags: [{ id: 'tag1', name: 'hero' }],
+  custom_fields: {},
+  created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+}
+
+function stubApi(role: 'owner' | 'viewer') {
+  const world = {
+    id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+    role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+  }
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
+    if (url.includes('/media')) return jsonResponse([])
+    if (url.includes('/fields')) return jsonResponse([])
+    if (url.includes('/entities/types')) return jsonResponse([])
+    if (url.includes('/relationships/types')) return jsonResponse([])
+    if (url.includes('/relationships'))
+      return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
+    if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
+    if (url.includes('/backlinks')) return jsonResponse([])
+    if (url.includes('/e-frodo')) return jsonResponse(FRODO)
+    return jsonResponse([])
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderPage() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/worlds/:worldId/entities/:entityId" element={<EntityDetailPage />} />
+    </Routes>,
+    { route: '/worlds/w1/entities/e-frodo' },
+  )
+}
+
+describe('EntityDetailPage role gating', () => {
+  it('shows editor affordances to an owner', async () => {
+    vi.stubGlobal('fetch', stubApi('owner'))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    expect(await screen.findByRole('link', { name: /edit/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /duplicate/i })).toBeInTheDocument()
+  })
+
+  it('hides editor affordances from a viewer but keeps reading intact', async () => {
+    vi.stubGlobal('fetch', stubApi('viewer'))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    expect(screen.queryByRole('link', { name: /edit/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view graph/i })).toBeInTheDocument()
+    expect(screen.getByText('#hero')).toBeInTheDocument() // read-only tag chip
+  })
+})

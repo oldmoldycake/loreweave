@@ -1,10 +1,10 @@
-import re
 import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import EntityType
+from app.services.slugs import slugify_key
 
 # (key, display name, lucide icon name, hex color)
 BUILTIN_ENTITY_TYPES: list[tuple[str, str, str, str]] = [
@@ -30,15 +30,10 @@ def seed_builtin_types(db: AsyncSession, world_id: uuid.UUID) -> None:
         )
 
 
-def _slugify_key(name: str) -> str:
-    key = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return key or "type"
-
-
 async def unique_entity_type_key(
     db: AsyncSession, world_id: uuid.UUID, name: str
 ) -> str:
-    base = _slugify_key(name)[:40]
+    base = slugify_key(name, "type")[:40]
     taken = set(
         (
             await db.scalars(

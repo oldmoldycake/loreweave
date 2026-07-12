@@ -50,6 +50,14 @@ export default function WorldDashboardPage() {
             </p>
           </Card>
         </Link>
+        <Link to={`/worlds/${worldId}/settings`}>
+          <Card className="h-full transition-colors hover:border-indigo-300">
+            <h2 className="font-medium text-stone-900">Members</h2>
+            <p className="mt-1 text-xs text-stone-500">
+              Roles, invitations, leaving the world
+            </p>
+          </Card>
+        </Link>
         {LIVE_HINTS.map((item) => (
           <Link key={item.title} to={`/worlds/${worldId}/entities`}>
             <Card className="h-full transition-colors hover:border-indigo-300">
