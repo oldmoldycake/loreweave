@@ -4,10 +4,13 @@ import remarkGfm from 'remark-gfm'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   deleteEntityMutation,
+  duplicateEntityMutation,
   getEntityOptions,
   listEntitiesQueryKey,
   listEntityTypesOptions,
+  listFieldDefinitionsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
+import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { typeBadgeStyle } from './typeStyles'
@@ -30,6 +33,23 @@ export default function EntityDetailPage() {
         queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
       })
       navigate(`/worlds/${worldId}/entities`)
+    },
+  })
+
+  const definitions = useQuery({
+    ...listFieldDefinitionsOptions({
+      path: { world_id: worldId!, type_id: entity.data?.entity_type_id ?? '' },
+    }),
+    enabled: !!entity.data,
+  })
+
+  const duplicate = useMutation({
+    ...duplicateEntityMutation(),
+    onSuccess: async (copy) => {
+      await queryClient.invalidateQueries({
+        queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
+      })
+      navigate(`/worlds/${worldId}/entities/${copy.id}`)
     },
   })
 
@@ -63,6 +83,13 @@ export default function EntityDetailPage() {
           <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
             <Button variant="ghost">View graph</Button>
           </Link>
+          <Button
+            variant="ghost"
+            disabled={duplicate.isPending}
+            onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
+          >
+            Duplicate
+          </Button>
           <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
             <Button variant="ghost">Edit</Button>
           </Link>
@@ -80,7 +107,15 @@ export default function EntityDetailPage() {
       </div>
 
       <section data-slot="tags">
-        <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags} />
+        <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
+      </section>
+
+      <section data-slot="custom-fields">
+        <CustomFieldsDisplay
+          worldId={worldId!}
+          definitions={definitions.data ?? []}
+          values={entity.data.custom_fields ?? {}}
+        />
       </section>
 
       <section data-slot="relationships">
