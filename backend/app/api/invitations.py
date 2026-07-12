@@ -1,6 +1,7 @@
 import uuid
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 
@@ -16,6 +17,8 @@ from app.schemas.invitation import (
 )
 from app.services import invitations as svc
 from app.services.email import EmailSender, get_email_sender
+
+log = structlog.get_logger()
 
 router = APIRouter(prefix="/worlds/{world_id}/invitations", tags=["invitations"])
 # Token-holder endpoints: OUTSIDE the world-access seam by design —
@@ -52,15 +55,27 @@ async def create_invitation(
     join_url = f"{settings.app_base_url.rstrip('/')}/join/{token}"
     email_sent = settings.smtp_host is not None
     if email_sent:
-        # Fire-and-forget: runs after the response; failures log, not raise.
-        background.add_task(
-            send_email,
-            settings,
-            to=invitation.email,
-            world_name=ctx.world.name,
-            inviter_name=user.display_name,
-            join_url=join_url,
-        )
+        to = invitation.email
+        world_name = ctx.world.name
+        inviter_name = user.display_name
+
+        async def send_safely() -> None:
+            # Fire-and-forget: the invitation already succeeded; a broken
+            # SMTP config must never bubble into the response path.
+            try:
+                await send_email(
+                    settings,
+                    to=to,
+                    world_name=world_name,
+                    inviter_name=inviter_name,
+                    join_url=join_url,
+                )
+            except Exception:
+                log.warning(
+                    "invitation_email_failed", to=to, world=world_name, exc_info=True
+                )
+
+        background.add_task(send_safely)
     return InvitationCreated(
         id=invitation.id,
         email=invitation.email,

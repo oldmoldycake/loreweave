@@ -219,3 +219,32 @@ async def test_smtp_configured_sends_background_email(database_engine) -> None:
         "inviter_name": "Ana",
         "join_url": created["join_url"],
     }]
+
+
+async def test_smtp_failure_never_breaks_the_response(database_engine) -> None:
+    """Delivery is fire-and-forget: a sender that raises must not turn the
+    201 into an error (BackgroundTask exceptions otherwise propagate through
+    the ASGI stack). The invitation itself already succeeded."""
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        smtp_host="mail.example.com", smtp_from="loreweave@example.com"
+    )
+
+    async def explode(settings, **kwargs) -> None:
+        raise RuntimeError("SMTP down")
+
+    app.dependency_overrides[get_email_sender] = lambda: explode
+    async with app_client(headers=CSRF_HEADER, app=app) as c:
+        resp = await c.post(
+            "/api/auth/register",
+            json={"email": "ana3@example.com", "password": "a fine passphrase",
+                  "display_name": "Ana"},
+        )
+        assert resp.status_code == 201
+        world = (await c.post("/api/worlds", json={"name": "Weft"})).json()
+        resp = await c.post(
+            f"/api/worlds/{world['id']}/invitations",
+            json={"email": "bob@example.com", "role": "viewer"},
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["email_sent"] is True

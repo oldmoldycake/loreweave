@@ -7,7 +7,7 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
 
   if (me.isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-stone-400">
+      <div className="flex min-h-screen items-center justify-center text-sm text-ink-faint">
         Loading…
       </div>
     )

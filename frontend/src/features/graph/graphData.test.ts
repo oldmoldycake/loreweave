@@ -54,4 +54,17 @@ describe('toElements', () => {
     })
     expect(els[0].data).toMatchObject({ id: 'a', isRoot: true, color: '#6366f1' })
   })
+
+  it('colors edges by the SOURCE node entity type', () => {
+    const els = toElements(
+      GRAPH([NODE('a', 't-person'), NODE('b', 't-place')], [EDGE('e1', 'a', 'b')]),
+      {
+        rootId: 'a',
+        hiddenEntityTypeIds: new Set(),
+        colorFor: (typeId) => (typeId === 't-person' ? '#111111' : '#222222'),
+      },
+    )
+    const edge = els.find((el) => 'source' in el.data) as { data: { color: string } }
+    expect(edge.data.color).toBe('#111111')
+  })
 })

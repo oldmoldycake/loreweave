@@ -44,7 +44,7 @@ class Media(Base):
         ForeignKey("worlds.id", ondelete="CASCADE"), index=True
     )
     entity_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+        ForeignKey("entities.id", ondelete="CASCADE")
     )
     # Users aren't deletable in-app; plain FK (NO ACTION).
     uploader_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))

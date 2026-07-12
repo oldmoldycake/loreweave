@@ -4,6 +4,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { loomEditorTheme } from './editorTheme'
 import { makeWikilinkSource, type NameSearch } from './wikilinkCompletion'
 
 export default function MarkdownEditor({
@@ -43,6 +44,7 @@ export default function MarkdownEditor({
           if (update.docChanged) onChangeRef.current(update.state.doc.toString())
         }),
         EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
+        loomEditorTheme,
       ],
     })
     const view = new EditorView({ state, parent: containerRef.current })
@@ -68,7 +70,7 @@ export default function MarkdownEditor({
   return (
     <div
       ref={containerRef}
-      className="rounded-md border border-stone-300 font-mono text-sm [&_.cm-editor]:min-h-40 [&_.cm-editor]:p-1"
+      className="rounded border border-hairline bg-ground font-mono text-sm [&_.cm-editor]:min-h-40 [&_.cm-editor]:p-1"
     />
   )
 }

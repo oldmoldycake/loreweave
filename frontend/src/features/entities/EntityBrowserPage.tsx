@@ -7,11 +7,10 @@ import {
   listTagsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input } from '../../components/ui'
+import { Badge, Button, Card, ErrorText, Input, Selvage } from '../../components/ui'
 import SearchResults from '../search/SearchResults'
 import { useWorldRole } from '../worlds/useWorldRole'
 import BatchBar from './BatchBar'
-import { typeBadgeStyle } from './typeStyles'
 
 export default function EntityBrowserPage() {
   const { worldId } = useParams()
@@ -50,7 +49,7 @@ export default function EntityBrowserPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-stone-900">Entities</h1>
+        <h1 className="font-display text-2xl font-semibold text-ink">Entities</h1>
         {canEdit && (
           <Link to={`/worlds/${worldId}/entities/new`}>
             <Button>New entity</Button>
@@ -76,8 +75,8 @@ export default function EntityBrowserPage() {
                 onClick={() => setTypeKey(typeKey === t.key ? null : t.key)}
                 className={`rounded-full border px-3 py-1 text-sm transition-colors ${
                   typeKey === t.key
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-                    : 'border-stone-200 text-stone-600 hover:border-stone-300'
+                    ? 'border-primary/60 bg-primary/10 text-primary'
+                    : 'border-hairline text-ink-muted hover:border-ink-faint'
                 }`}
               >
                 {t.name}
@@ -99,8 +98,8 @@ export default function EntityBrowserPage() {
                   }
                   className={`rounded-full border px-3 py-1 text-sm transition-colors ${
                     tagNames.includes(t.name)
-                      ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
-                      : 'border-stone-200 text-stone-500 hover:border-stone-300'
+                      ? 'border-note bg-note-wash text-note-ink'
+                      : 'border-hairline text-ink-muted hover:border-ink-faint'
                   }`}
                 >
                   #{t.name}
@@ -109,7 +108,7 @@ export default function EntityBrowserPage() {
             {tagNames.length > 0 && (
               <button
                 type="button"
-                className="text-xs text-stone-400 hover:text-stone-600"
+                className="text-xs text-ink-faint hover:text-ink"
                 onClick={() => setTagNames([])}
               >
                 clear tags
@@ -125,11 +124,13 @@ export default function EntityBrowserPage() {
             />
           )}
 
-          {entities.isPending && <p className="text-sm text-stone-400">Loading…</p>}
+          {entities.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
             (entities.data.items.length === 0 ? (
-              <p className="text-sm text-stone-500">No entities yet — create your first one.</p>
+              <p className="text-sm text-ink-muted">
+                No entities yet — press "New entity" to add your first person, place or thing.
+              </p>
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">
@@ -141,7 +142,7 @@ export default function EntityBrowserPage() {
                           <input
                             type="checkbox"
                             aria-label={`select ${e.name}`}
-                            className="absolute top-3 left-3 z-10 h-4 w-4"
+                            className="absolute top-3 left-3 z-10 h-4 w-4 accent-primary"
                             checked={selectedIds.has(e.id)}
                             onChange={() => toggleSelected(e.id)}
                           />
@@ -150,33 +151,30 @@ export default function EntityBrowserPage() {
                           to={`/worlds/${worldId}/entities/${e.id}`}
                           className={canEdit ? 'block h-full pl-6' : 'block h-full'}
                         >
-                          <Card className="h-full transition-colors hover:border-indigo-300">
-                            <div className="flex items-start justify-between gap-2">
-                              <h2 className="font-medium text-stone-900">{e.name}</h2>
-                              {type && (
-                                <span
-                                  className="rounded-full px-2 py-0.5 text-xs font-medium"
-                                  style={typeBadgeStyle(type.color)}
-                                >
-                                  {type.name}
-                                </span>
+                          <Card className="h-full transition-colors hover:border-primary/50">
+                            <Selvage color={type?.color ?? 'var(--color-hairline)'}>
+                              <div className="flex items-start justify-between gap-2">
+                                <h2 className="font-display font-medium text-ink">{e.name}</h2>
+                                {type && <Badge color={type.color}>{type.name}</Badge>}
+                              </div>
+                              {e.summary && (
+                                <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
+                                  {e.summary}
+                                </p>
                               )}
-                            </div>
-                            {e.summary && (
-                              <p className="mt-1 line-clamp-2 text-sm text-stone-500">{e.summary}</p>
-                            )}
-                            {e.tags.length > 0 && (
-                              <p className="mt-2 text-xs text-stone-400">
-                                {e.tags.map((t) => `#${t.name}`).join('  ')}
-                              </p>
-                            )}
+                              {e.tags.length > 0 && (
+                                <p className="mt-2 text-xs text-ink-faint">
+                                  {e.tags.map((t) => `#${t.name}`).join('  ')}
+                                </p>
+                              )}
+                            </Selvage>
                           </Card>
                         </Link>
                       </li>
                     )
                   })}
                 </ul>
-                <p className="text-xs text-stone-400">
+                <p className="text-xs text-ink-faint">
                   Showing {entities.data.items.length} of {entities.data.total}
                   {entities.data.items.length < entities.data.total &&
                     limit >= 200 &&

@@ -115,9 +115,9 @@ export default function BatchBar({
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-indigo-200 bg-indigo-50 p-3">
+    <div className="space-y-2 rounded border border-primary/40 bg-primary/10 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-indigo-900">
+        <span className="font-display text-sm font-medium text-ink">
           {selected.length} selected
         </span>
         <label htmlFor="batch-op" className="sr-only">
@@ -126,7 +126,7 @@ export default function BatchBar({
         <select
           id="batch-op"
           aria-label="operation"
-          className="rounded border border-stone-300 px-2 py-1 text-sm"
+          className="rounded border border-hairline px-2 py-1 text-sm"
           value={operation}
           onChange={(e) => {
             setOperation(e.target.value as Operation)
@@ -142,7 +142,7 @@ export default function BatchBar({
         {(operation === 'add_tags' || operation === 'remove_tags') && (
           <input
             aria-label="tags"
-            className="rounded border border-stone-300 px-2 py-1 text-sm"
+            className="rounded border border-hairline px-2 py-1 text-sm"
             placeholder="tags, comma separated"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
@@ -151,7 +151,7 @@ export default function BatchBar({
 
         {operation === 'set_field' &&
           (singleTypeId === null ? (
-            <span className="text-sm text-stone-500">
+            <span className="text-sm text-ink-faint">
               select entities of one type to set a field
             </span>
           ) : (
@@ -162,7 +162,7 @@ export default function BatchBar({
               <select
                 id="batch-field"
                 aria-label="field"
-                className="rounded border border-stone-300 px-2 py-1 text-sm"
+                className="rounded border border-hairline px-2 py-1 text-sm"
                 value={fieldId}
                 onChange={(e) => setFieldId(e.target.value)}
               >
@@ -174,7 +174,7 @@ export default function BatchBar({
                 ))}
               </select>
               {selectedDef?.field_type === 'boolean' ? (
-                <label className="flex items-center gap-1 text-sm text-stone-600">
+                <label className="flex items-center gap-1 text-sm text-ink-muted">
                   <input
                     type="checkbox"
                     aria-label="value"
@@ -186,7 +186,7 @@ export default function BatchBar({
               ) : selectedDef?.field_type === 'single_select' ? (
                 <select
                   aria-label="value"
-                  className="rounded border border-stone-300 px-2 py-1 text-sm"
+                  className="rounded border border-hairline px-2 py-1 text-sm"
                   value={rawValue}
                   onChange={(e) => setRawValue(e.target.value)}
                 >
@@ -202,14 +202,14 @@ export default function BatchBar({
               ) : (
                 <input
                   aria-label="value"
-                  className="rounded border border-stone-300 px-2 py-1 text-sm"
+                  className="rounded border border-hairline px-2 py-1 text-sm"
                   placeholder="value (empty clears)"
                   value={rawValue}
                   onChange={(e) => setRawValue(e.target.value)}
                 />
               )}
               {!valueValid && (
-                <span className="text-sm text-red-600">{NUMBER_VALUE_ERROR}</span>
+                <span className="text-sm text-danger">{NUMBER_VALUE_ERROR}</span>
               )}
             </>
           ))}
@@ -222,7 +222,7 @@ export default function BatchBar({
             <select
               id="batch-rel-type"
               aria-label="relationship type"
-              className="rounded border border-stone-300 px-2 py-1 text-sm"
+              className="rounded border border-hairline px-2 py-1 text-sm"
               value={relTypeId}
               onChange={(e) => setRelTypeId(e.target.value)}
             >
@@ -234,12 +234,12 @@ export default function BatchBar({
               ))}
             </select>
             {target ? (
-              <span className="flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-sm text-indigo-700">
+              <span className="flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-sm text-primary">
                 {target.name}
                 <button
                   type="button"
                   aria-label="clear target"
-                  className="text-indigo-400 hover:text-indigo-700"
+                  className="text-primary/60 hover:text-primary"
                   onClick={() => setTarget(null)}
                 >
                   ×
@@ -247,7 +247,7 @@ export default function BatchBar({
               </span>
             ) : (
               <input
-                className="rounded border border-stone-300 px-2 py-1 text-sm"
+                className="rounded border border-hairline px-2 py-1 text-sm"
                 placeholder="find an entity…"
                 value={targetSearch}
                 onChange={(e) => setTargetSearch(e.target.value)}
@@ -269,7 +269,7 @@ export default function BatchBar({
             <button
               key={r.id}
               type="button"
-              className="rounded-full border border-stone-300 bg-white px-2 py-0.5 text-xs hover:bg-stone-100"
+              className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 setTarget({ id: r.id, name: r.name })
                 setTargetSearch('')
@@ -281,13 +281,13 @@ export default function BatchBar({
         </div>
       )}
       {operation === 'add_relationship' && (
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-ink-faint">
           Links each selected entity → target. For the inverse direction,
           select the other side instead.
         </p>
       )}
       {result && (
-        <p className="text-sm text-emerald-700">
+        <p className="text-sm text-ink-muted">
           Updated {result.updated} · skipped {result.skipped}
         </p>
       )}

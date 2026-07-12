@@ -17,13 +17,13 @@ export default function CustomFieldsDisplay({
   )
   if (withValues.length === 0) return null
   return (
-    <dl className="grid gap-x-6 gap-y-2 rounded-md border border-stone-200 p-4 sm:grid-cols-2">
+    <dl className="grid gap-x-6 gap-y-2 rounded border border-hairline p-4 sm:grid-cols-2">
       {withValues.map((def) => (
         <div key={def.id}>
-          <dt className="text-xs font-semibold tracking-wide text-stone-400 uppercase">
+          <dt className="font-display text-xs font-semibold tracking-wide text-ink-faint uppercase">
             {def.label}
           </dt>
-          <dd className="text-sm text-stone-800">
+          <dd className="text-sm text-ink">
             <FieldValueView worldId={worldId} def={def} value={values[def.id]} />
           </dd>
         </div>
@@ -58,7 +58,7 @@ function ReferenceLink({ worldId, entityId }: { worldId: string; entityId: strin
   return (
     <Link
       to={`/worlds/${worldId}/entities/${entityId}`}
-      className="text-indigo-700 hover:underline"
+      className="text-primary hover:underline"
     >
       {entity.data?.name ?? '…'}
     </Link>

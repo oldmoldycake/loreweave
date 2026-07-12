@@ -1,19 +1,14 @@
-import re
 import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityTag, EntityType, Tag
-
-
-def _slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or "entity"
+from app.services.slugs import slugify_key
 
 
 async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
-    base = _slugify(name)[:200]
+    base = slugify_key(name, "entity")[:200]
     taken = set(
         (
             await db.scalars(

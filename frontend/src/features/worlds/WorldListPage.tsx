@@ -27,23 +27,23 @@ export default function WorldListPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
       <section>
-        <h1 className="mb-4 text-2xl font-semibold text-stone-900">Your worlds</h1>
-        {worlds.isPending && <p className="text-sm text-stone-400">Loading…</p>}
+        <h1 className="mb-4 font-display text-2xl font-semibold text-ink">Your worlds</h1>
+        {worlds.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
         {worlds.isError && <ErrorText>{errorDetail(worlds.error)}</ErrorText>}
         {worlds.isSuccess &&
           (worlds.data.length === 0 ? (
-            <p className="text-sm text-stone-500">
-              No worlds yet — create your first one below.
+            <p className="text-sm text-ink-muted">
+              No worlds yet — name one below and start weaving.
             </p>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {worlds.data.map((world) => (
                 <li key={world.id}>
                   <Link to={`/worlds/${world.id}`} className="block h-full">
-                    <Card className="h-full transition-colors hover:border-indigo-300">
-                      <h2 className="font-medium text-stone-900">{world.name}</h2>
+                    <Card className="h-full transition-colors hover:border-primary/50">
+                      <h2 className="font-display font-medium text-ink">{world.name}</h2>
                       {world.description && (
-                        <p className="mt-1 line-clamp-2 text-sm text-stone-500">
+                        <p className="mt-1 line-clamp-2 text-sm text-ink-muted">
                           {world.description}
                         </p>
                       )}
@@ -56,7 +56,7 @@ export default function WorldListPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-medium text-stone-900">Create a world</h2>
+        <h2 className="mb-3 font-display text-lg font-medium text-ink">Create a world</h2>
         <Card>
           <form
             className="space-y-4"

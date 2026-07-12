@@ -102,7 +102,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="mb-4 text-2xl font-semibold text-stone-900">
+      <h1 className="mb-4 font-display text-2xl font-semibold text-ink">
         {mode === 'create' ? 'New entity' : `Edit ${existing.data?.name ?? ''}`}
       </h1>
       <Card>
@@ -144,7 +144,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             <Label htmlFor="type">Type</Label>
             <select
               id="type"
-              className="w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+              className="w-full rounded border border-hairline bg-ground px-3 py-2 text-sm text-ink"
               value={typeId}
               onChange={(e) => setTypeId(e.target.value)}
               required
@@ -171,7 +171,9 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             onChange={(id, value) => setFieldDraft((d) => ({ ...d, [id]: value }))}
           />
           <div>
-            <span className="mb-1 block text-sm font-medium text-stone-700">Body (markdown)</span>
+            <span className="mb-1 block font-display text-sm font-medium text-ink-muted">
+              Body (markdown)
+            </span>
             <div id="body">
               <MarkdownEditor
                 value={body}
@@ -179,7 +181,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
                 search={searchNames}
                 ariaLabel="Body (markdown)"
               />
-              <p className="mt-1 text-xs text-stone-400">
+              <p className="mt-1 text-xs text-ink-faint">
                 Type [[ to link another entity; [[Name|display]] shows custom text.
               </p>
             </div>
@@ -189,7 +191,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             <textarea
               id="dev_notes"
               rows={4}
-              className="w-full rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm"
+              className="w-full rounded border border-note/50 bg-note-wash px-3 py-2 text-sm text-ink"
               value={devNotes}
               onChange={(e) => setDevNotes(e.target.value)}
             />

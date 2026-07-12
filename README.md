@@ -7,7 +7,7 @@ define yourself. Entities are tied together through typed relationships, so you
 can visually navigate the webs of your world: everyone who shares a hometown,
 the full network of alliances around one character, and more.
 
-> **Status:** v0.5 — media uploads with thumbnails, real multi-user collaboration (roles & invitations), and optional OIDC SSO.
+> **Status:** v0.6 — "The Loom" design overhaul: Loreweave's own visual identity with a first-class dark theme.
 
 ## Quickstart (docker compose)
 
