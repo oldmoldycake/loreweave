@@ -1,0 +1,132 @@
+# Loreweave Helm values. Every knob a self-hoster needs lives here;
+# see README.md next to this file for recipes (external Postgres/S3, TLS).
+
+fullnameOverride: ""
+
+image:
+  backend:
+    repository: loreweave-backend
+    tag: ""            # defaults to .Chart.appVersion
+    pullPolicy: IfNotPresent
+  frontend:
+    repository: loreweave-frontend
+    tag: ""
+    pullPolicy: IfNotPresent
+
+backend:
+  replicas: 1
+  resources: {}
+  # resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+
+worker:
+  replicas: 1
+  resources: {}
+
+frontend:
+  replicas: 1
+  resources: {}
+
+# Optional HPA for the backend (requires metrics-server).
+hpa:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+
+# Alembic migrations run as a Helm-hook Job (post-install,pre-upgrade).
+# Set runAsJob=false to fall back to the image entrypoint running
+# `alembic upgrade head` on every backend pod start instead.
+migrations:
+  runAsJob: true
+
+# Non-secret application config (becomes a ConfigMap).
+config:
+  appBaseUrl: https://loreweave.example.com   # public browser-facing URL
+  registrationEnabled: "true"
+  logLevel: info
+  sessionTtlDays: "30"
+  cookieSecure: "true"
+  invitationTtlDays: "7"
+  mediaMaxBytes: "20971520"
+  smtp:
+    host: ""
+    port: "587"
+    user: ""
+    from: ""
+  oidc:
+    enabled: "false"
+    issuer: ""
+    clientId: ""
+    providerName: SSO
+  passwordAuthEnabled: "true"
+
+# Secret material. EITHER set values here (chart renders its own Secret)
+# OR point existingSecret at a Secret you manage; it must contain the keys
+# SECRET_KEY, DATABASE_URL, S3_ACCESS_KEY, S3_SECRET_KEY and (optional)
+# SMTP_PASSWORD, OIDC_CLIENT_SECRET, POSTGRES_PASSWORD.
+secrets:
+  existingSecret: ""
+  secretKey: ""          # REQUIRED when existingSecret is empty (openssl rand -hex 32)
+  minioSecretKey: ""     # REQUIRED when minio.enabled and no existingSecret
+  smtpPassword: ""
+  oidcClientSecret: ""
+
+# --- In-cluster PostgreSQL (single-node StatefulSet; PostgreSQL License,
+# FOSS-clean). For production-grade HA/backups consider the CloudNativePG
+# operator (Apache-2.0) with postgres.enabled=false + externalDatabase.url —
+# see README.md.
+postgres:
+  enabled: true
+  image: postgres:17-alpine
+  database: loreweave
+  username: loreweave
+  password: ""           # REQUIRED when enabled and no existingSecret
+  storage:
+    size: 5Gi
+    storageClassName: ""
+  resources: {}
+
+# Used when postgres.enabled=false. Full SQLAlchemy async URL.
+externalDatabase:
+  url: ""   # e.g. postgresql+asyncpg://user:pass@host:5432/loreweave
+
+# --- In-cluster MinIO (single-node StatefulSet, AGPL-3.0 — fine to run;
+# swap for any external S3 via minio.enabled=false + externalS3).
+minio:
+  enabled: true
+  image: minio/minio:latest
+  mcImage: minio/mc:latest
+  bucket: loreweave-media
+  region: us-east-1
+  storage:
+    size: 10Gi
+    storageClassName: ""
+  resources: {}
+
+# Used when minio.enabled=false.
+externalS3:
+  endpointUrl: ""
+  accessKey: ""
+  secretKey: ""
+  bucket: loreweave-media
+  region: us-east-1
+
+# --- In-cluster Redis (job queue only; queue loss just delays thumbnails,
+# so no PVC — jobs are re-enqueued on the next upload).
+redis:
+  enabled: true
+  image: redis:7-alpine
+  resources: {}
+
+externalRedis:
+  url: ""   # e.g. redis://redis.example.com:6379/0
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  #   cert-manager.io/cluster-issuer: letsencrypt-prod
+  host: loreweave.example.com
+  tls:
+    enabled: true
+    secretName: loreweave-tls

@@ -102,6 +102,8 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      API_UPSTREAM: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy
