@@ -1,0 +1,240 @@
+# Loreweave Helm chart
+
+Deploys the full Loreweave stack — backend API, frontend, arq worker, and
+(optionally) in-cluster PostgreSQL, MinIO and Redis — to a Kubernetes
+cluster.
+
+## Quick install
+
+Optional: install user-local `kubectl`/`helm`/`kind` (no sudo):
+
+```bash
+bash deploy/scripts/install-k8s-tools.sh
+```
+
+Build the backend and frontend images and get them into your cluster —
+push to a registry the cluster can pull from, or for a local `kind`
+cluster, `kind load docker-image loreweave-backend:1.0.0` /
+`kind load docker-image loreweave-frontend:1.0.0` after `docker build`.
+Then install the chart:
+
+```bash
+helm install loreweave deploy/helm/loreweave \
+  --set secrets.secretKey="$(openssl rand -hex 32)" \
+  --set secrets.minioSecretKey="$(openssl rand -hex 24)" \
+  --set postgres.password="$(openssl rand -hex 24)" \
+  --set ingress.host=loreweave.example.com \
+  --set config.appBaseUrl=https://loreweave.example.com
+```
+
+`secrets.secretKey`, `secrets.minioSecretKey` (when in-cluster MinIO is
+enabled) and `postgres.password` (when in-cluster Postgres is enabled) are
+required — the chart's own `required` guards fail the render with a clear
+message if you forget one. Check rollout with
+`kubectl get pods -l app.kubernetes.io/instance=loreweave`, then read the
+post-install NOTES (`helm get notes loreweave`) for next steps.
+
+## Values reference
+
+Every key lives in `values.yaml`; the defaults below match that file.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `fullnameOverride` | `""` | Override the computed release name used to prefix all resource names. |
+| `image.backend.repository` | `loreweave-backend` | Backend/worker/migration-job image repository. |
+| `image.backend.tag` | `""` | Backend image tag; defaults to `.Chart.AppVersion` when empty. |
+| `image.backend.pullPolicy` | `IfNotPresent` | Backend image pull policy. |
+| `image.frontend.repository` | `loreweave-frontend` | Frontend image repository. |
+| `image.frontend.tag` | `""` | Frontend image tag; defaults to `.Chart.AppVersion` when empty. |
+| `image.frontend.pullPolicy` | `IfNotPresent` | Frontend image pull policy. |
+| `backend.replicas` | `1` | Backend Deployment replica count (ignored when `hpa.enabled`). |
+| `backend.resources` | `{}` | Backend container resource requests/limits. |
+| `worker.replicas` | `1` | arq worker Deployment replica count. |
+| `worker.resources` | `{}` | Worker container resource requests/limits. |
+| `frontend.replicas` | `1` | Frontend Deployment replica count. |
+| `frontend.resources` | `{}` | Frontend container resource requests/limits. |
+| `hpa.enabled` | `false` | Enable a HorizontalPodAutoscaler for the backend (requires metrics-server). |
+| `hpa.minReplicas` | `2` | HPA minimum replicas. |
+| `hpa.maxReplicas` | `5` | HPA maximum replicas. |
+| `hpa.targetCPUUtilizationPercentage` | `80` | HPA target average CPU utilization. |
+| `migrations.runAsJob` | `true` | Run `alembic upgrade head` as a post-install/pre-upgrade Helm hook Job; `false` falls back to the image entrypoint running migrations on every backend pod start. |
+| `config.appBaseUrl` | `https://loreweave.example.com` | Public browser-facing base URL. |
+| `config.registrationEnabled` | `"true"` | Whether self-registration is open. |
+| `config.logLevel` | `info` | Backend log level. |
+| `config.sessionTtlDays` | `"30"` | Session cookie lifetime, in days. |
+| `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
+| `config.invitationTtlDays` | `"7"` | World invitation link lifetime, in days. |
+| `config.mediaMaxBytes` | `"20971520"` | Max upload size the backend accepts (bytes; 20 MiB default). |
+| `config.smtp.host` | `""` | SMTP host for outbound mail (empty disables email). |
+| `config.smtp.port` | `"587"` | SMTP port. |
+| `config.smtp.user` | `""` | SMTP username. |
+| `config.smtp.from` | `""` | SMTP "from" address. |
+| `config.oidc.enabled` | `"false"` | Enable OIDC single sign-on. |
+| `config.oidc.issuer` | `""` | OIDC issuer URL. |
+| `config.oidc.clientId` | `""` | OIDC client ID. |
+| `config.oidc.providerName` | `SSO` | Display name for the OIDC login button. |
+| `config.passwordAuthEnabled` | `"true"` | Whether password-based login stays enabled alongside/instead of OIDC. |
+| `secrets.existingSecret` | `""` | Name of a Secret you manage instead of letting the chart render one (see Secrets management). |
+| `secrets.secretKey` | `""` | Backend `SECRET_KEY`. Required when `existingSecret` is empty. |
+| `secrets.minioSecretKey` | `""` | In-cluster MinIO root password / backend S3 secret key. Required when `minio.enabled` and `existingSecret` is empty. |
+| `secrets.smtpPassword` | `""` | SMTP password. |
+| `secrets.oidcClientSecret` | `""` | OIDC client secret. |
+| `postgres.enabled` | `true` | Deploy in-cluster PostgreSQL as a StatefulSet. |
+| `postgres.image` | `postgres:17-alpine` | Postgres image. |
+| `postgres.database` | `loreweave` | Database name. |
+| `postgres.username` | `loreweave` | Database user. |
+| `postgres.password` | `""` | Database password. Required when `postgres.enabled` and `existingSecret` is empty. |
+| `postgres.storage.size` | `5Gi` | PVC size for the Postgres data volume. |
+| `postgres.storage.storageClassName` | `""` | StorageClass for the Postgres PVC (empty = cluster default). |
+| `postgres.resources` | `{}` | Postgres container resource requests/limits. |
+| `externalDatabase.url` | `""` | Full `postgresql+asyncpg://` URL, used when `postgres.enabled=false`. |
+| `minio.enabled` | `true` | Deploy in-cluster MinIO as a StatefulSet. |
+| `minio.image` | `minio/minio:latest` | MinIO server image. |
+| `minio.mcImage` | `minio/mc:latest` | MinIO client image, used by the bucket-init Job. |
+| `minio.bucket` | `loreweave-media` | Bucket name for uploaded media. |
+| `minio.region` | `us-east-1` | Bucket region (MinIO doesn't enforce this but the S3 client wants one). |
+| `minio.storage.size` | `10Gi` | PVC size for the MinIO data volume. |
+| `minio.storage.storageClassName` | `""` | StorageClass for the MinIO PVC (empty = cluster default). |
+| `minio.resources` | `{}` | MinIO container resource requests/limits. |
+| `externalS3.endpointUrl` | `""` | S3-compatible endpoint URL, used when `minio.enabled=false`. |
+| `externalS3.accessKey` | `""` | External S3 access key. |
+| `externalS3.secretKey` | `""` | External S3 secret key. |
+| `externalS3.bucket` | `loreweave-media` | External S3 bucket name. |
+| `externalS3.region` | `us-east-1` | External S3 region. |
+| `redis.enabled` | `true` | Deploy in-cluster Redis as a Deployment (no PVC — see Scaling). |
+| `redis.image` | `redis:7-alpine` | Redis image. |
+| `redis.resources` | `{}` | Redis container resource requests/limits. |
+| `externalRedis.url` | `""` | `redis://` URL, used when `redis.enabled=false`. |
+| `ingress.enabled` | `true` | Render an Ingress routing `/api` to the backend and `/` to the frontend. |
+| `ingress.className` | `""` | `ingressClassName` on the Ingress (empty = cluster default). |
+| `ingress.annotations` | `{}` | Extra Ingress annotations (e.g. `cert-manager.io/cluster-issuer`). |
+| `ingress.host` | `loreweave.example.com` | Hostname the Ingress routes. |
+| `ingress.tls.enabled` | `true` | Request TLS on the Ingress. |
+| `ingress.tls.secretName` | `loreweave-tls` | Secret name holding the TLS cert (populated by cert-manager or manually). |
+
+## Database options
+
+By default the chart deploys a single-node PostgreSQL **StatefulSet**
+(`postgres.enabled=true`) with one PVC (`postgres.storage.size`,
+`postgres.storage.storageClassName`). It's plain upstream `postgres:17-alpine`
+(PostgreSQL License — FOSS-clean) with no built-in HA, backups, or failover:
+fine for a single-node self-host, not what you want for production.
+
+For production-grade HA and backups, run the
+[CloudNativePG](https://cloudnative-pg.io/) operator (Apache-2.0) instead:
+install the operator, create a `Cluster` resource for Loreweave, then point
+the chart at it with:
+
+```bash
+--set postgres.enabled=false \
+--set externalDatabase.url='postgresql+asyncpg://user:pass@my-cluster-rw.default.svc:5432/loreweave'
+```
+
+Any managed Postgres (RDS, Cloud SQL, etc.) works the same way — set
+`postgres.enabled=false` and `externalDatabase.url`. In every case the URL
+**must** use the `postgresql+asyncpg://` scheme (the backend is an async
+SQLAlchemy app); a plain `postgresql://` URL will fail to connect.
+
+## Object storage
+
+By default the chart deploys single-node **MinIO** (`minio.enabled=true`,
+AGPL-3.0 — fine to self-host) as a StatefulSet with its own PVC
+(`minio.storage.size`). A hook Job (`minio-init-job.yaml`) creates the
+bucket after install/upgrade.
+
+To use any S3-compatible external store instead:
+
+```bash
+--set minio.enabled=false \
+--set externalS3.endpointUrl=https://s3.us-east-1.amazonaws.com \
+--set externalS3.accessKey=AKIA... \
+--set externalS3.secretKey=... \
+--set externalS3.bucket=my-loreweave-media \
+--set externalS3.region=us-east-1
+```
+
+## TLS
+
+The Ingress is cert-manager friendly: add the issuer annotation to
+`ingress.annotations` and cert-manager populates `ingress.tls.secretName`
+for you.
+
+```bash
+--set ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod
+```
+
+For self-hosters without a real ACME account, here's a standard
+self-signed `ClusterIssuer` (pair it with the annotation
+`cert-manager.io/cluster-issuer: selfsigned`):
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+```
+
+(This is what the `deploy/kind/` local-cluster fixtures ship as
+`selfsigned-issuer.yaml` for the from-scratch quickstart — not part of this
+chart.)
+
+For a real domain, a Let's Encrypt HTTP-01 issuer looks like:
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: you@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx   # match ingress.className
+```
+
+## Secrets management
+
+By default the chart renders its own Secret from `secrets.*` /
+`postgres.password` values. To manage the Secret yourself instead (e.g.
+via External Secrets Operator, SOPS, or a manual `kubectl create secret`),
+set `secrets.existingSecret` to its name and the chart renders no Secret
+of its own. The Secret must contain these keys:
+
+- `SECRET_KEY` — always required.
+- `DATABASE_URL` — always required (full `postgresql+asyncpg://` URL).
+- `S3_ACCESS_KEY` / `S3_SECRET_KEY` — always required.
+- `SMTP_PASSWORD` — required if SMTP is configured, otherwise can be empty.
+- `OIDC_CLIENT_SECRET` — required if OIDC is enabled, otherwise can be empty.
+- `POSTGRES_PASSWORD` — only required when `postgres.enabled=true` (the
+  in-cluster StatefulSet reads it back out of the same Secret).
+
+## Scaling
+
+The backend can autoscale on CPU via `hpa.enabled=true` (needs
+metrics-server in the cluster); tune `hpa.minReplicas`, `hpa.maxReplicas`
+and `hpa.targetCPUUtilizationPercentage`. When `hpa.enabled`, the chart
+omits `replicas` from the backend Deployment spec so the HPA owns it.
+
+The arq worker scales independently via `worker.replicas` — it has no HTTP
+probes (it's a queue-consuming process, not a server); a crashed worker
+pod just restarts under the normal Deployment restart policy.
+
+## Migrations
+
+Alembic migrations run as a Helm hook Job (`migrate-job.yaml`,
+`helm.sh/hook: post-install,pre-upgrade`) so schema upgrades happen exactly
+once per install/upgrade, before application pods can race each other
+against the database. The backend and worker get `RUN_MIGRATIONS: "0"` so
+their entrypoints skip migrations and defer to the Job.
+
+Set `migrations.runAsJob=false` to fall back to the old behavior instead —
+the entrypoint runs `alembic upgrade head` on every backend pod start. This
+is simpler for a single-replica backend but is not safe with multiple
+backend replicas racing to migrate concurrently.
