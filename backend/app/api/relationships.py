@@ -12,6 +12,7 @@ from app.schemas.relationship import (
     RelationshipOut,
     RelationshipUpdate,
 )
+from app.services import dates
 from app.services import relationships as svc
 from app.services.entities import get_entity_in_world
 from app.services.tags import get_or_create_tags, normalize_tag_filters
@@ -38,8 +39,8 @@ async def create_relationship(
     for entity_id in (payload.source_entity_id, payload.target_entity_id):
         if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity")
-    dates = {f: getattr(payload, f) for f in svc.DATE_FIELDS}
-    if not svc.date_range_is_valid(dates):
+    date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
+    if not dates.date_range_is_valid(date_values):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
         )
@@ -54,7 +55,7 @@ async def create_relationship(
         target_entity_id=target_id,
         note=payload.note,
         weight=payload.weight,
-        **dates,
+        **date_values,
     )
     if payload.tags:
         try:
@@ -119,8 +120,8 @@ async def update_relationship(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship not found")
     changes = payload.model_dump(exclude_unset=True)
     tag_names = changes.pop("tags", None)
-    merged = {f: changes.get(f, getattr(rel, f)) for f in svc.DATE_FIELDS}
-    if not svc.date_range_is_valid(merged):
+    merged = {f: changes.get(f, getattr(rel, f)) for f in dates.DATE_FIELDS}
+    if not dates.date_range_is_valid(merged):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
         )

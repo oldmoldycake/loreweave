@@ -5,10 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Relationship, RelationshipTag, RelationshipType, Tag
 
-DATE_FIELDS = (
-    "start_year", "start_month", "start_day", "end_year", "end_month", "end_day",
-)
-
 
 def canonical_pair(
     rtype: RelationshipType, source_id: uuid.UUID, target_id: uuid.UUID
@@ -19,16 +15,6 @@ def canonical_pair(
     if rtype.is_symmetric and target_id < source_id:
         return target_id, source_id
     return source_id, target_id
-
-
-def date_range_is_valid(dates: dict[str, int | None]) -> bool:
-    """End must not precede start; comparable only when both years are set.
-    Missing month/day sort as the earliest moment of their period."""
-    if dates["start_year"] is None or dates["end_year"] is None:
-        return True
-    start = (dates["start_year"], dates["start_month"] or 0, dates["start_day"] or 0)
-    end = (dates["end_year"], dates["end_month"] or 0, dates["end_day"] or 0)
-    return end >= start
 
 
 async def get_relationship_in_world(
