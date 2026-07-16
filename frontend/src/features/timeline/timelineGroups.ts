@@ -10,17 +10,17 @@ function datedOf(item: TimelineItem) {
   return item.kind === 'entity' ? item.entity : item.rel
 }
 
-export function startYear(item: TimelineItem): number {
-  // The server only emits dated items (start_year set); 0 is the type-safety net.
-  return datedOf(item).start_year ?? 0
-}
+export const UNDATED_LABEL = 'Undated'
 
-/** Mirrors backend start_sort_key: (year, month-or-0, day-or-0) — missing
- * parts sort as the earliest moment of their period. The ONE client-side
- * ordering seam v1.5 swaps for calendar-aware conversion. */
-function sortKey(item: TimelineItem): [number, number, number] {
+/** Mirrors backend start_sort_key: (nulls_last, year, month-or-0, day-or-0).
+ * Undated items (null year) sort after every dated one; missing month/day
+ * sort as the earliest moment of their period. The ONE client-side ordering
+ * seam v1.5 swaps for calendar-aware conversion — all sort/group key
+ * extraction routes through this single function. */
+export function sortKey(item: TimelineItem): [number, number, number, number] {
   const d = datedOf(item)
-  return [d.start_year ?? 0, d.start_month ?? 0, d.start_day ?? 0]
+  if (d.start_year == null) return [1, 0, 0, 0]
+  return [0, d.start_year, d.start_month ?? 0, d.start_day ?? 0]
 }
 
 export function mergeItems(
@@ -34,7 +34,7 @@ export function mergeItems(
   return items.sort((a, b) => {
     const ka = sortKey(a)
     const kb = sortKey(b)
-    for (let i = 0; i < 3; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]
+    for (let i = 0; i < 4; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]
     return 0
   })
 }
@@ -52,7 +52,8 @@ export function groupByEra(
 ): { label: string; items: TimelineItem[] }[] {
   const groups: { label: string; items: TimelineItem[] }[] = []
   for (const item of items) {
-    const label = eraLabel(startYear(item), zoom)
+    const [nullsLast, year] = sortKey(item)
+    const label = nullsLast ? UNDATED_LABEL : eraLabel(year, zoom)
     const last = groups[groups.length - 1]
     if (last && last.label === label) last.items.push(item)
     else groups.push({ label, items: [item] })

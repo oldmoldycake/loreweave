@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TimelineEntityItem, TimelineRelationshipItem } from '../../api/generated/types.gen'
 import { eraLabel, groupByEra, mergeItems } from './timelineGroups'
 
-const entity = (name: string, y: number, m: number | null = null, d: number | null = null): TimelineEntityItem => ({
+const entity = (name: string, y: number | null, m: number | null = null, d: number | null = null): TimelineEntityItem => ({
   id: `e-${name}`, name, slug: name.toLowerCase(), entity_type_id: 't-event', summary: '',
   start_year: y, start_month: m, start_day: d,
   end_year: null, end_month: null, end_day: null,
@@ -44,6 +44,16 @@ describe('mergeItems', () => {
       'Bare', 'January',
     ])
   })
+
+  it('null-year items sort after every dated item (matches backend nulls-last contract)', () => {
+    const merged = mergeItems(
+      [entity('Undated', null), entity('Coronation', 521), entity('Gullwing', 538)],
+      [],
+    )
+    expect(merged.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
+      'Coronation', 'Gullwing', 'Undated',
+    ])
+  })
 })
 
 describe('groupByEra', () => {
@@ -59,6 +69,18 @@ describe('groupByEra', () => {
     expect(groupByEra(merged, 'decade').map((g) => g.label)).toEqual(['0s', '520s', '530s'])
     expect(groupByEra(merged, 'year').map((g) => g.label)).toEqual([
       'Year 0', 'Year 521', 'Year 538',
+    ])
+  })
+
+  it('null-year items land in a final Undated group, ordered last', () => {
+    const merged = mergeItems(
+      [entity('Sundering', 0), entity('Coronation', 521), entity('Undated', null)],
+      [],
+    )
+    const groups = groupByEra(merged, 'century')
+    expect(groups.map((g) => g.label)).toEqual(['0–99', '500–599', 'Undated'])
+    expect(groups[groups.length - 1].items.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
+      'Undated',
     ])
   })
 })
