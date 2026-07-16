@@ -1,4 +1,8 @@
+import asyncio
+import uuid
+
 import httpx
+from sqlalchemy import text as sql_text
 
 
 async def _person(client: httpx.AsyncClient, world: dict, name: str) -> dict:
@@ -116,3 +120,37 @@ async def test_set_tags_on_other_worlds_entity_is_404(client, world) -> None:
         f"/api/worlds/{other['id']}/entities/{frodo['id']}/tags", json={"names": ["x"]}
     )
     assert resp.status_code == 404
+
+
+async def test_concurrent_tag_create_does_not_500(client, database_engine, world):
+    """Another writer inserts the same tag name mid-request. The old
+    SELECT-then-INSERT get_or_create_tags dies with IntegrityError at
+    commit; the ON CONFLICT version waits out the racer and reuses the row."""
+    wid = world["id"]
+    types = (await client.get(f"/api/worlds/{wid}/entities/types")).json()
+    entity = (await client.post(f"/api/worlds/{wid}/entities", json={
+        "entity_type_id": types[0]["id"], "name": "Raced",
+    })).json()
+
+    async def racer() -> None:
+        async with database_engine.begin() as conn:
+            await conn.execute(
+                sql_text(
+                    "INSERT INTO tags (id, world_id, name)"
+                    " VALUES (:id, :w, 'contested')"
+                ),
+                {"id": str(uuid.uuid4()), "w": wid},
+            )
+            # hold the uncommitted row while the API request runs into it
+            await asyncio.sleep(0.3)
+
+    async def api_call():
+        await asyncio.sleep(0.05)  # let the racer insert first
+        return await client.put(
+            f"/api/worlds/{wid}/entities/{entity['id']}/tags",
+            json={"names": ["contested"]},
+        )
+
+    _, resp = await asyncio.gather(racer(), api_call())
+    assert resp.status_code == 200
+    assert [t["name"] for t in resp.json()] == ["contested"]

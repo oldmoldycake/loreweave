@@ -28,6 +28,7 @@ const SHIRE = REF('e-shire', 'The Shire')
 function stubApi({
   rels = [] as unknown[],
   createStatus = 201,
+  total = null as number | null,
 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
@@ -43,7 +44,7 @@ function stubApi({
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
     if (req?.method === 'PATCH')
       return jsonResponse({ ...REL('r1', 'rt-born', FRODO, SHIRE), note: 'met at Bag End' })
-    return jsonResponse({ items: rels, total: rels.length, limit: 200, offset: 0 })
+    return jsonResponse({ items: rels, total: total ?? rels.length, limit: 200, offset: 0 })
   })
 }
 
@@ -184,6 +185,22 @@ describe('RelationshipsSection', () => {
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
     expect(
       await screen.findByText(/already linked with this type/i),
+    ).toBeInTheDocument()
+  })
+
+  it('notes when more relationships exist than are listed', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      rels: [
+        REL('r1', 'rt-born', FRODO, SHIRE),
+        REL('r2', 'rt-born', SAM, FRODO),
+        REL('r3', 'rt-ally', SAM, FRODO),
+      ],
+      total: 250,
+    }))
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    expect(
+      await screen.findByText(/showing the first 3 of 250 relationships/i),
     ).toBeInTheDocument()
   })
 })

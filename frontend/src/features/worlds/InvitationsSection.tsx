@@ -109,6 +109,13 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
           </p>
         </div>
       )}
+      {invitations.isError && (
+        <ErrorText>{errorDetail(invitations.error, 'Could not load invitations')}</ErrorText>
+      )}
+      {invitations.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+      {invitations.isSuccess && invitations.data.length === 0 && (
+        <p className="text-sm text-ink-muted">No invitations yet — invite someone above.</p>
+      )}
       <ul className="mt-4 space-y-1">
         {(invitations.data ?? []).map((inv) => {
           const expired = new Date(inv.expires_at).getTime() < Date.now()
@@ -125,7 +132,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
               </span>
               <button
                 type="button"
-                className="ml-auto text-xs text-ink-faint hover:text-danger"
+                className="ml-auto text-xs text-ink-muted hover:text-danger"
                 disabled={revoke.isPending}
                 onClick={() =>
                   revoke.mutate({

@@ -20,6 +20,7 @@ import {
   relationshipLabel,
 } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
+import { dateDraftToPatch } from '../dates/dates'
 
 export default function RelationshipsSection({
   worldId,
@@ -89,6 +90,7 @@ export default function RelationshipsSection({
       {rels.isError && (
         <ErrorText>{errorDetail(rels.error, 'Could not load relationships')}</ErrorText>
       )}
+      {rels.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
       {groups.length === 0 && !rels.isPending && !adding && (
         <p className="text-sm text-ink-muted">No relationships yet — add one to weave this entity into the world.</p>
       )}
@@ -133,7 +135,7 @@ export default function RelationshipsSection({
                       <button
                         type="button"
                         aria-label={`edit relationship ${other.name}`}
-                        className="ml-auto text-ink-faint hover:text-ink"
+                        className="ml-auto text-ink-muted hover:text-ink"
                         onClick={() =>
                           setEditingId((cur) => (cur === rel.id ? null : rel.id))
                         }
@@ -143,7 +145,7 @@ export default function RelationshipsSection({
                       <button
                         type="button"
                         aria-label={`remove relationship ${other.name}`}
-                        className="text-ink-faint hover:text-danger"
+                        className="text-ink-muted hover:text-danger"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate({
@@ -168,6 +170,12 @@ export default function RelationshipsSection({
           </ul>
         </div>
       ))}
+      {rels.data && rels.data.total > rels.data.items.length && (
+        <p className="text-xs text-ink-muted">
+          Showing the first {rels.data.items.length} of {rels.data.total} relationships —
+          open the graph to explore the rest.
+        </p>
+      )}
       <ErrorText>
         {remove.isError ? errorDetail(remove.error, 'Could not remove relationship') : null}
       </ErrorText>
@@ -220,12 +228,7 @@ function EditRelationshipForm({
     update.mutate({
       path: { world_id: worldId, relationship_id: rel.id },
       body: {
-        start_year: toIntOrNull(dates.sy),
-        start_month: toIntOrNull(dates.sm),
-        start_day: toIntOrNull(dates.sd),
-        end_year: toIntOrNull(dates.ey),
-        end_month: toIntOrNull(dates.em),
-        end_day: toIntOrNull(dates.ed),
+        ...dateDraftToPatch(dates),
         note,
         weight: toIntOrNull(weight),
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
