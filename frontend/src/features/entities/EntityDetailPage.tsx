@@ -19,6 +19,7 @@ import BacklinksSection from '../wikilinks/BacklinksSection'
 import { useWorldRole } from '../worlds/useWorldRole'
 import EntityMediaSection from '../media/EntityMediaSection'
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
+import { fmtRange } from '../dates/dates'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -91,6 +92,9 @@ export default function EntityDetailPage() {
             <div className="mt-1 flex items-center gap-2">
               {type && <Badge color={type.color}>{type.name}</Badge>}
             </div>
+            {fmtRange(entity.data) && (
+              <p className="mt-1 font-mono text-xs text-ink-muted">{fmtRange(entity.data)}</p>
+            )}
           </Selvage>
         </div>
         <div className="flex shrink-0 gap-2">
