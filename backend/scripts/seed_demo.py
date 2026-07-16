@@ -119,6 +119,23 @@ ENTITIES = [
      "Nineteen days of fire ships and ember-work. Odwin's gate-collapse ended it; "
      "Maravel's coronation followed within the year.",
      "", []),
+    ("founding", "event", "Founding of the Wardens",
+     "The survivors' oath, one year after the Sundering.",
+     "Thirty-one names on the first watch-roll. Eleven were children.",
+     "", ["ancient"]),
+    ("accords", "event", "The Salt Accords",
+     "The crown's uneasy truce with the Salt Compact, 533 AE.",
+     "Signed at sea, as the Compact insisted. Neither side keeps all of it.",
+     "The Accords are why Thessaly operates so freely — make this cost Maravel later.",
+     ["villain"]),
+    ("coronation", "event", "Coronation of Maravel",
+     "Maravel takes the Cinder Crown within a year of the Siege.",
+     "The shortest coronation on record. The treasury was a smoking harbor.",
+     "", ["royalty"]),
+    ("gullwing", "event", "Loss of the Gullwing",
+     "King Theron's ship goes down in fair weather, 538 AE.",
+     "No storm was logged that night. The Tidefolk will not sail the spot.",
+     "Officially an accident. See Theron's dev notes.", ["dead", "incomplete"]),
     ("emberweaving", "magic_system", "Emberweaving",
      "Drawing heat from one place and time into another, along threads only weavers see.",
      "## Rules\n\n1. Heat is moved, never made\n2. A thread held too long burns its "
@@ -142,6 +159,20 @@ ENTITIES = [
      "Tidefolk reckon descent through mothers and debts through generations.",
      "", []),
 ]
+
+# In-world dates (v1.0 timeline). Handles not listed stay undated.
+ENTITY_DATES: dict[str, dict[str, int]] = {
+    "sundering": {"start_year": 0},
+    "founding": {"start_year": 1, "start_month": 3},
+    "siege": {"start_year": 521, "start_month": 4, "end_year": 521, "end_month": 5},
+    "coronation": {"start_year": 521, "start_month": 11, "start_day": 9},
+    "accords": {"start_year": 533},
+    "gullwing": {"start_year": 538, "start_month": 9, "start_day": 12},
+    "maravel": {"start_year": 498},
+    "theron": {"start_year": 496, "end_year": 538, "end_month": 9, "end_day": 12},
+    "aldric": {"start_year": 519, "start_month": 3},
+    "nan": {"start_year": 481},
+}
 
 # Custom relationship types created via the API (exercises the custom-type path).
 # (key handle, forward label, is_directional, inverse label or None)
@@ -186,6 +217,9 @@ RELATIONSHIPS = [
      "tags": ["war"]}),
     ("owns", "maravel", "crown", {"start_year": 521}),
     ("owns", "nan", "loomblade", {}),
+    ("located-in", "coronation", "citadel", {"start_year": 521, "start_month": 11}),
+    ("located-in", "gullwing", "port_amber",
+     {"start_year": 538, "note": "Last sighted leaving the harbor mouth."}),
     ("mentor-of", "odwin", "maravel", {"start_year": 512, "end_year": 521}),
     ("mentor-of", "odwin", "senna", {"start_year": 536,
      "note": "His last student, he says."}),
@@ -254,6 +288,7 @@ def main() -> None:
         r = c.post(f"/api/worlds/{wid}/entities", json={
             "entity_type_id": entity_types[type_key], "name": name,
             "summary": summary, "body": body_md, "dev_notes": dev_notes,
+            **ENTITY_DATES.get(handle, {}),
         })
         if r.status_code != 201:
             die(f"entity {name!r}: {r.status_code} {r.text}")
@@ -282,6 +317,8 @@ def main() -> None:
     print("  - entities: filter type Person + tag #magic-user; search 'sundering'")
     print("  - Duskmere Village -> Relationships: everyone born there")
     print("  - Queen Maravel -> View graph, depth 2, then expand outward")
+    print("  - Timeline: five centuries of events with era grouping and the")
+    print("    dated-relationships overlay")
 
 
 if __name__ == "__main__":
