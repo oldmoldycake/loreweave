@@ -150,7 +150,7 @@ export default function EntityBrowserPage() {
             {tagNames.length > 0 && (
               <button
                 type="button"
-                className="text-xs text-ink-faint hover:text-ink"
+                className="text-xs text-ink-muted hover:text-ink"
                 onClick={() => setTagNames([])}
               >
                 clear tags

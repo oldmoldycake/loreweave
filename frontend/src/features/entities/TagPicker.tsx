@@ -50,7 +50,7 @@ export default function TagPicker({
             <button
               type="button"
               aria-label={`remove ${t.name}`}
-              className="text-ink-faint hover:text-ink"
+              className="text-ink-muted hover:text-ink"
               disabled={setTags.isPending}
               onClick={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
             >
