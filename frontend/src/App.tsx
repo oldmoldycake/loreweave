@@ -16,6 +16,7 @@ import WorldSettingsPage from './features/worlds/WorldSettingsPage'
 // CodeMirror editor only load when their screens are visited.
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
+const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/worlds/:worldId" element={<WorldDashboardPage />} />
           <Route path="/worlds/:worldId/settings" element={<WorldSettingsPage />} />
           <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
+          <Route path="/worlds/:worldId/timeline" element={<TimelinePage />} />
           <Route path="/worlds/:worldId/types" element={<TypeManagerPage />} />
           <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
           <Route
