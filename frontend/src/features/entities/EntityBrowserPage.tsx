@@ -22,6 +22,15 @@ export default function EntityBrowserPage() {
   // Local input echoes the URL; a 250ms debounce writes it back so typing
   // doesn't spam history or fire a search per keystroke.
   const [searchInput, setSearchInput] = useState(urlQuery)
+  // Re-sync when urlQuery changes for a reason other than our own debounce
+  // commit (e.g. back/forward). When the debounce is what changed urlQuery,
+  // this is a same-value no-op React bails out of. When it's external
+  // navigation, this both fixes the displayed value and — by changing
+  // searchInput — retriggers the debounce effect below, whose cleanup
+  // cancels any stale pending commit for the old text.
+  useEffect(() => {
+    setSearchInput(urlQuery)
+  }, [urlQuery])
   useEffect(() => {
     const handle = setTimeout(() => {
       setSearchParams(
