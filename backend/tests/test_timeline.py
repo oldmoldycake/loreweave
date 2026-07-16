@@ -110,6 +110,40 @@ async def test_timeline_relationship_overlay(client, world):
     assert item["start_year"] == 498
 
 
+async def test_timeline_tie_breaks_same_date_by_name(client, world):
+    """Pins the ordering contract for same-dated items: with no SQL ORDER BY,
+    Postgres row order for ties is plan-dependent, so the service must apply
+    a deterministic tie-break (name, then id) after the shared sort key.
+    Creation order is deliberately scrambled and does not match name order,
+    so a passing test here isn't just insertion-order luck."""
+    wid = world["id"]
+    types = await _type_ids(client, wid)
+    await _create_entity(
+        client, wid, types["event"], "Zeta Landing",
+        start_year=300, start_month=6, start_day=15,
+    )
+    await _create_entity(
+        client, wid, types["event"], "Beta Founding",
+        start_year=300, start_month=2,
+    )
+    await _create_entity(
+        client, wid, types["event"], "Alpha Landing",
+        start_year=300, start_month=6, start_day=15,
+    )
+    await _create_entity(
+        client, wid, types["event"], "Mid Landing",
+        start_year=300, start_month=6, start_day=15,
+    )
+
+    resp = await client.get(f"/api/worlds/{wid}/timeline")
+    assert resp.status_code == 200
+    names = [e["name"] for e in resp.json()["entities"]]
+    assert names == [
+        "Beta Founding",  # same year, earlier month — not part of the tie
+        "Alpha Landing", "Mid Landing", "Zeta Landing",  # exact-date tie, by name
+    ]
+
+
 async def test_timeline_requires_membership(client, bob, world):
     bob_client, _ = bob
     resp = await bob_client.get(f"/api/worlds/{world['id']}/timeline")

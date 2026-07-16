@@ -28,8 +28,18 @@ async def dated_entities(
         ).where(EntityType.key.in_(type_keys))
     rows = list((await db.scalars(query)).all())
     # Python-side sort, NOT SQL ORDER BY: ordering must flow through the one
-    # swappable seam (dates.start_sort_key).
-    rows.sort(key=lambda e: start_sort_key(e.start_year, e.start_month, e.start_day))
+    # swappable seam (dates.start_sort_key). The SELECT has no ORDER BY, so
+    # Postgres row order for ties is plan-dependent — append deterministic
+    # tie-breaks (name, then id) so same-dated items order consistently
+    # across calls, and so ties at the cap boundary don't change which rows
+    # are returned.
+    rows.sort(
+        key=lambda e: (
+            start_sort_key(e.start_year, e.start_month, e.start_day),
+            e.name,
+            str(e.id),
+        )
+    )
     return rows[:cap], len(rows) > cap
 
 
@@ -53,7 +63,13 @@ async def dated_relationships(
         )
     ).all()
     pairs = [(rel, rtype) for rel, rtype in rows]
+    # Same rationale as dated_entities: no SQL ORDER BY, so ties need an
+    # explicit deterministic tie-break. Relationships have no natural label
+    # cheap to sort by without an extra join, so fall back to id.
     pairs.sort(
-        key=lambda p: start_sort_key(p[0].start_year, p[0].start_month, p[0].start_day)
+        key=lambda p: (
+            start_sort_key(p[0].start_year, p[0].start_month, p[0].start_day),
+            str(p[0].id),
+        )
     )
     return pairs[:cap], len(pairs) > cap
