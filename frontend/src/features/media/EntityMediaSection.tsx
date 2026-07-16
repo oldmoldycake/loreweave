@@ -67,8 +67,9 @@ export default function EntityMediaSection({
   return (
     <div className="space-y-3">
       <SectionRule>Media</SectionRule>
+      {media.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
       {media.isSuccess && items.length === 0 && (
-        <p className="text-sm text-ink-faint">No media yet.</p>
+        <p className="text-sm text-ink-muted">No media yet.</p>
       )}
       {maps.map((m) => (
         <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
@@ -217,7 +218,7 @@ function MediaControls({
       <button
         type="button"
         aria-label={`move ${item.filename} earlier`}
-        className="text-ink-faint hover:text-ink"
+        className="text-ink-muted hover:text-ink"
         onClick={onMoveEarlier}
       >
         ↑
@@ -225,7 +226,7 @@ function MediaControls({
       <button
         type="button"
         aria-label={`delete ${item.filename}`}
-        className="text-ink-faint hover:text-danger"
+        className="text-ink-muted hover:text-danger"
         onClick={onDelete}
       >
         Delete {item.filename}

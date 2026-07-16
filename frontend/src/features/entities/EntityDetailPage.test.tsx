@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -21,10 +21,12 @@ const FRODO = {
   created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
 }
 
-function stubApi() {
+function stubApi({ deleteEntity }: { deleteEntity?: () => Promise<Response> } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
+    if (req?.method === 'DELETE' && url.includes('/e-frodo'))
+      return deleteEntity ? deleteEntity() : new Response(null, { status: 204 })
     if (url.endsWith('/api/worlds/w1'))
       return jsonResponse({
         id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
@@ -79,5 +81,27 @@ describe('EntityDetailPage', () => {
           c[0].url.includes('/entities/e-frodo/duplicate'),
       ),
     ).toBe(true)
+  })
+
+  it('disables Delete while pending and surfaces a delete failure', async () => {
+    let failDelete!: () => void
+    const held = new Promise<Response>((resolve) => {
+      // resolves as a 500 whose body has no `detail` → the fallback copy renders
+      failDelete = () => resolve(jsonResponse({ message: 'boom' }, 500))
+    })
+    vi.stubGlobal('fetch', stubApi({ deleteEntity: () => held }))
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+
+    // in flight: the button reads "Deleting…" and is disabled
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /deleting/i })).toBeDisabled(),
+    )
+
+    failDelete()
+    expect(await screen.findByText('Could not delete this entity')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^delete$/i })).not.toBeDisabled()
   })
 })
