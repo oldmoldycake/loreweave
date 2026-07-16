@@ -117,6 +117,7 @@ function FieldInput({
         <label className="flex items-center gap-2 text-sm font-medium text-ink-muted">
           <input
             type="checkbox"
+            className="accent-primary"
             aria-label={label}
             checked={value === true}
             onChange={(e) => onChange(e.target.checked)}
@@ -167,6 +168,7 @@ function FieldInput({
               <label key={o} className="flex items-center gap-1 text-sm text-ink-muted">
                 <input
                   type="checkbox"
+                  className="accent-primary"
                   aria-label={o}
                   checked={picked.includes(o)}
                   onChange={(e) =>
