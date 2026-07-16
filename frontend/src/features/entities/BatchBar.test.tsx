@@ -8,6 +8,8 @@ import BatchBar from './BatchBar'
 const ENTITY = (id: string, name: string, typeId = 't-person'): EntityOut => ({
   id, entity_type_id: typeId, name, slug: id, summary: '', body: '',
   dev_notes: '', tags: [], custom_fields: {},
+  start_year: null, start_month: null, start_day: null,
+  end_year: null, end_month: null, end_day: null,
   created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
 })
 
