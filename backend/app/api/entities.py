@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity
 from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUpdate
+from app.services import dates, wikilinks
 from app.services import entities as svc
 from app.services import fields as fields_svc
-from app.services import wikilinks
 from app.services.tags import normalize_tag_filters
 
 router = APIRouter(prefix="/worlds/{world_id}/entities", tags=["entities"])
@@ -39,6 +39,12 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
+    date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
+    if not dates.date_range_is_valid(date_values):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
+        )
+
     entity = Entity(
         world_id=ctx.world.id,
         entity_type_id=payload.entity_type_id,
@@ -48,6 +54,7 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         body=payload.body,
         dev_notes=payload.dev_notes,
         custom_fields={k: v for k, v in values.items() if v is not None},
+        **date_values,
     )
     db.add(entity)
     await db.flush()
@@ -102,6 +109,11 @@ async def update_entity(
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     changes = payload.model_dump(exclude_unset=True)
+    merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
+    if not dates.date_range_is_valid(merged):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
+        )
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):

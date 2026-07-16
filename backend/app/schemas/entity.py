@@ -31,6 +31,12 @@ class EntityCreate(BaseModel):
     body: str = ""
     dev_notes: str = ""
     custom_fields: dict[str, Any] = Field(default_factory=dict)
+    start_year: int | None = None
+    start_month: int | None = Field(default=None, ge=1, le=12)
+    start_day: int | None = Field(default=None, ge=1, le=31)
+    end_year: int | None = None
+    end_month: int | None = Field(default=None, ge=1, le=12)
+    end_day: int | None = Field(default=None, ge=1, le=31)
 
 
 class EntityUpdate(BaseModel):
@@ -42,6 +48,14 @@ class EntityUpdate(BaseModel):
     # Per-key merge on the server; a null VALUE clears that key, but the
     # whole object may not be null.
     custom_fields: dict[str, Any] | None = None
+    # Dates are genuinely nullable: explicit null clears them (same contract
+    # as RelationshipUpdate) — deliberately NOT in _reject_explicit_null.
+    start_year: int | None = None
+    start_month: int | None = Field(default=None, ge=1, le=12)
+    start_day: int | None = Field(default=None, ge=1, le=31)
+    end_year: int | None = None
+    end_month: int | None = Field(default=None, ge=1, le=12)
+    end_day: int | None = Field(default=None, ge=1, le=31)
 
     @field_validator(
         "entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields"
@@ -64,6 +78,12 @@ class EntityOut(BaseModel):
     body: str
     dev_notes: str
     custom_fields: dict[str, Any]
+    start_year: int | None
+    start_month: int | None
+    start_day: int | None
+    end_year: int | None
+    end_month: int | None
+    end_day: int | None
     tags: list[TagOut]
     created_at: datetime
     updated_at: datetime
