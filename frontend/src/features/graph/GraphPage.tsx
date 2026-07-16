@@ -95,6 +95,9 @@ export default function GraphPage() {
   const [graph, setGraph] = useState<GraphOut | null>(null)
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null)
   const [expandError, setExpandError] = useState<unknown>(null)
+  // Bumped whenever a fresh root fetch resets the canvas; expands started
+  // against an older canvas are discarded instead of merging stale nodes.
+  const canvasGeneration = useRef(0)
 
   const entityTypes = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const relTypes = useQuery(listRelationshipTypesOptions({ path: { world_id: worldId! } }))
@@ -115,6 +118,7 @@ export default function GraphPage() {
   // A fresh root/depth/filter fetch resets the canvas; expansions merge in.
   useEffect(() => {
     if (rootQuery.data) {
+      canvasGeneration.current += 1
       setGraph(rootQuery.data)
       setExpandError(null)
     }
@@ -123,6 +127,7 @@ export default function GraphPage() {
   const typesKey = typesParam?.join(',') ?? ''
   const expand = useCallback(
     async (nodeId: string) => {
+      const generation = canvasGeneration.current
       try {
         const res = await getGraph({
           path: { world_id: worldId! },
@@ -133,10 +138,11 @@ export default function GraphPage() {
           },
           throwOnError: true,
         })
+        if (generation !== canvasGeneration.current) return // canvas was reset
         setExpandError(null)
         setGraph((g) => (g ? mergeGraphs(g, res.data) : res.data))
       } catch (err) {
-        setExpandError(err)
+        if (generation === canvasGeneration.current) setExpandError(err)
       }
     },
     [worldId, typesKey],
