@@ -164,4 +164,53 @@ describe('GraphPage', () => {
 
     expect(await screen.findByText(/could not expand that node/i)).toBeInTheDocument()
   })
+
+  it('discards an in-flight expand that resolves after the canvas was reset', async () => {
+    let releaseExpand!: () => void
+    const held = new Promise<void>((resolve) => { releaseExpand = resolve })
+    const EXPANSION = {
+      root: 'e2',
+      truncated: false,
+      nodes: [
+        { id: 'e2', name: 'The Shire', slug: 'the-shire', entity_type_id: 't-place', has_more: false },
+        { id: 'e3', name: 'Bilbo', slug: 'bilbo', entity_type_id: 't-person', has_more: false },
+      ],
+      edges: [],
+    }
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes('/graph') && url.includes('root=e2')) {
+        await held // hold the expand open until the test releases it
+        return jsonResponse(EXPANSION)
+      }
+      if (url.includes('/graph')) return jsonResponse(GRAPH)
+      if (url.includes('/entities/types')) return jsonResponse([])
+      if (url.includes('/relationships/types')) return jsonResponse([])
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText(/first 2 nodes/i)
+
+    // Tap the expandable node — the expand request starts and hangs.
+    const tapCalls = cyStub.on.mock.calls.filter((c) => c[0] === 'tap' && c[1] === 'node')
+    const handler = tapCalls.at(-1)?.[2] as ((evt: unknown) => void) | undefined
+    expect(handler).toBeTypeOf('function')
+    handler?.({
+      target: {
+        id: () => 'e2',
+        data: (key: string) => ({ name: 'The Shire', hasMore: true })[key as 'name' | 'hasMore'],
+      },
+    })
+
+    // Reset the canvas while the expand is in flight: depth change → fresh root graph.
+    await userEvent.selectOptions(screen.getByLabelText(/depth/i), '2')
+    await screen.findByText(/first 2 nodes/i)
+
+    // Let the stale expand land — its nodes must NOT merge into the new canvas.
+    releaseExpand()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.getByText(/first 2 nodes/i)).toBeInTheDocument()
+    expect(screen.queryByText(/first 3 nodes/i)).not.toBeInTheDocument()
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -28,6 +28,7 @@ function stubApi(entities: unknown[]) {
       )
     if (url.includes('/entities/types')) return Promise.resolve(jsonResponse(TYPES))
     if (url.includes('/tags')) return Promise.resolve(jsonResponse([]))
+    if (url.includes('/search')) return Promise.resolve(jsonResponse([]))
     return Promise.resolve(
       jsonResponse({ items: entities, total: entities.length, limit: 50, offset: 0 }),
     )
@@ -74,5 +75,44 @@ describe('EntityBrowserPage', () => {
       { route: '/worlds/w1/entities' },
     )
     expect(await screen.findByText(/no entities yet/i)).toBeInTheDocument()
+  })
+
+  it('reads filters from the URL', async () => {
+    const fetchMock = stubApi([ENTITY('Frodo', 't-person')])
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <Routes>
+        <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
+      </Routes>,
+      { route: '/worlds/w1/entities?type=person' },
+    )
+    await screen.findByText('Frodo')
+    const urls = fetchMock.mock.calls.map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
+    expect(urls.some((u) => u.includes('/entities?') && u.includes('type=person'))).toBe(true)
+  })
+
+  it('debounces search input before querying', async () => {
+    const fetchMock = stubApi([ENTITY('Frodo', 't-person')])
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <Routes>
+        <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
+      </Routes>,
+      { route: '/worlds/w1/entities' },
+    )
+    await screen.findByText('Frodo')
+    await userEvent.type(screen.getByPlaceholderText('Search this world…'), 'sund')
+    // immediately after typing, no search request has fired yet (debounced)
+    const before = fetchMock.mock.calls
+      .map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
+      .filter((u) => u.includes('/search'))
+    expect(before).toHaveLength(0)
+    // after the 250ms window the query lands and the URL carries ?q=
+    await waitFor(() => {
+      const after = fetchMock.mock.calls
+        .map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
+        .filter((u) => u.includes('/search') && u.includes('q=sund'))
+      expect(after.length).toBeGreaterThan(0)
+    })
   })
 })
