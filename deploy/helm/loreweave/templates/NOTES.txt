@@ -1,0 +1,16 @@
+Loreweave {{ .Chart.AppVersion }} deployed.
+
+{{- if .Values.ingress.enabled }}
+Open: http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+No Ingress — port-forward the frontend:
+  kubectl port-forward svc/{{ include "loreweave.fullname" . }}-frontend 8080:8080
+{{- end }}
+
+First steps:
+  1. Register an account (the first account is the instance admin).
+  2. Create a world, or seed the demo world (see the repo README, "Demo data").
+
+Migrations ran as the Job {{ include "loreweave.fullname" . }}-migrate
+(hook: post-install,pre-upgrade). Check it with:
+  kubectl logs job/{{ include "loreweave.fullname" . }}-migrate
