@@ -108,24 +108,31 @@ export default function EntityDetailPage() {
                 disabled={duplicate.isPending}
                 onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
               >
-                Duplicate
+                {duplicate.isPending ? 'Duplicating…' : 'Duplicate'}
               </Button>
               <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
                 <Button variant="ghost">Edit</Button>
               </Link>
               <Button
                 variant="danger"
+                disabled={remove.isPending}
                 onClick={() => {
                   if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
                     remove.mutate({ path })
                 }}
               >
-                Delete
+                {remove.isPending ? 'Deleting…' : 'Delete'}
               </Button>
             </>
           )}
         </div>
       </div>
+      <ErrorText>
+        {(remove.isError ? errorDetail(remove.error, 'Could not delete this entity') : null) ??
+          (duplicate.isError
+            ? errorDetail(duplicate.error, 'Could not duplicate this entity')
+            : null)}
+      </ErrorText>
 
       <section data-slot="tags">
         {canEdit ? (

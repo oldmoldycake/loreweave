@@ -10,6 +10,7 @@ import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
+import { dateDraftToCreate } from '../dates/dates'
 
 const toInt = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
 
@@ -65,8 +66,7 @@ export default function AddRelationshipForm({
         relationship_type_id: opt.typeId,
         source_entity_id: opt.inverse ? picked.id : entityId,
         target_entity_id: opt.inverse ? entityId : picked.id,
-        start_year: toInt(dates.sy), start_month: toInt(dates.sm), start_day: toInt(dates.sd),
-        end_year: toInt(dates.ey), end_month: toInt(dates.em), end_day: toInt(dates.ed),
+        ...dateDraftToCreate(dates),
         note: note || '',
         weight: toInt(weight),
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
@@ -80,7 +80,7 @@ export default function AddRelationshipForm({
         <span className="text-sm text-ink-muted">This entity is…</span>
         <select
           aria-label="relationship label"
-          className="rounded border border-hairline px-2 py-1 text-sm"
+          className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
           value={optionIdx}
           onChange={(e) => setOptionIdx(e.target.value)}
         >
