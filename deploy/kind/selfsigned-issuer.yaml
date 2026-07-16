@@ -1,0 +1,8 @@
+# Standard cert-manager self-signed ClusterIssuer. The Helm chart README
+# embeds this same manifest verbatim in its TLS section.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
