@@ -1,0 +1,17 @@
+{{- if .Values.postgres.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loreweave.fullname" . }}-postgres
+  labels:
+    {{- include "loreweave.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "loreweave.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+  ports:
+    - port: 5432
+      targetPort: postgres
+      name: postgres
+{{- end }}
