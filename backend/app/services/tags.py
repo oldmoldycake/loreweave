@@ -2,6 +2,7 @@ import re
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityTag, Tag
@@ -18,23 +19,26 @@ async def get_or_create_tags(
     db: AsyncSession, world_id: uuid.UUID, names: list[str]
 ) -> list[Tag]:
     normalized = sorted({normalize_tag_name(n) for n in names})
-    existing = {
-        t.name: t
-        for t in (
-            await db.scalars(
-                select(Tag).where(Tag.world_id == world_id, Tag.name.in_(normalized))
-            )
-        ).all()
-    }
-    result = []
-    for name in normalized:
-        tag = existing.get(name)
-        if tag is None:
-            tag = Tag(world_id=world_id, name=name)
-            db.add(tag)
-        result.append(tag)
-    await db.flush()
-    return result
+    if not normalized:
+        return []
+    # Concurrency-safe: a parallel request creating the same name must not
+    # bubble up as IntegrityError at commit (unique world_id+name).
+    # ON CONFLICT DO NOTHING blocks on the racing row until its transaction
+    # resolves, then skips; the follow-up SELECT sees the winner either way.
+    await db.execute(
+        pg_insert(Tag)
+        .values([
+            {"id": uuid.uuid4(), "world_id": world_id, "name": name}
+            for name in normalized
+        ])
+        .on_conflict_do_nothing(index_elements=["world_id", "name"])
+    )
+    rows = await db.scalars(
+        select(Tag)
+        .where(Tag.world_id == world_id, Tag.name.in_(normalized))
+        .order_by(Tag.name)
+    )
+    return list(rows.all())
 
 
 async def set_entity_tags(db: AsyncSession, entity: Entity, names: list[str]) -> list[Tag]:

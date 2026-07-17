@@ -1,0 +1,9 @@
+# Values for the kind DoD install: everything default (in-cluster Postgres,
+# MinIO, Redis, migration Job) except host/TLS wiring for localhost:9443.
+config:
+  appBaseUrl: https://localhost:9443
+ingress:
+  className: nginx
+  host: localhost
+  annotations:
+    cert-manager.io/cluster-issuer: selfsigned

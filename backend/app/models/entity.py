@@ -47,6 +47,12 @@ class Entity(TimestampMixin, Base):
         Index("ix_entities_world_type", "world_id", "entity_type_id"),
         Index("ix_entities_search_tsv", "search_tsv", postgresql_using="gin"),
         Index("ix_entities_custom_fields", "custom_fields", postgresql_using="gin"),
+        Index(
+            "ix_entities_world_start_year",
+            "world_id",
+            "start_year",
+            postgresql_where=text("start_year IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -70,6 +76,14 @@ class Entity(TimestampMixin, Base):
     custom_fields: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # Simple in-world dates (v1.0). Same six-column seam as Relationship —
+    # v1.5 swaps both for calendar-aware dates via app/services/dates.py.
+    start_year: Mapped[int | None] = mapped_column(default=None)
+    start_month: Mapped[int | None] = mapped_column(default=None)
+    start_day: Mapped[int | None] = mapped_column(default=None)
+    end_year: Mapped[int | None] = mapped_column(default=None)
+    end_month: Mapped[int | None] = mapped_column(default=None)
+    end_day: Mapped[int | None] = mapped_column(default=None)
     search_tsv: Mapped[str] = mapped_column(
         TSVECTOR, Computed(_SEARCH_TSV_SQL, persisted=True), deferred=True
     )

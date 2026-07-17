@@ -153,6 +153,30 @@ export type EntityCreate = {
     custom_fields?: {
         [key: string]: unknown;
     };
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
 };
 
 /**
@@ -229,6 +253,30 @@ export type EntityOut = {
     custom_fields: {
         [key: string]: unknown;
     };
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
     /**
      * Tags
      */
@@ -365,6 +413,30 @@ export type EntityUpdate = {
     custom_fields?: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
 };
 
 /**
@@ -1138,6 +1210,122 @@ export type TagWithCount = {
      * Entity Count
      */
     entity_count: number;
+};
+
+/**
+ * TimelineEntityItem
+ */
+export type TimelineEntityItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+};
+
+/**
+ * TimelineOut
+ */
+export type TimelineOut = {
+    /**
+     * Entities
+     */
+    entities: Array<TimelineEntityItem>;
+    /**
+     * Relationships
+     */
+    relationships: Array<TimelineRelationshipItem>;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
+ * TimelineRelationshipItem
+ */
+export type TimelineRelationshipItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Type Key
+     */
+    type_key: string;
+    /**
+     * Label
+     */
+    label: string;
+    source: EntityRef;
+    target: EntityRef;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
 };
 
 /**
@@ -2657,6 +2845,45 @@ export type GetGraphResponses = {
 };
 
 export type GetGraphResponse = GetGraphResponses[keyof GetGraphResponses];
+
+export type GetTimelineData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: {
+        /**
+         * Types
+         */
+        types?: Array<string> | null;
+        /**
+         * Relationships
+         */
+        relationships?: boolean;
+    };
+    url: '/api/worlds/{world_id}/timeline';
+};
+
+export type GetTimelineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTimelineError = GetTimelineErrors[keyof GetTimelineErrors];
+
+export type GetTimelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: TimelineOut;
+};
+
+export type GetTimelineResponse = GetTimelineResponses[keyof GetTimelineResponses];
 
 export type ListMembersData = {
     body?: never;

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import {
   listEntitiesOptions,
   listEntityTypesOptions,
@@ -15,10 +15,52 @@ import BatchBar from './BatchBar'
 export default function EntityBrowserPage() {
   const { worldId } = useParams()
   const { canEdit } = useWorldRole(worldId)
-  const [typeKey, setTypeKey] = useState<string | null>(null)
-  const [tagNames, setTagNames] = useState<string[]>([])
-  const [search, setSearch] = useState('')
-  const trimmedSearch = search.trim()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const typeKey = searchParams.get('type')
+  const tagNames = searchParams.getAll('tag')
+  const urlQuery = searchParams.get('q') ?? ''
+  // Local input echoes the URL; a 250ms debounce writes it back so typing
+  // doesn't spam history or fire a search per keystroke.
+  const [searchInput, setSearchInput] = useState(urlQuery)
+  // Re-sync when urlQuery changes for a reason other than our own debounce
+  // commit (e.g. back/forward). When the debounce is what changed urlQuery,
+  // this is a same-value no-op React bails out of. When it's external
+  // navigation, this both fixes the displayed value and — by changing
+  // searchInput — retriggers the debounce effect below, whose cleanup
+  // cancels any stale pending commit for the old text.
+  useEffect(() => {
+    setSearchInput(urlQuery)
+  }, [urlQuery])
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (searchInput.trim()) next.set('q', searchInput)
+          else next.delete('q')
+          return next
+        },
+        { replace: true },
+      )
+    }, 250)
+    return () => clearTimeout(handle)
+  }, [searchInput, setSearchParams])
+  const trimmedSearch = urlQuery.trim()
+
+  const setTypeKey = (key: string | null) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (key) next.set('type', key)
+      else next.delete('type')
+      return next
+    })
+  const setTagNames = (names: string[]) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete('tag')
+      for (const n of names) next.append('tag', n)
+      return next
+    })
   const [limit, setLimit] = useState(50)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
@@ -59,8 +101,8 @@ export default function EntityBrowserPage() {
 
       <Input
         placeholder="Search this world…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        value={searchInput}
+        onChange={(e) => setSearchInput(e.target.value)}
       />
 
       {trimmedSearch.length >= 2 ? (
@@ -108,7 +150,7 @@ export default function EntityBrowserPage() {
             {tagNames.length > 0 && (
               <button
                 type="button"
-                className="text-xs text-ink-faint hover:text-ink"
+                className="text-xs text-ink-muted hover:text-ink"
                 onClick={() => setTagNames([])}
               >
                 clear tags

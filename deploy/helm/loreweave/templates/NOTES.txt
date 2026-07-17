@@ -1,0 +1,26 @@
+Loreweave {{ .Chart.AppVersion }} deployed.
+
+{{- if .Values.ingress.enabled }}
+Open: http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+No Ingress — port-forward the frontend:
+  kubectl port-forward svc/{{ include "loreweave.fullname" . }}-frontend 8080:8080
+{{- end }}
+
+{{- if and (not .Values.ingress.tls.enabled) (eq (toString .Values.config.cookieSecure) "true") }}
+
+  !!! WARNING: TLS is disabled but config.cookieSecure=true !!!
+  The session cookie is marked Secure, so browsers will refuse to send it
+  back over plain HTTP — logins will silently fail. Either:
+    --set ingress.tls.enabled=true   (recommended)
+  or, for local/dev use only:
+    --set config.cookieSecure=false
+{{- end }}
+
+First steps:
+  1. Register an account (the first account is the instance admin).
+  2. Create a world, or seed the demo world (see the repo README, "Demo data").
+
+Migrations ran as the Job {{ include "loreweave.fullname" . }}-migrate
+(hook: post-install,pre-upgrade). Check it with:
+  kubectl logs job/{{ include "loreweave.fullname" . }}-migrate

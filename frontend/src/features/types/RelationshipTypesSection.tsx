@@ -105,7 +105,7 @@ function CustomTypeRow({
       <button
         type="button"
         aria-label={`delete relationship type ${type.key}`}
-        className="ml-auto text-ink-faint hover:text-danger"
+        className="ml-auto text-ink-muted hover:text-danger"
         disabled={remove.isPending}
         onClick={() => {
           if (window.confirm(`Delete relationship type "${type.forward_label}"?`))

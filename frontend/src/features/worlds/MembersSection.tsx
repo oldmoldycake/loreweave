@@ -46,6 +46,7 @@ export default function MembersSection({
       {members.isError && (
         <ErrorText>{errorDetail(members.error, 'Could not load members')}</ErrorText>
       )}
+      {members.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
       <ul className="space-y-2">
         {(members.data ?? []).map((m) => (
           <li key={m.user_id} className="flex flex-wrap items-center gap-2">
@@ -78,7 +79,7 @@ export default function MembersSection({
             {isOwner && m.role !== 'owner' && (
               <button
                 type="button"
-                className="ml-auto text-xs text-ink-faint hover:text-danger"
+                className="ml-auto text-xs text-ink-muted hover:text-danger"
                 onClick={() => {
                   if (window.confirm(`Remove ${m.display_name} from this world?`))
                     remove.mutate({ path: { world_id: worldId, user_id: m.user_id } })

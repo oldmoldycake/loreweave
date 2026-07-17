@@ -126,7 +126,7 @@ export default function BatchBar({
         <select
           id="batch-op"
           aria-label="operation"
-          className="rounded border border-hairline px-2 py-1 text-sm"
+          className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
           value={operation}
           onChange={(e) => {
             setOperation(e.target.value as Operation)
@@ -162,7 +162,7 @@ export default function BatchBar({
               <select
                 id="batch-field"
                 aria-label="field"
-                className="rounded border border-hairline px-2 py-1 text-sm"
+                className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
                 value={fieldId}
                 onChange={(e) => setFieldId(e.target.value)}
               >
@@ -177,6 +177,7 @@ export default function BatchBar({
                 <label className="flex items-center gap-1 text-sm text-ink-muted">
                   <input
                     type="checkbox"
+                    className="accent-primary"
                     aria-label="value"
                     checked={checked}
                     onChange={(e) => setChecked(e.target.checked)}
@@ -186,7 +187,7 @@ export default function BatchBar({
               ) : selectedDef?.field_type === 'single_select' ? (
                 <select
                   aria-label="value"
-                  className="rounded border border-hairline px-2 py-1 text-sm"
+                  className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
                   value={rawValue}
                   onChange={(e) => setRawValue(e.target.value)}
                 >
@@ -222,7 +223,7 @@ export default function BatchBar({
             <select
               id="batch-rel-type"
               aria-label="relationship type"
-              className="rounded border border-hairline px-2 py-1 text-sm"
+              className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
               value={relTypeId}
               onChange={(e) => setRelTypeId(e.target.value)}
             >

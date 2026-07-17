@@ -1,4 +1,5 @@
 import type { EntityRef, RelationshipOut, RelationshipTypeOut } from '../../api/generated/types.gen'
+import { datesAreValid, fmtRange } from '../dates/dates'
 import type { RelationshipDates } from './RelationshipDetailFields'
 
 export type LabelOption = {
@@ -34,30 +35,13 @@ export function otherEnd(rel: RelationshipOut, entityId: string): EntityRef {
   return rel.source.id === entityId ? rel.target : rel.source
 }
 
-function fmtDate(y?: number | null, m?: number | null, d?: number | null): string {
-  if (y == null) return ''
-  return [y, m, d].filter((part) => part != null).join('-')
-}
-
 export function fmtDateRange(rel: RelationshipOut): string {
-  const start = fmtDate(rel.start_year, rel.start_month, rel.start_day)
-  const end = fmtDate(rel.end_year, rel.end_month, rel.end_day)
-  if (start && end) return `${start} – ${end}`
-  if (start) return `from ${start}`
-  if (end) return `until ${end}`
-  return ''
+  return fmtRange(rel)
 }
 
 export const NUMERIC_FIELD_ERROR = 'Dates and weight must be numbers'
 
-/**
- * True if every date part and the weight are either blank (unset) or parse
- * as a real number. A typo like "abc" parses to NaN, which JSON.stringify
- * turns into null — an explicit null on PATCH clears the saved value, so
- * callers must check this before submitting rather than trusting Number().
- */
+/** Delegates date parts to the shared dates module; weight stays local. */
 export function numericFieldsAreValid(dates: RelationshipDates, weight: string): boolean {
-  return [dates.sy, dates.sm, dates.sd, dates.ey, dates.em, dates.ed, weight].every(
-    (v) => v.trim() === '' || !Number.isNaN(Number(v)),
-  )
+  return datesAreValid(dates) && (weight.trim() === '' || !Number.isNaN(Number(weight)))
 }

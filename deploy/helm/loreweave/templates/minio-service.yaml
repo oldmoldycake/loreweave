@@ -1,0 +1,16 @@
+{{- if .Values.minio.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loreweave.fullname" . }}-minio
+  labels:
+    {{- include "loreweave.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "loreweave.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: minio
+  ports:
+    - port: 9000
+      targetPort: s3
+      name: s3
+{{- end }}

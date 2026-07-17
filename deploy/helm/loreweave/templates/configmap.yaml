@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "loreweave.fullname" . }}
+  labels:
+    {{- include "loreweave.labels" . | nindent 4 }}
+data:
+  APP_BASE_URL: {{ .Values.config.appBaseUrl | quote }}
+  REGISTRATION_ENABLED: {{ .Values.config.registrationEnabled | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  SESSION_TTL_DAYS: {{ .Values.config.sessionTtlDays | quote }}
+  COOKIE_SECURE: {{ .Values.config.cookieSecure | quote }}
+  INVITATION_TTL_DAYS: {{ .Values.config.invitationTtlDays | quote }}
+  MEDIA_MAX_BYTES: {{ .Values.config.mediaMaxBytes | quote }}
+  S3_ENDPOINT_URL: {{ include "loreweave.s3Endpoint" . | quote }}
+  S3_BUCKET: {{ include "loreweave.s3Bucket" . | quote }}
+  S3_REGION: {{ include "loreweave.s3Region" . | quote }}
+  REDIS_URL: {{ include "loreweave.redisUrl" . | quote }}
+  SMTP_HOST: {{ .Values.config.smtp.host | quote }}
+  SMTP_PORT: {{ .Values.config.smtp.port | quote }}
+  SMTP_USER: {{ .Values.config.smtp.user | quote }}
+  SMTP_FROM: {{ .Values.config.smtp.from | quote }}
+  OIDC_ENABLED: {{ .Values.config.oidc.enabled | quote }}
+  OIDC_ISSUER: {{ .Values.config.oidc.issuer | quote }}
+  OIDC_CLIENT_ID: {{ .Values.config.oidc.clientId | quote }}
+  OIDC_PROVIDER_NAME: {{ .Values.config.oidc.providerName | quote }}
+  PASSWORD_AUTH_ENABLED: {{ .Values.config.passwordAuthEnabled | quote }}
+  # The migration Job owns schema upgrades; pods must not race it.
+  RUN_MIGRATIONS: {{ .Values.migrations.runAsJob | ternary "0" "1" | quote }}
