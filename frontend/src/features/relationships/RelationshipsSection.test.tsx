@@ -34,6 +34,7 @@ function stubApi({
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (url.includes('/relationships/types')) return jsonResponse(RTYPES)
+    if (url.includes('/calendars')) return jsonResponse([])
     if (url.includes('/search')) return jsonResponse([
       { id: SAM.id, name: 'Sam', slug: 'sam', entity_type_id: 't-person', rank: 1, snippet: '' },
     ])

@@ -19,7 +19,9 @@ import BacklinksSection from '../wikilinks/BacklinksSection'
 import { useWorldRole } from '../worlds/useWorldRole'
 import EntityMediaSection from '../media/EntityMediaSection'
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
-import { fmtRange } from '../dates/dates'
+import { fmtConvertedStart, fmtRange } from '../dates/dates'
+import { engineDefFrom } from '../calendars/engine'
+import { useActiveCalendar } from '../calendars/useCalendars'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -27,6 +29,7 @@ export default function EntityDetailPage() {
   const queryClient = useQueryClient()
   const path = { world_id: worldId!, entity_id: entityId! }
   const { canEdit } = useWorldRole(worldId)
+  const { calendar, extras } = useActiveCalendar(worldId)
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
@@ -92,9 +95,22 @@ export default function EntityDetailPage() {
             <div className="mt-1 flex items-center gap-2">
               {type && <Badge color={type.color}>{type.name}</Badge>}
             </div>
-            {fmtRange(entity.data) && (
-              <p className="mt-1 font-mono text-xs text-ink-muted">{fmtRange(entity.data)}</p>
+            {fmtRange(entity.data, calendar) && (
+              <p className="mt-1 font-mono text-xs text-ink-muted">
+                {fmtRange(entity.data, calendar)}
+              </p>
             )}
+            {calendar &&
+              extras.map((extra) => {
+                const converted = fmtConvertedStart(
+                  calendar, engineDefFrom(extra), entity.data,
+                )
+                return converted ? (
+                  <p key={extra.id} className="mt-0.5 font-mono text-xs text-ink-faint">
+                    {extra.name}: {converted}
+                  </p>
+                ) : null
+              })}
           </Selvage>
         </div>
         <div className="flex shrink-0 gap-2">

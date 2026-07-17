@@ -10,7 +10,8 @@ import { errorDetail } from '../../api/errors'
 import { Button, ErrorText } from '../../components/ui'
 import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
-import { dateDraftToCreate } from '../dates/dates'
+import { dateDraftToCreate, EMPTY_DATES } from '../dates/dates'
+import { useActiveCalendar } from '../calendars/useCalendars'
 
 const toInt = (v: string): number | undefined => (v.trim() === '' ? undefined : Number(v))
 
@@ -27,6 +28,7 @@ export default function AddRelationshipForm({
 }) {
   const queryClient = useQueryClient()
   const options = useMemo(() => labelOptions(types), [types])
+  const { calendar } = useActiveCalendar(worldId)
   const [optionIdx, setOptionIdx] = useState('0')
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null)
@@ -34,7 +36,7 @@ export default function AddRelationshipForm({
   const [note, setNote] = useState('')
   const [weight, setWeight] = useState('')
   const [tags, setTags] = useState('')
-  const [dates, setDates] = useState({ sy: '', sm: '', sd: '', ey: '', em: '', ed: '' })
+  const [dates, setDates] = useState(EMPTY_DATES)
   const [formError, setFormError] = useState<string | null>(null)
 
   const results = useQuery({
@@ -147,6 +149,7 @@ export default function AddRelationshipForm({
             onWeightChange={setWeight}
             tags={tags}
             onTagsChange={setTags}
+            calendar={calendar}
           />
         </div>
       )}
