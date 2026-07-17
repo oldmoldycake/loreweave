@@ -25,6 +25,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -69,6 +78,10 @@ jobs:
           PY
       - name: Tests (pytest)
         run: uv run pytest -q
+      - name: Worker tests (pytest -m worker)
+        env:
+          REDIS_URL: redis://localhost:6379/0
+        run: uv run pytest -m worker -q
       - name: OpenAPI client drift check
         # The committed frontend/openapi.json must match the live schema —
         # catches "changed an endpoint, forgot pnpm generate".
