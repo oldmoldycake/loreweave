@@ -23,6 +23,15 @@ import {
   numberFieldsAreValid,
   type FieldDraft,
 } from '../fields/fieldValues'
+import DateRangeFields from '../dates/DateRangeFields'
+import {
+  DATE_FIELD_ERROR,
+  dateDraftFrom,
+  dateDraftToCreate,
+  dateDraftToPatch,
+  datesAreValid,
+  EMPTY_DATES,
+} from '../dates/dates'
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
@@ -44,6 +53,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [body, setBody] = useState('')
   const [devNotes, setDevNotes] = useState('')
   const [fieldDraft, setFieldDraft] = useState<FieldDraft>({})
+  const [dates, setDates] = useState(EMPTY_DATES)
   const [formError, setFormError] = useState<string | null>(null)
 
   const definitions = useQuery({
@@ -60,6 +70,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
       setSummary(existing.data.summary)
       setBody(existing.data.body)
       setDevNotes(existing.data.dev_notes)
+      setDates(dateDraftFrom(existing.data))
     }
   }, [mode, existing.data])
 
@@ -100,6 +111,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
     [worldId],
   )
 
+  if (mode === 'edit' && existing.isPending) {
+    return <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="mb-4 font-display text-2xl font-semibold text-ink">
@@ -116,6 +131,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               setFormError(NUMBER_FIELD_ERROR)
               return
             }
+            if (!datesAreValid(dates)) {
+              setFormError(DATE_FIELD_ERROR)
+              return
+            }
             setFormError(null)
             const customFields =
               mode === 'create'
@@ -128,6 +147,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               body,
               dev_notes: devNotes,
               custom_fields: customFields,
+              ...(mode === 'create' ? dateDraftToCreate(dates) : dateDraftToPatch(dates)),
             }
             if (mode === 'create') create.mutate({ path: { world_id: worldId! }, body: fields })
             else
@@ -139,6 +159,9 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
         >
           {types.isError && (
             <ErrorText>Could not load entity types — try reloading.</ErrorText>
+          )}
+          {mode === 'edit' && existing.isError && (
+            <ErrorText>Could not load this entity — try reloading.</ErrorText>
           )}
           <div>
             <Label htmlFor="type">Type</Label>
@@ -163,6 +186,13 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           <div>
             <Label htmlFor="summary">Summary</Label>
             <Input id="summary" maxLength={1000} value={summary} onChange={(e) => setSummary(e.target.value)} />
+          </div>
+          <div>
+            <Label>In-world dates</Label>
+            <DateRangeFields dates={dates} onChange={setDates} />
+            <p className="mt-1 text-xs text-ink-faint">
+              Year, month, day — leave blank for unknown. Dated entities appear on the timeline.
+            </p>
           </div>
           <CustomFieldInputs
             worldId={worldId!}
@@ -200,7 +230,12 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             {formError ?? (active.isError ? errorDetail(active.error) : null)}
           </ErrorText>
           <div className="flex gap-2">
-            <Button type="submit" disabled={active.isPending || !types.data?.length}>
+            <Button
+              type="submit"
+              disabled={
+                active.isPending || !types.data?.length || (mode === 'edit' && !existing.data)
+              }
+            >
               {active.isPending ? 'Saving…' : 'Save'}
             </Button>
             <Button type="button" variant="ghost" onClick={() => navigate(-1)}>

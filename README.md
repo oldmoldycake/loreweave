@@ -7,34 +7,117 @@ define yourself. Entities are tied together through typed relationships, so you
 can visually navigate the webs of your world: everyone who shares a hometown,
 the full network of alliances around one character, and more.
 
-> **Status:** v0.6 — "The Loom" design overhaul: Loreweave's own visual identity with a first-class dark theme.
+- Worlds and entities with custom types, custom fields, and reusable templates
+- Typed relationships with an interactive graph view
+- Wiki-links (`[[Entity Name]]`) with automatic backlinks
+- Full-text search across entities
+- Tags for cross-cutting organization
+- Media uploads with generated thumbnails
+- A timeline view with era zoom for dated entities and relationships
+- Collaboration: owner/editor/viewer roles and email or link invitations
+- Optional OIDC single sign-on alongside (or instead of) password login
+- A dark/light "Loom" theme, first-class in both directions
 
-## Quickstart (docker compose)
+> **Status:** v1.0 — first full release.
+
+## Self-host with docker compose
+
+The fastest way to run your own instance. You need
+[Docker](https://docs.docker.com/get-docker/) and Docker Compose (bundled
+with recent Docker Desktop and Docker Engine installs).
 
 ```bash
 cp .env.example .env   # defaults work for local use; change secrets otherwise
 docker compose up --build
 ```
 
-Then open <http://localhost:5173>, register an account (the first account
-becomes the instance admin), and create your first world.
+> **Change `SECRET_KEY`** in `.env` before exposing the instance to anyone
+> but yourself — it's used to sign sessions and other backend crypto, and
+> the checked-in default (`dev-only-change-me`) is public.
 
-## Stack
-
-- **Frontend:** React + TypeScript + Vite, TanStack Query, React Router, Tailwind CSS
-- **Backend:** Python + FastAPI, SQLAlchemy 2.0 (async), Alembic, Pydantic v2
-- **Database:** PostgreSQL · **Object storage:** MinIO (S3-compatible)
+Once the stack is healthy, open <http://localhost:5173>, register an
+account, and create your first world — **the first account registered
+becomes the instance admin.**
 
 The interactive API docs are served at <http://localhost:8800/api/docs>
-(port configurable via `BACKEND_PORT`).
+(the API's host port is controlled by the `BACKEND_PORT` variable in
+`.env`; the frontend itself always proxies `/api` to the backend
+internally, regardless of that port).
+
+## Self-host on Kubernetes (Helm)
+
+For a cluster deployment, the Helm chart lives at
+[`deploy/helm/loreweave`](deploy/helm/loreweave) in this repository. It
+isn't published to a chart registry, so you install straight from a
+checkout:
+
+```bash
+helm install loreweave deploy/helm/loreweave \
+  --set secrets.secretKey="$(openssl rand -hex 32)" \
+  --set secrets.minioSecretKey="$(openssl rand -hex 24)" \
+  --set postgres.password="$(openssl rand -hex 24)" \
+  --set ingress.host=loreweave.example.com \
+  --set config.appBaseUrl=https://loreweave.example.com
+```
+
+You'll need the backend and frontend images built and reachable by your
+cluster first (pushed to a registry it can pull from, or `kind load
+docker-image` for a local `kind` cluster) — see the chart README for
+details.
+
+By default this gives you the whole stack in-cluster: a single-node
+PostgreSQL StatefulSet, a single-node MinIO StatefulSet for media, Redis
+for background jobs, an Alembic migration Job that runs before the app
+pods start, and an Ingress with TLS.
+
+For production-grade Postgres, run it outside the chart instead — the
+[CloudNativePG](https://cloudnative-pg.io/) operator is a good fit for
+HA and backups — and point the chart at it with `postgres.enabled=false`
+plus `externalDatabase.url`. External S3-compatible storage works the
+same way via `minio.enabled=false` plus the `externalS3.*` values. TLS is
+cert-manager friendly out of the box; add your issuer as an Ingress
+annotation, e.g.:
+
+```bash
+--set ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod
+```
+
+The full values reference, database/storage options, secrets management,
+scaling, and migration behavior are documented in
+[`deploy/helm/loreweave/README.md`](deploy/helm/loreweave/README.md).
+
+## Demo world
+
+Populate a richly connected example world (entities of every built-in
+type, tags, dev notes, custom relationship types, and a web of dated
+relationships) through the running app:
+
+```bash
+cd backend
+uv run python -m scripts.seed_demo --email you@example.com --password 'your-password'
+```
+
+Registers the account if it doesn't exist; defaults target the compose
+stack at `localhost:5173`. Then open **Timeline** for five centuries of
+dated events, from the world-ending Sundering to a ship lost in fair
+weather three centuries later.
+
+## Configuration
+
+Every setting is an environment variable. For docker compose, the
+authoritative reference is [`.env.example`](.env.example) — copy it to
+`.env` and every option is documented inline. For Helm, the same options
+are exposed as chart values in
+[`values.yaml`](deploy/helm/loreweave/values.yaml), documented in the
+[chart README](deploy/helm/loreweave/README.md).
 
 ## Development
 
-Backend tests need the compose `postgres` service running
-(`docker compose up -d postgres`). Backend (requires
-[uv](https://docs.astral.sh/uv/)):
+Backend (requires [uv](https://docs.astral.sh/uv/)); tests need the
+compose `postgres` service running:
 
 ```bash
+docker compose up -d postgres
 cd backend
 uv sync
 uv run pytest
@@ -51,23 +134,16 @@ pnpm dev
 ```
 
 The Vite dev server proxies `/api` to a local backend on port 8000. After
-changing backend endpoints, regenerate the typed API client with
-`pnpm generate`.
-
-### Demo data
-
-Populate a richly connected example world (entities, tags, dated
-relationships, custom relationship types) through the running app:
+changing any backend endpoint, regenerate the typed API client:
 
 ```bash
-cd backend
-uv run python -m scripts.seed_demo --email you@example.com --password 'your-password'
+cd frontend
+pnpm generate
 ```
 
-Registers the account if it doesn't exist; defaults target the compose
-stack at `localhost:5173`.
-
-See `.env.example` for all configuration options.
+`.github/workflows/ci.yml` runs the same checks on every pull request:
+backend `ruff check` and `pytest`, frontend `oxlint`, `vitest`, and the
+production build (`tsc -b` + `vite build`).
 
 ## License
 

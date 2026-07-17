@@ -17,6 +17,7 @@ from app.api import (
     search,
     tags,
     templates,
+    timeline,
     worlds,
 )
 
@@ -38,6 +39,7 @@ api_router.include_router(search.router)
 api_router.include_router(relationship_types.router)
 api_router.include_router(relationships.router)
 api_router.include_router(graph.router)
+api_router.include_router(timeline.router)
 api_router.include_router(members.router)
 api_router.include_router(invitations.router)
 api_router.include_router(invitations.public_router)

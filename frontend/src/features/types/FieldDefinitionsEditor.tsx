@@ -37,8 +37,9 @@ export default function FieldDefinitionsEditor({
       {fields.isError && (
         <ErrorText>{errorDetail(fields.error, 'Could not load fields')}</ErrorText>
       )}
+      {fields.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
       {fields.isSuccess && fields.data.length === 0 && (
-        <p className="text-sm text-ink-faint">No custom fields yet.</p>
+        <p className="text-sm text-ink-muted">No custom fields yet.</p>
       )}
       <ul className="space-y-2">
         {(fields.data ?? []).map((f) => (
@@ -98,6 +99,7 @@ function FieldRow({
         <input
           type="checkbox"
           aria-label={`required ${field.label}`}
+          className="accent-primary"
           checked={required}
           onChange={(e) => setRequired(e.target.checked)}
         />
@@ -119,7 +121,7 @@ function FieldRow({
       <button
         type="button"
         aria-label={`delete ${field.label}`}
-        className="ml-auto text-ink-faint hover:text-danger"
+        className="ml-auto text-ink-muted hover:text-danger"
         onClick={onDelete}
       >
         Delete {field.label}
@@ -175,7 +177,7 @@ function NewFieldForm({
           <Label htmlFor={`new-field-type-${typeId}`}>Field type</Label>
           <select
             id={`new-field-type-${typeId}`}
-            className="rounded border border-hairline px-2 py-2 text-sm"
+            className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
             value={fieldType}
             onChange={(e) => setFieldType(e.target.value as FieldTypeName)}
           >
@@ -201,7 +203,7 @@ function NewFieldForm({
             <Label htmlFor={`new-field-target-${typeId}`}>Target type (optional)</Label>
             <select
               id={`new-field-target-${typeId}`}
-              className="rounded border border-hairline px-2 py-2 text-sm"
+              className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
               value={targetTypeId}
               onChange={(e) => setTargetTypeId(e.target.value)}
             >
@@ -225,6 +227,7 @@ function NewFieldForm({
         <label className="flex items-center gap-1 pb-2 text-xs text-ink-faint">
           <input
             type="checkbox"
+            className="accent-primary"
             checked={required}
             onChange={(e) => setRequired(e.target.checked)}
           />

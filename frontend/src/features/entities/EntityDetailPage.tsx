@@ -19,6 +19,7 @@ import BacklinksSection from '../wikilinks/BacklinksSection'
 import { useWorldRole } from '../worlds/useWorldRole'
 import EntityMediaSection from '../media/EntityMediaSection'
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
+import { fmtRange } from '../dates/dates'
 
 export default function EntityDetailPage() {
   const { worldId, entityId } = useParams()
@@ -91,6 +92,9 @@ export default function EntityDetailPage() {
             <div className="mt-1 flex items-center gap-2">
               {type && <Badge color={type.color}>{type.name}</Badge>}
             </div>
+            {fmtRange(entity.data) && (
+              <p className="mt-1 font-mono text-xs text-ink-muted">{fmtRange(entity.data)}</p>
+            )}
           </Selvage>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -104,24 +108,31 @@ export default function EntityDetailPage() {
                 disabled={duplicate.isPending}
                 onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
               >
-                Duplicate
+                {duplicate.isPending ? 'Duplicating…' : 'Duplicate'}
               </Button>
               <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
                 <Button variant="ghost">Edit</Button>
               </Link>
               <Button
                 variant="danger"
+                disabled={remove.isPending}
                 onClick={() => {
                   if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
                     remove.mutate({ path })
                 }}
               >
-                Delete
+                {remove.isPending ? 'Deleting…' : 'Delete'}
               </Button>
             </>
           )}
         </div>
       </div>
+      <ErrorText>
+        {(remove.isError ? errorDetail(remove.error, 'Could not delete this entity') : null) ??
+          (duplicate.isError
+            ? errorDetail(duplicate.error, 'Could not duplicate this entity')
+            : null)}
+      </ErrorText>
 
       <section data-slot="tags">
         {canEdit ? (

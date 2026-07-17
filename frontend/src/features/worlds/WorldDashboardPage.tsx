@@ -4,11 +4,6 @@ import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Card, ErrorText } from '../../components/ui'
 
-const LIVE_HINTS = [
-  { title: 'Relationships', hint: 'Connect entities from any entity page' },
-  { title: 'Graph', hint: 'Open an entity and press "View graph" to see its web' },
-]
-
 export default function WorldDashboardPage() {
   const { worldId } = useParams()
   const world = useQuery(getWorldOptions({ path: { world_id: worldId! } }))
@@ -58,14 +53,22 @@ export default function WorldDashboardPage() {
             </p>
           </Card>
         </Link>
-        {LIVE_HINTS.map((item) => (
-          <Link key={item.title} to={`/worlds/${worldId}/entities`}>
-            <Card className="h-full transition-colors hover:border-primary/50">
-              <h2 className="font-display font-medium text-ink">{item.title}</h2>
-              <p className="mt-1 text-xs text-ink-muted">{item.hint}</p>
-            </Card>
-          </Link>
-        ))}
+        <Link to={`/worlds/${worldId}/timeline`}>
+          <Card className="h-full transition-colors hover:border-primary/50">
+            <h2 className="font-display font-medium text-ink">Timeline</h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Dated events in order, from first year to last
+            </p>
+          </Card>
+        </Link>
+        <Link to={`/worlds/${worldId}/entities`}>
+          <Card className="h-full transition-colors hover:border-primary/50">
+            <h2 className="font-display font-medium text-ink">Relationships & graph</h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Connect entities from any entity page, then explore the web visually
+            </p>
+          </Card>
+        </Link>
       </section>
     </div>
   )

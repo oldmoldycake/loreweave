@@ -1,11 +1,7 @@
-export interface RelationshipDates {
-  sy: string
-  sm: string
-  sd: string
-  ey: string
-  em: string
-  ed: string
-}
+import DateRangeFields from '../dates/DateRangeFields'
+import type { DateRangeDraft } from '../dates/dates'
+
+export type RelationshipDates = DateRangeDraft
 
 /**
  * Shared date-range/note/weight/tags inputs used by both the add and edit
@@ -33,23 +29,9 @@ export default function RelationshipDetailFields({
   tags: string
   onTagsChange: (tags: string) => void
 }) {
-  const dateField = (key: keyof RelationshipDates, label: string) => (
-    <input
-      aria-label={label}
-      inputMode="numeric"
-      className="w-16 rounded border border-hairline px-1.5 py-0.5 text-xs"
-      value={dates[key]}
-      onChange={(e) => onDatesChange({ ...dates, [key]: e.target.value })}
-    />
-  )
-
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
-        from {dateField('sy', 'start year')} {dateField('sm', 'start month')}{' '}
-        {dateField('sd', 'start day')} to {dateField('ey', 'end year')}{' '}
-        {dateField('em', 'end month')} {dateField('ed', 'end day')}
-      </div>
+      <DateRangeFields dates={dates} onChange={onDatesChange} />
       <textarea
         aria-label="note"
         className="w-full rounded border border-hairline px-2 py-1 text-sm"
