@@ -109,4 +109,10 @@ describe('WorldSettingsPage', () => {
     expect(row).toHaveTextContent(/expired/)
     expect(row).toHaveAttribute('data-expired', 'true')
   })
+
+  it('mounts the calendars section', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    expect(await screen.findByText('Calendars')).toBeInTheDocument()
+  })
 })
