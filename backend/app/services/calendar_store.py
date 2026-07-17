@@ -9,9 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     Calendar,
     CalendarEra,
+    CalendarLeapRule,
     CalendarMonth,
     CalendarWeekday,
+    Entity,
+    Relationship,
 )
+from app.services import calendars as engine
 from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
 
 SIMPLE_RECKONING_NAME = "Simple Reckoning"
@@ -108,3 +112,220 @@ def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
     )
     db.add(cal)
     return cal
+
+
+class BreakingEditError(Exception):
+    """A calendar edit or activation would strand stored dates."""
+
+    def __init__(self, count: int) -> None:
+        self.count = count
+        super().__init__(str(count))
+
+
+def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
+    """Engine-form candidate from a wholesale CalendarPayload. Kept eras
+    carry their existing ids; new eras mint fresh ones (also used as the
+    inserted row ids so stored-date FKs line up)."""
+    return CalendarDef(
+        id=cal.id,
+        anchor_day_offset=payload.anchor_day_offset,
+        epoch_weekday=payload.epoch_weekday,
+        eras=tuple(
+            EraDef(
+                position=i, name=e.name, abbreviation=e.abbreviation,
+                year_count=e.year_count, counts_backward=e.counts_backward,
+                id=e.id or uuid.uuid4(),
+            )
+            for i, e in enumerate(payload.eras)
+        ),
+        months=tuple(
+            MonthDef(
+                position=i, name=m.name, day_count=m.day_count,
+                is_intercalary=m.is_intercalary,
+            )
+            for i, m in enumerate(payload.months)
+        ),
+        weekdays=tuple(payload.weekdays),
+        leap_rules=tuple(
+            LeapRuleDef(
+                every_n_years=r.every_n_years, month_position=r.month_index,
+                day_delta=r.day_delta,
+            )
+            for r in payload.leap_rules
+        ),
+    )
+
+
+async def count_invalid_dates(
+    db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef
+) -> int:
+    """How many stored date SIDES would be invalid under the candidate
+    definition (deleted era, out-of-range year, missing month, day past the
+    leap-adjusted month length). O(dated rows) — fine at world scale."""
+    count = 0
+    for model in (Entity, Relationship):
+        rows = await db.scalars(
+            select(model).where(
+                model.world_id == world_id,
+                (model.start_era_id.is_not(None))
+                | (model.end_era_id.is_not(None)),
+            )
+        )
+        for row in rows:
+            for side in ("start", "end"):
+                era_id = getattr(row, f"{side}_era_id")
+                if era_id is None:
+                    continue
+                month = getattr(row, f"{side}_month")
+                try:
+                    engine.validate_date(
+                        candidate,
+                        engine.era_position(candidate, era_id),
+                        getattr(row, f"{side}_year"),
+                        month - 1 if month is not None else None,
+                        getattr(row, f"{side}_day"),
+                    )
+                except engine.CalendarDateError:
+                    count += 1
+    return count
+
+
+async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
+    """Wholesale nested replace in one transaction (caller commits).
+
+    Eras are diffed by id and updated IN PLACE — naive delete-and-recreate
+    would trip the ON DELETE RESTRICT backstop on referenced eras even for
+    legal edits. Months/weekdays/rules are recreated (nothing references
+    them; stored dates address months by NUMBER). Raises CalendarDateError
+    (422) on a bad definition or unknown era id, BreakingEditError (409)
+    when editing the active calendar would strand stored dates.
+    """
+    existing_ids = {e.id for e in cal.eras}
+    for era in payload.eras:
+        if era.id is not None and era.id not in existing_ids:
+            raise engine.CalendarDateError("unknown era id")
+    candidate = build_candidate_def(cal, payload)
+    engine.validate_definition(candidate)
+    if cal.is_active:
+        invalid = await count_invalid_dates(db, cal.world_id, candidate)
+        if invalid:
+            raise BreakingEditError(invalid)
+
+    cal.name = payload.name
+    cal.description = payload.description
+    cal.anchor_day_offset = payload.anchor_day_offset
+    cal.epoch_weekday = payload.epoch_weekday
+
+    # Children out first: the (calendar_id, position) unique constraints are
+    # not deferred, so deletes must flush before replacement inserts, and
+    # kept eras park on offset positions before taking their final ones.
+    cal.leap_rules.clear()
+    cal.months.clear()
+    cal.weekdays.clear()
+    by_id = {e.id: e for e in cal.eras}
+    keep_ids = {spec.id for spec in candidate.eras}
+    for row in [e for e in cal.eras if e.id not in keep_ids]:
+        cal.eras.remove(row)  # delete-orphan; RESTRICT backstops references
+    for row in cal.eras:
+        row.position += 1000
+    await db.flush()
+
+    for spec in candidate.eras:
+        row = by_id.get(spec.id)
+        if row is None:
+            cal.eras.append(
+                CalendarEra(
+                    id=spec.id, position=spec.position, name=spec.name,
+                    abbreviation=spec.abbreviation, year_count=spec.year_count,
+                    counts_backward=spec.counts_backward,
+                )
+            )
+        else:
+            row.position = spec.position
+            row.name = spec.name
+            row.abbreviation = spec.abbreviation
+            row.year_count = spec.year_count
+            row.counts_backward = spec.counts_backward
+    month_rows = [
+        CalendarMonth(
+            position=i, name=m.name, day_count=m.day_count,
+            is_intercalary=m.is_intercalary,
+        )
+        for i, m in enumerate(payload.months)
+    ]
+    cal.months.extend(month_rows)
+    cal.weekdays.extend(
+        CalendarWeekday(position=i, name=n)
+        for i, n in enumerate(payload.weekdays)
+    )
+    await db.flush()
+    cal.leap_rules.extend(
+        CalendarLeapRule(
+            every_n_years=r.every_n_years,
+            month_id=month_rows[r.month_index].id,
+            day_delta=r.day_delta,
+        )
+        for r in payload.leap_rules
+    )
+    await db.flush()
+
+
+async def activate_with_conversion(
+    db: AsyncSession, world_id: uuid.UUID, target: Calendar
+) -> int:
+    """Switch the storage calendar, bulk-converting every stored date
+    through the shared day-axis in one transaction (caller commits).
+    Partial dates convert via their earliest moment and KEEP their
+    precision (a year-only date stays year-only). Returns the number of
+    converted date sides; raises BreakingEditError with the count of
+    unrepresentable dates (caller rolls back)."""
+    source = await get_active_calendar(db, world_id)
+    if source.id == target.id:
+        return 0
+    src, dst = load_def(source), load_def(target)
+    era_id_at = {e.position: e.id for e in dst.eras}
+    converted = 0
+    failures = 0
+    for model in (Entity, Relationship):
+        rows = await db.scalars(
+            select(model).where(
+                model.world_id == world_id,
+                (model.start_era_id.is_not(None))
+                | (model.end_era_id.is_not(None)),
+            )
+        )
+        for row in rows:
+            for side in ("start", "end"):
+                era_id = getattr(row, f"{side}_era_id")
+                if era_id is None:
+                    continue
+                month = getattr(row, f"{side}_month")
+                day = getattr(row, f"{side}_day")
+                world_day = engine.earliest_world_day(
+                    src,
+                    engine.era_position(src, era_id),
+                    getattr(row, f"{side}_year"),
+                    month - 1 if month is not None else None,
+                    day,
+                )
+                try:
+                    era_pos, new_year, new_month_pos, new_day = (
+                        engine.from_world_day(dst, world_day)
+                    )
+                except engine.CalendarDateError:
+                    failures += 1
+                    continue
+                setattr(row, f"{side}_era_id", era_id_at[era_pos])
+                setattr(row, f"{side}_year", new_year)
+                setattr(
+                    row, f"{side}_month",
+                    new_month_pos + 1 if month is not None else None,
+                )
+                setattr(row, f"{side}_day", new_day if day is not None else None)
+                converted += 1
+    if failures:
+        raise BreakingEditError(failures)
+    source.is_active = False
+    await db.flush()  # the partial unique index frees before target claims it
+    target.is_active = True
+    return converted
