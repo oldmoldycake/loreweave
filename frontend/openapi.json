@@ -2382,6 +2382,267 @@
         }
       }
     },
+    "/api/worlds/{world_id}/calendars": {
+      "get": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "List Calendars",
+        "description": "Full nested definitions, active first \u2014 feeds the frontend engine.",
+        "operationId": "list_calendars",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarOut"
+                  },
+                  "title": "Response List Calendars"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Create Calendar",
+        "operationId": "create_calendar",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/calendars/{calendar_id}": {
+      "patch": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Update Calendar",
+        "description": "Wholesale nested replace \u2014 no per-child CRUD. Breaking edits on the\nactive calendar are blocked with 409 + affected-date count.",
+        "operationId": "update_calendar",
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Calendar Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Delete Calendar",
+        "operationId": "delete_calendar",
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Calendar Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/calendars/{calendar_id}/activate": {
+      "post": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Activate Calendar",
+        "description": "Switch the storage calendar, converting every stored date through the\nworld-day axis in one transaction. 409 + count if any date has no\nrepresentation in the target.",
+        "operationId": "activate_calendar",
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Calendar Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivateOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/members": {
       "get": {
         "tags": [
@@ -3094,6 +3355,23 @@
   },
   "components": {
     "schemas": {
+      "ActivateOut": {
+        "properties": {
+          "calendar": {
+            "$ref": "#/components/schemas/CalendarOut"
+          },
+          "converted_dates": {
+            "type": "integer",
+            "title": "Converted Dates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar",
+          "converted_dates"
+        ],
+        "title": "ActivateOut"
+      },
       "AuthConfigOut": {
         "properties": {
           "password_auth": {
@@ -3294,6 +3572,143 @@
         ],
         "title": "Body_upload_entity_media"
       },
+      "CalendarOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "anchor_day_offset": {
+            "type": "integer",
+            "title": "Anchor Day Offset"
+          },
+          "epoch_weekday": {
+            "type": "integer",
+            "title": "Epoch Weekday"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "eras": {
+            "items": {
+              "$ref": "#/components/schemas/EraOut"
+            },
+            "type": "array",
+            "title": "Eras"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "weekdays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weekdays"
+          },
+          "leap_rules": {
+            "items": {
+              "$ref": "#/components/schemas/LeapRuleOut"
+            },
+            "type": "array",
+            "title": "Leap Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "anchor_day_offset",
+          "epoch_weekday",
+          "is_active",
+          "eras",
+          "months",
+          "weekdays",
+          "leap_rules"
+        ],
+        "title": "CalendarOut"
+      },
+      "CalendarPayload": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "anchor_day_offset": {
+            "type": "integer",
+            "title": "Anchor Day Offset",
+            "default": 0
+          },
+          "epoch_weekday": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Epoch Weekday",
+            "default": 0
+          },
+          "eras": {
+            "items": {
+              "$ref": "#/components/schemas/EraIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Eras"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Months"
+          },
+          "weekdays": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Weekdays"
+          },
+          "leap_rules": {
+            "items": {
+              "$ref": "#/components/schemas/LeapRuleIn"
+            },
+            "type": "array",
+            "title": "Leap Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "eras",
+          "months"
+        ],
+        "title": "CalendarPayload",
+        "description": "Full nested definition. POST creates from it; PATCH wholesale-replaces\nwith it (children diffed in place server-side). List order = position."
+      },
       "EntityCreate": {
         "properties": {
           "entity_type_id": {
@@ -3328,6 +3743,18 @@
             "type": "object",
             "title": "Custom Fields"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -3343,7 +3770,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -3356,7 +3782,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -3364,6 +3789,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -3380,7 +3817,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -3393,7 +3829,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -3502,6 +3937,18 @@
             "type": "object",
             "title": "Custom Fields"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -3534,6 +3981,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -3596,9 +4055,11 @@
           "body",
           "dev_notes",
           "custom_fields",
+          "start_era_id",
           "start_year",
           "start_month",
           "start_day",
+          "end_era_id",
           "end_year",
           "end_month",
           "end_day",
@@ -3827,6 +4288,18 @@
             ],
             "title": "Custom Fields"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -3842,7 +4315,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -3855,7 +4327,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -3863,6 +4334,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -3879,7 +4362,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -3892,7 +4374,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -3904,6 +4385,103 @@
         },
         "type": "object",
         "title": "EntityUpdate"
+      },
+      "EraIn": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "abbreviation": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Abbreviation"
+          },
+          "year_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Count"
+          },
+          "counts_backward": {
+            "type": "boolean",
+            "title": "Counts Backward",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "abbreviation"
+        ],
+        "title": "EraIn"
+      },
+      "EraOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "abbreviation": {
+            "type": "string",
+            "title": "Abbreviation"
+          },
+          "year_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Count"
+          },
+          "counts_backward": {
+            "type": "boolean",
+            "title": "Counts Backward"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "name",
+          "abbreviation",
+          "year_count",
+          "counts_backward"
+        ],
+        "title": "EraOut"
       },
       "FieldDefinitionCreate": {
         "properties": {
@@ -4347,6 +4925,54 @@
         ],
         "title": "InvitationPreview"
       },
+      "LeapRuleIn": {
+        "properties": {
+          "every_n_years": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Every N Years"
+          },
+          "month_index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Month Index"
+          },
+          "day_delta": {
+            "type": "integer",
+            "title": "Day Delta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "every_n_years",
+          "month_index",
+          "day_delta"
+        ],
+        "title": "LeapRuleIn"
+      },
+      "LeapRuleOut": {
+        "properties": {
+          "every_n_years": {
+            "type": "integer",
+            "title": "Every N Years"
+          },
+          "month_index": {
+            "type": "integer",
+            "title": "Month Index"
+          },
+          "day_delta": {
+            "type": "integer",
+            "title": "Day Delta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "every_n_years",
+          "month_index",
+          "day_delta"
+        ],
+        "title": "LeapRuleOut"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -4508,6 +5134,66 @@
         ],
         "title": "MemberRoleUpdate"
       },
+      "MonthIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "day_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Day Count"
+          },
+          "is_intercalary": {
+            "type": "boolean",
+            "title": "Is Intercalary",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "day_count"
+        ],
+        "title": "MonthIn"
+      },
+      "MonthOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          },
+          "is_intercalary": {
+            "type": "boolean",
+            "title": "Is Intercalary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "name",
+          "day_count",
+          "is_intercalary"
+        ],
+        "title": "MonthOut"
+      },
       "OidcConfigOut": {
         "properties": {
           "enabled": {
@@ -4571,6 +5257,18 @@
             "format": "uuid",
             "title": "Target Entity Id"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -4586,7 +5284,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -4599,7 +5296,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -4607,6 +5303,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -4623,7 +5331,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -4636,7 +5343,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -4727,6 +5433,18 @@
           "target": {
             "$ref": "#/components/schemas/EntityRef"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -4759,6 +5477,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -4832,9 +5562,11 @@
           "relationship_type_id",
           "source",
           "target",
+          "start_era_id",
           "start_year",
           "start_month",
           "start_day",
+          "end_era_id",
           "end_year",
           "end_month",
           "end_day",
@@ -4962,6 +5694,18 @@
       },
       "RelationshipUpdate": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -4977,7 +5721,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -4990,7 +5733,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -4998,6 +5740,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -5014,7 +5768,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 12.0,
                 "minimum": 1.0
               },
               {
@@ -5027,7 +5780,6 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
                 "minimum": 1.0
               },
               {
@@ -5233,6 +5985,18 @@
             "type": "string",
             "title": "Summary"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -5265,6 +6029,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -5307,9 +6083,11 @@
           "slug",
           "entity_type_id",
           "summary",
+          "start_era_id",
           "start_year",
           "start_month",
           "start_day",
+          "end_era_id",
           "end_year",
           "end_month",
           "end_day"
@@ -5370,6 +6148,18 @@
             "type": "string",
             "title": "Note"
           },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
           "start_year": {
             "anyOf": [
               {
@@ -5402,6 +6192,18 @@
               }
             ],
             "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
           },
           "end_year": {
             "anyOf": [
@@ -5445,9 +6247,11 @@
           "source",
           "target",
           "note",
+          "start_era_id",
           "start_year",
           "start_month",
           "start_day",
+          "end_era_id",
           "end_year",
           "end_month",
           "end_day"
