@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import {
+  getTimelineQueryKey,
+  listEntitiesQueryKey,
+  listRelationshipsQueryKey,
+} from '../../api/generated/@tanstack/react-query.gen'
 import CalendarsSection from './CalendarsSection'
 
 const SIMPLE = {
@@ -55,6 +62,23 @@ afterEach(() => vi.unstubAllGlobals())
 const renderSection = (isOwner = true) =>
   renderWithProviders(<CalendarsSection worldId="w1" isOwner={isOwner} />)
 
+// Activation rewrites every stored entity/relationship date server-side, so
+// the invalidation assertion needs a QueryClient the test can inspect —
+// renderWithProviders() keeps its client private, so build one locally.
+function renderSectionWithClient(isOwner = true) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <CalendarsSection worldId="w1" isOwner={isOwner} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return queryClient
+}
+
 describe('CalendarsSection', () => {
   it('lists calendars with the active badge; hides management from non-owners', async () => {
     vi.stubGlobal('fetch', stubApi())
@@ -72,6 +96,26 @@ describe('CalendarsSection', () => {
       await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
     )
     expect(await screen.findByText(/12 dates converted/i)).toBeInTheDocument()
+  })
+
+  it('invalidates entities, relationships and timeline caches on activate — the conversion rewrites every stored date', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const queryClient = renderSectionWithClient()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    await userEvent.click(
+      await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
+    )
+    await screen.findByText(/12 dates converted/i)
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: listEntitiesQueryKey({ path: { world_id: 'w1' } }),
+    })
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: listRelationshipsQueryKey({ path: { world_id: 'w1' } }),
+    })
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: getTimelineQueryKey({ path: { world_id: 'w1' } }),
+    })
   })
 
   it('surfaces the 409 count verbatim as actionable copy', async () => {

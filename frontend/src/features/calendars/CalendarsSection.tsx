@@ -4,7 +4,10 @@ import {
   activateCalendarMutation,
   createCalendarMutation,
   deleteCalendarMutation,
+  getTimelineQueryKey,
   listCalendarsQueryKey,
+  listEntitiesQueryKey,
+  listRelationshipsQueryKey,
   updateCalendarMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { CalendarOut } from '../../api/generated/types.gen'
@@ -53,6 +56,17 @@ export default function CalendarsSection({
     onSuccess: (out) => {
       setNotice(`Calendar activated — ${out.converted_dates} dates converted.`)
       invalidate()
+      // activate_with_conversion rewrites every stored entity/relationship
+      // date server-side, so mounted consumers of those need a refetch too.
+      queryClient.invalidateQueries({
+        queryKey: listEntitiesQueryKey({ path: { world_id: worldId } }),
+      })
+      queryClient.invalidateQueries({
+        queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
+      })
+      queryClient.invalidateQueries({
+        queryKey: getTimelineQueryKey({ path: { world_id: worldId } }),
+      })
     },
   })
 
