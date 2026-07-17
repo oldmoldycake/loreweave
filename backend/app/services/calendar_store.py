@@ -25,11 +25,32 @@ SIMPLE_WEEKDAYS = (
 )
 
 
+def _leap_rule_sort_key(r, pos_by_month_id: dict) -> tuple:
+    """Canonical order for leap rules — mirrors app/api/calendars.py's
+    calendar_out(). CalendarLeapRule has no position column and its
+    relationship orders by (random) UUID id, so a fresh load can return
+    rules in a different order than they were written in. Sort by semantic
+    content (month position, every_n_years, day_delta) with the row id only
+    as a final tiebreaker, so CalendarDef.leap_rules order always matches
+    what the API serializes — order doesn't affect the engine math (rules
+    sum), but a stable order matters for the TS twin's fixtures/diffing."""
+    return (
+        pos_by_month_id[r.month_id],
+        r.every_n_years,
+        r.day_delta,
+        str(r.id),
+    )
+
+
 def load_def(cal: Calendar) -> CalendarDef:
     """Snapshot an ORM calendar (children selectin-loaded) into the frozen
     engine form. Positions come from the rows; children are position-ordered
-    by their relationships."""
+    by their relationships (leap rules by the canonical semantic sort —
+    see _leap_rule_sort_key)."""
     pos_by_month_id = {m.id: m.position for m in cal.months}
+    leap_rules = sorted(
+        cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id)
+    )
     return CalendarDef(
         id=cal.id,
         anchor_day_offset=cal.anchor_day_offset,
@@ -56,7 +77,7 @@ def load_def(cal: Calendar) -> CalendarDef:
                 month_position=pos_by_month_id[r.month_id],
                 day_delta=r.day_delta,
             )
-            for r in cal.leap_rules
+            for r in leap_rules
         ),
     )
 
