@@ -1,88 +1,75 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineEntityItem, TimelineRelationshipItem } from '../../api/generated/types.gen'
-import { eraLabel, groupByEra, mergeItems } from './timelineGroups'
+import type { CalendarDef } from '../calendars/engine'
+import type { TimelineEntityItem } from '../../api/generated/types.gen'
+import { groupByEra, mergeItems, sortKey, UNDATED_LABEL, type Zoom } from './timelineGroups'
 
-const entity = (name: string, y: number | null, m: number | null = null, d: number | null = null): TimelineEntityItem => ({
-  id: `e-${name}`, name, slug: name.toLowerCase(), entity_type_id: 't-event', summary: '',
-  start_year: y, start_month: m, start_day: d,
-  end_year: null, end_month: null, end_day: null,
-  start_era_id: null, end_era_id: null,
-})
+const SIMPLE: CalendarDef = {
+  anchor_day_offset: 0,
+  epoch_weekday: 0,
+  eras: [
+    { id: 'be', position: 0, name: 'Before Epoch', abbreviation: 'BE',
+      year_count: null, counts_backward: true },
+    { id: 'ce', position: 1, name: 'Common Epoch', abbreviation: 'CE',
+      year_count: null, counts_backward: false },
+  ],
+  months: Array.from({ length: 12 }, (_, i) => ({
+    position: i, name: `Month ${i + 1}`, day_count: 31, is_intercalary: false,
+  })),
+  weekdays: ['Firstday', 'Secondday', 'Thirdday', 'Fourthday', 'Fifthday',
+             'Sixthday', 'Seventhday'],
+  leap_rules: [],
+}
 
-const rel = (label: string, y: number, m: number | null = null): TimelineRelationshipItem => ({
-  id: `r-${label}`, type_key: label, label,
-  source: { id: 's1', name: 'A', slug: 'a', entity_type_id: 't-person' },
-  target: { id: 's2', name: 'B', slug: 'b', entity_type_id: 't-person' },
-  note: '', start_year: y, start_month: m, start_day: null,
-  end_year: null, end_month: null, end_day: null,
-  start_era_id: null, end_era_id: null,
-})
+let seq = 0
+function entity(
+  era: string | null, y: number | null, m: number | null = null,
+  d: number | null = null, name = `E${++seq}`,
+): TimelineEntityItem {
+  return {
+    id: `id-${seq}`, name, slug: name.toLowerCase(), entity_type_id: 't1',
+    summary: '', start_era_id: era, start_year: y, start_month: m, start_day: d,
+    end_era_id: null, end_year: null, end_month: null, end_day: null,
+  }
+}
 
-describe('eraLabel', () => {
-  it('century / decade / year labels, negative-year safe', () => {
-    expect(eraLabel(521, 'century')).toBe('500–599')
-    expect(eraLabel(521, 'decade')).toBe('520s')
-    expect(eraLabel(521, 'year')).toBe('Year 521')
-    expect(eraLabel(0, 'century')).toBe('0–99')
-    expect(eraLabel(-42, 'century')).toBe('-100–-1')
-    expect(eraLabel(-42, 'decade')).toBe('-50s')
-  })
-})
-
-describe('mergeItems', () => {
-  it('interleaves relationships between entities by (year, month, day)', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Siege', 521, 4)],
-      [rel('married to', 517), rel('crowned', 521, 12)],
-    )
-    expect(
-      merged.map((i) => (i.kind === 'entity' ? i.entity.name : i.rel.label)),
-    ).toEqual(['Sundering', 'married to', 'Siege', 'crowned'])
-  })
-
-  it('month-less items precede month 1 within a year (matches backend seam)', () => {
-    const merged = mergeItems([entity('Bare', 521), entity('January', 521, 1)], [])
-    expect(merged.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Bare', 'January',
-    ])
-  })
-
-  it('null-year items sort after every dated item (matches backend nulls-last contract)', () => {
-    const merged = mergeItems(
-      [entity('Undated', null), entity('Coronation', 521), entity('Gullwing', 538)],
-      [],
-    )
-    expect(merged.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Coronation', 'Gullwing', 'Undated',
-    ])
+describe('sortKey / mergeItems', () => {
+  it('orders backward-era years, the era boundary, partials and undated', () => {
+    const undated = entity(null, null)
+    const be5 = entity('be', 5)
+    const be1 = entity('be', 1, 12, 31)
+    const ce1 = entity('ce', 1, 1, 1)
+    const ce1YearOnly = entity('ce', 1)
+    const items = mergeItems([undated, ce1, be5, ce1YearOnly, be1], [], SIMPLE)
+    expect(items.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
+      be5.name, be1.name, ce1YearOnly.name, ce1.name, undated.name,
+    ]) // year-only CE 1 precedes CE 1-1-1: earliest-moment tie, less specific first
+    expect(sortKey({ kind: 'entity', entity: undated }, SIMPLE)).toEqual([1, 0, 0, 0])
   })
 })
 
 describe('groupByEra', () => {
-  it('buckets consecutive items under era headers', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Coronation', 521), entity('Siege', 521, 4), entity('Gullwing', 538)],
-      [],
-    )
-    expect(groupByEra(merged, 'century').map((g) => [g.label, g.items.length])).toEqual([
-      ['0–99', 1],
-      ['500–599', 3],
-    ])
-    expect(groupByEra(merged, 'decade').map((g) => g.label)).toEqual(['0s', '520s', '530s'])
-    expect(groupByEra(merged, 'year').map((g) => g.label)).toEqual([
-      'Year 0', 'Year 521', 'Year 538',
-    ])
+  const items = mergeItems(
+    [
+      entity('be', 3, null, null, 'Deep'),
+      entity('ce', 512, 4, null, 'Founding'),
+      entity('ce', 517, null, null, 'Feast'),
+      entity('ce', 521, 4, 12, 'Siege'),
+      entity(null, null, null, null, 'Someday'),
+    ],
+    [], SIMPLE,
+  )
+  const labels = (zoom: Zoom) => groupByEra(items, zoom, SIMPLE).map((g) => g.label)
+
+  it('era zoom uses full era names', () => {
+    expect(labels('era')).toEqual(['Before Epoch', 'Common Epoch', UNDATED_LABEL])
   })
 
-  it('null-year items land in a final Undated group, ordered last', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Coronation', 521), entity('Undated', null)],
-      [],
-    )
-    const groups = groupByEra(merged, 'century')
-    expect(groups.map((g) => g.label)).toEqual(['0–99', '500–599', 'Undated'])
-    expect(groups[groups.length - 1].items.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Undated',
-    ])
+  it('century and decade zoom use era-qualified spans', () => {
+    expect(labels('century')).toEqual(['BE 0s', 'CE 500s', UNDATED_LABEL])
+    expect(labels('decade')).toEqual(['BE 0s', 'CE 510s', 'CE 520s', UNDATED_LABEL])
+  })
+
+  it('year zoom uses era-qualified years', () => {
+    expect(labels('year')).toEqual(['BE 3', 'CE 512', 'CE 517', 'CE 521', UNDATED_LABEL])
   })
 })
