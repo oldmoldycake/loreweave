@@ -1,0 +1,170 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.deps import DbSession, WorldContext, require_world_access
+from app.models import Calendar
+from app.schemas.calendar import (
+    ActivateOut,
+    CalendarOut,
+    CalendarPayload,
+    EraOut,
+    LeapRuleOut,
+    MonthOut,
+)
+from app.services import calendar_store
+from app.services.calendars import CalendarDateError
+
+router = APIRouter(prefix="/worlds/{world_id}/calendars", tags=["calendars"])
+
+Viewer = Annotated[WorldContext, Depends(require_world_access())]
+Owner = Annotated[WorldContext, Depends(require_world_access("owner"))]
+
+
+def calendar_out(cal: Calendar) -> CalendarOut:
+    pos_by_month_id = {m.id: m.position for m in cal.months}
+    return CalendarOut(
+        id=cal.id,
+        name=cal.name,
+        description=cal.description,
+        anchor_day_offset=cal.anchor_day_offset,
+        epoch_weekday=cal.epoch_weekday,
+        is_active=cal.is_active,
+        eras=[EraOut.model_validate(e) for e in cal.eras],
+        months=[MonthOut.model_validate(m) for m in cal.months],
+        weekdays=[w.name for w in cal.weekdays],
+        leap_rules=[
+            LeapRuleOut(
+                every_n_years=r.every_n_years,
+                month_index=pos_by_month_id[r.month_id],
+                day_delta=r.day_delta,
+            )
+            for r in cal.leap_rules
+        ],
+    )
+
+
+async def _calendar_in_world(
+    db: DbSession, world_id: uuid.UUID, calendar_id: uuid.UUID
+) -> Calendar:
+    cal = await db.scalar(
+        select(Calendar).where(
+            Calendar.id == calendar_id, Calendar.world_id == world_id
+        )
+    )
+    if cal is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Calendar not found")
+    return cal
+
+
+@router.get("")
+async def list_calendars(ctx: Viewer, db: DbSession) -> list[CalendarOut]:
+    """Full nested definitions, active first — feeds the frontend engine."""
+    cals = await db.scalars(
+        select(Calendar)
+        .where(Calendar.world_id == ctx.world.id)
+        .order_by(Calendar.is_active.desc(), Calendar.name, Calendar.id)
+    )
+    return [calendar_out(c) for c in cals]
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_calendar(
+    payload: CalendarPayload, ctx: Owner, db: DbSession
+) -> CalendarOut:
+    # Seed empty relationship collections: this object is constructed, not
+    # queried, so the `lazy="selectin"` eager strategy never gets a chance
+    # to attach — an untouched collection on a freshly-flushed (persistent)
+    # object would otherwise fall back to an implicit lazy load, which the
+    # async driver can't run outside a greenlet.
+    cal = Calendar(
+        world_id=ctx.world.id, name=payload.name, is_active=False,
+        eras=[], months=[], weekdays=[], leap_rules=[],
+    )
+    db.add(cal)
+    await db.flush()
+    try:
+        await calendar_store.replace_definition(db, cal, payload)
+    except CalendarDateError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
+        ) from None
+    await db.commit()
+    # No db.refresh: expire_on_commit=False keeps cal's relationships as we
+    # left them, already fully hydrated (flush assigns ids to new children
+    # eagerly). A refresh would re-SELECT leap_rules ordered by their random
+    # id (the model has no position column for them), scrambling the
+    # payload order we just wrote.
+    return calendar_out(cal)
+
+
+@router.patch("/{calendar_id}")
+async def update_calendar(
+    calendar_id: uuid.UUID, payload: CalendarPayload, ctx: Owner, db: DbSession
+) -> CalendarOut:
+    """Wholesale nested replace — no per-child CRUD. Breaking edits on the
+    active calendar are blocked with 409 + affected-date count."""
+    cal = await _calendar_in_world(db, ctx.world.id, calendar_id)
+    try:
+        await calendar_store.replace_definition(db, cal, payload)
+        await db.commit()
+    except calendar_store.BreakingEditError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{exc.count} stored dates would become invalid — fix them first",
+        ) from None
+    except CalendarDateError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
+        ) from None
+    except IntegrityError:  # RESTRICT backstop — should be pre-empted above
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Calendar edit conflicts with stored dates"
+        ) from None
+    # See create_calendar: no refresh needed (and a refresh would reorder
+    # leap_rules randomly).
+    return calendar_out(cal)
+
+
+@router.delete("/{calendar_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_calendar(
+    calendar_id: uuid.UUID, ctx: Owner, db: DbSession
+) -> None:
+    cal = await _calendar_in_world(db, ctx.world.id, calendar_id)
+    if cal.is_active:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Cannot delete the active calendar"
+        )
+    await db.delete(cal)  # anchored extras hold no date references
+    await db.commit()
+
+
+@router.post("/{calendar_id}/activate")
+async def activate_calendar(
+    calendar_id: uuid.UUID, ctx: Owner, db: DbSession
+) -> ActivateOut:
+    """Switch the storage calendar, converting every stored date through the
+    world-day axis in one transaction. 409 + count if any date has no
+    representation in the target."""
+    cal = await _calendar_in_world(db, ctx.world.id, calendar_id)
+    try:
+        converted = await calendar_store.activate_with_conversion(
+            db, ctx.world.id, cal
+        )
+        await db.commit()
+    except calendar_store.BreakingEditError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{exc.count} stored dates cannot be represented in this calendar",
+        ) from None
+    # cal is `target`; activate_with_conversion flips is_active on it
+    # directly, so it's already current — no refresh needed.
+    return ActivateOut(calendar=calendar_out(cal), converted_dates=converted)
