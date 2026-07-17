@@ -21,6 +21,8 @@ import {
 } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
 import { dateDraftToPatch } from '../dates/dates'
+import type { CalendarDef } from '../calendars/engine'
+import { useActiveCalendar } from '../calendars/useCalendars'
 
 export default function RelationshipsSection({
   worldId,
@@ -34,6 +36,7 @@ export default function RelationshipsSection({
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const { calendar } = useActiveCalendar(worldId)
 
   const rels = useQuery(
     listRelationshipsOptions({
@@ -100,7 +103,7 @@ export default function RelationshipsSection({
           <ul className="space-y-1">
             {items.map((rel) => {
               const other = otherEnd(rel, entityId)
-              const range = fmtDateRange(rel)
+              const range = fmtDateRange(rel, calendar)
               return (
                 <li
                   key={rel.id}
@@ -161,6 +164,7 @@ export default function RelationshipsSection({
                     <EditRelationshipForm
                       worldId={worldId}
                       rel={rel}
+                      calendar={calendar}
                       onDone={() => setEditingId(null)}
                     />
                   )}
@@ -186,10 +190,12 @@ export default function RelationshipsSection({
 function EditRelationshipForm({
   worldId,
   rel,
+  calendar,
   onDone,
 }: {
   worldId: string
   rel: RelationshipOut
+  calendar: CalendarDef | null
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
@@ -197,9 +203,11 @@ function EditRelationshipForm({
   const [weight, setWeight] = useState(rel.weight == null ? '' : String(rel.weight))
   const [tags, setTags] = useState(rel.tags.map((t) => t.name).join(', '))
   const [dates, setDates] = useState({
+    se: rel.start_era_id ?? '',
     sy: rel.start_year == null ? '' : String(rel.start_year),
     sm: rel.start_month == null ? '' : String(rel.start_month),
     sd: rel.start_day == null ? '' : String(rel.start_day),
+    ee: rel.end_era_id ?? '',
     ey: rel.end_year == null ? '' : String(rel.end_year),
     em: rel.end_month == null ? '' : String(rel.end_month),
     ed: rel.end_day == null ? '' : String(rel.end_day),
@@ -247,6 +255,7 @@ function EditRelationshipForm({
         onWeightChange={setWeight}
         tags={tags}
         onTagsChange={setTags}
+        calendar={calendar}
       />
       <div className="flex items-center gap-2">
         <Button onClick={save} disabled={update.isPending}>

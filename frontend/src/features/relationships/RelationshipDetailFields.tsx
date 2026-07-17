@@ -1,3 +1,4 @@
+import type { CalendarDef } from '../calendars/engine'
 import DateRangeFields from '../dates/DateRangeFields'
 import type { DateRangeDraft } from '../dates/dates'
 
@@ -18,6 +19,7 @@ export default function RelationshipDetailFields({
   onWeightChange,
   tags,
   onTagsChange,
+  calendar,
 }: {
   dates: RelationshipDates
   onDatesChange: (dates: RelationshipDates) => void
@@ -28,10 +30,11 @@ export default function RelationshipDetailFields({
   onWeightChange: (weight: string) => void
   tags: string
   onTagsChange: (tags: string) => void
+  calendar: CalendarDef | null
 }) {
   return (
     <>
-      <DateRangeFields dates={dates} onChange={onDatesChange} />
+      <DateRangeFields dates={dates} onChange={onDatesChange} calendar={calendar} />
       <textarea
         aria-label="note"
         className="w-full rounded border border-hairline px-2 py-1 text-sm"
