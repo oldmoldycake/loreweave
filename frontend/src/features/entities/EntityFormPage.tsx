@@ -32,11 +32,13 @@ import {
   datesAreValid,
   EMPTY_DATES,
 } from '../dates/dates'
+import { useActiveCalendar } from '../calendars/useCalendars'
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { calendar } = useActiveCalendar(worldId)
 
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const existing = useQuery({
@@ -189,7 +191,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           </div>
           <div>
             <Label>In-world dates</Label>
-            <DateRangeFields dates={dates} onChange={setDates} />
+            <DateRangeFields dates={dates} onChange={setDates} calendar={calendar} />
             <p className="mt-1 text-xs text-ink-faint">
               Year, month, day — leave blank for unknown. Dated entities appear on the timeline.
             </p>
