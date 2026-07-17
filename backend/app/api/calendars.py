@@ -46,6 +46,17 @@ def calendar_out(cal: Calendar) -> CalendarOut:
     leap_rules = sorted(
         cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id)
     )
+    # eras/months/weekdays are indexed by ARRAY POSITION by both engines, but
+    # replace_definition() mutates cal.eras/months in place — a kept row's
+    # position in the Python list order does not necessarily track its
+    # `.position` column after a diff (e.g. a new era inserted at position 0
+    # gets appended, so it lands LAST in list order). Sort explicitly here
+    # rather than relying on in-memory list order; a fresh DB load already
+    # comes back position-ordered (relationship order_by), so this is a
+    # no-op there and only matters right after a wholesale replace.
+    eras = sorted(cal.eras, key=lambda e: e.position)
+    months = sorted(cal.months, key=lambda m: m.position)
+    weekdays = sorted(cal.weekdays, key=lambda w: w.position)
     return CalendarOut(
         id=cal.id,
         name=cal.name,
@@ -53,9 +64,9 @@ def calendar_out(cal: Calendar) -> CalendarOut:
         anchor_day_offset=cal.anchor_day_offset,
         epoch_weekday=cal.epoch_weekday,
         is_active=cal.is_active,
-        eras=[EraOut.model_validate(e) for e in cal.eras],
-        months=[MonthOut.model_validate(m) for m in cal.months],
-        weekdays=[w.name for w in cal.weekdays],
+        eras=[EraOut.model_validate(e) for e in eras],
+        months=[MonthOut.model_validate(m) for m in months],
+        weekdays=[w.name for w in weekdays],
         leap_rules=[
             LeapRuleOut(
                 every_n_years=r.every_n_years,
