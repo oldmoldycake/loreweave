@@ -6,6 +6,7 @@ const entity = (name: string, y: number | null, m: number | null = null, d: numb
   id: `e-${name}`, name, slug: name.toLowerCase(), entity_type_id: 't-event', summary: '',
   start_year: y, start_month: m, start_day: d,
   end_year: null, end_month: null, end_day: null,
+  start_era_id: null, end_era_id: null,
 })
 
 const rel = (label: string, y: number, m: number | null = null): TimelineRelationshipItem => ({
@@ -14,6 +15,7 @@ const rel = (label: string, y: number, m: number | null = null): TimelineRelatio
   target: { id: 's2', name: 'B', slug: 'b', entity_type_id: 't-person' },
   note: '', start_year: y, start_month: m, start_day: null,
   end_year: null, end_month: null, end_day: null,
+  start_era_id: null, end_era_id: null,
 })
 
 describe('eraLabel', () => {

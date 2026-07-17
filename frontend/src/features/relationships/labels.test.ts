@@ -19,6 +19,7 @@ const rel = (source: string, target: string, typeId: string): RelationshipOut =>
   target: { id: target, name: target, slug: target, entity_type_id: 't' },
   start_year: null, start_month: null, start_day: null,
   end_year: null, end_month: null, end_day: null,
+  start_era_id: null, end_era_id: null,
   note: '', weight: null, tags: [],
   created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
 })
