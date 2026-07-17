@@ -62,21 +62,44 @@ function groupLabel(
   return `${era.abbreviation} ${start}s`
 }
 
+/** Group IDENTITY (not the rendered label — see groupLabel). Two eras can
+ * legally share a name/abbreviation (no uniqueness constraint in the data
+ * model), so merging on the label string would silently fuse groups across
+ * a real era boundary. `bucket` is the zoom-relative span start (null at
+ * 'era' zoom, where the era alone is the group). */
+type GroupKey =
+  | { undated: true }
+  | { undated: false; era: string; bucket: number | null }
+
+function groupKeyOf(nullsLast: number, eraId: string | null, year: number, zoom: Zoom): GroupKey {
+  if (nullsLast) return { undated: true }
+  if (zoom === 'era') return { undated: false, era: eraId!, bucket: null }
+  if (zoom === 'year') return { undated: false, era: eraId!, bucket: year }
+  const span = zoom === 'century' ? 100 : 10
+  return { undated: false, era: eraId!, bucket: Math.floor(year / span) * span }
+}
+
+function sameGroup(a: GroupKey, b: GroupKey): boolean {
+  if (a.undated || b.undated) return a.undated === b.undated
+  return a.era === b.era && a.bucket === b.bucket
+}
+
 export function groupByEra(
   items: TimelineItem[],
   zoom: Zoom,
   cal: CalendarDef,
 ): { label: string; items: TimelineItem[] }[] {
-  const groups: { label: string; items: TimelineItem[] }[] = []
+  const groups: { label: string; items: TimelineItem[]; key: GroupKey }[] = []
   for (const item of items) {
     const d = datedOf(item)
     const [nullsLast] = sortKey(item, cal)
     const label = nullsLast
       ? UNDATED_LABEL
       : groupLabel(cal, d.start_era_id, d.start_year!, zoom)
+    const key = groupKeyOf(nullsLast, d.start_era_id ?? null, d.start_year ?? 0, zoom)
     const last = groups[groups.length - 1]
-    if (last && last.label === label) last.items.push(item)
-    else groups.push({ label, items: [item] })
+    if (last && sameGroup(last.key, key)) last.items.push(item)
+    else groups.push({ label, items: [item], key })
   }
-  return groups
+  return groups.map(({ label, items }) => ({ label, items }))
 }
