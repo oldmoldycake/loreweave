@@ -159,6 +159,13 @@ The Ingress is cert-manager friendly: add the issuer annotation to
 `ingress.annotations` and cert-manager populates `ingress.tls.secretName`
 for you.
 
+`config.cookieSecure` defaults to `"true"`, which marks the session cookie
+`Secure` — browsers then refuse to send it back over plain HTTP. If you set
+`ingress.tls.enabled=false` (or disable the Ingress entirely and serve over
+HTTP), also set `config.cookieSecure=false` or logins will silently fail
+with no visible error; the installed chart's NOTES print a warning when
+this combination is detected.
+
 ```bash
 --set ingress.annotations."cert-manager\.io/cluster-issuer"=letsencrypt-prod
 ```
