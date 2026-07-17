@@ -24,8 +24,28 @@ Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Owner = Annotated[WorldContext, Depends(require_world_access("owner"))]
 
 
+def _leap_rule_sort_key(r, pos_by_month_id: dict) -> tuple:
+    """Canonical order for leap rules at the serialization boundary.
+
+    CalendarLeapRule has no position column and its relationship orders by
+    (random) UUID id, so a fresh DB load can return rules in a different
+    order than the in-memory object right after create/PATCH. Sort by
+    semantic content — the rule's month position, then every_n_years, then
+    day_delta — with the row id only as a final, otherwise-meaningless
+    tiebreaker so the sort is always total."""
+    return (
+        pos_by_month_id[r.month_id],
+        r.every_n_years,
+        r.day_delta,
+        str(r.id),
+    )
+
+
 def calendar_out(cal: Calendar) -> CalendarOut:
     pos_by_month_id = {m.id: m.position for m in cal.months}
+    leap_rules = sorted(
+        cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id)
+    )
     return CalendarOut(
         id=cal.id,
         name=cal.name,
@@ -42,7 +62,7 @@ def calendar_out(cal: Calendar) -> CalendarOut:
                 month_index=pos_by_month_id[r.month_id],
                 day_delta=r.day_delta,
             )
-            for r in cal.leap_rules
+            for r in leap_rules
         ],
     )
 
@@ -97,8 +117,9 @@ async def create_calendar(
     # No db.refresh: expire_on_commit=False keeps cal's relationships as we
     # left them, already fully hydrated (flush assigns ids to new children
     # eagerly). A refresh would re-SELECT leap_rules ordered by their random
-    # id (the model has no position column for them), scrambling the
-    # payload order we just wrote.
+    # id (the model has no position column for them) — harmless now that
+    # calendar_out() canonicalizes leap-rule order itself, but skipping the
+    # refresh still saves the round trip.
     return calendar_out(cal)
 
 

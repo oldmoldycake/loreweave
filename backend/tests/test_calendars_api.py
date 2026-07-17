@@ -283,6 +283,39 @@ async def test_activate_converts_all_dates(client, world, active_eras):
     assert resp.json()["converted_dates"] == 0
 
 
+async def test_leap_rules_stable_order_across_reload(client, world):
+    """Regression: CalendarLeapRule has no position column and its
+    relationship orders by (random) UUID id, so a fresh DB load — like
+    list_calendars — can return rules in a different order than the create
+    response, which serializes the in-memory (payload-order) object. Uses a
+    Gregorian-style 4/100/400 leap rule set on the same month (matching
+    every_n_years/day_delta pairs would make an accidental order-preserving
+    id sort more likely to slip past this check). Repeats the create+GET
+    cycle 5x with fresh calendar names so UUID-order luck is vanishingly
+    unlikely to make every run pass by accident."""
+    for i in range(5):
+        payload = _tally_payload()
+        payload["name"] = f"Gregorian Test {i}"
+        payload["leap_rules"] = [
+            {"every_n_years": 4, "month_index": 0, "day_delta": 1},
+            {"every_n_years": 100, "month_index": 0, "day_delta": -1},
+            {"every_n_years": 400, "month_index": 0, "day_delta": 1},
+        ]
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/calendars", json=payload
+        )
+        assert resp.status_code == 201, resp.text
+        created = resp.json()
+
+        cals = await _get_calendars(client, world["id"])
+        fetched = next(c for c in cals if c["id"] == created["id"])
+
+        assert fetched["leap_rules"] == created["leap_rules"], (
+            f"iteration {i}: GET returned {fetched['leap_rules']}, "
+            f"create response was {created['leap_rules']}"
+        )
+
+
 async def test_activate_unrepresentable_409(client, world, active_eras):
     eras = await active_eras(world["id"])
     await _event(
