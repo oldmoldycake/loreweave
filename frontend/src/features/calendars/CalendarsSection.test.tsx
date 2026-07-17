@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import CalendarsSection from './CalendarsSection'
+
+const SIMPLE = {
+  id: 'c1', name: 'Simple Reckoning', description: '', anchor_day_offset: 0,
+  epoch_weekday: 0, is_active: true,
+  eras: [
+    { id: 'e0', position: 0, name: 'Before Epoch', abbreviation: 'BE',
+      year_count: null, counts_backward: true },
+    { id: 'e1', position: 1, name: 'Common Epoch', abbreviation: 'CE',
+      year_count: null, counts_backward: false },
+  ],
+  months: Array.from({ length: 12 }, (_, i) => ({
+    id: `m${i}`, position: i, name: `Month ${i + 1}`, day_count: 31,
+    is_intercalary: false,
+  })),
+  weekdays: ['Firstday', 'Secondday', 'Thirdday', 'Fourthday', 'Fifthday',
+             'Sixthday', 'Seventhday'],
+  leap_rules: [],
+}
+const TALLY = {
+  ...SIMPLE, id: 'c2', name: 'Tally of the Weave', is_active: false,
+  eras: [{ id: 'e9', position: 0, name: 'First Weave', abbreviation: 'FW',
+           year_count: null, counts_backward: false }],
+}
+
+function stubApi({ activateStatus = 200 } = {}) {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    if (req?.method === 'POST' && url.endsWith('/activate')) {
+      if (activateStatus !== 200)
+        return jsonResponse(
+          { detail: '3 stored dates cannot be represented in this calendar' },
+          activateStatus,
+        )
+      return jsonResponse(
+        { calendar: { ...TALLY, is_active: true }, converted_dates: 12 },
+      )
+    }
+    if (req?.method === 'POST' && url.endsWith('/calendars'))
+      return jsonResponse(TALLY, 201)
+    if (req?.method === 'PATCH') return jsonResponse(SIMPLE)
+    if (req?.method === 'DELETE') return new Response(null, { status: 204 })
+    if (url.includes('/calendars')) return jsonResponse([SIMPLE, TALLY])
+    return jsonResponse([])
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+const renderSection = (isOwner = true) =>
+  renderWithProviders(<CalendarsSection worldId="w1" isOwner={isOwner} />)
+
+describe('CalendarsSection', () => {
+  it('lists calendars with the active badge; hides management from non-owners', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderSection(false)
+    expect(await screen.findByText('Simple Reckoning')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new calendar/i })).not.toBeInTheDocument()
+  })
+
+  it('activates with confirmation and shows the converted count', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderSection()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
+    )
+    expect(await screen.findByText(/12 dates converted/i)).toBeInTheDocument()
+  })
+
+  it('surfaces the 409 count verbatim as actionable copy', async () => {
+    vi.stubGlobal('fetch', stubApi({ activateStatus: 409 }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderSection()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
+    )
+    expect(
+      await screen.findByText(/3 stored dates cannot be represented/i),
+    ).toBeInTheDocument()
+  })
+
+  it('opens the editor prefilled and PATCHes the full definition', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+    )
+    const name = await screen.findByLabelText('calendar name')
+    expect(name).toHaveValue('Simple Reckoning')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Imperial Reckoning')
+    await userEvent.click(screen.getByRole('button', { name: /save calendar/i }))
+    const patch = fetchMock.mock.calls.find(
+      (c) => c[0] instanceof Request && (c[0] as Request).method === 'PATCH',
+    )
+    expect(patch).toBeTruthy()
+    const body = await ((patch![0] as Request).clone().json() as Promise<{
+      name: string
+      eras: { id?: string }[]
+    }>)
+    expect(body.name).toBe('Imperial Reckoning')
+    expect(body.eras[0].id).toBe('e0') // wholesale PATCH keeps era ids
+  })
+
+  it('deletes only non-active calendars', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderSection()
+    expect(await screen.findByRole('button', { name: /delete Tally of the Weave/i }))
+      .toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete Simple Reckoning/i }))
+      .not.toBeInTheDocument()
+  })
+})
