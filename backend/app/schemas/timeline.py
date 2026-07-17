@@ -13,9 +13,11 @@ class TimelineEntityItem(BaseModel):
     slug: str
     entity_type_id: uuid.UUID
     summary: str
+    start_era_id: uuid.UUID | None
     start_year: int | None
     start_month: int | None
     start_day: int | None
+    end_era_id: uuid.UUID | None
     end_year: int | None
     end_month: int | None
     end_day: int | None
@@ -28,9 +30,11 @@ class TimelineRelationshipItem(BaseModel):
     source: EntityRef
     target: EntityRef
     note: str
+    start_era_id: uuid.UUID | None
     start_year: int | None
     start_month: int | None
     start_day: int | None
+    end_era_id: uuid.UUID | None
     end_year: int | None
     end_month: int | None
     end_day: int | None
