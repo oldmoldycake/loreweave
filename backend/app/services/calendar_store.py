@@ -4,6 +4,7 @@ its own copy of the same definition — migrations never import app code)."""
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -83,11 +84,47 @@ def load_def(cal: Calendar) -> CalendarDef:
 
 
 async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
+    """invariant: migration + create_world guarantee one active calendar per
+    world — but a v1.0-code pod can create a world AFTER a Helm rolling
+    upgrade's migrate Job (post-install/pre-upgrade) has already taken its
+    default-calendar snapshot, leaving that world with none. Self-heal by
+    seeding Simple Reckoning on first touch instead of permanently 500ing
+    every dated operation for that world.
+
+    Race-safe: if two requests self-heal concurrently, the partial unique
+    index (one active calendar per world) rejects the loser's flush. That
+    IntegrityError is absorbed in a SAVEPOINT (mirrors the ON CONFLICT
+    DO NOTHING pattern in tags.py, but the insert here carries cascaded
+    child rows so there is no single statement to attach ON CONFLICT to) —
+    the caller's outer transaction is never poisoned, and the loser just
+    re-selects and returns the winner's calendar.
+
+    Commits the healed row itself (the one deliberate exception to "callers
+    own the transaction" in this module): many callers here are read-only
+    GET handlers that never commit at all, so without an explicit commit the
+    heal would evaporate at request end and every future request would keep
+    re-discovering the same gap instead of it actually getting fixed. Safe
+    to commit early — this is always the first DB write in a request, before
+    a caller stages anything else in the session."""
     cal = await db.scalar(
         select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active)
     )
-    if cal is None:  # invariant: migration + create_world guarantee one
-        raise RuntimeError(f"world {world_id} has no active calendar")
+    if cal is not None:
+        return cal
+    try:
+        async with db.begin_nested():
+            cal = create_default_calendar(db, world_id)
+            await db.flush()
+    except IntegrityError:
+        cal = await db.scalar(
+            select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active)
+        )
+        if cal is None:  # genuinely impossible: heal raced but no winner
+            raise RuntimeError(
+                f"world {world_id} has no active calendar after self-heal"
+            ) from None
+    else:
+        await db.commit()
     return cal
 
 
@@ -109,6 +146,14 @@ def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
             "replace it with your world's own calendar in settings."
         ),
         is_active=True,
+        # leap_rules=[] seeds the collection explicitly: this object is
+        # constructed, not queried, so the `lazy="selectin"` eager strategy
+        # never gets a chance to attach it. An untouched collection on a
+        # freshly-flushed (persistent) object falls back to an implicit
+        # lazy load on first access, which the async driver can't run
+        # outside a greenlet — see app/api/calendars.py's create_calendar
+        # for the same guard on the other construction site.
+        leap_rules=[],
         eras=[
             CalendarEra(
                 position=0, name="Before Epoch", abbreviation="BE",

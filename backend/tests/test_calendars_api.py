@@ -3,6 +3,8 @@ keep their ids), breaking edits 409 with affected counts, activate converts
 every stored date through the shared day-axis in one transaction."""
 import uuid
 
+from sqlalchemy import text
+
 
 def _tally_payload() -> dict:
     """Bespoke definition (mirrors the engine fixture): backward first era,
@@ -91,6 +93,31 @@ async def test_every_world_lists_an_active_default(client, world):
     assert cal["leap_rules"] == []
 
 
+async def test_missing_calendar_self_heals_on_dated_operation(
+    client, world, database_engine
+):
+    """Regression: a Helm rolling upgrade runs the migrate Job (which seeds
+    every existing world's default calendar) post-install/pre-upgrade — a
+    v1.0-code pod can create a world AFTER that snapshot, leaving it with no
+    calendar row at all. get_active_calendar used to raise RuntimeError in
+    that case, permanently 500ing every dated endpoint for the world. Delete
+    the calendar out from under a live world by direct SQL (simulating that
+    gap) and confirm a dated read self-heals instead of failing."""
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("DELETE FROM calendars WHERE world_id = :w"),
+            {"w": world["id"]},
+        )
+
+    resp = await client.get(f"/api/worlds/{world['id']}/timeline")
+    assert resp.status_code == 200, resp.text
+
+    cals = await _get_calendars(client, world["id"])
+    assert len(cals) == 1
+    assert cals[0]["name"] == "Simple Reckoning"
+    assert cals[0]["is_active"] is True
+
+
 async def test_create_bespoke_calendar(client, world):
     resp = await client.post(
         f"/api/worlds/{world['id']}/calendars", json=_tally_payload()
@@ -166,6 +193,32 @@ async def test_patch_wholesale_diff_keeps_era_ids(client, world, active_eras):
     # delete-and-recreate — RESTRICT would have fired otherwise)
     assert updated["eras"][1]["id"] == eras["CE"]
     assert updated["eras"][1]["name"] == "Imperial Era"
+
+
+async def test_patch_response_orders_eras_by_position(client, world):
+    """Regression: both engines index eras/months by ARRAY POSITION, but
+    replace_definition() diffs eras in place — a kept era's Python-list slot
+    doesn't track its `.position` column, and a newly-inserted era is always
+    appended. Inserting an era ahead of a kept one (position 0) used to come
+    back LAST in the response; a consumer feeding that straight into an
+    engine would silently compute wrong dates."""
+    active = (await _get_calendars(client, world["id"]))[0]
+    payload = _as_payload(active)
+    kept = payload["eras"][1]  # CE: open forward era, must stay last
+    payload["eras"] = [
+        {"id": None, "name": "Interregnum", "abbreviation": "IR",
+         "year_count": 50, "counts_backward": False},
+        kept,
+    ]
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload
+    )
+    assert resp.status_code == 200, resp.text
+    updated = resp.json()
+    assert updated["eras"][0]["name"] == "Interregnum"
+    assert updated["eras"][0]["position"] == 0
+    assert updated["eras"][1]["id"] == kept["id"]
+    assert updated["eras"][1]["position"] == 1
 
 
 async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
