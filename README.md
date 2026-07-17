@@ -20,6 +20,22 @@ the full network of alliances around one character, and more.
 
 > **Status:** v1.0 — first full release.
 
+### Custom calendars (v1.5)
+
+Every world reckons time its own way. Define calendars with ordered eras
+(the first may count backward, BC-style), uneven months, intercalary
+feast days that pause the weekday cycle, stacking leap rules (Gregorian
+is exactly +1/4, −1/100, +1/400), and your own weekdays. One calendar is
+**active** per world — dates on entities and relationships are entered
+and stored in it, and the timeline zooms era/century/decade/year along
+its axis. Extra calendars can be anchored to the shared day-axis by an
+offset and appear as read-only conversions; **activating** one converts
+every stored date through the day-axis in a single transaction. Edits
+that would strand existing dates (deleting a referenced era, shrinking a
+month below a used day) are refused with a count of the affected dates.
+New worlds start on "Simple Reckoning" (12 uniform months of 31 days) —
+replace it from world settings.
+
 ## Self-host with docker compose
 
 The fastest way to run your own instance. You need
