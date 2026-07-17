@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { ErrorText } from '../../components/ui'
+import CalendarsSection from '../calendars/CalendarsSection'
 import InvitationsSection from './InvitationsSection'
 import MembersSection from './MembersSection'
 import { useWorldRole } from './useWorldRole'
@@ -34,6 +35,7 @@ export default function WorldSettingsPage() {
       </div>
       <MembersSection worldId={worldId!} isOwner={isOwner} />
       {isOwner && <InvitationsSection worldId={worldId!} />}
+      <CalendarsSection worldId={worldId!} isOwner={isOwner} />
     </div>
   )
 }
