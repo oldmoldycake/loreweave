@@ -19,12 +19,14 @@ class RelationshipCreate(BaseModel):
     relationship_type_id: uuid.UUID
     source_entity_id: uuid.UUID
     target_entity_id: uuid.UUID
+    start_era_id: uuid.UUID | None = None
     start_year: int | None = None
-    start_month: int | None = Field(default=None, ge=1, le=12)
-    start_day: int | None = Field(default=None, ge=1, le=31)
+    start_month: int | None = Field(default=None, ge=1)
+    start_day: int | None = Field(default=None, ge=1)
+    end_era_id: uuid.UUID | None = None
     end_year: int | None = None
-    end_month: int | None = Field(default=None, ge=1, le=12)
-    end_day: int | None = Field(default=None, ge=1, le=31)
+    end_month: int | None = Field(default=None, ge=1)
+    end_day: int | None = Field(default=None, ge=1)
     note: str = ""
     weight: int | None = Field(default=None, ge=1)
     tags: list[str] = Field(default_factory=list)
@@ -33,12 +35,14 @@ class RelationshipCreate(BaseModel):
 class RelationshipUpdate(BaseModel):
     # source/target/type are deliberately absent: rewiring is delete+recreate,
     # which keeps the symmetric canonical-order invariant write-once.
+    start_era_id: uuid.UUID | None = None
     start_year: int | None = None
-    start_month: int | None = Field(default=None, ge=1, le=12)
-    start_day: int | None = Field(default=None, ge=1, le=31)
+    start_month: int | None = Field(default=None, ge=1)
+    start_day: int | None = Field(default=None, ge=1)
+    end_era_id: uuid.UUID | None = None
     end_year: int | None = None
-    end_month: int | None = Field(default=None, ge=1, le=12)
-    end_day: int | None = Field(default=None, ge=1, le=31)
+    end_month: int | None = Field(default=None, ge=1)
+    end_day: int | None = Field(default=None, ge=1)
     note: str | None = None
     weight: int | None = Field(default=None, ge=1)
     tags: list[str] | None = None
@@ -60,9 +64,11 @@ class RelationshipOut(BaseModel):
     relationship_type_id: uuid.UUID
     source: EntityRef
     target: EntityRef
+    start_era_id: uuid.UUID | None
     start_year: int | None
     start_month: int | None
     start_day: int | None
+    end_era_id: uuid.UUID | None
     end_year: int | None
     end_month: int | None
     end_day: int | None

@@ -12,7 +12,7 @@ from app.schemas.relationship import (
     RelationshipOut,
     RelationshipUpdate,
 )
-from app.services import dates
+from app.services import calendar_store, dates
 from app.services import relationships as svc
 from app.services.entities import get_entity_in_world
 from app.services.tags import get_or_create_tags, normalize_tag_filters
@@ -40,10 +40,12 @@ async def create_relationship(
         if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity")
     date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    if not dates.date_range_is_valid(date_values):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
-        )
+    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
+    date_error = dates.validate_dates(cal, date_values)
+    if date_error is None and not dates.date_range_is_valid(cal, date_values):
+        date_error = "End date precedes start date"
+    if date_error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
 
     source_id, target_id = svc.canonical_pair(
         rtype, payload.source_entity_id, payload.target_entity_id
@@ -121,10 +123,12 @@ async def update_relationship(
     changes = payload.model_dump(exclude_unset=True)
     tag_names = changes.pop("tags", None)
     merged = {f: changes.get(f, getattr(rel, f)) for f in dates.DATE_FIELDS}
-    if not dates.date_range_is_valid(merged):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
-        )
+    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
+    date_error = dates.validate_dates(cal, merged)
+    if date_error is None and not dates.date_range_is_valid(cal, merged):
+        date_error = "End date precedes start date"
+    if date_error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
     for field, value in changes.items():
         setattr(rel, field, value)
     if tag_names is not None:

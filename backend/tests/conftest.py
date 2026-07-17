@@ -26,6 +26,8 @@ APP_TABLES = [
     "users", "sessions", "worlds", "world_members",
     "entity_types", "entities", "tags", "entity_tags",
     "relationship_types", "relationships", "relationship_tags",
+    "calendars", "calendar_eras", "calendar_months",
+    "calendar_weekdays", "calendar_leap_rules",
     "field_definitions", "entity_mentions",
     "invitations", "media", "identities",
 ]
@@ -149,3 +151,26 @@ async def jobs_recording_client(database_engine: AsyncEngine):
     app.dependency_overrides[get_enqueuer] = lambda: record
     async with app_client(headers=CSRF_HEADER, app=app) as c:
         yield c, recorded
+
+
+@pytest.fixture
+def active_eras(database_engine: AsyncEngine):
+    """abbreviation -> era-id (str) for a world's ACTIVE calendar, by direct
+    SQL — sibling tasks must not call the calendars API (Task 3's endpoint),
+    same precedent as grant_role."""
+
+    async def _eras(world_id: str) -> dict[str, str]:
+        async with database_engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT e.abbreviation, e.id FROM calendar_eras e"
+                        " JOIN calendars c ON c.id = e.calendar_id"
+                        " WHERE c.world_id = :w AND c.is_active"
+                    ),
+                    {"w": world_id},
+                )
+            ).all()
+        return {abbr: str(era_id) for abbr, era_id in rows}
+
+    return _eras

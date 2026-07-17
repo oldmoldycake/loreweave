@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import calendar_store
 from app.services import timeline as timeline_svc
 
 
@@ -21,36 +22,40 @@ async def _create_entity(client, wid, type_id, name, **extra) -> dict:
     return resp.json()
 
 
-async def _seed_events(client, world) -> dict[str, dict]:
+async def _seed_events(client, world, eras) -> dict[str, dict]:
     """Deliberately created OUT of chronological order."""
     wid = world["id"]
     types = await _type_ids(client, wid)
+    ce = eras["CE"]
     return {
         "siege_april": await _create_entity(
             client, wid, types["event"], "Siege of Port Amber",
-            start_year=521, start_month=4,
+            start_era_id=ce, start_year=521, start_month=4,
         ),
         "sundering": await _create_entity(
-            client, wid, types["event"], "The Sundering", start_year=0,
+            client, wid, types["event"], "The Sundering",
+            start_era_id=eras["BE"], start_year=1,
         ),
         "coronation": await _create_entity(
-            client, wid, types["event"], "Coronation", start_year=521,
+            client, wid, types["event"], "Coronation",
+            start_era_id=ce, start_year=521,
         ),
         "gullwing": await _create_entity(
             client, wid, types["event"], "Loss of the Gullwing",
-            start_year=538, start_month=9, start_day=12,
+            start_era_id=ce, start_year=538, start_month=9, start_day=12,
         ),
         "undated": await _create_entity(
             client, wid, types["event"], "Some Day, Maybe",
         ),
         "person": await _create_entity(
-            client, wid, types["person"], "Queen Maravel", start_year=498,
+            client, wid, types["person"], "Queen Maravel",
+            start_era_id=ce, start_year=498,
         ),
     }
 
 
-async def test_timeline_orders_dated_entities(client, world):
-    await _seed_events(client, world)
+async def test_timeline_orders_dated_entities(client, world, active_eras):
+    await _seed_events(client, world, await active_eras(world["id"]))
     resp = await client.get(f"/api/worlds/{world['id']}/timeline")
     assert resp.status_code == 200
     body = resp.json()
@@ -65,8 +70,8 @@ async def test_timeline_orders_dated_entities(client, world):
     assert body["relationships"] == []  # overlay is opt-in
 
 
-async def test_timeline_type_filter(client, world):
-    await _seed_events(client, world)
+async def test_timeline_type_filter(client, world, active_eras):
+    await _seed_events(client, world, await active_eras(world["id"]))
     resp = await client.get(
         f"/api/worlds/{world['id']}/timeline", params={"types": ["event"]}
     )
@@ -75,9 +80,10 @@ async def test_timeline_type_filter(client, world):
     assert "The Sundering" in names
 
 
-async def test_timeline_relationship_overlay(client, world):
+async def test_timeline_relationship_overlay(client, world, active_eras):
     wid = world["id"]
-    entities = await _seed_events(client, world)
+    eras = await active_eras(wid)
+    entities = await _seed_events(client, world, eras)
     rel_types = (await client.get(f"/api/worlds/{wid}/relationships/types")).json()
     born_in = next(t for t in rel_types if t["key"] == "born-in")
     ally_of = next(t for t in rel_types if t["key"] == "ally-of")
@@ -86,6 +92,7 @@ async def test_timeline_relationship_overlay(client, world):
         "relationship_type_id": born_in["id"],
         "source_entity_id": entities["person"]["id"],
         "target_entity_id": entities["sundering"]["id"],
+        "start_era_id": eras["CE"],
         "start_year": 498,
     })
     assert resp.status_code == 201
@@ -110,7 +117,7 @@ async def test_timeline_relationship_overlay(client, world):
     assert item["start_year"] == 498
 
 
-async def test_timeline_tie_breaks_same_date_by_name(client, world):
+async def test_timeline_tie_breaks_same_date_by_name(client, world, active_eras):
     """Pins the ordering contract for same-dated items: with no SQL ORDER BY,
     Postgres row order for ties is plan-dependent, so the service must apply
     a deterministic tie-break (name, then id) after the shared sort key.
@@ -118,21 +125,22 @@ async def test_timeline_tie_breaks_same_date_by_name(client, world):
     so a passing test here isn't just insertion-order luck."""
     wid = world["id"]
     types = await _type_ids(client, wid)
+    ce = (await active_eras(wid))["CE"]
     await _create_entity(
         client, wid, types["event"], "Zeta Landing",
-        start_year=300, start_month=6, start_day=15,
+        start_era_id=ce, start_year=300, start_month=6, start_day=15,
     )
     await _create_entity(
         client, wid, types["event"], "Beta Founding",
-        start_year=300, start_month=2,
+        start_era_id=ce, start_year=300, start_month=2,
     )
     await _create_entity(
         client, wid, types["event"], "Alpha Landing",
-        start_year=300, start_month=6, start_day=15,
+        start_era_id=ce, start_year=300, start_month=6, start_day=15,
     )
     await _create_entity(
         client, wid, types["event"], "Mid Landing",
-        start_year=300, start_month=6, start_day=15,
+        start_era_id=ce, start_year=300, start_month=6, start_day=15,
     )
 
     resp = await client.get(f"/api/worlds/{wid}/timeline")
@@ -150,11 +158,14 @@ async def test_timeline_requires_membership(client, bob, world):
     assert resp.status_code == 404  # non-members get 404, never 403
 
 
-async def test_timeline_cap_sets_truncated_flag(client, database_engine, world):
-    await _seed_events(client, world)
+async def test_timeline_cap_sets_truncated_flag(client, database_engine, world, active_eras):
+    await _seed_events(client, world, await active_eras(world["id"]))
     async with AsyncSession(database_engine) as session:
+        cal = await calendar_store.get_active_calendar_def(
+            session, uuid.UUID(world["id"])
+        )
         items, truncated = await timeline_svc.dated_entities(
-            session, uuid.UUID(world["id"]), [], cap=2
+            session, uuid.UUID(world["id"]), [], cal, cap=2
         )
     assert len(items) == 2
     assert truncated is True
