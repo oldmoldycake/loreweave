@@ -72,7 +72,6 @@ export function GraphInspector({
         <div className="flex flex-col gap-2">
           <LinkButton
             to={`/worlds/${worldId}/entities/${node.id}`}
-            variant="ghost"
             size="sm"
           >
             Open entity

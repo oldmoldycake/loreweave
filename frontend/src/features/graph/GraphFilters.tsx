@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Card, Checkbox, Select } from '../../components/ui'
 import { IconAdjustments } from '@tabler/icons-react'
 import type { EntityTypeOut, RelationshipTypeOut } from '../../api/generated/types.gen'
@@ -25,7 +25,7 @@ export function GraphFilters({
   toggleEntityType(id: string): void
 }) {
   const [isOpen, setIsOpen] = useState(false)
-  const popoverRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
 
   // Calculate active filter count
   const activeCount =
@@ -33,12 +33,15 @@ export function GraphFilters({
     (hiddenEntityTypes.size > 0 ? 1 : 0) +
     (mode === 'root' && depth !== 1 ? 1 : 0)
 
-  // Handle outside click
-  const handleClickOutside = (e: React.MouseEvent) => {
-    if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-      setIsOpen(false)
+  // Handle document-level outside click
+  useEffect(() => {
+    if (!isOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setIsOpen(false)
     }
-  }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [isOpen])
 
   // Handle Escape key
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -49,8 +52,8 @@ export function GraphFilters({
 
   return (
     <div
+      ref={rootRef}
       className="absolute top-4 right-4 z-10"
-      onClick={handleClickOutside}
       onKeyDown={handleKeyDown}
     >
       <div className="relative">
@@ -64,7 +67,7 @@ export function GraphFilters({
         >
           Filters
           {activeCount > 0 && (
-            <Badge color="#3e5ba9" className="ml-1">
+            <Badge color="var(--color-primary)" className="ml-1">
               {activeCount}
             </Badge>
           )}
@@ -73,7 +76,6 @@ export function GraphFilters({
         {/* Popover */}
         {isOpen && (
           <div
-            ref={popoverRef}
             className="absolute top-full left-0 mt-2 pop-in"
             onClick={(e) => e.stopPropagation()}
           >
