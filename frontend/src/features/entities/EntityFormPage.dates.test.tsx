@@ -6,7 +6,7 @@ import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityFormPage from './EntityFormPage'
 
 const TYPES = [
-  { id: 't-event', key: 'event', name: 'Event', icon: 'calendar', color: '#6366f1', is_builtin: true, sort_order: 0 },
+  { id: 't-event', key: 'event', name: 'Event', icon: 'calendar', color: '#3e5ba9', is_builtin: true, sort_order: 0 },
 ]
 const EXISTING = {
   id: 'e1', entity_type_id: 't-event', name: 'The Sundering', slug: 'the-sundering',

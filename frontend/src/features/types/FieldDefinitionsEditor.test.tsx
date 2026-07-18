@@ -47,7 +47,7 @@ const FIELDS = [
 ]
 
 const TYPES = [
-  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1',
+  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9',
     is_builtin: true, sort_order: 0 },
   { id: 't-place', key: 'place', name: 'Place', icon: 'map-pin', color: '#10b981',
     is_builtin: true, sort_order: 1 },

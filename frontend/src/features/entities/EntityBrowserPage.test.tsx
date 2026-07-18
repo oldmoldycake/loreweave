@@ -8,7 +8,7 @@ import EntityBrowserPage from './EntityBrowserPage'
 
 const WORLD_ID = 'w1'
 const TYPES = [
-  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1', is_builtin: true, sort_order: 0 },
+  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9', is_builtin: true, sort_order: 0 },
   { id: 't-place', key: 'place', name: 'Place', icon: 'map-pin', color: '#10b981', is_builtin: true, sort_order: 1 },
   { id: 't-character', key: 'character', name: 'Character', icon: 'user', color: '#f59e0b', is_builtin: true, sort_order: 2 },
 ]
