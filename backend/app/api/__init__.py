@@ -13,6 +13,7 @@ from app.api import (
     links,
     media,
     members,
+    public,
     relationship_types,
     relationships,
     search,
@@ -46,3 +47,4 @@ api_router.include_router(members.router)
 api_router.include_router(invitations.router)
 api_router.include_router(invitations.public_router)
 api_router.include_router(media.router)
+api_router.include_router(public.router)
