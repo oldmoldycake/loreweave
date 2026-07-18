@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createRelationship, createRelationshipType, createTag, createWorld, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMediaFile, getMediaThumb, getRelationship, getTimeline, getWorld, healthz, listCalendars, listEntities, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMembers, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, readyz, register, removeMember, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, uploadEntityMedia } from '../sdk.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
+import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createRelationship, createRelationshipType, createTag, createWorld, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMediaFile, getMediaThumb, getRelationship, getTimeline, getWorld, healthz, listCalendars, listEntities, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMembers, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, publicGetEntity, publicGetWorld, publicGraph, publicGraphOverview, publicListEntities, publicMediaFile, publicMediaThumb, publicSearch, publicTimeline, readyz, register, removeMember, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, updateWorld, uploadEntityMedia } from '../sdk.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, PublicGetEntityData, PublicGetEntityError, PublicGetEntityResponse, PublicGetWorldData, PublicGetWorldError, PublicGetWorldResponse, PublicGraphData, PublicGraphError, PublicGraphOverviewData, PublicGraphOverviewError, PublicGraphOverviewResponse, PublicGraphResponse, PublicListEntitiesData, PublicListEntitiesError, PublicListEntitiesResponse, PublicMediaFileData, PublicMediaFileError, PublicMediaThumbData, PublicMediaThumbError, PublicSearchData, PublicSearchError, PublicSearchResponse, PublicTimelineData, PublicTimelineError, PublicTimelineResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UpdateWorldData, UpdateWorldError, UpdateWorldResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -252,6 +252,23 @@ export const getWorldOptions = (options: Options<GetWorldData>) => queryOptions<
     },
     queryKey: getWorldQueryKey(options)
 });
+
+/**
+ * Update World
+ */
+export const updateWorldMutation = (options?: Partial<Options<UpdateWorldData>>): UseMutationOptions<UpdateWorldResponse, UpdateWorldError, Options<UpdateWorldData>> => {
+    const mutationOptions: UseMutationOptions<UpdateWorldResponse, UpdateWorldError, Options<UpdateWorldData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateWorld({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const listEntityTypesQueryKey = (options: Options<ListEntityTypesData>) => createQueryKey('listEntityTypes', options);
 
@@ -1305,4 +1322,196 @@ export const getMediaThumbOptions = (options: Options<GetMediaThumbData>) => que
         return data;
     },
     queryKey: getMediaThumbQueryKey(options)
+});
+
+export const publicGetWorldQueryKey = (options: Options<PublicGetWorldData>) => createQueryKey('publicGetWorld', options);
+
+/**
+ * Public Get World
+ */
+export const publicGetWorldOptions = (options: Options<PublicGetWorldData>) => queryOptions<PublicGetWorldResponse, PublicGetWorldError, PublicGetWorldResponse, ReturnType<typeof publicGetWorldQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicGetWorld({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicGetWorldQueryKey(options)
+});
+
+export const publicListEntitiesQueryKey = (options: Options<PublicListEntitiesData>) => createQueryKey('publicListEntities', options);
+
+/**
+ * Public List Entities
+ */
+export const publicListEntitiesOptions = (options: Options<PublicListEntitiesData>) => queryOptions<PublicListEntitiesResponse, PublicListEntitiesError, PublicListEntitiesResponse, ReturnType<typeof publicListEntitiesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicListEntities({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicListEntitiesQueryKey(options)
+});
+
+export const publicListEntitiesInfiniteQueryKey = (options: Options<PublicListEntitiesData>): QueryKey<Options<PublicListEntitiesData>> => createQueryKey('publicListEntities', options, true);
+
+/**
+ * Public List Entities
+ */
+export const publicListEntitiesInfiniteOptions = (options: Options<PublicListEntitiesData>) => {
+    const opts = infiniteQueryOptions<PublicListEntitiesResponse, PublicListEntitiesError, InfiniteData<PublicListEntitiesResponse>, QueryKey<Options<PublicListEntitiesData>>, number | Pick<QueryKey<Options<PublicListEntitiesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<PublicListEntitiesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    offset: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await publicListEntities({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: publicListEntitiesInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const publicGetEntityQueryKey = (options: Options<PublicGetEntityData>) => createQueryKey('publicGetEntity', options);
+
+/**
+ * Public Get Entity
+ */
+export const publicGetEntityOptions = (options: Options<PublicGetEntityData>) => queryOptions<PublicGetEntityResponse, PublicGetEntityError, PublicGetEntityResponse, ReturnType<typeof publicGetEntityQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicGetEntity({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicGetEntityQueryKey(options)
+});
+
+export const publicSearchQueryKey = (options: Options<PublicSearchData>) => createQueryKey('publicSearch', options);
+
+/**
+ * Public Search
+ */
+export const publicSearchOptions = (options: Options<PublicSearchData>) => queryOptions<PublicSearchResponse, PublicSearchError, PublicSearchResponse, ReturnType<typeof publicSearchQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicSearch({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicSearchQueryKey(options)
+});
+
+export const publicGraphOverviewQueryKey = (options: Options<PublicGraphOverviewData>) => createQueryKey('publicGraphOverview', options);
+
+/**
+ * Public Graph Overview
+ */
+export const publicGraphOverviewOptions = (options: Options<PublicGraphOverviewData>) => queryOptions<PublicGraphOverviewResponse, PublicGraphOverviewError, PublicGraphOverviewResponse, ReturnType<typeof publicGraphOverviewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicGraphOverview({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicGraphOverviewQueryKey(options)
+});
+
+export const publicGraphQueryKey = (options: Options<PublicGraphData>) => createQueryKey('publicGraph', options);
+
+/**
+ * Public Graph
+ */
+export const publicGraphOptions = (options: Options<PublicGraphData>) => queryOptions<PublicGraphResponse, PublicGraphError, PublicGraphResponse, ReturnType<typeof publicGraphQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicGraph({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicGraphQueryKey(options)
+});
+
+export const publicTimelineQueryKey = (options: Options<PublicTimelineData>) => createQueryKey('publicTimeline', options);
+
+/**
+ * Public Timeline
+ */
+export const publicTimelineOptions = (options: Options<PublicTimelineData>) => queryOptions<PublicTimelineResponse, PublicTimelineError, PublicTimelineResponse, ReturnType<typeof publicTimelineQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicTimeline({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicTimelineQueryKey(options)
+});
+
+export const publicMediaFileQueryKey = (options: Options<PublicMediaFileData>) => createQueryKey('publicMediaFile', options);
+
+/**
+ * Public Media File
+ */
+export const publicMediaFileOptions = (options: Options<PublicMediaFileData>) => queryOptions<unknown, PublicMediaFileError, unknown, ReturnType<typeof publicMediaFileQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicMediaFile({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicMediaFileQueryKey(options)
+});
+
+export const publicMediaThumbQueryKey = (options: Options<PublicMediaThumbData>) => createQueryKey('publicMediaThumb', options);
+
+/**
+ * Public Media Thumb
+ */
+export const publicMediaThumbOptions = (options: Options<PublicMediaThumbData>) => queryOptions<unknown, PublicMediaThumbError, unknown, ReturnType<typeof publicMediaThumbQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await publicMediaThumb({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: publicMediaThumbQueryKey(options)
 });

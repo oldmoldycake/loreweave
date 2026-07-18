@@ -121,6 +121,24 @@ export type BatchSetField = {
 };
 
 /**
+ * BatchSetHiddenFromPublic
+ */
+export type BatchSetHiddenFromPublic = {
+    /**
+     * Entity Ids
+     */
+    entity_ids: Array<string>;
+    /**
+     * Operation
+     */
+    operation: 'set_hidden_from_public';
+    /**
+     * Value
+     */
+    value: boolean;
+};
+
+/**
  * Body_upload_entity_media
  */
 export type BodyUploadEntityMedia = {
@@ -354,6 +372,10 @@ export type EntityOut = {
      */
     dev_notes: string;
     /**
+     * Hidden From Public
+     */
+    hidden_from_public: boolean;
+    /**
      * Custom Fields
      */
     custom_fields: {
@@ -559,6 +581,10 @@ export type EntityUpdate = {
      * End Day
      */
     end_day?: number | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean | null;
 };
 
 /**
@@ -1143,6 +1169,741 @@ export type OidcConfigOut = {
      * Provider Name
      */
     provider_name: string;
+};
+
+/**
+ * PublicCalendarOut
+ *
+ * The active calendar's display definition — same fields the private
+ * calendars GET feeds the frontend engine, minus CRUD metadata (the
+ * calendar's own row id and its is_active flag: neither means anything
+ * once there is only ever one calendar on the public surface).
+ */
+export type PublicCalendarOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Anchor Day Offset
+     */
+    anchor_day_offset: number;
+    /**
+     * Epoch Weekday
+     */
+    epoch_weekday: number;
+    /**
+     * Eras
+     */
+    eras: Array<PublicEraOut>;
+    /**
+     * Months
+     */
+    months: Array<PublicMonthOut>;
+    /**
+     * Weekdays
+     */
+    weekdays: Array<string>;
+    /**
+     * Leap Rules
+     */
+    leap_rules: Array<PublicLeapRuleOut>;
+};
+
+/**
+ * PublicCustomFieldOut
+ */
+export type PublicCustomFieldOut = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Value
+     */
+    value: unknown;
+};
+
+/**
+ * PublicEntityCard
+ */
+export type PublicEntityCard = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Portrait Media Id
+     */
+    portrait_media_id?: string | null;
+};
+
+/**
+ * PublicEntityListPage
+ */
+export type PublicEntityListPage = {
+    /**
+     * Items
+     */
+    items: Array<PublicEntityCard>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
+ * PublicEntityOut
+ */
+export type PublicEntityOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
+     * Custom Fields
+     */
+    custom_fields: Array<PublicCustomFieldOut>;
+    /**
+     * Relationships
+     */
+    relationships: Array<PublicRelationshipOut>;
+    /**
+     * Backlinks
+     */
+    backlinks: Array<PublicEntityCard>;
+    /**
+     * Links
+     */
+    links: Array<PublicLinkOut>;
+    /**
+     * Media
+     */
+    media: Array<PublicMediaOut>;
+};
+
+/**
+ * PublicEraOut
+ */
+export type PublicEraOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Abbreviation
+     */
+    abbreviation: string;
+    /**
+     * Year Count
+     */
+    year_count: number | null;
+    /**
+     * Counts Backward
+     */
+    counts_backward: boolean;
+};
+
+/**
+ * PublicGraphEdge
+ *
+ * Byte-shape copy of the private `GraphEdge`.
+ */
+export type PublicGraphEdge = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Type Key
+     */
+    type_key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Is Directional
+     */
+    is_directional: boolean;
+};
+
+/**
+ * PublicGraphNode
+ *
+ * Byte-shape copy of the private `GraphNode` (app/schemas/graph.py) —
+ * the frontend graph canvas consumes both without knowing which it got.
+ */
+export type PublicGraphNode = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Has More
+     */
+    has_more: boolean;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Degree
+     */
+    degree: number;
+    /**
+     * Portrait Media Id
+     */
+    portrait_media_id: string | null;
+    /**
+     * Portrait Thumb Ready
+     */
+    portrait_thumb_ready: boolean;
+};
+
+/**
+ * PublicGraphOut
+ *
+ * Byte-shape copy of the private `GraphOut`.
+ */
+export type PublicGraphOut = {
+    /**
+     * Root
+     */
+    root: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+    /**
+     * Nodes
+     */
+    nodes: Array<PublicGraphNode>;
+    /**
+     * Edges
+     */
+    edges: Array<PublicGraphEdge>;
+};
+
+/**
+ * PublicGraphOverviewOut
+ *
+ * Byte-shape copy of the private `GraphOverviewOut`.
+ */
+export type PublicGraphOverviewOut = {
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+    /**
+     * Nodes
+     */
+    nodes: Array<PublicGraphNode>;
+    /**
+     * Edges
+     */
+    edges: Array<PublicGraphEdge>;
+};
+
+/**
+ * PublicLeapRuleOut
+ */
+export type PublicLeapRuleOut = {
+    /**
+     * Every N Years
+     */
+    every_n_years: number;
+    /**
+     * Month Index
+     */
+    month_index: number;
+    /**
+     * Day Delta
+     */
+    day_delta: number;
+};
+
+/**
+ * PublicLinkOut
+ */
+export type PublicLinkOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug?: string | null;
+};
+
+/**
+ * PublicMediaOut
+ */
+export type PublicMediaOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Media Role
+     */
+    media_role: string;
+    /**
+     * Thumb Status
+     */
+    thumb_status: string;
+};
+
+/**
+ * PublicMonthOut
+ */
+export type PublicMonthOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Day Count
+     */
+    day_count: number;
+    /**
+     * Is Intercalary
+     */
+    is_intercalary: boolean;
+};
+
+/**
+ * PublicRelationshipOut
+ */
+export type PublicRelationshipOut = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Direction
+     */
+    direction: 'forward' | 'inverse';
+    other: PublicEntityCard;
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Weight
+     */
+    weight: number | null;
+};
+
+/**
+ * PublicSearchResult
+ *
+ * Same row shape as the private `SearchResult` — hand-written here
+ * rather than imported so a future private-search field addition never
+ * ships to the public internet without an explicit allowlist edit.
+ */
+export type PublicSearchResult = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Rank
+     */
+    rank: number;
+    /**
+     * Snippet
+     */
+    snippet: string;
+};
+
+/**
+ * PublicTimelineEntityItem
+ *
+ * Byte-shape copy of the private `TimelineEntityItem`.
+ */
+export type PublicTimelineEntityItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+};
+
+/**
+ * PublicTimelineEntityRef
+ *
+ * Byte-shape copy of the private `EntityRef` (app/schemas/relationship.py),
+ * used only for the source/target of a public timeline relationship item.
+ */
+export type PublicTimelineEntityRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+};
+
+/**
+ * PublicTimelineOut
+ *
+ * Byte-shape copy of the private `TimelineOut`.
+ */
+export type PublicTimelineOut = {
+    /**
+     * Entities
+     */
+    entities: Array<PublicTimelineEntityItem>;
+    /**
+     * Relationships
+     */
+    relationships: Array<PublicTimelineRelationshipItem>;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+};
+
+/**
+ * PublicTimelineRelationshipItem
+ *
+ * Byte-shape copy of the private `TimelineRelationshipItem`.
+ */
+export type PublicTimelineRelationshipItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Type Key
+     */
+    type_key: string;
+    /**
+     * Label
+     */
+    label: string;
+    source: PublicTimelineEntityRef;
+    target: PublicTimelineEntityRef;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+};
+
+/**
+ * PublicTypeOut
+ */
+export type PublicTypeOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Icon
+     */
+    icon: string;
+    /**
+     * Color
+     */
+    color: string;
+};
+
+/**
+ * PublicWorldOut
+ */
+export type PublicWorldOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Entity Count
+     */
+    entity_count: number;
+    /**
+     * Types
+     */
+    types: Array<PublicTypeOut>;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+    calendar?: PublicCalendarOut | null;
 };
 
 /**
@@ -1753,6 +2514,10 @@ export type WorldOut = {
      */
     owner_id: string;
     /**
+     * Published
+     */
+    published: boolean;
+    /**
      * Role
      */
     role: string;
@@ -1764,6 +2529,16 @@ export type WorldOut = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * WorldUpdate
+ */
+export type WorldUpdate = {
+    /**
+     * Published
+     */
+    published?: boolean | null;
 };
 
 export type HealthzData = {
@@ -2018,6 +2793,36 @@ export type GetWorldResponses = {
 };
 
 export type GetWorldResponse = GetWorldResponses[keyof GetWorldResponses];
+
+export type UpdateWorldData = {
+    body: WorldUpdate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}';
+};
+
+export type UpdateWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateWorldError = UpdateWorldErrors[keyof UpdateWorldErrors];
+
+export type UpdateWorldResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldOut;
+};
+
+export type UpdateWorldResponse = UpdateWorldResponses[keyof UpdateWorldResponses];
 
 export type ListEntityTypesData = {
     body?: never;
@@ -2307,7 +3112,9 @@ export type BatchUpdateEntitiesData = {
         operation: 'set_field';
     } & BatchSetField) | ({
         operation: 'add_relationship';
-    } & BatchAddRelationship);
+    } & BatchAddRelationship) | ({
+        operation: 'set_hidden_from_public';
+    } & BatchSetHiddenFromPublic);
     path: {
         /**
          * World Id
@@ -3868,6 +4675,335 @@ export type GetMediaThumbErrors = {
 export type GetMediaThumbError = GetMediaThumbErrors[keyof GetMediaThumbErrors];
 
 export type GetMediaThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type PublicGetWorldData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}';
+};
+
+export type PublicGetWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicGetWorldError = PublicGetWorldErrors[keyof PublicGetWorldErrors];
+
+export type PublicGetWorldResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicWorldOut;
+};
+
+export type PublicGetWorldResponse = PublicGetWorldResponses[keyof PublicGetWorldResponses];
+
+export type PublicListEntitiesData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: {
+        /**
+         * Type
+         */
+        type?: string | null;
+        /**
+         * Tag
+         */
+        tag?: Array<string> | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/public/{world_slug}/entities';
+};
+
+export type PublicListEntitiesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicListEntitiesError = PublicListEntitiesErrors[keyof PublicListEntitiesErrors];
+
+export type PublicListEntitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicEntityListPage;
+};
+
+export type PublicListEntitiesResponse = PublicListEntitiesResponses[keyof PublicListEntitiesResponses];
+
+export type PublicGetEntityData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Slug
+         */
+        entity_slug: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/entities/{entity_slug}';
+};
+
+export type PublicGetEntityErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicGetEntityError = PublicGetEntityErrors[keyof PublicGetEntityErrors];
+
+export type PublicGetEntityResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicEntityOut;
+};
+
+export type PublicGetEntityResponse = PublicGetEntityResponses[keyof PublicGetEntityResponses];
+
+export type PublicSearchData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query: {
+        /**
+         * Q
+         */
+        q: string;
+    };
+    url: '/api/public/{world_slug}/search';
+};
+
+export type PublicSearchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicSearchError = PublicSearchErrors[keyof PublicSearchErrors];
+
+export type PublicSearchResponses = {
+    /**
+     * Response Public Search
+     *
+     * Successful Response
+     */
+    200: Array<PublicSearchResult>;
+};
+
+export type PublicSearchResponse = PublicSearchResponses[keyof PublicSearchResponses];
+
+export type PublicGraphOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/public/{world_slug}/graph/overview';
+};
+
+export type PublicGraphOverviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicGraphOverviewError = PublicGraphOverviewErrors[keyof PublicGraphOverviewErrors];
+
+export type PublicGraphOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicGraphOverviewOut;
+};
+
+export type PublicGraphOverviewResponse = PublicGraphOverviewResponses[keyof PublicGraphOverviewResponses];
+
+export type PublicGraphData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query: {
+        /**
+         * Root
+         */
+        root: string;
+        /**
+         * Depth
+         */
+        depth?: number;
+        /**
+         * Types
+         */
+        types?: Array<string> | null;
+    };
+    url: '/api/public/{world_slug}/graph';
+};
+
+export type PublicGraphErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicGraphError = PublicGraphErrors[keyof PublicGraphErrors];
+
+export type PublicGraphResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicGraphOut;
+};
+
+export type PublicGraphResponse = PublicGraphResponses[keyof PublicGraphResponses];
+
+export type PublicTimelineData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: {
+        /**
+         * Types
+         */
+        types?: Array<string> | null;
+        /**
+         * Relationships
+         */
+        relationships?: boolean;
+    };
+    url: '/api/public/{world_slug}/timeline';
+};
+
+export type PublicTimelineErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicTimelineError = PublicTimelineErrors[keyof PublicTimelineErrors];
+
+export type PublicTimelineResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicTimelineOut;
+};
+
+export type PublicTimelineResponse = PublicTimelineResponses[keyof PublicTimelineResponses];
+
+export type PublicMediaFileData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/media/{media_id}/file';
+};
+
+export type PublicMediaFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicMediaFileError = PublicMediaFileErrors[keyof PublicMediaFileErrors];
+
+export type PublicMediaFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type PublicMediaThumbData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/media/{media_id}/thumb';
+};
+
+export type PublicMediaThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type PublicMediaThumbError = PublicMediaThumbErrors[keyof PublicMediaThumbErrors];
+
+export type PublicMediaThumbResponses = {
     /**
      * Successful Response
      */

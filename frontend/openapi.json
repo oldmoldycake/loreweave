@@ -365,6 +365,57 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Update World",
+        "operationId": "update_world",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorldUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/worlds/{world_id}/entities/types": {
@@ -855,6 +906,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/BatchAddRelationship"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BatchSetHiddenFromPublic"
                   }
                 ],
                 "discriminator": {
@@ -863,7 +917,8 @@
                     "add_tags": "#/components/schemas/BatchAddTags",
                     "remove_tags": "#/components/schemas/BatchRemoveTags",
                     "set_field": "#/components/schemas/BatchSetField",
-                    "add_relationship": "#/components/schemas/BatchAddRelationship"
+                    "add_relationship": "#/components/schemas/BatchAddRelationship",
+                    "set_hidden_from_public": "#/components/schemas/BatchSetHiddenFromPublic"
                   }
                 },
                 "title": "Payload"
@@ -3406,6 +3461,564 @@
           }
         }
       }
+    },
+    "/api/public/{world_slug}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Get World",
+        "operationId": "public_get_world",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicWorldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/entities": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public List Entities",
+        "operationId": "public_list_entities",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEntityListPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/entities/{entity_slug}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Get Entity",
+        "operationId": "public_get_entity",
+        "parameters": [
+          {
+            "name": "entity_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Slug"
+            }
+          },
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEntityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/search": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Search",
+        "operationId": "public_search",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicSearchResult"
+                  },
+                  "title": "Response Public Search"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/graph/overview": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Graph Overview",
+        "operationId": "public_graph_overview",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGraphOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/graph": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Graph",
+        "operationId": "public_graph",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          },
+          {
+            "name": "root",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Root"
+            }
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 3,
+              "minimum": 1,
+              "default": 1,
+              "title": "Depth"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGraphOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/timeline": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Timeline",
+        "operationId": "public_timeline",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          },
+          {
+            "name": "relationships",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Relationships"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTimelineOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/media/{media_id}/file": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Media File",
+        "operationId": "public_media_file",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/media/{media_id}/thumb": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public Media Thumb",
+        "operationId": "public_media_thumb",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3602,6 +4215,36 @@
           "field_definition_id"
         ],
         "title": "BatchSetField"
+      },
+      "BatchSetHiddenFromPublic": {
+        "properties": {
+          "entity_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Entity Ids"
+          },
+          "operation": {
+            "type": "string",
+            "const": "set_hidden_from_public",
+            "title": "Operation"
+          },
+          "value": {
+            "type": "boolean",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_ids",
+          "operation",
+          "value"
+        ],
+        "title": "BatchSetHiddenFromPublic"
       },
       "Body_upload_entity_media": {
         "properties": {
@@ -3987,6 +4630,10 @@
             "type": "string",
             "title": "Dev Notes"
           },
+          "hidden_from_public": {
+            "type": "boolean",
+            "title": "Hidden From Public"
+          },
           "custom_fields": {
             "additionalProperties": true,
             "type": "object",
@@ -4109,6 +4756,7 @@
           "summary",
           "body",
           "dev_notes",
+          "hidden_from_public",
           "custom_fields",
           "start_era_id",
           "start_year",
@@ -4436,6 +5084,17 @@
               }
             ],
             "title": "End Day"
+          },
+          "hidden_from_public": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden From Public"
           }
         },
         "type": "object",
@@ -5323,6 +5982,1280 @@
           "provider_name"
         ],
         "title": "OidcConfigOut"
+      },
+      "PublicCalendarOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "anchor_day_offset": {
+            "type": "integer",
+            "title": "Anchor Day Offset"
+          },
+          "epoch_weekday": {
+            "type": "integer",
+            "title": "Epoch Weekday"
+          },
+          "eras": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEraOut"
+            },
+            "type": "array",
+            "title": "Eras"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMonthOut"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "weekdays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weekdays"
+          },
+          "leap_rules": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLeapRuleOut"
+            },
+            "type": "array",
+            "title": "Leap Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "anchor_day_offset",
+          "epoch_weekday",
+          "eras",
+          "months",
+          "weekdays",
+          "leap_rules"
+        ],
+        "title": "PublicCalendarOut",
+        "description": "The active calendar's display definition \u2014 same fields the private\ncalendars GET feeds the frontend engine, minus CRUD metadata (the\ncalendar's own row id and its is_active flag: neither means anything\nonce there is only ever one calendar on the public surface)."
+      },
+      "PublicCustomFieldOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "PublicCustomFieldOut"
+      },
+      "PublicEntityCard": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "portrait_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Media Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "summary",
+          "entity_type_id",
+          "tags"
+        ],
+        "title": "PublicEntityCard"
+      },
+      "PublicEntityListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEntityCard"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PublicEntityListPage"
+      },
+      "PublicEntityOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
+          "custom_fields": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCustomFieldOut"
+            },
+            "type": "array",
+            "title": "Custom Fields"
+          },
+          "relationships": {
+            "items": {
+              "$ref": "#/components/schemas/PublicRelationshipOut"
+            },
+            "type": "array",
+            "title": "Relationships"
+          },
+          "backlinks": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEntityCard"
+            },
+            "type": "array",
+            "title": "Backlinks"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/PublicLinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMediaOut"
+            },
+            "type": "array",
+            "title": "Media"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "summary",
+          "body",
+          "entity_type_id",
+          "tags",
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day",
+          "custom_fields",
+          "relationships",
+          "backlinks",
+          "links",
+          "media"
+        ],
+        "title": "PublicEntityOut"
+      },
+      "PublicEraOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "abbreviation": {
+            "type": "string",
+            "title": "Abbreviation"
+          },
+          "year_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Count"
+          },
+          "counts_backward": {
+            "type": "boolean",
+            "title": "Counts Backward"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "name",
+          "abbreviation",
+          "year_count",
+          "counts_backward"
+        ],
+        "title": "PublicEraOut"
+      },
+      "PublicGraphEdge": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target"
+          },
+          "type_key": {
+            "type": "string",
+            "title": "Type Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "is_directional": {
+            "type": "boolean",
+            "title": "Is Directional"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "target",
+          "type_key",
+          "label",
+          "is_directional"
+        ],
+        "title": "PublicGraphEdge",
+        "description": "Byte-shape copy of the private `GraphEdge`."
+      },
+      "PublicGraphNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "degree": {
+            "type": "integer",
+            "title": "Degree"
+          },
+          "portrait_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Media Id"
+          },
+          "portrait_thumb_ready": {
+            "type": "boolean",
+            "title": "Portrait Thumb Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "entity_type_id",
+          "has_more",
+          "summary",
+          "degree",
+          "portrait_media_id",
+          "portrait_thumb_ready"
+        ],
+        "title": "PublicGraphNode",
+        "description": "Byte-shape copy of the private `GraphNode` (app/schemas/graph.py) \u2014\nthe frontend graph canvas consumes both without knowing which it got."
+      },
+      "PublicGraphOut": {
+        "properties": {
+          "root": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Root"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGraphEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root",
+          "truncated",
+          "nodes",
+          "edges"
+        ],
+        "title": "PublicGraphOut",
+        "description": "Byte-shape copy of the private `GraphOut`."
+      },
+      "PublicGraphOverviewOut": {
+        "properties": {
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGraphEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "truncated",
+          "nodes",
+          "edges"
+        ],
+        "title": "PublicGraphOverviewOut",
+        "description": "Byte-shape copy of the private `GraphOverviewOut`."
+      },
+      "PublicLeapRuleOut": {
+        "properties": {
+          "every_n_years": {
+            "type": "integer",
+            "title": "Every N Years"
+          },
+          "month_index": {
+            "type": "integer",
+            "title": "Month Index"
+          },
+          "day_delta": {
+            "type": "integer",
+            "title": "Day Delta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "every_n_years",
+          "month_index",
+          "day_delta"
+        ],
+        "title": "PublicLeapRuleOut"
+      },
+      "PublicLinkOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PublicLinkOut"
+      },
+      "PublicMediaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "media_role": {
+            "type": "string",
+            "title": "Media Role"
+          },
+          "thumb_status": {
+            "type": "string",
+            "title": "Thumb Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "media_role",
+          "thumb_status"
+        ],
+        "title": "PublicMediaOut"
+      },
+      "PublicMonthOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          },
+          "is_intercalary": {
+            "type": "boolean",
+            "title": "Is Intercalary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "name",
+          "day_count",
+          "is_intercalary"
+        ],
+        "title": "PublicMonthOut"
+      },
+      "PublicRelationshipOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "inverse"
+            ],
+            "title": "Direction"
+          },
+          "other": {
+            "$ref": "#/components/schemas/PublicEntityCard"
+          },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "direction",
+          "other",
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day",
+          "note",
+          "weight"
+        ],
+        "title": "PublicRelationshipOut"
+      },
+      "PublicSearchResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "rank": {
+            "type": "number",
+            "title": "Rank"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "entity_type_id",
+          "rank",
+          "snippet"
+        ],
+        "title": "PublicSearchResult",
+        "description": "Same row shape as the private `SearchResult` \u2014 hand-written here\nrather than imported so a future private-search field addition never\nships to the public internet without an explicit allowlist edit."
+      },
+      "PublicTimelineEntityItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "entity_type_id",
+          "summary",
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day"
+        ],
+        "title": "PublicTimelineEntityItem",
+        "description": "Byte-shape copy of the private `TimelineEntityItem`."
+      },
+      "PublicTimelineEntityRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "entity_type_id"
+        ],
+        "title": "PublicTimelineEntityRef",
+        "description": "Byte-shape copy of the private `EntityRef` (app/schemas/relationship.py),\nused only for the source/target of a public timeline relationship item."
+      },
+      "PublicTimelineOut": {
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTimelineEntityItem"
+            },
+            "type": "array",
+            "title": "Entities"
+          },
+          "relationships": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTimelineRelationshipItem"
+            },
+            "type": "array",
+            "title": "Relationships"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entities",
+          "relationships",
+          "truncated"
+        ],
+        "title": "PublicTimelineOut",
+        "description": "Byte-shape copy of the private `TimelineOut`."
+      },
+      "PublicTimelineRelationshipItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type_key": {
+            "type": "string",
+            "title": "Type Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PublicTimelineEntityRef"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PublicTimelineEntityRef"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type_key",
+          "label",
+          "source",
+          "target",
+          "note",
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day"
+        ],
+        "title": "PublicTimelineRelationshipItem",
+        "description": "Byte-shape copy of the private `TimelineRelationshipItem`."
+      },
+      "PublicTypeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "icon",
+          "color"
+        ],
+        "title": "PublicTypeOut"
+      },
+      "PublicWorldOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "entity_count": {
+            "type": "integer",
+            "title": "Entity Count"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTypeOut"
+            },
+            "type": "array",
+            "title": "Types"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicCalendarOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "slug",
+          "description",
+          "entity_count",
+          "types",
+          "tags"
+        ],
+        "title": "PublicWorldOut"
       },
       "RegisterRequest": {
         "properties": {
@@ -6490,6 +8423,10 @@
             "format": "uuid",
             "title": "Owner Id"
           },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
           "role": {
             "type": "string",
             "title": "Role"
@@ -6512,11 +8449,29 @@
           "slug",
           "description",
           "owner_id",
+          "published",
           "role",
           "created_at",
           "updated_at"
         ],
         "title": "WorldOut"
+      },
+      "WorldUpdate": {
+        "properties": {
+          "published": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          }
+        },
+        "type": "object",
+        "title": "WorldUpdate"
       }
     }
   }
