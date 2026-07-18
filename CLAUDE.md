@@ -36,7 +36,9 @@ pnpm generate                        # regenerate typed API client — run after
 
 ### Full stack
 
-`docker compose up --build` — frontend at :5173, backend published at :8800 (host) → 8000 (container). Note the port split: compose exposes the API on **8800**, but local dev (`uvicorn --reload` + Vite proxy) uses **8000**. Migrations run in the backend container's entrypoint; the worker skips them (`RUN_MIGRATIONS=0`).
+`docker compose up --build` (config via `cp .env.example .env`) — frontend at :5173, backend published at :8800 (host) → 8000 (container). Note the port split: compose exposes the API on **8800**, but local dev (`uvicorn --reload` + Vite proxy) uses **8000**. Migrations run in the backend container's entrypoint; the worker skips them (`RUN_MIGRATIONS=0`). The first account registered on a fresh instance becomes the instance admin.
+
+CI (`.github/workflows/ci.yml`) runs backend `ruff check` + `pytest` and frontend `oxlint` + `vitest` + production build on every PR. A Helm chart for Kubernetes deploys lives at `deploy/helm/loreweave` (documented in its own README), with kind configs and release-check scripts under `deploy/`.
 
 ## Architecture
 
@@ -50,6 +52,7 @@ pnpm generate                        # regenerate typed API client — run after
 - **OpenAPI operation IDs are route function names** (`generate_unique_id_function` in `main.py`), and they become the generated client's method names — route function names must stay globally unique across all routers.
 - **Custom fields**: per-world `field_definitions` with entity values in a JSONB column, validated in services — not new DB columns.
 - **Wikilinks**: `[[Entity Name]]` in entity bodies is parsed by `app/services/wikilinks.py` into the `entity_mentions` table (`rebuild_mentions` on save; caller owns the commit).
+- **Custom calendars**: two conversion engines that must stay in lockstep — `app/services/calendars.py` (pure integer math, closed-form, never O(years)) and its TS twin `frontend/src/features/calendars/engine.ts`. Both are pinned by shared golden fixtures: `backend/tests/fixtures/calendar_golden.json` is mirrored byte-faithfully in `frontend/src/features/calendars/engine.golden.ts` — change engine behavior and both fixture copies in the same commit. `app/services/dates.py` owns stored-date validation/ordering and the 1-based (stored) ↔ 0-based (engine positions) conversion; `calendar_store.py` bridges ORM ↔ engine. Migrations never import app code, so the default "Simple Reckoning" calendar is defined twice: in `calendar_store.py` and inlined in the migration.
 - **Background jobs**: arq over Redis. Enqueueing goes through the `get_enqueuer` seam in `app/services/jobs.py` — tests override it via the `jobs_recording_client` fixture instead of needing Redis. `app/worker.py` (thumbnail rendering) treats failures as terminal: any exception lands as `thumb_status='failed'` in a fresh commit, never retried.
 
 ### Backend test fixtures (`tests/conftest.py`)
