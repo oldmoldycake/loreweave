@@ -18,7 +18,13 @@ export type GraphMode = { kind: 'overview' } | { kind: 'root'; rootId: string }
 export function useGraphData(worldId: string) {
   const [searchParams] = useSearchParams()
   const root = searchParams.get('root') ?? ''
-  const mode: GraphMode = root ? { kind: 'root', rootId: root } : { kind: 'overview' }
+  // Memoized: mode's identity feeds GraphPage's render-model memo, which
+  // gates useSimulation's warm restarts — a fresh literal per render would
+  // reheat the simulation on every tick.
+  const mode: GraphMode = useMemo(
+    () => (root ? { kind: 'root', rootId: root } : { kind: 'overview' }),
+    [root],
+  )
   const toast = useToast()
 
   const [depth, setDepth] = useState(1)
