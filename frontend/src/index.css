@@ -204,6 +204,22 @@
   }
 }
 
+/* SVG nodes can't take the outline utilities — a stroke ring plays that role. */
+.graph-node {
+  cursor: pointer;
+}
+.graph-node:focus-visible {
+  outline: none;
+}
+.graph-node .graph-focus-ring {
+  opacity: 0;
+  stroke: var(--color-primary);
+  fill: none;
+}
+.graph-node:focus-visible .graph-focus-ring {
+  opacity: 1;
+}
+
 /* Reading surface: serif prose on the tokens. Used as `prose prose-loom`
    (the plugin's own 65ch max-width is kept — do NOT add max-w-none).
    Deliberately a PLAIN (unlayered) class, not @utility: the typography
