@@ -131,10 +131,14 @@ async def _induced_edges(
     return edges, has_more
 
 
-async def build_overview(db: AsyncSession, world_id: uuid.UUID, *, limit: int) -> dict:
+async def build_overview(
+    db: AsyncSession, world_id: uuid.UUID, *, limit: int, public_only: bool = False
+) -> dict:
     """World constellation: top-`limit` entities by (degree desc, name asc),
     induced edges among them. Zero-degree entities rank last but still fill
-    quiet worlds."""
+    quiet worlds. When `public_only`, hidden entities never enter the ranked
+    set, so they're excluded from nodes and any edge touching them is
+    dropped for free by `_induced_edges`' inside-`included` check."""
     src = select(Relationship.source_entity_id.label("eid")).where(
         Relationship.world_id == world_id
     )
@@ -143,13 +147,16 @@ async def build_overview(db: AsyncSession, world_id: uuid.UUID, *, limit: int) -
     )
     endpoints = union_all(src, tgt).subquery()
     deg = select(endpoints.c.eid, func.count().label("d")).group_by(endpoints.c.eid).subquery()
+    rank_query = (
+        select(Entity.id).outerjoin(deg, deg.c.eid == Entity.id).where(Entity.world_id == world_id)
+    )
+    if public_only:
+        rank_query = rank_query.where(Entity.hidden_from_public.is_(False))
     ranked = (
         await db.scalars(
-            select(Entity.id)
-            .outerjoin(deg, deg.c.eid == Entity.id)
-            .where(Entity.world_id == world_id)
-            .order_by(func.coalesce(deg.c.d, 0).desc(), Entity.name, Entity.id)
-            .limit(limit + 1)  # +1 sentinel detects truncation without COUNT(*)
+            rank_query.order_by(func.coalesce(deg.c.d, 0).desc(), Entity.name, Entity.id).limit(
+                limit + 1
+            )  # +1 sentinel detects truncation without COUNT(*)
         )
     ).all()
     truncated = len(ranked) > limit
@@ -166,6 +173,7 @@ async def build_graph(
     *,
     depth: int,
     type_keys: list[str],
+    public_only: bool = False,
 ) -> dict:
     type_ids: set[uuid.UUID] | None = None
     if type_keys:
@@ -182,6 +190,17 @@ async def build_graph(
 
     included: set[uuid.UUID] = {root_id}
     frontier: list[uuid.UUID] = [root_id]
+    if public_only:
+        # Root may itself be hidden — never seed traversal or nodes with it.
+        visible_root = await db.scalar(
+            select(Entity.id).where(
+                Entity.id == root_id,
+                Entity.world_id == world_id,
+                Entity.hidden_from_public.is_(False),
+            )
+        )
+        included = {root_id} if visible_root is not None else set()
+        frontier = list(included)
     truncated = False
 
     for _ in range(depth):
@@ -193,14 +212,16 @@ async def build_graph(
         ) - included
         if not candidates:
             break
-        # Name order makes truncation deterministic.
-        ordered = (
-            await db.scalars(
-                select(Entity.id)
-                .where(Entity.id.in_(candidates), Entity.world_id == world_id)
-                .order_by(Entity.name, Entity.id)
-            )
-        ).all()
+        # Name order makes truncation deterministic. Hidden entities are
+        # filtered out of `candidates` here (not just from the final node
+        # list) so a public traversal never bridges through — or lands
+        # on — a hidden entity.
+        candidate_query = select(Entity.id).where(
+            Entity.id.in_(candidates), Entity.world_id == world_id
+        )
+        if public_only:
+            candidate_query = candidate_query.where(Entity.hidden_from_public.is_(False))
+        ordered = (await db.scalars(candidate_query.order_by(Entity.name, Entity.id))).all()
         frontier = []
         for entity_id in ordered:
             if len(included) >= NODE_CAP:

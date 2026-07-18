@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import Entity, EntityType, Relationship, RelationshipType
 from app.services.calendars import CalendarDef
@@ -20,8 +21,11 @@ async def dated_entities(
     cal: CalendarDef,
     *,
     cap: int = MAX_ITEMS,
+    public_only: bool = False,
 ) -> tuple[list[Entity], bool]:
     query = select(Entity).where(Entity.world_id == world_id, Entity.start_year.is_not(None))
+    if public_only:
+        query = query.where(Entity.hidden_from_public.is_(False))
     if type_keys:
         query = query.join(EntityType, Entity.entity_type_id == EntityType.id).where(
             EntityType.key.in_(type_keys)
@@ -49,20 +53,32 @@ async def dated_relationships(
     cal: CalendarDef,
     *,
     cap: int = MAX_ITEMS,
+    public_only: bool = False,
 ) -> tuple[list[tuple[Relationship, RelationshipType]], bool]:
-    rows = (
-        await db.execute(
-            select(Relationship, RelationshipType)
-            .join(
-                RelationshipType,
-                Relationship.relationship_type_id == RelationshipType.id,
-            )
-            .where(
-                Relationship.world_id == world_id,
-                Relationship.start_year.is_not(None),
-            )
+    query = (
+        select(Relationship, RelationshipType)
+        .join(
+            RelationshipType,
+            Relationship.relationship_type_id == RelationshipType.id,
         )
-    ).all()
+        .where(
+            Relationship.world_id == world_id,
+            Relationship.start_year.is_not(None),
+        )
+    )
+    if public_only:
+        # A relationship is public only when BOTH endpoints are — mirrors
+        # graph.py's "edge touching a hidden entity is dropped" rule.
+        source_entity = aliased(Entity)
+        target_entity = aliased(Entity)
+        query = query.join(source_entity, Relationship.source_entity_id == source_entity.id).join(
+            target_entity, Relationship.target_entity_id == target_entity.id
+        )
+        query = query.where(
+            source_entity.hidden_from_public.is_(False),
+            target_entity.hidden_from_public.is_(False),
+        )
+    rows = (await db.execute(query)).all()
     pairs = [(rel, rtype) for rel, rtype in rows]
     # Same rationale as dated_entities: no SQL ORDER BY, so ties need an
     # explicit deterministic tie-break. Relationships have no natural label

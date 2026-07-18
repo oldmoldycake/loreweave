@@ -43,6 +43,15 @@ async def get_entity_in_world(
     )
 
 
+async def get_entity_by_slug(
+    db: AsyncSession, world_id: uuid.UUID, slug: str, *, public_only: bool = False
+) -> Entity | None:
+    query = select(Entity).where(Entity.world_id == world_id, Entity.slug == slug)
+    if public_only:
+        query = query.where(Entity.hidden_from_public.is_(False))
+    return await db.scalar(query)
+
+
 async def list_entities(
     db: AsyncSession,
     world_id: uuid.UUID,
@@ -51,8 +60,11 @@ async def list_entities(
     tag_names: list[str],
     limit: int,
     offset: int,
+    public_only: bool = False,
 ) -> tuple[list[Entity], int]:
     query = select(Entity).where(Entity.world_id == world_id)
+    if public_only:
+        query = query.where(Entity.hidden_from_public.is_(False))
     if type_key:
         query = query.join(EntityType, Entity.entity_type_id == EntityType.id).where(
             EntityType.key == type_key

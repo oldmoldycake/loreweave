@@ -39,7 +39,7 @@ def _ilike_pattern(q: str) -> str:
 
 
 async def search_entities(
-    db: AsyncSession, world_id: uuid.UUID, q: str, *, limit: int = 20
+    db: AsyncSession, world_id: uuid.UUID, q: str, *, limit: int = 20, public_only: bool = False
 ) -> list[dict]:
     web_tsq = func.websearch_to_tsquery(_ENGLISH, q)
     prefix_src = _prefix_expression(q)
@@ -66,4 +66,6 @@ async def search_entities(
         .order_by(desc(name_hit), desc("rank"), Entity.name)
         .limit(limit)
     )
+    if public_only:
+        stmt = stmt.where(Entity.hidden_from_public.is_(False))
     return [dict(row._mapping) for row in (await db.execute(stmt)).all()]
