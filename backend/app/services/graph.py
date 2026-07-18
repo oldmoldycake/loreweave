@@ -1,12 +1,69 @@
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Entity, Relationship, RelationshipType
+from app.models import Entity, Media, Relationship, RelationshipType
 
 # Hard per-response cap. Read via module global at call time (tests patch it).
 NODE_CAP = 100
+
+
+async def _node_payloads(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    included: set[uuid.UUID],
+    has_more: dict[uuid.UUID, bool],
+) -> list[dict]:
+    """Node dicts for `included`, name-ordered, enriched with total degree
+    and portrait info. Degree counts EVERY in-world relationship touching the
+    entity — identity info, deliberately independent of any type filter."""
+    src = select(Relationship.source_entity_id.label("eid")).where(
+        Relationship.world_id == world_id
+    )
+    tgt = select(Relationship.target_entity_id.label("eid")).where(
+        Relationship.world_id == world_id
+    )
+    endpoints = union_all(src, tgt).subquery()
+    degree_rows = await db.execute(
+        select(endpoints.c.eid, func.count())
+        .where(endpoints.c.eid.in_(included))
+        .group_by(endpoints.c.eid)
+    )
+    degree = dict(degree_rows.all())
+
+    portrait_rows = await db.execute(
+        select(Media.entity_id, Media.id, Media.thumb_status).where(
+            Media.entity_id.in_(included), Media.media_role == "portrait"
+        )
+    )
+    # Partial unique index guarantees at most one portrait per entity.
+    portraits = {r.entity_id: (r.id, r.thumb_status) for r in portrait_rows}
+
+    entities = (
+        await db.scalars(
+            select(Entity)
+            .where(Entity.id.in_(included), Entity.world_id == world_id)
+            .order_by(Entity.name)
+        )
+    ).all()
+    nodes = []
+    for e in entities:
+        portrait = portraits.get(e.id)
+        nodes.append(
+            {
+                "id": e.id,
+                "name": e.name,
+                "slug": e.slug,
+                "entity_type_id": e.entity_type_id,
+                "has_more": has_more.get(e.id, False),
+                "summary": e.summary,
+                "degree": degree.get(e.id, 0),
+                "portrait_media_id": portrait[0] if portrait else None,
+                "portrait_thumb_ready": bool(portrait and portrait[1] == "ready"),
+            }
+        )
+    return nodes
 
 
 async def _touching(
@@ -118,21 +175,5 @@ async def build_graph(
         else:
             has_more[row.target_entity_id] = True
 
-    entities = (
-        await db.scalars(
-            select(Entity)
-            .where(Entity.id.in_(included), Entity.world_id == world_id)
-            .order_by(Entity.name)
-        )
-    ).all()
-    nodes = [
-        {
-            "id": e.id,
-            "name": e.name,
-            "slug": e.slug,
-            "entity_type_id": e.entity_type_id,
-            "has_more": has_more.get(e.id, False),
-        }
-        for e in entities
-    ]
+    nodes = await _node_payloads(db, world_id, included, has_more)
     return {"root": root_id, "truncated": truncated, "nodes": nodes, "edges": edges}

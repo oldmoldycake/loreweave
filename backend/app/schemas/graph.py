@@ -9,6 +9,10 @@ class GraphNode(BaseModel):
     slug: str
     entity_type_id: uuid.UUID
     has_more: bool
+    summary: str
+    degree: int
+    portrait_media_id: uuid.UUID | None
+    portrait_thumb_ready: bool
 
 
 class GraphEdge(BaseModel):
@@ -16,7 +20,7 @@ class GraphEdge(BaseModel):
     source: uuid.UUID
     target: uuid.UUID
     type_key: str
-    label: str          # forward label; reads correctly along source→target
+    label: str  # forward label; reads correctly along source→target
     is_directional: bool
 
 
