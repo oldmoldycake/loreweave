@@ -79,18 +79,25 @@ describe('GraphPage', () => {
   })
 
   it('?root= deep link fetches the neighborhood and shows the "Web of" breadcrumb', async () => {
-    vi.stubGlobal(
-      'fetch',
-      stubRoutes({
-        '/graph/overview': { truncated: false, nodes: [], edges: [] },
-        '/graph?': { root: 'a', truncated: false, nodes: [NODE('a')], edges: [] },
-        '/entities/types': [],
-        '/relationships/types': [],
-      }),
-    )
+    const fetchMock = stubRoutes({
+      '/graph/overview': { truncated: false, nodes: [], edges: [] },
+      '/graph?': { root: 'a', truncated: false, nodes: [NODE('a')], edges: [] },
+      '/entities/types': [],
+      '/relationships/types': [],
+    })
+    vi.stubGlobal('fetch', fetchMock)
     renderRoot('a')
     expect(await screen.findByRole('button', { name: 'n-a' })).toBeInTheDocument()
     expect(screen.getByText('Web of n-a')).toBeInTheDocument()
+    // Assert the root param was passed in the /graph? request
+    const graphCalls = fetchMock.mock.calls.filter((call) => {
+      const url = call[0] instanceof Request ? call[0].url : String(call[0])
+      return url.includes('/graph?')
+    })
+    expect(graphCalls.some((call) => {
+      const url = call[0] instanceof Request ? call[0].url : String(call[0])
+      return url.includes('root=a')
+    })).toBe(true)
   })
 
   it('clicking a node opens the inspector', async () => {

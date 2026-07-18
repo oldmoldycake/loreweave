@@ -71,4 +71,15 @@ describe('useGraphData', () => {
     // Toast portal renders into document.body:
     expect(document.body.textContent).toContain('Could not expand that node')
   })
+
+  it('mode identity is memoized across rerenders', async () => {
+    stub({ '/graph/overview': { truncated: false, nodes: [], edges: [] } })
+    const { result, rerender } = renderHook(() => useGraphData('w1'), {
+      wrapper: wrapper('/worlds/w1/graph'),
+    })
+    const firstMode = result.current.mode
+    rerender()
+    const secondMode = result.current.mode
+    expect(secondMode).toBe(firstMode)
+  })
 })
