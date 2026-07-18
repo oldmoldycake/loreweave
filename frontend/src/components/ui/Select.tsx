@@ -30,7 +30,9 @@ export function Select({
     <BaseSelect.Root
       items={items}
       value={value}
-      onValueChange={(val) => onValueChange(val)}
+      onValueChange={(val) => {
+        if (val !== null) onValueChange(val)
+      }}
       disabled={disabled}
     >
       <BaseSelect.Trigger
