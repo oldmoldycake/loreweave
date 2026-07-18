@@ -1,0 +1,110 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type Simulation,
+} from 'd3-force'
+import type { RenderEdge, RenderModel, RenderNode } from './graphData'
+import { SIM, nodeRadius } from './graphStyles'
+
+export type SimNode = RenderNode & {
+  x: number
+  y: number
+  vx?: number
+  vy?: number
+  fx?: number | null
+  fy?: number | null
+}
+export type PositionedEdge = RenderEdge & { sx: number; sy: number; tx: number; ty: number }
+
+export function useSimulation(model: RenderModel, expandedAt: string | null) {
+  const nodesRef = useRef(new Map<string, SimNode>())
+  const simRef = useRef<Simulation<SimNode, undefined> | null>(null)
+  const [, setTick] = useState(0)
+
+  // Synchronously initialize/update positions before render (d3 will refine via simulation)
+  const prev = nodesRef.current
+  const next = new Map<string, SimNode>()
+  const origin = expandedAt ? prev.get(expandedAt) : undefined
+  let spawned = 0
+  for (const n of model.nodes) {
+    const existing = prev.get(n.id)
+    if (existing) {
+      // Warm restart: keep the object (d3 owns x/y/vx/vy on it), refresh data.
+      next.set(n.id, Object.assign(existing, n))
+    } else if (origin) {
+      // Deterministic ring around the expansion origin — no Math.random.
+      const angle = (spawned++ * 2.4) % (2 * Math.PI)
+      next.set(n.id, { ...n, x: origin.x + 32 * Math.cos(angle), y: origin.y + 32 * Math.sin(angle) } as SimNode)
+    } else {
+      next.set(n.id, { ...n, x: 0, y: 0 } as SimNode) // d3 will update via phyllotaxis
+    }
+  }
+  nodesRef.current = next
+
+  useLayoutEffect(() => {
+    const nodes = [...nodesRef.current.values()]
+    const links = model.edges.map((e) => ({ source: e.source, target: e.target }))
+    const maxDegree = Math.max(1, ...model.nodes.map((n) => n.degree))
+
+    let sim = simRef.current
+    const firstRun = sim === null
+    if (!sim) {
+      sim = simRef.current = forceSimulation<SimNode>()
+        .force('charge', forceManyBody<SimNode>().strength(SIM.charge))
+        .force('x', forceX<SimNode>(0).strength(SIM.centerStrength))
+        .force('y', forceY<SimNode>(0).strength(SIM.centerStrength))
+        .on('tick', () => setTick((t) => t + 1))
+    }
+    sim.nodes(nodes)
+    sim.force('link', forceLink<SimNode, { source: string; target: string }>(links).id((d) => d.id).distance(SIM.linkDistance))
+    sim.force('collide', forceCollide<SimNode>((d) => nodeRadius(d.degree, maxDegree) + SIM.collidePad))
+    sim.alpha(firstRun ? 1 : SIM.warmAlpha).restart()
+  }, [model, expandedAt])
+
+  useEffect(() => {
+    return () => {
+      simRef.current?.stop()
+    }
+  }, [])
+
+  const byId = nodesRef.current
+  const edges: PositionedEdge[] = model.edges.flatMap((e) => {
+    const s = byId.get(e.source)
+    const t = byId.get(e.target)
+    return s && t ? [{ ...e, sx: s.x, sy: s.y, tx: t.x, ty: t.y }] : []
+  })
+
+  const drag = {
+    start(id: string) {
+      const n = byId.get(id)
+      if (n) {
+        n.fx = n.x
+        n.fy = n.y
+      }
+      simRef.current?.alphaTarget(0.2).restart()
+    },
+    move(id: string, x: number, y: number) {
+      const n = byId.get(id)
+      if (n) {
+        n.fx = x
+        n.fy = y
+      }
+      setTick((t) => t + 1)
+    },
+    end(id: string) {
+      const n = byId.get(id)
+      if (n) {
+        n.fx = null
+        n.fy = null
+      }
+      simRef.current?.alphaTarget(0)
+    },
+  }
+
+  return { nodes: [...byId.values()], edges, drag }
+}
