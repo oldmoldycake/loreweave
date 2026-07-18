@@ -50,9 +50,9 @@ describe('toElements', () => {
 
   it('flags the root and carries colors', () => {
     const els = toElements(GRAPH([NODE('a')], []), {
-      rootId: 'a', hiddenEntityTypeIds: new Set(), colorFor: () => '#6366f1',
+      rootId: 'a', hiddenEntityTypeIds: new Set(), colorFor: () => '#3e5ba9',
     })
-    expect(els[0].data).toMatchObject({ id: 'a', isRoot: true, color: '#6366f1' })
+    expect(els[0].data).toMatchObject({ id: 'a', isRoot: true, color: '#3e5ba9' })
   })
 
   it('colors edges by the SOURCE node entity type', () => {

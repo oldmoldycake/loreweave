@@ -6,7 +6,7 @@ import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityBrowserPage from './EntityBrowserPage'
 
 const TYPES = [
-  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1',
+  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9',
     is_builtin: true, sort_order: 0 },
 ]
 const ENTITY = (id: string, name: string) => ({

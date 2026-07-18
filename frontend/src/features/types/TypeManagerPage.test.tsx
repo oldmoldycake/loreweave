@@ -7,7 +7,7 @@ import { TYPE_COLOR_PALETTE } from '../../components/ui'
 import TypeManagerPage from './TypeManagerPage'
 
 const TYPES = [
-  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1',
+  { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9',
     is_builtin: true, sort_order: 0 },
   { id: 't-deity', key: 'deity', name: 'Deity', icon: 'crown', color: '#facc15',
     is_builtin: false, sort_order: 8 },
