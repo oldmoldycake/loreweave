@@ -74,6 +74,61 @@ async def test_public_search_filters_hidden(client, world, anon) -> None:
     assert [r["name"] for r in rows] == ["Ashenford"]
 
 
+_HIDDEN_NAME = "Hidden-Widget-77b1"
+
+
+async def test_public_search_snippet_hides_hidden_wikilink_reference(client, world, anon) -> None:
+    """A visible entity's body wikilinks a hidden entity; searching for a
+    term unique to the visible entity must return it without ever
+    surfacing the hidden entity's name in the snippet."""
+    hidden = await _entity(client, world, _HIDDEN_NAME)
+    await _hide(client, world, hidden)
+    await _entity(
+        client,
+        world,
+        "Visible Soul",
+        body=f"Knows [[{_HIDDEN_NAME}]].",
+    )
+    await _publish(client, world)
+
+    resp = await anon.get(f"/api/public/{world['slug']}/search?q=visible")
+    rows = resp.json()
+    assert any(r["name"] == "Visible Soul" for r in rows)
+    assert _HIDDEN_NAME not in resp.text
+
+
+async def test_public_search_hidden_term_query_never_leaks_name(client, world, anon) -> None:
+    """Searching the hidden entity's own name (as it appears inside a
+    visible entity's prose) must not leak that name anywhere in the
+    response, whether or not the visible row is returned."""
+    hidden = await _entity(client, world, _HIDDEN_NAME)
+    await _hide(client, world, hidden)
+    await _entity(client, world, "Visible Soul", body=f"Knows [[{_HIDDEN_NAME}]].")
+    await _publish(client, world)
+
+    resp = await anon.get(f"/api/public/{world['slug']}/search?q=hidden")
+    assert _HIDDEN_NAME not in resp.text
+
+
+async def test_public_search_snippet_still_highlights_unrelated_term(client, world, anon) -> None:
+    """Sanity: sanitizing hidden wikilinks out of the snippet source must
+    not break ordinary highlighting for unrelated visible content."""
+    hidden = await _entity(client, world, _HIDDEN_NAME)
+    await _hide(client, world, hidden)
+    await _entity(
+        client,
+        world,
+        "Bilbo",
+        body=f"He once faced a dragon under the mountain, near [[{_HIDDEN_NAME}]].",
+    )
+    await _publish(client, world)
+
+    rows = (await anon.get(f"/api/public/{world['slug']}/search?q=dragon")).json()
+    assert rows and rows[0]["name"] == "Bilbo"
+    assert "«dragon»" in rows[0]["snippet"]
+    assert _HIDDEN_NAME not in rows[0]["snippet"]
+
+
 async def test_public_unknown_slug_404(anon) -> None:
     assert (await anon.get("/api/public/nope")).status_code == 404
 

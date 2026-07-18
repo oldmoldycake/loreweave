@@ -1,11 +1,12 @@
 import re
 import uuid
 
-from sqlalchemy import cast, desc, func, literal, or_, select
-from sqlalchemy.dialects.postgresql import REGCONFIG
+from sqlalchemy import Text, bindparam, cast, desc, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, REGCONFIG
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity
+from app.services.wikilinks import WIKILINK_RE
 
 _ENGLISH = cast(literal("english"), REGCONFIG)
 # « » markers survive JSON and are rendered as <mark> by the frontend without
@@ -38,6 +39,38 @@ def _ilike_pattern(q: str) -> str:
     return f"%{escaped}%"
 
 
+def _strip_hidden_wikilinks(text: str, hidden_names_lower: set[str]) -> str:
+    """Remove whole wikilink spans (`[[Target]]` / `[[Target|label]]`) that
+    reference a hidden entity's name (case-insensitively, matching
+    `wikilinks.resolve_name`'s own comparison). A visible entity's snippet
+    must never quote a hidden entity's name through its own prose, even
+    though the raw wikilink text is legitimately part of that visible
+    entity's stored body."""
+
+    def _replace(match: re.Match[str]) -> str:
+        target = match.group(1).strip().lower()
+        return "" if target in hidden_names_lower else match.group(0)
+
+    return WIKILINK_RE.sub(_replace, text)
+
+
+async def _sanitized_headlines(db: AsyncSession, docs: list[str], headline_tsq) -> list[str]:
+    """Batch `ts_headline` over already-sanitized documents in one extra
+    round trip (rather than one query per row) — WITH ORDINALITY preserves
+    `docs` order so results zip straight back onto the caller's rows."""
+    unnested = (
+        func.unnest(bindparam("docs", value=docs, type_=ARRAY(Text())))
+        .table_valued("doc", with_ordinality="ord")
+        .render_derived()
+    )
+    stmt = (
+        select(func.ts_headline(_ENGLISH, unnested.c.doc, headline_tsq, _HEADLINE_OPTS))
+        .select_from(unnested)
+        .order_by(unnested.c.ord)
+    )
+    return [row[0] for row in (await db.execute(stmt)).all()]
+
+
 async def search_entities(
     db: AsyncSession, world_id: uuid.UUID, q: str, *, limit: int = 20, public_only: bool = False
 ) -> list[dict]:
@@ -52,7 +85,47 @@ async def search_entities(
         rank = func.greatest(rank, func.ts_rank(Entity.search_tsv, prefix_tsq))
         headline_tsq = prefix_tsq
     name_hit = Entity.name.ilike(_ilike_pattern(q))
-    document = func.concat_ws(" ", Entity.name, Entity.summary, Entity.body)
+
+    # Matching/ranking always run against the raw tsvector — no text from it
+    # ever ships, so a hidden entity's name embedded in a visible entity's
+    # tsvector is harmless there. Only the SNIPPET text is public-facing;
+    # when the world has any hidden entities, sanitize the snippet source
+    # document before computing headlines so a visible entity's wikilinked
+    # prose can never surface a hidden entity's name through its own
+    # snippet. Conditional (not always-on in public mode): the common case
+    # of a world with no hidden entities at all pays zero extra cost and
+    # stays byte-identical to private-mode behavior.
+    hidden_names: list[str] = []
+    if public_only:
+        hidden_names = list(
+            (
+                await db.scalars(
+                    select(Entity.name).where(
+                        Entity.world_id == world_id, Entity.hidden_from_public.is_(True)
+                    )
+                )
+            ).all()
+        )
+
+    if not hidden_names:
+        document = func.concat_ws(" ", Entity.name, Entity.summary, Entity.body)
+        stmt = (
+            select(
+                Entity.id,
+                Entity.name,
+                Entity.slug,
+                Entity.entity_type_id,
+                rank.label("rank"),
+                func.ts_headline(_ENGLISH, document, headline_tsq, _HEADLINE_OPTS).label("snippet"),
+            )
+            .where(Entity.world_id == world_id, match)
+            .order_by(desc(name_hit), desc("rank"), Entity.name)
+            .limit(limit)
+        )
+        if public_only:
+            stmt = stmt.where(Entity.hidden_from_public.is_(False))
+        return [dict(row._mapping) for row in (await db.execute(stmt)).all()]
+
     stmt = (
         select(
             Entity.id,
@@ -60,12 +133,27 @@ async def search_entities(
             Entity.slug,
             Entity.entity_type_id,
             rank.label("rank"),
-            func.ts_headline(_ENGLISH, document, headline_tsq, _HEADLINE_OPTS).label("snippet"),
+            Entity.summary,
+            Entity.body,
         )
-        .where(Entity.world_id == world_id, match)
+        .where(Entity.world_id == world_id, match, Entity.hidden_from_public.is_(False))
         .order_by(desc(name_hit), desc("rank"), Entity.name)
         .limit(limit)
     )
-    if public_only:
-        stmt = stmt.where(Entity.hidden_from_public.is_(False))
-    return [dict(row._mapping) for row in (await db.execute(stmt)).all()]
+    rows = (await db.execute(stmt)).all()
+    if not rows:
+        return []
+    hidden_lower = {n.lower() for n in hidden_names}
+    docs = [_strip_hidden_wikilinks(f"{r.name} {r.summary} {r.body}", hidden_lower) for r in rows]
+    snippets = await _sanitized_headlines(db, docs, headline_tsq)
+    return [
+        {
+            "id": r.id,
+            "name": r.name,
+            "slug": r.slug,
+            "entity_type_id": r.entity_type_id,
+            "rank": r.rank,
+            "snippet": snippet,
+        }
+        for r, snippet in zip(rows, snippets, strict=True)
+    ]
