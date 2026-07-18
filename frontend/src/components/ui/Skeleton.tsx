@@ -1,10 +1,13 @@
+import type { ReactNode } from 'react'
+
 /** Loading placeholders. Every composite renders exactly one role="status"
- * wrapper labeled "Loading" (no ellipsis — the grep gate hunts "Loading…"). */
+ * wrapper labeled "Loading" (no ellipsis — the release grep gate bans the
+ * ellipsis form, so never spell it out here either). */
 export function Skeleton({ className = '' }: { className?: string }) {
   return <div aria-hidden="true" className={`skeleton-shimmer rounded bg-ink/10 ${className}`} />
 }
 
-function Status({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+function Status({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <div role="status" aria-label="Loading" className={className}>
       {children}
