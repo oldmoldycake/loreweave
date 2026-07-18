@@ -1,6 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { select } from 'd3-selection'
+import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom'
+import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
-import { nodeRadius } from './graphStyles' // LABELED_DOT_COUNT arrives with far mode in Task 8
+import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, motionSafe, nodeRadius } from './graphStyles'
 import type { PositionedEdge, SimNode } from './useSimulation'
 
 export type GraphCanvasProps = {
@@ -12,6 +15,22 @@ export type GraphCanvasProps = {
   onSelect: (id: string | null) => void
   onExpand: (id: string) => void
 }
+
+export type GraphCanvasHandle = {
+  glideTo(nodeId: string): void
+  zoomIn(): void
+  zoomOut(): void
+  fit(): void
+}
+
+/** Camera constants for the imperative handle. */
+const ZOOM_STEP = 1.4
+const GLIDE_SCALE = 1.5 // >= 1.2 required by the behavior contract; comfortably in portrait mode
+const FIT_PADDING = 60
+const SCALE_MIN = 0.25
+const SCALE_MAX = 4
+const FIT_SCALE_MAX = 1 // fit never zooms in past 100%, even for a tiny graph
+const GLIDE_DURATION_MS = 600
 
 const MOVE_THRESHOLD = 3
 const SUMMARY_MAX = 60
@@ -61,9 +80,15 @@ function arrowTransform(
   }
 }
 
-export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect, onExpand }: GraphCanvasProps) {
+export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
+  { worldId, nodes, edges, drag, selectedId, onSelect, onExpand },
+  ref,
+) {
   const svgRef = useRef<SVGSVGElement>(null)
-  const transformRef = useRef({ x: 0, y: 0, k: 1 }) // Task 8 drives this from d3-zoom
+  const transformRef = useRef<ZoomTransform>(zoomIdentity) // driven by the d3-zoom 'zoom' event below
+  const behaviorRef = useRef<ReturnType<typeof zoom<SVGSVGElement, unknown>> | null>(null)
+  const [transform, setTransform] = useState<ZoomTransform>(zoomIdentity)
+  const [mode, setMode] = useState<'near' | 'far'>('near')
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   // Time-windowed entry registry, keyed by node/edge id. Populated synchronously
   // during render (not in an effect) so a freshly-appeared id gets its enter
@@ -77,6 +102,12 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
 
   const maxDegree = Math.max(1, ...nodes.map((n) => n.degree))
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
+  // Far-mode label allowlist: highest-degree nodes, by id — root/selection/hover
+  // are added at render time regardless of degree rank.
+  const topDegreeIds = useMemo(
+    () => new Set([...nodes].sort((a, b) => b.degree - a.degree).slice(0, LABELED_DOT_COUNT).map((n) => n.id)),
+    [nodes],
+  )
 
   const neighborsOfHovered = useMemo(() => {
     if (!hoveredId) return null
@@ -87,6 +118,113 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
     }
     return set
   }, [hoveredId, edges])
+
+  // jsdom's getBoundingClientRect/clientWidth/clientHeight are all zero, so
+  // camera math falls back to a plausible viewport size in tests.
+  function viewportSize(): [number, number] {
+    const svg = svgRef.current
+    return [svg?.clientWidth || 800, svg?.clientHeight || 600]
+  }
+
+  function viewportCenter(): [number, number] {
+    const [w, h] = viewportSize()
+    return [w / 2, h / 2]
+  }
+
+  // Scale `t` by `factor` around the screen point `center`, keeping the world
+  // point currently under `center` fixed — the same invariant d3-zoom's own
+  // scaleBy/scaleTo maintain.
+  function scaleAround(t: ZoomTransform, factor: number, center: [number, number]): ZoomTransform {
+    const k = Math.min(SCALE_MAX, Math.max(SCALE_MIN, t.k * factor))
+    const [wx, wy] = t.invert(center)
+    return zoomIdentity.translate(center[0], center[1]).scale(k).translate(-wx, -wy)
+  }
+
+  function fitTransform(): ZoomTransform {
+    if (nodes.length === 0) return zoomIdentity
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    for (const n of nodes) {
+      minX = Math.min(minX, n.x)
+      maxX = Math.max(maxX, n.x)
+      minY = Math.min(minY, n.y)
+      maxY = Math.max(maxY, n.y)
+    }
+    const [w, h] = viewportSize()
+    const boundsW = Math.max(maxX - minX, 1)
+    const boundsH = Math.max(maxY - minY, 1)
+    const rawK = Math.min((w - FIT_PADDING * 2) / boundsW, (h - FIT_PADDING * 2) / boundsH)
+    const k = Math.min(FIT_SCALE_MAX, Math.max(SCALE_MIN, rawK))
+    return zoomIdentity
+      .translate(w / 2, h / 2)
+      .scale(k)
+      .translate(-(minX + maxX) / 2, -(minY + maxY) / 2)
+  }
+
+  // Applies a target transform through the installed zoom behavior so its
+  // internal `__zoom` datum — the base the next wheel/drag gesture continues
+  // from — stays in sync. Animated glide when motion is safe; otherwise an
+  // instant jump applied synchronously through the plain selection (a
+  // transitioned zoom.transform call always defers its first tick to a
+  // timer/rAF, even at duration 0 — see d3-zoom's schedule()), which both
+  // respects prefers-reduced-motion and keeps this synchronous for tests.
+  function applyTransform(target: ZoomTransform) {
+    const svgEl = svgRef.current
+    const behavior = behaviorRef.current
+    if (!svgEl || !behavior) return
+    const selection = select(svgEl)
+    if (motionSafe()) {
+      selection.transition().duration(GLIDE_DURATION_MS).call(behavior.transform, target)
+    } else {
+      selection.call(behavior.transform, target)
+    }
+  }
+
+  useEffect(() => {
+    const svg = select(svgRef.current!)
+    const behavior = zoom<SVGSVGElement, unknown>()
+      .scaleExtent([SCALE_MIN, SCALE_MAX])
+      // d3-zoom's default extent reads the SVG's width/height/viewBox SVGAnimatedLength
+      // properties, which jsdom doesn't implement (throws on `.baseVal`). Supply our
+      // own, using the same clientWidth/clientHeight fallback as the rest of the camera math.
+      .extent((): [[number, number], [number, number]] => {
+        const [w, h] = viewportSize()
+        return [
+          [0, 0],
+          [w, h],
+        ]
+      })
+      .filter((event: Event) => !(event.target as Element).closest('.graph-node'))
+      .on('zoom', (e: { transform: ZoomTransform }) => {
+        transformRef.current = e.transform
+        setTransform(e.transform)
+        setMode((prev) => (e.transform.k >= ZOOM_NEAR ? 'near' : e.transform.k <= ZOOM_FAR ? 'far' : prev))
+      })
+    svg.call(behavior)
+    behaviorRef.current = behavior
+    return () => void svg.on('.zoom', null)
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    zoomIn() {
+      applyTransform(scaleAround(transformRef.current, ZOOM_STEP, viewportCenter()))
+    },
+    zoomOut() {
+      applyTransform(scaleAround(transformRef.current, 1 / ZOOM_STEP, viewportCenter()))
+    },
+    glideTo(nodeId: string) {
+      const node = nodeById.get(nodeId)
+      if (!node) return
+      const [w, h] = viewportSize()
+      const k = Math.min(SCALE_MAX, Math.max(transformRef.current.k, GLIDE_SCALE))
+      applyTransform(zoomIdentity.translate(w / 2, h / 2).scale(k).translate(-node.x, -node.y))
+    },
+    fit() {
+      applyTransform(fitTransform())
+    },
+  }))
 
   const now = performance.now()
   let nodeBatch = 0
@@ -156,9 +294,10 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
     <svg
       ref={svgRef}
       className="h-full w-full bg-ground"
+      data-zoom-mode={mode}
       onClick={handleBackgroundClick}
     >
-      <g transform={`translate(${transformRef.current.x} ${transformRef.current.y}) scale(${transformRef.current.k})`}>
+      <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
         {edges.map((e) => {
           const target = nodeById.get(e.target)
           const targetRadius = target ? nodeRadius(target.degree, maxDegree) : 0
@@ -220,6 +359,11 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
               ? mediaThumbUrl(worldId, n.portraitMediaId)
               : mediaFileUrl(worldId, n.portraitMediaId)
             : null
+          // Far mode ("dot mode"): plain filled circles, and labels reserved
+          // for the root, the current selection/hover, and the highest-degree
+          // nodes — otherwise every name would overlap into noise when zoomed out.
+          const showLabel =
+            mode !== 'far' || n.isRoot || selected || n.id === hoveredId || topDegreeIds.has(n.id)
           return (
             <g
               key={n.id}
@@ -245,7 +389,39 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
               onMouseEnter={() => setHoveredId(n.id)}
               onMouseLeave={() => setHoveredId(null)}
             >
-              <circle r={radius} fill="var(--color-surface)" stroke={n.color} strokeWidth={3} />
+              {mode === 'far' ? (
+                <circle r={radius} fill={n.color} />
+              ) : (
+                <>
+                  <circle r={radius} fill="var(--color-surface)" stroke={n.color} strokeWidth={3} />
+                  {portraitUrl ? (
+                    <>
+                      <clipPath id={`clip-${n.id}`}>
+                        <circle r={radius} />
+                      </clipPath>
+                      <image
+                        href={portraitUrl}
+                        x={-radius}
+                        y={-radius}
+                        width={radius * 2}
+                        height={radius * 2}
+                        clipPath={`url(#clip-${n.id})`}
+                        preserveAspectRatio="xMidYMid slice"
+                      />
+                    </>
+                  ) : (
+                    <text
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontWeight="bold"
+                      fill={n.color}
+                      fontSize={radius}
+                    >
+                      {nodeInitial(n.name)}
+                    </text>
+                  )}
+                </>
+              )}
               {(n.isRoot || selected) && (
                 <circle
                   r={radius}
@@ -264,37 +440,13 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
                   strokeDasharray="3 3"
                 />
               )}
-              {portraitUrl ? (
-                <>
-                  <clipPath id={`clip-${n.id}`}>
-                    <circle r={radius} />
-                  </clipPath>
-                  <image
-                    href={portraitUrl}
-                    x={-radius}
-                    y={-radius}
-                    width={radius * 2}
-                    height={radius * 2}
-                    clipPath={`url(#clip-${n.id})`}
-                    preserveAspectRatio="xMidYMid slice"
-                  />
-                </>
-              ) : (
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontWeight="bold"
-                  fill={n.color}
-                  fontSize={radius}
-                >
-                  {nodeInitial(n.name)}
-                </text>
-              )}
               <circle className="graph-focus-ring" r={radius + 4} strokeWidth={2} />
               {selected && <circle className="graph-pulse" r={radius} fill="none" stroke="var(--color-primary)" strokeWidth={2} />}
-              <text y={radius + 12} textAnchor="middle" fill="var(--color-ink)" fontSize={10}>
-                {n.name}
-              </text>
+              {showLabel && (
+                <text y={radius + 12} textAnchor="middle" fill="var(--color-ink)" fontSize={10}>
+                  {n.name}
+                </text>
+              )}
               {selected && n.summary.trim() !== '' && (
                 <text y={radius + 24} textAnchor="middle" fill="var(--color-ink-muted)" fontSize={9}>
                   {truncateSummary(n.summary)}
@@ -306,4 +458,4 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
       </g>
     </svg>
   )
-}
+})
