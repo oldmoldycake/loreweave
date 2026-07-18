@@ -70,6 +70,11 @@ class Entity(TimestampMixin, Base):
     body: Mapped[str] = mapped_column(Text, default="")
     # Private, non-canon notes for builders; hidden from viewers (v0.5 roles).
     dev_notes: Mapped[str] = mapped_column(Text, default="")
+    # Excluded from the public read surface (Task 3+) even when the world
+    # is published; editor-controlled per entity.
+    hidden_from_public: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false"), nullable=False
+    )
     # Custom-field values keyed by field-definition UUID (string): renames
     # never migrate data. ALWAYS assign a fresh dict — in-place mutation is
     # invisible to SQLAlchemy change tracking.
