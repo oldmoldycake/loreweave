@@ -39,6 +39,8 @@ describe('ConfirmDialog', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     expect(onConfirm).toHaveBeenCalledOnce()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
