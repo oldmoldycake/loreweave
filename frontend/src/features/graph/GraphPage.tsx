@@ -44,8 +44,8 @@ export default function GraphPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (e.key === 'Escape') setSelectedId(null)
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return
+      if (e.key === 'Escape') setSelectedId(null)
       if (e.key === '+' || e.key === '=') canvasRef.current?.zoomIn()
       if (e.key === '-') canvasRef.current?.zoomOut()
       if (e.key === '0') canvasRef.current?.fit()

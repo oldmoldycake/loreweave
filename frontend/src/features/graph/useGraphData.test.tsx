@@ -51,6 +51,28 @@ describe('useGraphData', () => {
     await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
   })
 
+  it('changing depth in root mode refetches the neighborhood at the new depth', async () => {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('/graph?'))
+        return Promise.resolve(jsonResponse({ root: 'a', truncated: false, nodes: [NODE('a')], edges: [] }))
+      return Promise.resolve(jsonResponse([])) // entity/relationship type lists, overview (unused in root mode)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useGraphData('w1'), {
+      wrapper: wrapper('/worlds/w1/graph?root=a'),
+    })
+    await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+    act(() => result.current.setDepth(2))
+    await waitFor(() => {
+      const hitDepth2 = fetchMock.mock.calls.some((call) => {
+        const url = call[0] instanceof Request ? call[0].url : String(call[0])
+        return url.includes('/graph?') && url.includes('depth=2')
+      })
+      expect(hitDepth2).toBe(true)
+    })
+  })
+
   it('expand merges new nodes and records the origin', async () => {
     stub({ '/graph/overview': { truncated: false, nodes: [NODE('a', true)], edges: [] },
            'root=a': { root: 'a', truncated: false,

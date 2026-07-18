@@ -22,6 +22,8 @@ check "'Loading…' literal remains"    "Loading…"
 check "hardcoded #6366f1 remains"     "#6366f1"
 check "max-w-3xl remains"             "max-w-3xl"
 check "raw palette class remains"     "text-stone-\|bg-stone-\|text-indigo-\|bg-indigo-" --include="*.tsx"
+check "cytoscape reference remains"   "cytoscape"
+check "getComputedStyle in src"       "getComputedStyle" --include="*.ts" --include="*.tsx"
 
 [ "$fail" -eq 0 ] && echo "All UI-foundation gates pass."
 exit "$fail"
