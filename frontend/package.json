@@ -15,6 +15,7 @@
     "generate:client": "openapi-ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.6.0",
     "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/commands": "^6.10.4",
     "@codemirror/lang-markdown": "^6.5.0",
@@ -24,6 +25,7 @@
     "@fontsource-variable/bricolage-grotesque": "^5.2.10",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
     "@fontsource-variable/source-serif-4": "^5.2.9",
+    "@tabler/icons-react": "^3.45.0",
     "@tanstack/react-query": "^5.101.2",
     "cytoscape": "^3.34.0",
     "cytoscape-fcose": "^2.2.0",
