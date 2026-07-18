@@ -30,10 +30,24 @@ describe('GraphInspector', () => {
     )
   })
 
-  it('expand disabled without has_more; focus-here fires', async () => {
+  it('fully-shown node explains itself instead of a dead button', () => {
+    draw({ hasMore: false })
+    expect(screen.queryByRole('button', { name: 'Expand ties' })).not.toBeInTheDocument()
+    expect(screen.getByText('All ties in view')).toBeInTheDocument()
+  })
+
+  it('expandable node shows an enabled Expand ties button', async () => {
+    const onExpand = vi.fn()
+    draw({ hasMore: true }, { onExpand })
+    const btn = screen.getByRole('button', { name: 'Expand ties' })
+    expect(btn).toBeEnabled()
+    await userEvent.click(btn)
+    expect(onExpand).toHaveBeenCalledWith('a')
+  })
+
+  it('focus-here fires', async () => {
     const onFocusHere = vi.fn()
     draw({ hasMore: false }, { onFocusHere })
-    expect(screen.getByRole('button', { name: 'Expand ties' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Focus here' }))
     expect(onFocusHere).toHaveBeenCalledWith('a')
   })
