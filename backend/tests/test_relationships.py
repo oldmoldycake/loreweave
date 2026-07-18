@@ -24,10 +24,7 @@ async def _rtype_id(database_engine: AsyncEngine, world: dict, key: str) -> str:
     async with database_engine.connect() as conn:
         row = (
             await conn.execute(
-                text(
-                    "SELECT id FROM relationship_types "
-                    "WHERE world_id = :world_id AND key = :key"
-                ),
+                text("SELECT id FROM relationship_types WHERE world_id = :world_id AND key = :key"),
                 {"world_id": uuid.UUID(world["id"]), "key": key},
             )
         ).first()
@@ -59,8 +56,17 @@ async def test_create_and_get_relationship(client, database_engine, world, activ
     frodo = await _entity(client, world, "person", "Frodo")
     shire = await _entity(client, world, "place", "The Shire")
     resp = await _link(
-        client, database_engine, world, "born-in", frodo, shire,
-        start_era_id=ce, start_year=2968, note="Bag End, to be exact", weight=5, tags=["Canon"],
+        client,
+        database_engine,
+        world,
+        "born-in",
+        frodo,
+        shire,
+        start_era_id=ce,
+        start_year=2968,
+        note="Bag End, to be exact",
+        weight=5,
+        tags=["Canon"],
     )
     assert resp.status_code == 201, resp.text
     created = resp.json()
@@ -85,9 +91,7 @@ async def test_symmetric_mirror_is_one_row(client, database_engine, world) -> No
 
     for entity in (frodo, merry):
         page = (
-            await client.get(
-                f"/api/worlds/{world['id']}/relationships?entity={entity['id']}"
-            )
+            await client.get(f"/api/worlds/{world['id']}/relationships?entity={entity['id']}")
         ).json()
         assert page["total"] == 1
         assert page["items"][0]["id"] == first.json()["id"]
@@ -118,8 +122,7 @@ async def test_everyone_born_in_place_z(client, database_engine, world) -> None:
 
     page = (
         await client.get(
-            f"/api/worlds/{world['id']}/relationships"
-            f"?entity={shire['id']}&type=born-in"
+            f"/api/worlds/{world['id']}/relationships?entity={shire['id']}&type=born-in"
         )
     ).json()
     assert page["total"] == 2
@@ -133,11 +136,7 @@ async def test_tag_filter_is_and(client, database_engine, world) -> None:
     await _link(client, database_engine, world, "born-in", frodo, shire, tags=["canon", "movie"])
     await _link(client, database_engine, world, "born-in", sam, shire, tags=["canon"])
 
-    page = (
-        await client.get(
-            f"/api/worlds/{world['id']}/relationships?tag=canon&tag=movie"
-        )
-    ).json()
+    page = (await client.get(f"/api/worlds/{world['id']}/relationships?tag=canon&tag=movie")).json()
     assert page["total"] == 1
     assert page["items"][0]["source"]["name"] == "Frodo"
 
@@ -149,14 +148,30 @@ async def test_date_validation(client, database_engine, world, active_eras) -> N
     resp = await _link(client, database_engine, world, "born-in", frodo, shire, start_month=13)
     assert resp.status_code == 422
     resp = await _link(
-        client, database_engine, world, "born-in", frodo, shire,
-        start_era_id=ce, end_era_id=ce, start_year=3000, end_year=2999
+        client,
+        database_engine,
+        world,
+        "born-in",
+        frodo,
+        shire,
+        start_era_id=ce,
+        end_era_id=ce,
+        start_year=3000,
+        end_year=2999,
     )
     assert resp.status_code == 422
     # Partial dates are fine: year-only range.
     resp = await _link(
-        client, database_engine, world, "born-in", frodo, shire,
-        start_era_id=ce, end_era_id=ce, start_year=2968, end_year=3021
+        client,
+        database_engine,
+        world,
+        "born-in",
+        frodo,
+        shire,
+        start_era_id=ce,
+        end_era_id=ce,
+        start_year=2968,
+        end_year=3021,
     )
     assert resp.status_code == 201
 
@@ -167,8 +182,15 @@ async def test_patch_updates_and_clears(client, database_engine, world, active_e
     shire = await _entity(client, world, "place", "The Shire")
     created = (
         await _link(
-            client, database_engine, world, "born-in", frodo, shire,
-            start_era_id=ce, start_year=2968, weight=3,
+            client,
+            database_engine,
+            world,
+            "born-in",
+            frodo,
+            shire,
+            start_era_id=ce,
+            start_year=2968,
+            weight=3,
         )
     ).json()
     url = f"/api/worlds/{world['id']}/relationships/{created['id']}"
@@ -180,9 +202,7 @@ async def test_patch_updates_and_clears(client, database_engine, world, active_e
     assert resp.json()["start_year"] == 2968  # untouched fields survive
 
     # Nullable fields clear via explicit null…
-    resp = await client.patch(
-        url, json={"start_era_id": None, "start_year": None, "weight": None}
-    )
+    resp = await client.patch(url, json={"start_era_id": None, "start_year": None, "weight": None})
     assert resp.status_code == 200
     assert resp.json()["start_year"] is None
     assert resp.json()["weight"] is None
@@ -226,9 +246,7 @@ async def test_relationships_isolated_between_worlds(client, database_engine, wo
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
 
     # Real relationship id, wrong world path → 404.
-    resp = await client.get(
-        f"/api/worlds/{other['id']}/relationships/{created['id']}"
-    )
+    resp = await client.get(f"/api/worlds/{other['id']}/relationships/{created['id']}")
     assert resp.status_code == 404
 
 
@@ -239,12 +257,13 @@ async def test_non_member_gets_404(client, database_engine, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/relationships/{created['id']}"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/relationships/{created['id']}")
     assert resp.status_code == 404
 
 
@@ -295,13 +314,9 @@ async def test_relationship_tag_filter_accepts_any_spelling(client, world) -> No
     )
     assert resp.status_code == 201
 
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/relationships", params={"tag": "#Canon "}
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/relationships", params={"tag": "#Canon "})
     assert resp.status_code == 200
     assert resp.json()["total"] == 1
 
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/relationships", params={"tag": "x" * 101}
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/relationships", params={"tag": "x" * 101})
     assert resp.status_code == 422

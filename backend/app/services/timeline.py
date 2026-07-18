@@ -21,13 +21,11 @@ async def dated_entities(
     *,
     cap: int = MAX_ITEMS,
 ) -> tuple[list[Entity], bool]:
-    query = select(Entity).where(
-        Entity.world_id == world_id, Entity.start_year.is_not(None)
-    )
+    query = select(Entity).where(Entity.world_id == world_id, Entity.start_year.is_not(None))
     if type_keys:
-        query = query.join(
-            EntityType, Entity.entity_type_id == EntityType.id
-        ).where(EntityType.key.in_(type_keys))
+        query = query.join(EntityType, Entity.entity_type_id == EntityType.id).where(
+            EntityType.key.in_(type_keys)
+        )
     rows = list((await db.scalars(query)).all())
     # Python-side sort, NOT SQL ORDER BY: ordering must flow through the one
     # swappable seam (dates.start_sort_key). The SELECT has no ORDER BY, so

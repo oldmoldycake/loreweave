@@ -107,9 +107,7 @@ async def test_delete_tag_from_other_world_is_404(client, world) -> None:
     tag_id = (await client.get(f"/api/worlds/{world['id']}/tags")).json()[0]["id"]
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
 
-    assert (
-        await client.delete(f"/api/worlds/{other['id']}/tags/{tag_id}")
-    ).status_code == 404
+    assert (await client.delete(f"/api/worlds/{other['id']}/tags/{tag_id}")).status_code == 404
 
 
 async def test_set_tags_on_other_worlds_entity_is_404(client, world) -> None:
@@ -128,17 +126,20 @@ async def test_concurrent_tag_create_does_not_500(client, database_engine, world
     commit; the ON CONFLICT version waits out the racer and reuses the row."""
     wid = world["id"]
     types = (await client.get(f"/api/worlds/{wid}/entities/types")).json()
-    entity = (await client.post(f"/api/worlds/{wid}/entities", json={
-        "entity_type_id": types[0]["id"], "name": "Raced",
-    })).json()
+    entity = (
+        await client.post(
+            f"/api/worlds/{wid}/entities",
+            json={
+                "entity_type_id": types[0]["id"],
+                "name": "Raced",
+            },
+        )
+    ).json()
 
     async def racer() -> None:
         async with database_engine.begin() as conn:
             await conn.execute(
-                sql_text(
-                    "INSERT INTO tags (id, world_id, name)"
-                    " VALUES (:id, :w, 'contested')"
-                ),
+                sql_text("INSERT INTO tags (id, world_id, name) VALUES (:id, :w, 'contested')"),
                 {"id": str(uuid.uuid4()), "w": wid},
             )
             # hold the uncommitted row while the API request runs into it

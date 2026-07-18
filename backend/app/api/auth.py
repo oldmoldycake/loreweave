@@ -136,9 +136,7 @@ async def oidc_login(
 
 
 @router.get("/oidc/callback")
-async def oidc_callback(
-    request: Request, settings: AppSettings, db: DbSession
-) -> RedirectResponse:
+async def oidc_callback(request: Request, settings: AppSettings, db: DbSession) -> RedirectResponse:
     from authlib.integrations.starlette_client import OAuthError
 
     _require_oidc(settings)
@@ -149,9 +147,7 @@ async def oidc_callback(
         if claims is None:  # provider without id_token claims: ask userinfo
             claims = await client.userinfo(token=token)
     except OAuthError as exc:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"OIDC error: {exc.error}"
-        ) from None
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"OIDC error: {exc.error}") from None
     except httpx.HTTPError:
         # Authlib's userinfo() raises httpx errors (raise_for_status /
         # network failures), NOT OAuthError — same controlled 400 path.
@@ -168,30 +164,22 @@ async def oidc_callback(
             "OIDC error: identity provider returned malformed data",
         ) from None
     if "sub" not in claims:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "OIDC userinfo lacked a subject"
-        )
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "OIDC userinfo lacked a subject")
     try:
         user = await oidc_service.resolve_oidc_user(
             db,
             issuer=str(claims.get("iss") or settings.oidc_issuer),
             subject=str(claims["sub"]),
             email=claims.get("email"),
-            email_verified=oidc_service.email_verified_claim(
-                claims.get("email_verified")
-            ),
-            display_name=str(
-                claims.get("name") or claims.get("preferred_username") or ""
-            ),
+            email_verified=oidc_service.email_verified_claim(claims.get("email_verified")),
+            display_name=str(claims.get("name") or claims.get("preferred_username") or ""),
         )
     except oidc_service.OidcAccountError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
     except oidc_service.OidcIdentityRaceError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     # The SAME opaque cookie session as password login.
-    session_token = await auth_service.create_session(
-        db, user, ttl_days=settings.session_ttl_days
-    )
+    session_token = await auth_service.create_session(db, user, ttl_days=settings.session_ttl_days)
     next_path = request.session.pop("post_login_next", "/")
     response = RedirectResponse(next_path)
     _set_session_cookie(response, session_token, settings)

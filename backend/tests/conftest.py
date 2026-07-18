@@ -23,13 +23,27 @@ from app.main import create_app  # noqa: E402
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 APP_TABLES = [
-    "users", "sessions", "worlds", "world_members",
-    "entity_types", "entities", "tags", "entity_tags",
-    "relationship_types", "relationships", "relationship_tags",
-    "calendars", "calendar_eras", "calendar_months",
-    "calendar_weekdays", "calendar_leap_rules",
-    "field_definitions", "entity_mentions",
-    "invitations", "media", "identities",
+    "users",
+    "sessions",
+    "worlds",
+    "world_members",
+    "entity_types",
+    "entities",
+    "tags",
+    "entity_tags",
+    "relationship_types",
+    "relationships",
+    "relationship_tags",
+    "calendars",
+    "calendar_eras",
+    "calendar_months",
+    "calendar_weekdays",
+    "calendar_leap_rules",
+    "field_definitions",
+    "entity_mentions",
+    "invitations",
+    "media",
+    "identities",
 ]
 
 
@@ -125,10 +139,7 @@ def grant_role(database_engine: AsyncEngine):
     async def _grant(world_id: str, user_id: str, role: str) -> None:
         async with database_engine.begin() as conn:
             await conn.execute(
-                text(
-                    "INSERT INTO world_members (world_id, user_id, role)"
-                    " VALUES (:w, :u, :r)"
-                ),
+                text("INSERT INTO world_members (world_id, user_id, role) VALUES (:w, :u, :r)"),
                 {"w": world_id, "u": user_id, "r": role},
             )
 

@@ -31,9 +31,7 @@ def parse_wikilinks(body: str) -> list[str]:
     return list(seen)
 
 
-async def resolve_name(
-    db: AsyncSession, world_id: uuid.UUID, name: str
-) -> Entity | None:
+async def resolve_name(db: AsyncSession, world_id: uuid.UUID, name: str) -> Entity | None:
     """Case-insensitive match against entity names in the world; an
     exact-case match wins ties, otherwise the lowest slug does."""
     candidates = (
@@ -58,9 +56,7 @@ async def rebuild_mentions(db: AsyncSession, entity: Entity) -> None:
     """Re-derive the entity's outgoing mentions from its body. Adds to the
     session and flushes; caller owns the commit. Self-mentions are skipped;
     two spellings resolving to the same target collapse to one row."""
-    await db.execute(
-        delete(EntityMention).where(EntityMention.source_entity_id == entity.id)
-    )
+    await db.execute(delete(EntityMention).where(EntityMention.source_entity_id == entity.id))
     resolved_ids: set[uuid.UUID] = set()
     unresolved: set[str] = set()
     for name in parse_wikilinks(entity.body):
@@ -100,10 +96,7 @@ async def adopt_unresolved_mentions(db: AsyncSession, entity: Entity) -> None:
         ).all()
     )
     for mention in mentions:
-        if (
-            mention.source_entity_id == entity.id
-            or mention.source_entity_id in already_linked
-        ):
+        if mention.source_entity_id == entity.id or mention.source_entity_id in already_linked:
             # Resolved row for this pair already exists (or it would be a
             # self-mention) — dropping the unresolved row is enough.
             await db.delete(mention)
@@ -114,9 +107,7 @@ async def adopt_unresolved_mentions(db: AsyncSession, entity: Entity) -> None:
     await db.flush()
 
 
-async def list_links(
-    db: AsyncSession, entity_id: uuid.UUID
-) -> tuple[list[Entity], list[str]]:
+async def list_links(db: AsyncSession, entity_id: uuid.UUID) -> tuple[list[Entity], list[str]]:
     """(resolved target entities ordered by name, unresolved names sorted)."""
     resolved = (
         await db.scalars(

@@ -28,7 +28,11 @@ async def _entity(
 async def test_create_and_list_field_definitions(client, world) -> None:
     person = await _type_id(client, world)
     resp = await _create_field(
-        client, world, person, label="Age", field_type="number",
+        client,
+        world,
+        person,
+        label="Age",
+        field_type="number",
         config={"default": 30},
     )
     assert resp.status_code == 201, resp.text
@@ -38,15 +42,11 @@ async def test_create_and_list_field_definitions(client, world) -> None:
     assert created["sort_order"] == 0
     assert created["config"] == {"default": 30}
 
-    second = await _create_field(
-        client, world, person, label="Age!", field_type="text"
-    )
-    assert second.json()["key"] == "age-2"       # suffixed within the type
-    assert second.json()["sort_order"] == 1      # appended
+    second = await _create_field(client, world, person, label="Age!", field_type="text")
+    assert second.json()["key"] == "age-2"  # suffixed within the type
+    assert second.json()["sort_order"] == 1  # appended
 
-    listing = await client.get(
-        f"/api/worlds/{world['id']}/entities/types/{person}/fields"
-    )
+    listing = await client.get(f"/api/worlds/{world['id']}/entities/types/{person}/fields")
     assert [f["key"] for f in listing.json()] == ["age", "age-2"]
 
 
@@ -63,29 +63,35 @@ async def test_same_key_allowed_on_different_types(client, world) -> None:
 
 async def test_unknown_field_type_rejected(client, world) -> None:
     person = await _type_id(client, world)
-    resp = await _create_field(
-        client, world, person, label="Geo", field_type="geolocation"
-    )
+    resp = await _create_field(client, world, person, label="Geo", field_type="geolocation")
     assert resp.status_code == 422
 
 
 async def test_select_config_validation(client, world) -> None:
     person = await _type_id(client, world)
     ok = await _create_field(
-        client, world, person, label="Alignment", field_type="single_select",
+        client,
+        world,
+        person,
+        label="Alignment",
+        field_type="single_select",
         config={"options": ["good", "neutral", "evil"], "default": "neutral"},
     )
     assert ok.status_code == 201, ok.text
     for bad_config in (
-        {},                                   # options missing
-        {"options": []},                      # empty
-        {"options": ["good", "good"]},        # duplicates
-        {"options": ["good", 3]},             # non-strings
-        {"options": ["good"], "extra": 1},    # unknown keys
+        {},  # options missing
+        {"options": []},  # empty
+        {"options": ["good", "good"]},  # duplicates
+        {"options": ["good", 3]},  # non-strings
+        {"options": ["good"], "extra": 1},  # unknown keys
         {"options": ["good"], "default": "chaotic"},  # default not an option
     ):
         resp = await _create_field(
-            client, world, person, label="Broken", field_type="single_select",
+            client,
+            world,
+            person,
+            label="Broken",
+            field_type="single_select",
             config=bad_config,
         )
         assert resp.status_code == 422, bad_config
@@ -95,17 +101,29 @@ async def test_reference_config_validation(client, world) -> None:
     person = await _type_id(client, world)
     place = await _type_id(client, world, "place")
     ok = await _create_field(
-        client, world, person, label="Hometown", field_type="reference",
+        client,
+        world,
+        person,
+        label="Hometown",
+        field_type="reference",
         config={"target_entity_type_id": place},
     )
     assert ok.status_code == 201, ok.text
     resp = await _create_field(
-        client, world, person, label="Broken ref", field_type="reference",
+        client,
+        world,
+        person,
+        label="Broken ref",
+        field_type="reference",
         config={"target_entity_type_id": MISSING},
     )
     assert resp.status_code == 422
     resp = await _create_field(
-        client, world, person, label="Broken ref", field_type="reference",
+        client,
+        world,
+        person,
+        label="Broken ref",
+        field_type="reference",
         config={"target_entity_type_id": "not-a-uuid"},
     )
     assert resp.status_code == 422
@@ -151,45 +169,41 @@ async def test_all_eight_kinds_validate_entity_values(client, world) -> None:
     for field_id, bad in (
         (fields["text"], 7),
         (fields["number"], "old"),
-        (fields["number"], True),              # bools are not numbers
+        (fields["number"], True),  # bools are not numbers
         (fields["boolean"], "yes"),
         (fields["date"], "22-09-2968"),
-        (fields["date"], "2968-02-30"),        # not a real day
+        (fields["date"], "2968-02-30"),  # not a real day
         (fields["single_select"], "chaotic"),
         (fields["multi_select"], ["brave", "brave"]),
         (fields["multi_select"], "brave"),
         (fields["reference"], MISSING),
         (fields["reference"], home["id"] + "x"),
     ):
-        resp = await _entity(
-            client, world, person, "Broken", custom_fields={field_id: bad}
-        )
+        resp = await _entity(client, world, person, "Broken", custom_fields={field_id: bad})
         assert resp.status_code == 422, (field_id, bad)
 
 
-async def test_typed_reference_rejects_wrong_type_and_wrong_world(
-    client, world
-) -> None:
+async def test_typed_reference_rejects_wrong_type_and_wrong_world(client, world) -> None:
     person = await _type_id(client, world)
     place = await _type_id(client, world, "place")
     ref = (
         await _create_field(
-            client, world, person, label="Hometown", field_type="reference",
+            client,
+            world,
+            person,
+            label="Hometown",
+            field_type="reference",
             config={"target_entity_type_id": place},
         )
     ).json()["id"]
     sam = (await _entity(client, world, person, "Sam")).json()
-    resp = await _entity(
-        client, world, person, "Frodo", custom_fields={ref: sam["id"]}
-    )
+    resp = await _entity(client, world, person, "Frodo", custom_fields={ref: sam["id"]})
     assert resp.status_code == 422  # Sam is a person, not a place
 
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
     other_place = await _type_id(client, other, "place")
     alien = (await _entity(client, other, other_place, "Zog City")).json()
-    resp = await _entity(
-        client, world, person, "Frodo", custom_fields={ref: alien["id"]}
-    )
+    resp = await _entity(client, world, person, "Frodo", custom_fields={ref: alien["id"]})
     assert resp.status_code == 422  # references never cross worlds
 
 
@@ -197,16 +211,19 @@ async def test_required_field_enforced_on_create(client, world) -> None:
     person = await _type_id(client, world)
     domain = (
         await _create_field(
-            client, world, person, label="Domain", field_type="text",
-            required=True, config={"default": "unknown"},
+            client,
+            world,
+            person,
+            label="Domain",
+            field_type="text",
+            required=True,
+            config={"default": "unknown"},
         )
     ).json()["id"]
     # The server never auto-writes defaults — required still bites.
     resp = await _entity(client, world, person, "Elbereth")
     assert resp.status_code == 422
-    resp = await _entity(
-        client, world, person, "Elbereth", custom_fields={domain: "stars"}
-    )
+    resp = await _entity(client, world, person, "Elbereth", custom_fields={domain: "stars"})
     assert resp.status_code == 201
 
 
@@ -214,26 +231,25 @@ async def test_patch_field_definition(client, world) -> None:
     person = await _type_id(client, world)
     created = (
         await _create_field(
-            client, world, person, label="Alignment", field_type="single_select",
+            client,
+            world,
+            person,
+            label="Alignment",
+            field_type="single_select",
             config={"options": ["good", "evil"]},
         )
     ).json()
-    url = (
-        f"/api/worlds/{world['id']}/entities/types/{person}"
-        f"/fields/{created['id']}"
-    )
+    url = f"/api/worlds/{world['id']}/entities/types/{person}/fields/{created['id']}"
     resp = await client.patch(
         url, json={"label": "Moral alignment", "required": True, "sort_order": 5}
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["label"] == "Moral alignment"
-    assert resp.json()["key"] == "alignment"     # renames never touch keys
+    assert resp.json()["key"] == "alignment"  # renames never touch keys
     assert resp.json()["required"] is True
     assert resp.json()["sort_order"] == 5
 
-    resp = await client.patch(
-        url, json={"config": {"options": ["good", "neutral", "evil"]}}
-    )
+    resp = await client.patch(url, json={"config": {"options": ["good", "neutral", "evil"]}})
     assert resp.json()["config"]["options"] == ["good", "neutral", "evil"]
     assert (await client.patch(url, json={"config": {"options": []}})).status_code == 422
     assert (await client.patch(url, json={"label": None})).status_code == 422
@@ -245,15 +261,11 @@ async def test_patch_field_definition(client, world) -> None:
 
 async def test_delete_definition_orphans_values(client, world) -> None:
     person = await _type_id(client, world)
-    age = (
-        await _create_field(client, world, person, label="Age", field_type="number")
-    ).json()["id"]
-    frodo = (
-        await _entity(client, world, person, "Frodo", custom_fields={age: 50})
-    ).json()
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/types/{person}/fields/{age}"
-    )
+    age = (await _create_field(client, world, person, label="Age", field_type="number")).json()[
+        "id"
+    ]
+    frodo = (await _entity(client, world, person, "Frodo", custom_fields={age: 50})).json()
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{person}/fields/{age}")
     assert resp.status_code == 204  # allowed even though values exist
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}")
     assert resp.json()["custom_fields"] == {}  # orphaned key stripped on read
@@ -261,9 +273,9 @@ async def test_delete_definition_orphans_values(client, world) -> None:
 
 async def test_fields_isolated_between_worlds_and_types(client, world) -> None:
     person = await _type_id(client, world)
-    age = (
-        await _create_field(client, world, person, label="Age", field_type="number")
-    ).json()["id"]
+    age = (await _create_field(client, world, person, label="Age", field_type="number")).json()[
+        "id"
+    ]
     place = await _type_id(client, world, "place")
     # Right world, wrong type in the path → 404.
     resp = await client.patch(
@@ -272,9 +284,7 @@ async def test_fields_isolated_between_worlds_and_types(client, world) -> None:
     )
     assert resp.status_code == 404
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
-    resp = await client.get(
-        f"/api/worlds/{other['id']}/entities/types/{person}/fields"
-    )
+    resp = await client.get(f"/api/worlds/{other['id']}/entities/types/{person}/fields")
     assert resp.status_code == 404  # type not in that world
 
 
@@ -283,10 +293,11 @@ async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities/types/{person}/fields"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities/types/{person}/fields")
     assert resp.status_code == 404

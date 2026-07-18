@@ -60,16 +60,12 @@ async def get_object_bytes(key: str) -> bytes:
     return await anyio.to_thread.run_sync(_read)
 
 
-async def open_object_stream(
-    key: str, chunk_size: int = 64 * 1024
-) -> AsyncIterator[bytes]:
+async def open_object_stream(key: str, chunk_size: int = 64 * 1024) -> AsyncIterator[bytes]:
     """The S3 GET runs EAGERLY (missing keys raise ClientError here, where
     the route can still turn them into a 404); bytes then stream lazily."""
     settings = get_settings()
     obj = await anyio.to_thread.run_sync(
-        functools.partial(
-            client().get_object, Bucket=settings.s3_bucket, Key=key
-        )
+        functools.partial(client().get_object, Bucket=settings.s3_bucket, Key=key)
     )
     body = obj["Body"]
 
@@ -89,7 +85,5 @@ async def open_object_stream(
 async def delete_object(key: str) -> None:
     settings = get_settings()
     await anyio.to_thread.run_sync(
-        functools.partial(
-            client().delete_object, Bucket=settings.s3_bucket, Key=key
-        )
+        functools.partial(client().delete_object, Bucket=settings.s3_bucket, Key=key)
     )

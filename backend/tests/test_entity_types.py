@@ -49,17 +49,17 @@ async def test_patch_builtin_labels_but_not_key(client, world) -> None:
     assert resp.status_code == 200, resp.text
     assert resp.json()["name"] == "Character"
     assert resp.json()["key"] == "person"  # immutable
-    assert (await client.patch(
-        f"/api/worlds/{world['id']}/entities/types/{person['id']}",
-        json={"name": None},
-    )).status_code == 422
+    assert (
+        await client.patch(
+            f"/api/worlds/{world['id']}/entities/types/{person['id']}",
+            json={"name": None},
+        )
+    ).status_code == 422
 
 
 async def test_delete_builtin_409(client, world) -> None:
     person = next(t for t in await _types(client, world) if t["key"] == "person")
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/types/{person['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{person['id']}")
     assert resp.status_code == 409
 
 
@@ -70,9 +70,7 @@ async def test_delete_custom_with_entities_409(client, world) -> None:
         json={"entity_type_id": deity["id"], "name": "Elbereth"},
     )
     assert resp.status_code == 201
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/types/{deity['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{deity['id']}")
     assert resp.status_code == 409
 
 
@@ -92,9 +90,7 @@ async def test_delete_empty_custom_cascades_field_definitions(
             ),
             {"i": field_id, "w": world["id"], "t": deity["id"]},
         )
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/types/{deity['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{deity['id']}")
     assert resp.status_code == 204
     async with database_engine.connect() as conn:
         remaining = (
@@ -130,9 +126,7 @@ async def test_delete_race_returns_409(client, world, monkeypatch) -> None:
 
     monkeypatch.setattr(AsyncSession, "scalar", _fake_scalar)
 
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/types/{deity['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{deity['id']}")
     assert resp.status_code == 409
 
 
@@ -150,8 +144,11 @@ async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
     resp = await client.get(f"/api/worlds/{world['id']}/entities/types")
     assert resp.status_code == 404

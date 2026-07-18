@@ -43,9 +43,7 @@ def _leap_rule_sort_key(r, pos_by_month_id: dict) -> tuple:
 
 def calendar_out(cal: Calendar) -> CalendarOut:
     pos_by_month_id = {m.id: m.position for m in cal.months}
-    leap_rules = sorted(
-        cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id)
-    )
+    leap_rules = sorted(cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id))
     # eras/months/weekdays are indexed by ARRAY POSITION by both engines, but
     # replace_definition() mutates cal.eras/months in place — a kept row's
     # position in the Python list order does not necessarily track its
@@ -82,9 +80,7 @@ async def _calendar_in_world(
     db: DbSession, world_id: uuid.UUID, calendar_id: uuid.UUID
 ) -> Calendar:
     cal = await db.scalar(
-        select(Calendar).where(
-            Calendar.id == calendar_id, Calendar.world_id == world_id
-        )
+        select(Calendar).where(Calendar.id == calendar_id, Calendar.world_id == world_id)
     )
     if cal is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Calendar not found")
@@ -103,17 +99,20 @@ async def list_calendars(ctx: Viewer, db: DbSession) -> list[CalendarOut]:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_calendar(
-    payload: CalendarPayload, ctx: Owner, db: DbSession
-) -> CalendarOut:
+async def create_calendar(payload: CalendarPayload, ctx: Owner, db: DbSession) -> CalendarOut:
     # Seed empty relationship collections: this object is constructed, not
     # queried, so the `lazy="selectin"` eager strategy never gets a chance
     # to attach — an untouched collection on a freshly-flushed (persistent)
     # object would otherwise fall back to an implicit lazy load, which the
     # async driver can't run outside a greenlet.
     cal = Calendar(
-        world_id=ctx.world.id, name=payload.name, is_active=False,
-        eras=[], months=[], weekdays=[], leap_rules=[],
+        world_id=ctx.world.id,
+        name=payload.name,
+        is_active=False,
+        eras=[],
+        months=[],
+        weekdays=[],
+        leap_rules=[],
     )
     db.add(cal)
     await db.flush()
@@ -121,9 +120,7 @@ async def create_calendar(
         await calendar_store.replace_definition(db, cal, payload)
     except CalendarDateError as exc:
         await db.rollback()
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-        ) from None
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     await db.commit()
     # No db.refresh: expire_on_commit=False keeps cal's relationships as we
     # left them, already fully hydrated (flush assigns ids to new children
@@ -152,9 +149,7 @@ async def update_calendar(
         ) from None
     except CalendarDateError as exc:
         await db.rollback()
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-        ) from None
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     except IntegrityError:  # RESTRICT backstop — should be pre-empted above
         await db.rollback()
         raise HTTPException(
@@ -166,30 +161,22 @@ async def update_calendar(
 
 
 @router.delete("/{calendar_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_calendar(
-    calendar_id: uuid.UUID, ctx: Owner, db: DbSession
-) -> None:
+async def delete_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -> None:
     cal = await _calendar_in_world(db, ctx.world.id, calendar_id)
     if cal.is_active:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Cannot delete the active calendar"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cannot delete the active calendar")
     await db.delete(cal)  # anchored extras hold no date references
     await db.commit()
 
 
 @router.post("/{calendar_id}/activate")
-async def activate_calendar(
-    calendar_id: uuid.UUID, ctx: Owner, db: DbSession
-) -> ActivateOut:
+async def activate_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -> ActivateOut:
     """Switch the storage calendar, converting every stored date through the
     world-day axis in one transaction. 409 + count if any date has no
     representation in the target."""
     cal = await _calendar_in_world(db, ctx.world.id, calendar_id)
     try:
-        converted = await calendar_store.activate_with_conversion(
-            db, ctx.world.id, cal
-        )
+        converted = await calendar_store.activate_with_conversion(db, ctx.world.id, cal)
         await db.commit()
     except calendar_store.BreakingEditError as exc:
         await db.rollback()

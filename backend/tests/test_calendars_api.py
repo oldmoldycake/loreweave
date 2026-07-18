@@ -1,6 +1,7 @@
 """Calendar CRUD: nested create, wholesale PATCH diffed in place (kept eras
 keep their ids), breaking edits 409 with affected counts, activate converts
 every stored date through the shared day-axis in one transaction."""
+
 import uuid
 
 from sqlalchemy import text
@@ -15,12 +16,24 @@ def _tally_payload() -> dict:
         "anchor_day_offset": 0,
         "epoch_weekday": 2,
         "eras": [
-            {"name": "Dawn Years", "abbreviation": "DY", "year_count": None,
-             "counts_backward": True},
-            {"name": "First Weave", "abbreviation": "FW", "year_count": 300,
-             "counts_backward": False},
-            {"name": "Second Weave", "abbreviation": "SW", "year_count": None,
-             "counts_backward": False},
+            {
+                "name": "Dawn Years",
+                "abbreviation": "DY",
+                "year_count": None,
+                "counts_backward": True,
+            },
+            {
+                "name": "First Weave",
+                "abbreviation": "FW",
+                "year_count": 300,
+                "counts_backward": False,
+            },
+            {
+                "name": "Second Weave",
+                "abbreviation": "SW",
+                "year_count": None,
+                "counts_backward": False,
+            },
         ],
         "months": [
             {"name": "Deepwinter", "day_count": 30, "is_intercalary": False},
@@ -55,13 +68,17 @@ def _as_payload(cal: dict) -> dict:
         "anchor_day_offset": cal["anchor_day_offset"],
         "epoch_weekday": cal["epoch_weekday"],
         "eras": [
-            {"id": e["id"], "name": e["name"], "abbreviation": e["abbreviation"],
-             "year_count": e["year_count"], "counts_backward": e["counts_backward"]}
+            {
+                "id": e["id"],
+                "name": e["name"],
+                "abbreviation": e["abbreviation"],
+                "year_count": e["year_count"],
+                "counts_backward": e["counts_backward"],
+            }
             for e in cal["eras"]
         ],
         "months": [
-            {"name": m["name"], "day_count": m["day_count"],
-             "is_intercalary": m["is_intercalary"]}
+            {"name": m["name"], "day_count": m["day_count"], "is_intercalary": m["is_intercalary"]}
             for m in cal["months"]
         ],
         "weekdays": cal["weekdays"],
@@ -93,9 +110,7 @@ async def test_every_world_lists_an_active_default(client, world):
     assert cal["leap_rules"] == []
 
 
-async def test_missing_calendar_self_heals_on_dated_operation(
-    client, world, database_engine
-):
+async def test_missing_calendar_self_heals_on_dated_operation(client, world, database_engine):
     """Regression: a Helm rolling upgrade runs the migrate Job (which seeds
     every existing world's default calendar) post-install/pre-upgrade — a
     v1.0-code pod can create a world AFTER that snapshot, leaving it with no
@@ -119,9 +134,7 @@ async def test_missing_calendar_self_heals_on_dated_operation(
 
 
 async def test_create_bespoke_calendar(client, world):
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/calendars", json=_tally_payload()
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=_tally_payload())
     assert resp.status_code == 201, resp.text
     created = resp.json()
     assert created["is_active"] is False  # extras activate explicitly
@@ -133,7 +146,8 @@ async def test_create_bespoke_calendar(client, world):
     ]
     # active first in the listing
     assert [c["name"] for c in await _get_calendars(client, world["id"])] == [
-        "Simple Reckoning", "Tally of the Weave",
+        "Simple Reckoning",
+        "Tally of the Weave",
     ]
 
 
@@ -165,26 +179,27 @@ async def test_roles_and_membership(client, bob, world, grant_role):
     await grant_role(world["id"], bob_user["id"], "editor")
     resp = await bob_client.get(f"/api/worlds/{world['id']}/calendars")
     assert resp.status_code == 200
-    resp = await bob_client.post(
-        f"/api/worlds/{world['id']}/calendars", json=_tally_payload()
-    )
+    resp = await bob_client.post(f"/api/worlds/{world['id']}/calendars", json=_tally_payload())
     assert resp.status_code == 403
 
 
 async def test_patch_wholesale_diff_keeps_era_ids(client, world, active_eras):
     eras = await active_eras(world["id"])
     await _event(
-        client, world, "Coronation",
-        start_era_id=eras["CE"], start_year=521, start_month=12, start_day=31,
+        client,
+        world,
+        "Coronation",
+        start_era_id=eras["CE"],
+        start_year=521,
+        start_month=12,
+        start_day=31,
     )
     active = (await _get_calendars(client, world["id"]))[0]
     payload = _as_payload(active)
     payload["name"] = "Imperial Reckoning"
     payload["eras"][1]["name"] = "Imperial Era"
     payload["months"][0]["name"] = "Frostmoon"
-    resp = await client.patch(
-        f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload
-    )
+    resp = await client.patch(f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload)
     assert resp.status_code == 200, resp.text
     updated = resp.json()
     assert updated["name"] == "Imperial Reckoning"
@@ -206,13 +221,16 @@ async def test_patch_response_orders_eras_by_position(client, world):
     payload = _as_payload(active)
     kept = payload["eras"][1]  # CE: open forward era, must stay last
     payload["eras"] = [
-        {"id": None, "name": "Interregnum", "abbreviation": "IR",
-         "year_count": 50, "counts_backward": False},
+        {
+            "id": None,
+            "name": "Interregnum",
+            "abbreviation": "IR",
+            "year_count": 50,
+            "counts_backward": False,
+        },
         kept,
     ]
-    resp = await client.patch(
-        f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload
-    )
+    resp = await client.patch(f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload)
     assert resp.status_code == 200, resp.text
     updated = resp.json()
     assert updated["eras"][0]["name"] == "Interregnum"
@@ -224,11 +242,20 @@ async def test_patch_response_orders_eras_by_position(client, world):
 async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
     eras = await active_eras(world["id"])
     await _event(
-        client, world, "Coronation",
-        start_era_id=eras["CE"], start_year=521, start_month=12, start_day=31,
+        client,
+        world,
+        "Coronation",
+        start_era_id=eras["CE"],
+        start_year=521,
+        start_month=12,
+        start_day=31,
     )
     await _event(  # year-only, in the backward era
-        client, world, "The Sundering", start_era_id=eras["BE"], start_year=3,
+        client,
+        world,
+        "The Sundering",
+        start_era_id=eras["BE"],
+        start_year=3,
     )
     active = (await _get_calendars(client, world["id"]))[0]
     url = f"/api/worlds/{world['id']}/calendars/{active['id']}"
@@ -264,14 +291,10 @@ async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
 
 
 async def test_delete_rules(client, world):
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/calendars", json=_tally_payload()
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=_tally_payload())
     extra_id = resp.json()["id"]
     active_id = (await _get_calendars(client, world["id"]))[0]["id"]
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/calendars/{active_id}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/calendars/{active_id}")
     assert resp.status_code == 409
     assert "active" in resp.json()["detail"]
     resp = await client.delete(f"/api/worlds/{world['id']}/calendars/{extra_id}")
@@ -285,53 +308,65 @@ async def test_activate_converts_all_dates(client, world, active_eras):
     (372 = 37 * 10 + 2). Partial dates keep their precision."""
     eras = await active_eras(world["id"])
     full = await _event(
-        client, world, "Founding",
-        start_era_id=eras["CE"], start_year=2, start_month=1, start_day=1,
+        client,
+        world,
+        "Founding",
+        start_era_id=eras["CE"],
+        start_year=2,
+        start_month=1,
+        start_day=1,
     )
     year_only = await _event(
-        client, world, "The Long Peace", start_era_id=eras["CE"], start_year=1,
+        client,
+        world,
+        "The Long Peace",
+        start_era_id=eras["CE"],
+        start_year=1,
     )
     target = {
-        "name": "Decimal Turns", "description": "", "anchor_day_offset": 0,
+        "name": "Decimal Turns",
+        "description": "",
+        "anchor_day_offset": 0,
         "epoch_weekday": 0,
-        "eras": [{"name": "Age of Turns", "abbreviation": "AT",
-                  "year_count": None, "counts_backward": False}],
+        "eras": [
+            {
+                "name": "Age of Turns",
+                "abbreviation": "AT",
+                "year_count": None,
+                "counts_backward": False,
+            }
+        ],
         "months": [{"name": "Turn", "day_count": 10, "is_intercalary": False}],
-        "weekdays": [], "leap_rules": [],
+        "weekdays": [],
+        "leap_rules": [],
     }
     resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=target)
     target_id = resp.json()["id"]
     at_era_id = resp.json()["eras"][0]["id"]
 
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/calendars/{target_id}/activate"
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars/{target_id}/activate")
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["calendar"]["is_active"] is True
     assert body["converted_dates"] == 2
 
-    ent = (await client.get(
-        f"/api/worlds/{world['id']}/entities/{full['id']}"
-    )).json()
+    ent = (await client.get(f"/api/worlds/{world['id']}/entities/{full['id']}")).json()
     assert ent["start_era_id"] == at_era_id
     assert (ent["start_year"], ent["start_month"], ent["start_day"]) == (38, 1, 3)
-    ent = (await client.get(
-        f"/api/worlds/{world['id']}/entities/{year_only['id']}"
-    )).json()
+    ent = (await client.get(f"/api/worlds/{world['id']}/entities/{year_only['id']}")).json()
     assert ent["start_era_id"] == at_era_id
     assert ent["start_year"] == 1  # CE 1 day 0 -> AT year 1; precision kept
     assert ent["start_month"] is None and ent["start_day"] is None
 
     # timeline order survives conversion (world-day order is invariant)
-    names = [e["name"] for e in
-             (await client.get(f"/api/worlds/{world['id']}/timeline")).json()["entities"]]
+    names = [
+        e["name"]
+        for e in (await client.get(f"/api/worlds/{world['id']}/timeline")).json()["entities"]
+    ]
     assert names == ["The Long Peace", "Founding"]
 
     # activating the already-active calendar is an idempotent no-op
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/calendars/{target_id}/activate"
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars/{target_id}/activate")
     assert resp.status_code == 200
     assert resp.json()["converted_dates"] == 0
 
@@ -354,9 +389,7 @@ async def test_leap_rules_stable_order_across_reload(client, world):
             {"every_n_years": 100, "month_index": 0, "day_delta": -1},
             {"every_n_years": 400, "month_index": 0, "day_delta": 1},
         ]
-        resp = await client.post(
-            f"/api/worlds/{world['id']}/calendars", json=payload
-        )
+        resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
         assert resp.status_code == 201, resp.text
         created = resp.json()
 
@@ -372,21 +405,27 @@ async def test_leap_rules_stable_order_across_reload(client, world):
 async def test_activate_unrepresentable_409(client, world, active_eras):
     eras = await active_eras(world["id"])
     await _event(
-        client, world, "Founding", start_era_id=eras["CE"], start_year=2,
+        client,
+        world,
+        "Founding",
+        start_era_id=eras["CE"],
+        start_year=2,
     )  # world-day 372
     target = {
-        "name": "Tiny Age", "description": "", "anchor_day_offset": 0,
+        "name": "Tiny Age",
+        "description": "",
+        "anchor_day_offset": 0,
         "epoch_weekday": 0,
-        "eras": [{"name": "Tiny", "abbreviation": "T", "year_count": 1,
-                  "counts_backward": False}],  # 10 representable days total
+        "eras": [
+            {"name": "Tiny", "abbreviation": "T", "year_count": 1, "counts_backward": False}
+        ],  # 10 representable days total
         "months": [{"name": "Only", "day_count": 10, "is_intercalary": False}],
-        "weekdays": [], "leap_rules": [],
+        "weekdays": [],
+        "leap_rules": [],
     }
     resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=target)
     target_id = resp.json()["id"]
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/calendars/{target_id}/activate"
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars/{target_id}/activate")
     assert resp.status_code == 409
     assert "1 stored date" in resp.json()["detail"]
     # nothing changed: Simple Reckoning is still active

@@ -15,9 +15,7 @@ def normalize_tag_name(raw: str) -> str:
     return name
 
 
-async def get_or_create_tags(
-    db: AsyncSession, world_id: uuid.UUID, names: list[str]
-) -> list[Tag]:
+async def get_or_create_tags(db: AsyncSession, world_id: uuid.UUID, names: list[str]) -> list[Tag]:
     normalized = sorted({normalize_tag_name(n) for n in names})
     if not normalized:
         return []
@@ -27,16 +25,11 @@ async def get_or_create_tags(
     # resolves, then skips; the follow-up SELECT sees the winner either way.
     await db.execute(
         pg_insert(Tag)
-        .values([
-            {"id": uuid.uuid4(), "world_id": world_id, "name": name}
-            for name in normalized
-        ])
+        .values([{"id": uuid.uuid4(), "world_id": world_id, "name": name} for name in normalized])
         .on_conflict_do_nothing(index_elements=["world_id", "name"])
     )
     rows = await db.scalars(
-        select(Tag)
-        .where(Tag.world_id == world_id, Tag.name.in_(normalized))
-        .order_by(Tag.name)
+        select(Tag).where(Tag.world_id == world_id, Tag.name.in_(normalized)).order_by(Tag.name)
     )
     return list(rows.all())
 
@@ -55,9 +48,7 @@ def normalize_tag_filters(names: list[str]) -> list[str]:
     return [normalize_tag_name(n) for n in names]
 
 
-async def list_tags_with_counts(
-    db: AsyncSession, world_id: uuid.UUID
-) -> list[tuple[Tag, int]]:
+async def list_tags_with_counts(db: AsyncSession, world_id: uuid.UUID) -> list[tuple[Tag, int]]:
     rows = await db.execute(
         select(Tag, func.count(EntityTag.entity_id))
         .outerjoin(EntityTag, EntityTag.tag_id == Tag.id)

@@ -78,16 +78,12 @@ async def delete_entity_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
     if etype is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity type not found")
     if etype.is_builtin:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Built-in types cannot be deleted"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, "Built-in types cannot be deleted")
     in_use = await db.scalar(
         select(func.count()).select_from(Entity).where(Entity.entity_type_id == type_id)
     )
     if in_use:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"{in_use} entities still use this type"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{in_use} entities still use this type")
     # Field definitions cascade with the type (FK ondelete=CASCADE).
     await db.delete(etype)
     try:

@@ -5,9 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 
-async def _entity(
-    client: httpx.AsyncClient, world: dict, key: str, name: str, **extra
-) -> dict:
+async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     type_id = next(t["id"] for t in types if t["key"] == key)
     resp = await client.post(
@@ -44,8 +42,13 @@ async def test_duplicate_entity_copies_content_not_relationships(
 
     shire = await _entity(client, world, "place", "The Shire")
     frodo = await _entity(
-        client, world, "person", "Frodo",
-        summary="A hobbit", body="Friend of [[Sam]]", dev_notes="wip",
+        client,
+        world,
+        "person",
+        "Frodo",
+        summary="A hobbit",
+        body="Friend of [[Sam]]",
+        dev_notes="wip",
         custom_fields={field_id: 50},
     )
     await client.put(
@@ -64,9 +67,7 @@ async def test_duplicate_entity_copies_content_not_relationships(
     )
     assert resp.status_code == 201
 
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/entities/{frodo['id']}/duplicate"
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/entities/{frodo['id']}/duplicate")
     assert resp.status_code == 201, resp.text
     copy = resp.json()
     assert copy["name"] == "Frodo (copy)"
@@ -77,24 +78,21 @@ async def test_duplicate_entity_copies_content_not_relationships(
     assert copy["custom_fields"] == {field_id: 50}
     assert [t["name"] for t in copy["tags"]] == ["hobbit"]
 
-    page = (
-        await client.get(
-            f"/api/worlds/{world['id']}/relationships?entity={copy['id']}"
-        )
-    ).json()
+    page = (await client.get(f"/api/worlds/{world['id']}/relationships?entity={copy['id']}")).json()
     assert page["total"] == 0  # relationships are never copied
 
     # The copy's prose is indexed like any create.
     async with database_engine.connect() as conn:
         unresolved = (
-            await conn.execute(
-                text(
-                    "SELECT unresolved_name FROM entity_mentions"
-                    " WHERE source_entity_id = :s"
-                ),
-                {"s": copy["id"]},
+            (
+                await conn.execute(
+                    text("SELECT unresolved_name FROM entity_mentions WHERE source_entity_id = :s"),
+                    {"s": copy["id"]},
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     assert unresolved == ["Sam"]
 
 
@@ -107,16 +105,12 @@ async def test_duplicate_entity_slug_and_name_are_fresh_each_time(client, world)
     assert first["slug"] != second["slug"]
 
 
-async def test_duplicate_entity_type_copies_fields(
-    client, world, database_engine
-) -> None:
+async def test_duplicate_entity_type_copies_fields(client, world, database_engine) -> None:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     person = next(t for t in types if t["key"] == "person")
     field_id = await _field_sql(database_engine, world["id"], person["id"])
 
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/entities/types/{person['id']}/duplicate"
-    )
+    resp = await client.post(f"/api/worlds/{world['id']}/entities/types/{person['id']}/duplicate")
     assert resp.status_code == 201, resp.text
     copy = resp.json()
     assert copy["name"] == "Person (copy)"
@@ -145,16 +139,12 @@ async def test_duplicate_404s(client, world) -> None:
         await client.post(f"/api/worlds/{world['id']}/entities/{missing}/duplicate")
     ).status_code == 404
     assert (
-        await client.post(
-            f"/api/worlds/{world['id']}/entities/types/{missing}/duplicate"
-        )
+        await client.post(f"/api/worlds/{world['id']}/entities/types/{missing}/duplicate")
     ).status_code == 404
 
 
 async def test_duplicate_isolated_between_worlds(client, world) -> None:
     frodo = await _entity(client, world, "person", "Frodo")
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
-    resp = await client.post(
-        f"/api/worlds/{other['id']}/entities/{frodo['id']}/duplicate"
-    )
+    resp = await client.post(f"/api/worlds/{other['id']}/entities/{frodo['id']}/duplicate")
     assert resp.status_code == 404

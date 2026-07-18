@@ -23,9 +23,7 @@ async def get_graph(
 ) -> GraphOut:
     if await get_entity_in_world(db, ctx.world.id, root) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
-    graph = await build_graph(
-        db, ctx.world.id, root, depth=depth, type_keys=types or []
-    )
+    graph = await build_graph(db, ctx.world.id, root, depth=depth, type_keys=types or [])
     return GraphOut(**graph)
 
 

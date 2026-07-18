@@ -43,9 +43,7 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     return world
 
 
-async def list_worlds_for_user(
-    db: AsyncSession, user: User
-) -> list[tuple[World, str]]:
+async def list_worlds_for_user(db: AsyncSession, user: User) -> list[tuple[World, str]]:
     result = await db.execute(
         select(World, WorldMember.role)
         .join(WorldMember, WorldMember.world_id == World.id)

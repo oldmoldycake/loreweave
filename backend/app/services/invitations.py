@@ -65,16 +65,10 @@ async def get_valid_invitation(db: AsyncSession, token: str) -> Invitation | Non
     )
 
 
-async def accept_invitation(
-    db: AsyncSession, invitation: Invitation, user: User
-) -> None:
+async def accept_invitation(db: AsyncSession, invitation: Invitation, user: User) -> None:
     """Membership + acceptance mark in ONE commit; the members-PK violation
     (already a member) rolls back BOTH, keeping the invitation usable."""
-    db.add(
-        WorldMember(
-            world_id=invitation.world_id, user_id=user.id, role=invitation.role
-        )
-    )
+    db.add(WorldMember(world_id=invitation.world_id, user_id=user.id, role=invitation.role))
     invitation.accepted_by = user.id
     invitation.accepted_at = datetime.now(UTC)
     try:

@@ -1,5 +1,6 @@
 """Entity in-world dates, v1.5: era-qualified, validated against the world's
 ACTIVE calendar (Simple Reckoning for fresh worlds), cleared by explicit null."""
+
 import uuid
 
 
@@ -22,9 +23,13 @@ async def _create(client, world, name="The Sundering", **extra):
 async def test_create_with_dates_roundtrips(client, world, active_eras):
     eras = await active_eras(world["id"])
     resp = await _create(
-        client, world,
-        start_era_id=eras["BE"], start_year=1,
-        end_era_id=eras["CE"], end_year=1, end_month=2,
+        client,
+        world,
+        start_era_id=eras["BE"],
+        start_year=1,
+        end_era_id=eras["CE"],
+        end_year=1,
+        end_month=2,
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -38,8 +43,16 @@ async def test_create_with_dates_roundtrips(client, world, active_eras):
     assert resp.status_code == 201
     assert all(
         resp.json()[f] is None
-        for f in ("start_era_id", "start_year", "start_month", "start_day",
-                  "end_era_id", "end_year", "end_month", "end_day")
+        for f in (
+            "start_era_id",
+            "start_year",
+            "start_month",
+            "start_day",
+            "end_era_id",
+            "end_year",
+            "end_month",
+            "end_day",
+        )
     )
 
 
@@ -47,12 +60,11 @@ async def test_hierarchy_and_calendar_validation(client, world, active_eras):
     eras = await active_eras(world["id"])
     ce = eras["CE"]
     cases = [
-        ({"start_year": 5}, "year requires"),                       # no era
-        ({"start_era_id": ce}, "era requires"),                     # no year
+        ({"start_year": 5}, "year requires"),  # no era
+        ({"start_era_id": ce}, "era requires"),  # no year
         ({"start_era_id": ce, "start_year": 5, "start_day": 3}, "day requires"),
         ({"start_era_id": ce, "start_year": 5, "start_month": 13}, "unknown month"),
-        ({"start_era_id": ce, "start_year": 5, "start_month": 1, "start_day": 32},
-         "has 31 days"),
+        ({"start_era_id": ce, "start_year": 5, "start_month": 1, "start_day": 32}, "has 31 days"),
         ({"start_era_id": ce, "start_year": 0}, "1 or greater"),
         ({"start_era_id": str(uuid.uuid4()), "start_year": 5}, "unknown era"),
     ]
@@ -69,9 +81,7 @@ async def test_foreign_world_era_rejected(client, bob, world, active_eras):
     resp = await bob_client.post("/api/worlds", json={"name": "Bobland"})
     assert resp.status_code == 201
     bob_eras = await active_eras(resp.json()["id"])
-    resp = await _create(
-        client, world, start_era_id=bob_eras["CE"], start_year=5
-    )
+    resp = await _create(client, world, start_era_id=bob_eras["CE"], start_year=5)
     assert resp.status_code == 422
     assert "unknown era" in resp.json()["detail"]
 
@@ -79,15 +89,21 @@ async def test_foreign_world_era_rejected(client, bob, world, active_eras):
 async def test_end_before_start_rejected_across_eras(client, world, active_eras):
     eras = await active_eras(world["id"])
     resp = await _create(
-        client, world,
-        start_era_id=eras["CE"], start_year=5,
-        end_era_id=eras["BE"], end_year=5,   # BE 5 is long before CE 5
+        client,
+        world,
+        start_era_id=eras["CE"],
+        start_year=5,
+        end_era_id=eras["BE"],
+        end_year=5,  # BE 5 is long before CE 5
     )
     assert resp.status_code == 422
     resp = await _create(
-        client, world,
-        start_era_id=eras["BE"], start_year=5,
-        end_era_id=eras["CE"], end_year=5,   # spanning the epoch is fine
+        client,
+        world,
+        start_era_id=eras["BE"],
+        start_year=5,
+        end_era_id=eras["CE"],
+        end_year=5,  # spanning the epoch is fine
     )
     assert resp.status_code == 201
 
@@ -97,8 +113,12 @@ async def test_patch_dates_and_merged_range_validation(client, world, active_era
     ce = eras["CE"]
     created = (
         await _create(
-            client, world,
-            start_era_id=ce, start_year=500, end_era_id=ce, end_year=510,
+            client,
+            world,
+            start_era_id=ce,
+            start_year=500,
+            end_era_id=ce,
+            end_year=510,
         )
     ).json()
     url = f"/api/worlds/{world['id']}/entities/{created['id']}"
@@ -113,6 +133,4 @@ async def test_patch_dates_and_merged_range_validation(client, world, active_era
     # clearing the year but keeping the era is incomplete → 422
     assert (await client.patch(url, json={"start_year": None})).status_code == 422
     # with the end cleared, a later end is accepted again
-    assert (
-        await client.patch(url, json={"end_era_id": ce, "end_year": 505})
-    ).status_code == 200
+    assert (await client.patch(url, json={"end_era_id": ce, "end_year": 505})).status_code == 200

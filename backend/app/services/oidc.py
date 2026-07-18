@@ -51,8 +51,7 @@ def get_oidc_client(settings: Settings):
             client_id=settings.oidc_client_id,
             client_secret=settings.oidc_client_secret,
             server_metadata_url=(
-                f"{settings.oidc_issuer.rstrip('/')}"
-                "/.well-known/openid-configuration"
+                f"{settings.oidc_issuer.rstrip('/')}/.well-known/openid-configuration"
             ),
             client_kwargs={"scope": "openid email profile"},
         )
@@ -70,9 +69,7 @@ async def resolve_oidc_user(
     display_name: str,
 ) -> User:
     identity = await db.scalar(
-        select(Identity).where(
-            Identity.issuer == issuer, Identity.subject == subject
-        )
+        select(Identity).where(Identity.issuer == issuer, Identity.subject == subject)
     )
     if identity is not None:
         user = await db.get(User, identity.user_id)
@@ -81,17 +78,13 @@ async def resolve_oidc_user(
 
     email_n = email.strip().lower() if email else ""
     if not email_n:
-        raise OidcAccountError(
-            "The identity provider returned no email address"
-        )
+        raise OidcAccountError("The identity provider returned no email address")
     user = None
     if email_verified:
         user = await db.scalar(select(User).where(User.email == email_n))
     try:
         if user is None:
-            is_first = (
-                await db.scalar(select(func.count()).select_from(User))
-            ) == 0
+            is_first = (await db.scalar(select(func.count()).select_from(User))) == 0
             user = User(
                 email=email_n,
                 password_hash=None,  # SSO-only account

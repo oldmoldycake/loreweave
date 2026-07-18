@@ -5,13 +5,14 @@ Revises: 43b4b45f2005
 Create Date: 2026-07-12 12:33:16.188781
 
 """
+
 from collections.abc import Sequence
 
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = '204750139b9b'
-down_revision: str | Sequence[str] | None = '43b4b45f2005'
+revision: str = "204750139b9b"
+down_revision: str | Sequence[str] | None = "43b4b45f2005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -25,6 +26,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.create_index(
-        op.f("ix_media_entity_id"), "media", ["entity_id"], unique=False
-    )
+    op.create_index(op.f("ix_media_entity_id"), "media", ["entity_id"], unique=False)

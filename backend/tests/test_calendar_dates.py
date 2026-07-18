@@ -1,6 +1,7 @@
 """The calendar-aware date seam (app/services/dates.py): completeness,
 sort-key semantics, range validity, and the migration ordering-preservation
 proof — v1.0 tuple order == Simple Reckoning world-day order, exactly."""
+
 import random
 import uuid
 
@@ -15,21 +16,34 @@ SIMPLE = CalendarDef(
         EraDef(1, "Common Epoch", "CE", None, False, id=CE),
     ),
     months=tuple(MonthDef(i, f"Month {i + 1}", 31, False) for i in range(12)),
-    weekdays=(), leap_rules=(),
+    weekdays=(),
+    leap_rules=(),
 )
 
 
 def _range(se=None, sy=None, sm=None, sd=None, ee=None, ey=None, em=None, ed=None):
     return {
-        "start_era_id": se, "start_year": sy, "start_month": sm, "start_day": sd,
-        "end_era_id": ee, "end_year": ey, "end_month": em, "end_day": ed,
+        "start_era_id": se,
+        "start_year": sy,
+        "start_month": sm,
+        "start_day": sd,
+        "end_era_id": ee,
+        "end_year": ey,
+        "end_month": em,
+        "end_day": ed,
     }
 
 
 def test_date_fields_shape_is_stable():
     assert dates.DATE_FIELDS == (
-        "start_era_id", "start_year", "start_month", "start_day",
-        "end_era_id", "end_year", "end_month", "end_day",
+        "start_era_id",
+        "start_year",
+        "start_month",
+        "start_day",
+        "end_era_id",
+        "end_year",
+        "end_month",
+        "end_day",
     )
 
 
@@ -69,11 +83,11 @@ def test_sort_key_semantics():
 def test_range_validation():
     ok = dates.date_range_is_valid
     assert ok(SIMPLE, _range(se=CE, sy=500, ee=CE, ey=500))
-    assert ok(SIMPLE, _range(se=BE, sy=5, ee=CE, ey=5))       # spans the epoch
-    assert ok(SIMPLE, _range(se=CE, sy=500))                   # start-only
-    assert ok(SIMPLE, _range())                                # undated
+    assert ok(SIMPLE, _range(se=BE, sy=5, ee=CE, ey=5))  # spans the epoch
+    assert ok(SIMPLE, _range(se=CE, sy=500))  # start-only
+    assert ok(SIMPLE, _range())  # undated
     assert not ok(SIMPLE, _range(se=CE, sy=501, ee=CE, ey=500))
-    assert not ok(SIMPLE, _range(se=CE, sy=5, ee=BE, ey=5))    # end before epoch
+    assert not ok(SIMPLE, _range(se=CE, sy=5, ee=BE, ey=5))  # end before epoch
     assert not ok(SIMPLE, _range(se=CE, sy=500, sm=6, ee=CE, ey=500, em=2))
     # v1.0 precision rule preserved: a year-only END precedes a specific start
     assert not ok(SIMPLE, _range(se=CE, sy=500, sm=1, sd=1, ee=CE, ey=500))

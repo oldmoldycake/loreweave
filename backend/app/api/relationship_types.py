@@ -15,9 +15,7 @@ from app.schemas.relationship_type import (
 from app.services import relationship_types as svc
 from app.services.relationships import get_type_in_world
 
-router = APIRouter(
-    prefix="/worlds/{world_id}/relationships/types", tags=["relationships"]
-)
+router = APIRouter(prefix="/worlds/{world_id}/relationships/types", tags=["relationships"])
 
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
@@ -94,9 +92,7 @@ async def update_relationship_type(
 
 
 @router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_relationship_type(
-    type_id: uuid.UUID, ctx: Editor, db: DbSession
-) -> None:
+async def delete_relationship_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
     rtype = await get_type_in_world(db, ctx.world.id, type_id)
     if rtype is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship type not found")
@@ -110,9 +106,7 @@ async def delete_relationship_type(
         .where(Relationship.relationship_type_id == type_id)
     )
     if in_use:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"{in_use} relationships still use this type"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{in_use} relationships still use this type")
     await db.delete(rtype)
     try:
         await db.commit()

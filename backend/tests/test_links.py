@@ -1,9 +1,7 @@
 import httpx
 
 
-async def _entity(
-    client: httpx.AsyncClient, world: dict, key: str, name: str, **extra
-) -> dict:
+async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     type_id = next(t["id"] for t in types if t["key"] == key)
     resp = await client.post(
@@ -15,17 +13,13 @@ async def _entity(
 
 
 async def _links(client, world, entity_id: str) -> dict:
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities/{entity_id}/links"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities/{entity_id}/links")
     assert resp.status_code == 200, resp.text
     return resp.json()
 
 
 async def _backlinks(client, world, entity_id: str) -> list[dict]:
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities/{entity_id}/backlinks"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities/{entity_id}/backlinks")
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -34,9 +28,12 @@ async def test_links_split_resolved_and_unresolved(client, world) -> None:
     shire = await _entity(client, world, "place", "The Shire")
     sam = await _entity(client, world, "person", "Samwise Gamgee")
     frodo = await _entity(
-        client, world, "person", "Frodo",
+        client,
+        world,
+        "person",
+        "Frodo",
         body="Born in [[The Shire]]; friend of [[Samwise Gamgee|Sam]];"
-             " haunted by [[Zirak-zigil]] and [[Azanulbizar]].",
+        " haunted by [[Zirak-zigil]] and [[Azanulbizar]].",
     )
     links = await _links(client, world, frodo["id"])
     assert [(r["name"], r["entity"]["id"]) for r in links["resolved"]] == [
@@ -56,28 +53,20 @@ async def test_backlinks_list_referencing_sources(client, world) -> None:
 
 
 async def test_backlinks_populate_when_unresolved_is_adopted(client, world) -> None:
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="Cousin of [[Merry]]."
-    )
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
     merry = await _entity(client, world, "person", "Merry")
     links = await _links(client, world, frodo["id"])
     assert links["unresolved"] == []
     assert links["resolved"][0]["entity"]["id"] == merry["id"]
-    assert [b["id"] for b in await _backlinks(client, world, merry["id"])] == [
-        frodo["id"]
-    ]
+    assert [b["id"] for b in await _backlinks(client, world, merry["id"])] == [frodo["id"]]
 
 
 async def test_deleting_target_drops_resolved_mention(client, world) -> None:
     """Documented derived-layer limitation: the link resurfaces as
     unresolved only after the source is next saved."""
     merry = await _entity(client, world, "person", "Merry")
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="Cousin of [[Merry]]."
-    )
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/entities/{merry['id']}"
-    )
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/{merry['id']}")
     assert resp.status_code == 204
     links = await _links(client, world, frodo["id"])
     assert links == {"resolved": [], "unresolved": []}
@@ -92,13 +81,9 @@ async def test_deleting_target_drops_resolved_mention(client, world) -> None:
 async def test_links_isolated_between_worlds(client, world) -> None:
     frodo = await _entity(client, world, "person", "Frodo", body="[[Sam]]")
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
-    resp = await client.get(
-        f"/api/worlds/{other['id']}/entities/{frodo['id']}/links"
-    )
+    resp = await client.get(f"/api/worlds/{other['id']}/entities/{frodo['id']}/links")
     assert resp.status_code == 404
-    resp = await client.get(
-        f"/api/worlds/{other['id']}/entities/{frodo['id']}/backlinks"
-    )
+    resp = await client.get(f"/api/worlds/{other['id']}/entities/{frodo['id']}/backlinks")
     assert resp.status_code == 404
 
 
@@ -107,10 +92,11 @@ async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities/{frodo['id']}/links"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")
     assert resp.status_code == 404

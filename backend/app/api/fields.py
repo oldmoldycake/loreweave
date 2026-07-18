@@ -15,9 +15,7 @@ from app.schemas.field import (
 from app.services import fields as svc
 from app.services.entities import get_type_in_world
 
-router = APIRouter(
-    prefix="/worlds/{world_id}/entities/types/{type_id}/fields", tags=["fields"]
-)
+router = APIRouter(prefix="/worlds/{world_id}/entities/types/{type_id}/fields", tags=["fields"])
 
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
@@ -95,9 +93,7 @@ async def update_field_definition(
                 db, ctx.world.id, definition.field_type, changes["config"]
             )
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     for field, value in changes.items():
         setattr(definition, field, value)
     await db.commit()

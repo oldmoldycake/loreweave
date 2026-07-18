@@ -22,9 +22,7 @@ async def web(client, world):
 
 
 async def _overview(client, world, **params) -> dict:
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/graph/overview", params=params
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/graph/overview", params=params)
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -44,9 +42,7 @@ async def test_overview_includes_induced_edges_and_frontier(client, world, web) 
     pairs = {(e["source"], e["target"]) for e in data["edges"]}
     # Edges among included nodes only.
     assert (web["frodo"], web["shire"]) in pairs
-    assert all(
-        e["source"] != web["sam"] and e["target"] != web["sam"] for e in data["edges"]
-    )
+    assert all(e["source"] != web["sam"] and e["target"] != web["sam"] for e in data["edges"])
     by_id = {n["id"]: n for n in data["nodes"]}
     assert by_id[web["shire"]]["has_more"] is True  # sam lies beyond
 

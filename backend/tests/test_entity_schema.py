@@ -19,14 +19,24 @@ async def test_creating_world_seeds_builtin_types(
 
     async with database_engine.connect() as conn:
         keys = (
-            await conn.execute(
-                text("SELECT key FROM entity_types WHERE world_id = :w ORDER BY sort_order"),
-                {"w": world["id"]},
+            (
+                await conn.execute(
+                    text("SELECT key FROM entity_types WHERE world_id = :w ORDER BY sort_order"),
+                    {"w": world["id"]},
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     assert keys == [
-        "person", "place", "event", "organization",
-        "magic_system", "item", "creature", "culture",
+        "person",
+        "place",
+        "event",
+        "organization",
+        "magic_system",
+        "item",
+        "creature",
+        "culture",
     ]
 
 

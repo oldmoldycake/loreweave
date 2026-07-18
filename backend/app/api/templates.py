@@ -28,9 +28,7 @@ def _copy_name(name: str, cap: int) -> str:
 
 
 @router.post("/entities/{entity_id}/duplicate", status_code=status.HTTP_201_CREATED)
-async def duplicate_entity(
-    entity_id: uuid.UUID, ctx: Editor, db: DbSession
-) -> EntityOut:
+async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> EntityOut:
     """Use an entity as a template: copies content, custom-field values and
     tags — never relationships (a copy has its own social life)."""
     original = await get_entity_in_world(db, ctx.world.id, entity_id)
@@ -60,12 +58,8 @@ async def duplicate_entity(
     return entity_out(clone, ctx.role, by_type.get(clone.entity_type_id, set()))
 
 
-@router.post(
-    "/entities/types/{type_id}/duplicate", status_code=status.HTTP_201_CREATED
-)
-async def duplicate_entity_type(
-    type_id: uuid.UUID, ctx: Editor, db: DbSession
-) -> EntityTypeOut:
+@router.post("/entities/types/{type_id}/duplicate", status_code=status.HTTP_201_CREATED)
+async def duplicate_entity_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> EntityTypeOut:
     """Copy a type and all its field definitions; the copy is never builtin."""
     original = await get_type_in_world(db, ctx.world.id, type_id)
     if original is None:

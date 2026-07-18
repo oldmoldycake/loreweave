@@ -61,9 +61,7 @@ class EntityUpdate(BaseModel):
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
 
-    @field_validator(
-        "entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields"
-    )
+    @field_validator("entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields")
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:

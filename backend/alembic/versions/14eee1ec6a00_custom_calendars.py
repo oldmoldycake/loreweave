@@ -4,6 +4,7 @@ Revision ID: 14eee1ec6a00
 Revises: 9790c87ea5cd
 Create Date: 2026-07-17 15:56:16.178976
 """
+
 import uuid
 
 import sqlalchemy as sa
@@ -16,8 +17,13 @@ branch_labels = None
 depends_on = None
 
 WEEKDAYS = (
-    "Firstday", "Secondday", "Thirdday", "Fourthday",
-    "Fifthday", "Sixthday", "Seventhday",
+    "Firstday",
+    "Secondday",
+    "Thirdday",
+    "Fourthday",
+    "Fifthday",
+    "Sixthday",
+    "Seventhday",
 )
 
 
@@ -33,22 +39,26 @@ def upgrade() -> None:
         sa.Column("epoch_weekday", sa.Integer(), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.text("now()"), nullable=False,
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True),
-            server_default=sa.text("now()"), nullable=False,
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.ForeignKeyConstraint(
-            ["world_id"], ["worlds.id"],
-            name=op.f("fk_calendars_world_id_worlds"), ondelete="CASCADE",
+            ["world_id"],
+            ["worlds.id"],
+            name=op.f("fk_calendars_world_id_worlds"),
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendars")),
     )
-    op.create_index(
-        op.f("ix_calendars_world_id"), "calendars", ["world_id"], unique=False
-    )
+    op.create_index(op.f("ix_calendars_world_id"), "calendars", ["world_id"], unique=False)
     op.create_index(
         "uq_calendars_one_active_per_world",
         "calendars",
@@ -66,18 +76,19 @@ def upgrade() -> None:
         sa.Column("year_count", sa.Integer(), nullable=True),
         sa.Column("counts_backward", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["calendar_id"], ["calendars.id"],
+            ["calendar_id"],
+            ["calendars.id"],
             name=op.f("fk_calendar_eras_calendar_id_calendars"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendar_eras")),
-        sa.UniqueConstraint(
-            "calendar_id", "position", name=op.f("uq_calendar_eras_calendar_id")
-        ),
+        sa.UniqueConstraint("calendar_id", "position", name=op.f("uq_calendar_eras_calendar_id")),
     )
     op.create_index(
-        op.f("ix_calendar_eras_calendar_id"), "calendar_eras",
-        ["calendar_id"], unique=False,
+        op.f("ix_calendar_eras_calendar_id"),
+        "calendar_eras",
+        ["calendar_id"],
+        unique=False,
     )
     op.create_table(
         "calendar_months",
@@ -88,19 +99,23 @@ def upgrade() -> None:
         sa.Column("day_count", sa.Integer(), nullable=False),
         sa.Column("is_intercalary", sa.Boolean(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["calendar_id"], ["calendars.id"],
+            ["calendar_id"],
+            ["calendars.id"],
             name=op.f("fk_calendar_months_calendar_id_calendars"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendar_months")),
         sa.UniqueConstraint(
-            "calendar_id", "position",
+            "calendar_id",
+            "position",
             name=op.f("uq_calendar_months_calendar_id"),
         ),
     )
     op.create_index(
-        op.f("ix_calendar_months_calendar_id"), "calendar_months",
-        ["calendar_id"], unique=False,
+        op.f("ix_calendar_months_calendar_id"),
+        "calendar_months",
+        ["calendar_id"],
+        unique=False,
     )
     op.create_table(
         "calendar_weekdays",
@@ -109,19 +124,23 @@ def upgrade() -> None:
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(length=50), nullable=False),
         sa.ForeignKeyConstraint(
-            ["calendar_id"], ["calendars.id"],
+            ["calendar_id"],
+            ["calendars.id"],
             name=op.f("fk_calendar_weekdays_calendar_id_calendars"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendar_weekdays")),
         sa.UniqueConstraint(
-            "calendar_id", "position",
+            "calendar_id",
+            "position",
             name=op.f("uq_calendar_weekdays_calendar_id"),
         ),
     )
     op.create_index(
-        op.f("ix_calendar_weekdays_calendar_id"), "calendar_weekdays",
-        ["calendar_id"], unique=False,
+        op.f("ix_calendar_weekdays_calendar_id"),
+        "calendar_weekdays",
+        ["calendar_id"],
+        unique=False,
     )
     op.create_table(
         "calendar_leap_rules",
@@ -131,31 +150,43 @@ def upgrade() -> None:
         sa.Column("month_id", sa.Uuid(), nullable=False),
         sa.Column("day_delta", sa.Integer(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["calendar_id"], ["calendars.id"],
+            ["calendar_id"],
+            ["calendars.id"],
             name=op.f("fk_calendar_leap_rules_calendar_id_calendars"),
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["month_id"], ["calendar_months.id"],
+            ["month_id"],
+            ["calendar_months.id"],
             name=op.f("fk_calendar_leap_rules_month_id_calendar_months"),
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendar_leap_rules")),
     )
     op.create_index(
-        op.f("ix_calendar_leap_rules_calendar_id"), "calendar_leap_rules",
-        ["calendar_id"], unique=False,
+        op.f("ix_calendar_leap_rules_calendar_id"),
+        "calendar_leap_rules",
+        ["calendar_id"],
+        unique=False,
     )
     for table in ("entities", "relationships"):
         op.add_column(table, sa.Column("start_era_id", sa.Uuid(), nullable=True))
         op.add_column(table, sa.Column("end_era_id", sa.Uuid(), nullable=True))
         op.create_foreign_key(
-            op.f(f"fk_{table}_start_era_id_calendar_eras"), table,
-            "calendar_eras", ["start_era_id"], ["id"], ondelete="RESTRICT",
+            op.f(f"fk_{table}_start_era_id_calendar_eras"),
+            table,
+            "calendar_eras",
+            ["start_era_id"],
+            ["id"],
+            ondelete="RESTRICT",
         )
         op.create_foreign_key(
-            op.f(f"fk_{table}_end_era_id_calendar_eras"), table,
-            "calendar_eras", ["end_era_id"], ["id"], ondelete="RESTRICT",
+            op.f(f"fk_{table}_end_era_id_calendar_eras"),
+            table,
+            "calendar_eras",
+            ["end_era_id"],
+            ["id"],
+            ondelete="RESTRICT",
         )
     _backfill(op.get_bind())
 
@@ -249,17 +280,22 @@ def downgrade() -> None:
     (they were re-numbered 1-N counting back) — acceptable, standard."""
     for table in ("entities", "relationships"):
         op.drop_constraint(
-            op.f(f"fk_{table}_start_era_id_calendar_eras"), table,
+            op.f(f"fk_{table}_start_era_id_calendar_eras"),
+            table,
             type_="foreignkey",
         )
         op.drop_constraint(
-            op.f(f"fk_{table}_end_era_id_calendar_eras"), table,
+            op.f(f"fk_{table}_end_era_id_calendar_eras"),
+            table,
             type_="foreignkey",
         )
         op.drop_column(table, "end_era_id")
         op.drop_column(table, "start_era_id")
     for table in (
-        "calendar_leap_rules", "calendar_weekdays", "calendar_months",
-        "calendar_eras", "calendars",
+        "calendar_leap_rules",
+        "calendar_weekdays",
+        "calendar_months",
+        "calendar_eras",
+        "calendars",
     ):
         op.drop_table(table)
