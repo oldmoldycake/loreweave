@@ -16,7 +16,6 @@ import {
   Checkbox,
   Chip,
   ErrorText,
-  IconButton,
   Input,
   Select,
   useToast,
@@ -132,21 +131,22 @@ export default function BatchBar({
         <span className="font-display text-sm font-medium text-ink">
           {selected.length} selected
         </span>
-        <Select
-          aria-label="operation"
-          className="w-44"
-          items={[
-            { value: 'add_tags', label: 'Add tags' },
-            { value: 'remove_tags', label: 'Remove tags' },
-            { value: 'set_field', label: 'Set field' },
-            { value: 'add_relationship', label: 'Add relationship' },
-          ]}
-          value={operation}
-          onValueChange={(v) => {
-            setOperation(v as Operation)
-            setResult(null)
-          }}
-        />
+        <div className="w-44">
+          <Select
+            aria-label="operation"
+            items={[
+              { value: 'add_tags', label: 'Add tags' },
+              { value: 'remove_tags', label: 'Remove tags' },
+              { value: 'set_field', label: 'Set field' },
+              { value: 'add_relationship', label: 'Add relationship' },
+            ]}
+            value={operation}
+            onValueChange={(v) => {
+              setOperation(v as Operation)
+              setResult(null)
+            }}
+          />
+        </div>
 
         {(operation === 'add_tags' || operation === 'remove_tags') && (
           <div className="w-48">
@@ -166,13 +166,15 @@ export default function BatchBar({
             </span>
           ) : (
             <>
-              <Select
-                aria-label="field"
-                items={(definitions.data ?? []).map((d) => ({ value: d.id, label: d.label }))}
-                value={fieldId || null}
-                placeholder="choose a field…"
-                onValueChange={setFieldId}
-              />
+              <div className="w-44">
+                <Select
+                  aria-label="field"
+                  items={(definitions.data ?? []).map((d) => ({ value: d.id, label: d.label }))}
+                  value={fieldId || null}
+                  placeholder="choose a field…"
+                  onValueChange={setFieldId}
+                />
+              </div>
               {selectedDef?.field_type === 'boolean' ? (
                 <Checkbox
                   aria-label="value"
@@ -181,17 +183,19 @@ export default function BatchBar({
                   onCheckedChange={setChecked}
                 />
               ) : selectedDef?.field_type === 'single_select' ? (
-                <Select
-                  aria-label="value"
-                  items={[
-                    { value: '', label: '— clear —' },
-                    ...(((selectedDef.config as { options?: string[] }).options) ?? []).map(
-                      (o) => ({ value: o, label: o }),
-                    ),
-                  ]}
-                  value={rawValue}
-                  onValueChange={setRawValue}
-                />
+                <div className="w-40">
+                  <Select
+                    aria-label="value"
+                    items={[
+                      { value: '', label: '— clear —' },
+                      ...(((selectedDef.config as { options?: string[] }).options) ?? []).map(
+                        (o) => ({ value: o, label: o }),
+                      ),
+                    ]}
+                    value={rawValue}
+                    onValueChange={setRawValue}
+                  />
+                </div>
               ) : (
                 <div className="w-48">
                   <Input
@@ -210,23 +214,26 @@ export default function BatchBar({
 
         {operation === 'add_relationship' && (
           <>
-            <Select
-              aria-label="relationship type"
-              items={(relTypes.data ?? []).map((t) => ({ value: t.id, label: t.forward_label }))}
-              value={relTypeId || null}
-              placeholder="each selected is…"
-              onValueChange={setRelTypeId}
-            />
+            <div className="w-44">
+              <Select
+                aria-label="relationship type"
+                items={(relTypes.data ?? []).map((t) => ({ value: t.id, label: t.forward_label }))}
+                value={relTypeId || null}
+                placeholder="each selected is…"
+                onValueChange={setRelTypeId}
+              />
+            </div>
             {target ? (
               <span className="flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-sm text-primary">
                 {target.name}
-                <IconButton
-                  size="sm"
-                  label="clear target"
-                  icon={IconX}
+                <button
+                  type="button"
+                  aria-label="clear target"
+                  className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                   onClick={() => setTarget(null)}
-                  className="size-5"
-                />
+                >
+                  <IconX size={12} aria-hidden />
+                </button>
               </span>
             ) : (
               <div className="w-48">
