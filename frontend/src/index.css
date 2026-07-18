@@ -115,6 +115,33 @@
   );
 }
 
+/* Quiet skeleton shimmer — an opacity pulse, no gradient sweep. Static under
+   prefers-reduced-motion (the block simply never animates). */
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@utility skeleton-shimmer {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* Mount transition for inline expanding forms (plain conditional renders
+   can't use Base UI's data-starting-style hooks). */
+@keyframes fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@utility pop-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fade-slide-in 150ms ease-out;
+  }
+}
+
 /* Reading surface: serif prose on the tokens. Used as `prose prose-loom`
    (the plugin's own 65ch max-width is kept — do NOT add max-w-none).
    Deliberately a PLAIN (unlayered) class, not @utility: the typography
