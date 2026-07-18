@@ -70,7 +70,6 @@ export function ConfirmDialog({
           )}
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Close
-              disabled={busy}
               render={<Button variant="ghost" disabled={busy} />}
             >
               Cancel
@@ -78,8 +77,7 @@ export function ConfirmDialog({
             <Button
               onClick={onConfirm}
               disabled={busy}
-              className={danger ? 'bg-danger text-on-accent hover:bg-danger/90' : ''}
-              variant={danger ? undefined : 'primary'}
+              variant={danger ? 'danger-solid' : 'primary'}
             >
               {confirmLabel}
             </Button>
