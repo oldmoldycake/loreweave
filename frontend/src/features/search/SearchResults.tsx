@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { searchWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Card, ErrorText } from '../../components/ui'
+import { Card, ErrorText, SkeletonRows } from '../../components/ui'
 import { renderSnippet } from './snippet'
 
 export default function SearchResults({ worldId, query }: { worldId: string; query: string }) {
@@ -11,7 +11,7 @@ export default function SearchResults({ worldId, query }: { worldId: string; que
     placeholderData: (prev) => prev,
   })
 
-  if (results.isPending) return <p className="text-sm text-ink-muted">Searching…</p>
+  if (results.isPending) return <SkeletonRows count={3} />
   if (results.isError) return <ErrorText>{errorDetail(results.error)}</ErrorText>
   if (results.data.length === 0)
     return <p className="text-sm text-ink-muted">No matches for “{query}”.</p>

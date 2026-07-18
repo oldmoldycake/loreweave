@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconX } from '@tabler/icons-react'
 import {
   batchUpdateEntitiesMutation,
   listEntitiesQueryKey,
@@ -10,7 +11,16 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { BatchResult, EntityOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText } from '../../components/ui'
+import {
+  Button,
+  Checkbox,
+  Chip,
+  ErrorText,
+  IconButton,
+  Input,
+  Select,
+  useToast,
+} from '../../components/ui'
 import { batchValueIsValid, coerceBatchValue, NUMBER_VALUE_ERROR } from './batchValue'
 
 type Operation = 'add_tags' | 'remove_tags' | 'set_field' | 'add_relationship'
@@ -25,6 +35,7 @@ export default function BatchBar({
   onClear: () => void
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [operation, setOperation] = useState<Operation>('add_tags')
   const [tags, setTags] = useState('')
   const [fieldId, setFieldId] = useState('')
@@ -61,6 +72,7 @@ export default function BatchBar({
     ...batchUpdateEntitiesMutation(),
     onSuccess: async (res) => {
       setResult(res)
+      toast.success(`Updated ${res.updated} · skipped ${res.skipped}`)
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: listEntitiesQueryKey({ path: { world_id: worldId } }),
@@ -120,33 +132,31 @@ export default function BatchBar({
         <span className="font-display text-sm font-medium text-ink">
           {selected.length} selected
         </span>
-        <label htmlFor="batch-op" className="sr-only">
-          Operation
-        </label>
-        <select
-          id="batch-op"
+        <Select
           aria-label="operation"
-          className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
+          className="w-44"
+          items={[
+            { value: 'add_tags', label: 'Add tags' },
+            { value: 'remove_tags', label: 'Remove tags' },
+            { value: 'set_field', label: 'Set field' },
+            { value: 'add_relationship', label: 'Add relationship' },
+          ]}
           value={operation}
-          onChange={(e) => {
-            setOperation(e.target.value as Operation)
+          onValueChange={(v) => {
+            setOperation(v as Operation)
             setResult(null)
           }}
-        >
-          <option value="add_tags">Add tags</option>
-          <option value="remove_tags">Remove tags</option>
-          <option value="set_field">Set field</option>
-          <option value="add_relationship">Add relationship</option>
-        </select>
+        />
 
         {(operation === 'add_tags' || operation === 'remove_tags') && (
-          <input
-            aria-label="tags"
-            className="rounded border border-hairline px-2 py-1 text-sm"
-            placeholder="tags, comma separated"
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-          />
+          <div className="w-48">
+            <Input
+              aria-label="tags"
+              placeholder="tags, comma separated"
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+            />
+          </div>
         )}
 
         {operation === 'set_field' &&
@@ -156,58 +166,41 @@ export default function BatchBar({
             </span>
           ) : (
             <>
-              <label htmlFor="batch-field" className="sr-only">
-                Field
-              </label>
-              <select
-                id="batch-field"
+              <Select
                 aria-label="field"
-                className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
-                value={fieldId}
-                onChange={(e) => setFieldId(e.target.value)}
-              >
-                <option value="">choose a field…</option>
-                {(definitions.data ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
+                items={(definitions.data ?? []).map((d) => ({ value: d.id, label: d.label }))}
+                value={fieldId || null}
+                placeholder="choose a field…"
+                onValueChange={setFieldId}
+              />
               {selectedDef?.field_type === 'boolean' ? (
-                <label className="flex items-center gap-1 text-sm text-ink-muted">
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
-                    aria-label="value"
-                    checked={checked}
-                    onChange={(e) => setChecked(e.target.checked)}
-                  />
-                  value
-                </label>
-              ) : selectedDef?.field_type === 'single_select' ? (
-                <select
+                <Checkbox
                   aria-label="value"
-                  className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
-                  value={rawValue}
-                  onChange={(e) => setRawValue(e.target.value)}
-                >
-                  <option value="">— clear —</option>
-                  {(((selectedDef.config as { options?: string[] }).options) ?? []).map(
-                    (o) => (
-                      <option key={o} value={o}>
-                        {o}
-                      </option>
-                    ),
-                  )}
-                </select>
-              ) : (
-                <input
-                  aria-label="value"
-                  className="rounded border border-hairline px-2 py-1 text-sm"
-                  placeholder="value (empty clears)"
-                  value={rawValue}
-                  onChange={(e) => setRawValue(e.target.value)}
+                  label="value"
+                  checked={checked}
+                  onCheckedChange={setChecked}
                 />
+              ) : selectedDef?.field_type === 'single_select' ? (
+                <Select
+                  aria-label="value"
+                  items={[
+                    { value: '', label: '— clear —' },
+                    ...(((selectedDef.config as { options?: string[] }).options) ?? []).map(
+                      (o) => ({ value: o, label: o }),
+                    ),
+                  ]}
+                  value={rawValue}
+                  onValueChange={setRawValue}
+                />
+              ) : (
+                <div className="w-48">
+                  <Input
+                    aria-label="value"
+                    placeholder="value (empty clears)"
+                    value={rawValue}
+                    onChange={(e) => setRawValue(e.target.value)}
+                  />
+                </div>
               )}
               {!valueValid && (
                 <span className="text-sm text-danger">{NUMBER_VALUE_ERROR}</span>
@@ -217,42 +210,32 @@ export default function BatchBar({
 
         {operation === 'add_relationship' && (
           <>
-            <label htmlFor="batch-rel-type" className="sr-only">
-              Relationship type
-            </label>
-            <select
-              id="batch-rel-type"
+            <Select
               aria-label="relationship type"
-              className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
-              value={relTypeId}
-              onChange={(e) => setRelTypeId(e.target.value)}
-            >
-              <option value="">each selected is…</option>
-              {(relTypes.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.forward_label}
-                </option>
-              ))}
-            </select>
+              items={(relTypes.data ?? []).map((t) => ({ value: t.id, label: t.forward_label }))}
+              value={relTypeId || null}
+              placeholder="each selected is…"
+              onValueChange={setRelTypeId}
+            />
             {target ? (
               <span className="flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-sm text-primary">
                 {target.name}
-                <button
-                  type="button"
-                  aria-label="clear target"
-                  className="text-primary/60 hover:text-primary"
+                <IconButton
+                  size="sm"
+                  label="clear target"
+                  icon={IconX}
                   onClick={() => setTarget(null)}
-                >
-                  ×
-                </button>
+                  className="size-5"
+                />
               </span>
             ) : (
-              <input
-                className="rounded border border-hairline px-2 py-1 text-sm"
-                placeholder="find an entity…"
-                value={targetSearch}
-                onChange={(e) => setTargetSearch(e.target.value)}
-              />
+              <div className="w-48">
+                <Input
+                  placeholder="find an entity…"
+                  value={targetSearch}
+                  onChange={(e) => setTargetSearch(e.target.value)}
+                />
+              </div>
             )}
           </>
         )}
@@ -267,17 +250,15 @@ export default function BatchBar({
       {operation === 'add_relationship' && !target && (targets.data ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1">
           {(targets.data ?? []).map((r) => (
-            <button
+            <Chip
               key={r.id}
-              type="button"
-              className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 setTarget({ id: r.id, name: r.name })
                 setTargetSearch('')
               }}
             >
               {r.name}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
