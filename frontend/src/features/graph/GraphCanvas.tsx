@@ -204,6 +204,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       })
     svg.call(behavior)
     behaviorRef.current = behavior
+    // useSimulation's x/y forces keep every node centered on world-origin (0,0)
+    // regardless of viewport size, so an identity transform pins the whole
+    // constellation to the SVG's top-left corner on first load — most nodes
+    // render off-screen until the user manually zooms/fits/finds. Pan once,
+    // synchronously (no transition), so the origin starts at the viewport's
+    // center instead; the 'zoom' handler above syncs transform/mode state from
+    // this call the same way it does for every later gesture. Subsequent
+    // camera moves (glide/fit/zoom) go through `applyTransform` and are
+    // unaffected by this one-time initial pan.
+    svg.call(behavior.transform, zoomIdentity.translate(...viewportCenter()))
     return () => void svg.on('.zoom', null)
   }, [])
 
