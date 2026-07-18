@@ -90,11 +90,35 @@ async def search_entities(
     # ever ships, so a hidden entity's name embedded in a visible entity's
     # tsvector is harmless there. Only the SNIPPET text is public-facing;
     # when the world has any hidden entities, sanitize the snippet source
-    # document before computing headlines so a visible entity's wikilinked
+    # document before computing headlines so a visible entity's WIKILINKED
     # prose can never surface a hidden entity's name through its own
-    # snippet. Conditional (not always-on in public mode): the common case
-    # of a world with no hidden entities at all pays zero extra cost and
-    # stays byte-identical to private-mode behavior.
+    # snippet. This lookup runs unconditionally whenever public_only=True
+    # (not gated further), so public-mode search is always at least one
+    # query more than private mode: 2 queries total when the world has no
+    # hidden entities (this lookup + the fast-path select below), 3 when it
+    # has any (this lookup + the row select + _sanitized_headlines). Private
+    # mode never runs it — 1 query, byte-identical to before this fix.
+    #
+    # Residual vectors, accepted by design (not bugs — see controller
+    # adjudication, task-4-report.md "Fix wave 2"):
+    #   (a) Plain-prose, non-bracketed mentions of a hidden entity's name in
+    #       a visible entity's summary/body are NOT redacted and WILL still
+    #       appear in public snippets. Only `[[Target]]`/`[[Target|label]]`
+    #       wikilink spans are machine-recognizable references we can
+    #       reliably find and strip; free-text prose isn't, and the public
+    #       entity-DETAIL page already ships that same author-controlled
+    #       prose verbatim (search snippets are just a shorter view onto
+    #       content that's already public elsewhere). Redacting arbitrary
+    #       substrings here would be inconsistent with the detail page and
+    #       would over-redact common words if a hidden entity happened to
+    #       be named e.g. "The King".
+    #   (b) Redaction keys on the hidden entity's NAME STRING, lowercased —
+    #       not its id. A visible entity that happens to share a hidden
+    #       entity's name (case-insensitively) has ITS OWN legitimate
+    #       `[[SharedName]]` links over-redacted from snippets too, since
+    #       `_strip_hidden_wikilinks` can't tell which entity a bare name
+    #       string was meant to resolve to. Always over-redaction, never
+    #       under-redaction — the safe direction for a privacy boundary.
     hidden_names: list[str] = []
     if public_only:
         hidden_names = list(
