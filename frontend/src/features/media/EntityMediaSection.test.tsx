@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityMediaSection from './EntityMediaSection'
@@ -52,7 +52,8 @@ describe('EntityMediaSection', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
     await screen.findByText(/no media yet/i)
-    await userEvent.selectOptions(screen.getByLabelText('Upload as'), 'portrait')
+    await userEvent.click(screen.getByLabelText('Upload as'))
+    await userEvent.click(await screen.findByRole('option', { name: 'portrait' }))
     const file = new File(['png-bytes'], 'hero.png', { type: 'image/png' })
     await userEvent.upload(screen.getByLabelText('Upload image'), file)
     expect(
@@ -66,17 +67,38 @@ describe('EntityMediaSection', () => {
   it('deletes on request', async () => {
     const fetchMock = stubApi([READY])
     vi.stubGlobal('fetch', fetchMock)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSection()
     await userEvent.click(
       await screen.findByRole('button', { name: /delete x.png/i }),
     )
-    expect(
-      fetchMock.mock.calls.some(
-        (c) => c[0] instanceof Request && c[0].method === 'DELETE' &&
-          c[0].url.includes('/media/m1'),
-      ),
-    ).toBe(true)
+    const dialog = await screen.findByRole('alertdialog', { name: /Delete x\.png\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (c) => c[0] instanceof Request && c[0].method === 'DELETE' &&
+            c[0].url.includes('/media/m1'),
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('moves an item later, swapping sort_order with the next item', async () => {
+    const a = { ...BASE, id: 'm-a', filename: 'a.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 0 }
+    const b = { ...BASE, id: 'm-b', filename: 'b.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 1 }
+    const fetchMock = stubApi([a, b])
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('img', { name: 'a.png' })
+    await userEvent.click(screen.getByRole('button', { name: 'move a.png later' }))
+    const patches = fetchMock.mock.calls
+      .map((c) => c[0])
+      .filter((r): r is Request => r instanceof Request && r.method === 'PATCH')
+    expect(patches).toHaveLength(2)
+    expect(patches[0].url).toContain('/media/m-a')
+    expect(patches[1].url).toContain('/media/m-b')
+    expect(await patches[0].clone().json()).toEqual({ sort_order: 1 })
+    expect(await patches[1].clone().json()).toEqual({ sort_order: 0 })
   })
 
   it('offers no write controls to viewers', async () => {
