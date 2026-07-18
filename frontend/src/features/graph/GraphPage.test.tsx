@@ -110,7 +110,8 @@ describe('GraphPage', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
     await screen.findByText(/first 2 nodes/i)
-    await userEvent.selectOptions(screen.getByLabelText(/depth/i), '2')
+    await userEvent.click(screen.getByLabelText(/depth/i))
+    await userEvent.click(await screen.findByRole('option', { name: '2' }))
     const urls = fetchMock.mock.calls.map((c) =>
       String(c[0] instanceof Request ? c[0].url : c[0]),
     )
@@ -127,7 +128,7 @@ describe('GraphPage', () => {
       String(c[0] instanceof Request ? c[0].url : c[0]).includes('depth='),
     ).length
 
-    await userEvent.click(screen.getByLabelText('born in'))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'born in' }))
 
     expect(
       await screen.findByText(
@@ -204,7 +205,8 @@ describe('GraphPage', () => {
     })
 
     // Reset the canvas while the expand is in flight: depth change → fresh root graph.
-    await userEvent.selectOptions(screen.getByLabelText(/depth/i), '2')
+    await userEvent.click(screen.getByLabelText(/depth/i))
+    await userEvent.click(await screen.findByRole('option', { name: '2' }))
     await screen.findByText(/first 2 nodes/i)
 
     // Let the stale expand land — its nodes must NOT merge into the new canvas.

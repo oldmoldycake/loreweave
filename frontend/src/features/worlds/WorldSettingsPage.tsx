@@ -21,7 +21,7 @@ export default function WorldSettingsPage() {
     )
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-2xl font-semibold text-ink">
           {world.data ? `${world.data.name} — members` : 'Members'}

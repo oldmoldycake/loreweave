@@ -1,16 +1,13 @@
 import type { ReactNode } from 'react'
 import { Navigate } from 'react-router'
 import { useMe } from './useAuth'
+import { SkeletonShell } from '../../components/ui'
 
 export default function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
 
   if (me.isPending) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-ink-faint">
-        Loading…
-      </div>
-    )
+    return <SkeletonShell />
   }
   if (me.isError) {
     return <Navigate to="/login" replace />

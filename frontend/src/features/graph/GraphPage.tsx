@@ -12,7 +12,7 @@ import {
 import { getGraph } from '../../api/generated/sdk.gen'
 import type { GraphOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText } from '../../components/ui'
+import { Checkbox, ErrorText, Select } from '../../components/ui'
 import { mergeGraphs, toElements } from './graphData'
 
 cytoscape.use(fcose)
@@ -213,7 +213,7 @@ export default function GraphPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)]">
+    <div className="flex h-full">
       <aside className="w-64 shrink-0 space-y-4 overflow-y-auto border-r border-hairline bg-ground p-4">
         <div>
           <label
@@ -222,31 +222,29 @@ export default function GraphPage() {
           >
             Depth
           </label>
-          <select
+          <Select
+            size="sm"
             id="graph-depth"
-            className="w-full rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
+            items={[
+              { value: '1', label: '1' },
+              { value: '2', label: '2' },
+              { value: '3', label: '3' },
+            ]}
             value={String(depth)}
-            onChange={(e) => setDepth(Number(e.target.value))}
-          >
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-          </select>
+            onValueChange={(v) => setDepth(Number(v))}
+          />
         </div>
         <fieldset>
           <legend className="mb-1 font-display text-xs font-semibold text-ink-muted uppercase">
             Relationship types
           </legend>
           {(relTypes.data ?? []).map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm text-ink-muted">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={activeKeys === null || activeKeys.has(t.key)}
-                onChange={() => toggleRelType(t.key)}
-              />
-              {t.forward_label}
-            </label>
+            <Checkbox
+              key={t.id}
+              label={t.forward_label}
+              checked={activeKeys === null || activeKeys.has(t.key)}
+              onCheckedChange={() => toggleRelType(t.key)}
+            />
           ))}
         </fieldset>
         <fieldset>
@@ -254,15 +252,12 @@ export default function GraphPage() {
             Entity types
           </legend>
           {(entityTypes.data ?? []).map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm text-ink-muted">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={!hiddenEntityTypes.has(t.id)}
-                onChange={() => toggleEntityType(t.id)}
-              />
-              {t.name}
-            </label>
+            <Checkbox
+              key={t.id}
+              label={t.name}
+              checked={!hiddenEntityTypes.has(t.id)}
+              onCheckedChange={() => toggleEntityType(t.id)}
+            />
           ))}
         </fieldset>
         {selected && (
