@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { GraphCanvas } from './GraphCanvas'
+import {
+  ENTER_BUFFER_MS,
+  ENTER_NODE_MS,
+  ENTER_STAGGER_MAX_MS,
+  GraphCanvas,
+  isEntering,
+} from './GraphCanvas'
 import type { SimNode, PositionedEdge } from './useSimulation'
 
 const SNODE = (id: string, over: Partial<SimNode> = {}): SimNode => ({
@@ -74,5 +80,76 @@ describe('GraphCanvas', () => {
   it('selection renders the pulse ring', () => {
     const { container } = draw({ selectedId: 'a' })
     expect(container.querySelectorAll('.graph-pulse')).toHaveLength(1)
+  })
+
+  it('hover dims the whole edge — arrowhead and label too, not just the path', () => {
+    const { container } = render(
+      <GraphCanvas worldId="w1" drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()}
+        nodes={[SNODE('a'), SNODE('b', { x: 50 }), SNODE('c', { x: 120 })]}
+        edges={[
+          { ...SEDGE('e1', 'a', 'b'), directional: true },
+          { ...SEDGE('e2', 'b', 'c'), directional: true },
+        ]} />,
+    )
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'n-a' }))
+    // e1 (a-b) is incident to the hovered node; e2 (b-c) is not, so only e2 dims.
+    expect(container.querySelectorAll('polygon')).toHaveLength(2)
+    expect(container.querySelectorAll('polygon.graph-dim')).toHaveLength(1)
+    expect(container.querySelectorAll('text.graph-dim')).toHaveLength(1)
+  })
+
+  it('enter class survives a same-id tick re-render, then expires after the window', () => {
+    const t0 = 10_000
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(t0)
+    const nodes = [SNODE('a', { hasMore: true }), SNODE('b', { x: 50 })]
+    const edges = [SEDGE('e1', 'a', 'b')]
+    const { rerender } = render(
+      <GraphCanvas worldId="w1" nodes={nodes} edges={edges} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(true)
+
+    // ~16ms tick re-render (same ids, new array wrapper): must NOT strip the class early.
+    nowSpy.mockReturnValue(t0 + 16)
+    rerender(
+      <GraphCanvas worldId="w1" nodes={[...nodes]} edges={[...edges]} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(true)
+
+    // Past the full window (max stagger + duration + buffer): class should be gone.
+    nowSpy.mockReturnValue(t0 + ENTER_STAGGER_MAX_MS + ENTER_NODE_MS + ENTER_BUFFER_MS + 1)
+    rerender(
+      <GraphCanvas worldId="w1" nodes={[...nodes]} edges={[...edges]} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(false)
+
+    nowSpy.mockRestore()
+  })
+})
+
+describe('isEntering', () => {
+  it('is true right at the entry point (no delay, no time elapsed)', () => {
+    expect(isEntering({ at: 1000, delay: 0 }, ENTER_NODE_MS, 1000)).toBe(true)
+  })
+
+  it('is true just inside the window, including a stagger delay', () => {
+    const entry = { at: 1000, delay: 180 }
+    const now = entry.at + entry.delay + ENTER_NODE_MS + ENTER_BUFFER_MS - 1
+    expect(isEntering(entry, ENTER_NODE_MS, now)).toBe(true)
+  })
+
+  it('is false exactly at delay + duration + buffer', () => {
+    const entry = { at: 1000, delay: 180 }
+    const now = entry.at + entry.delay + ENTER_NODE_MS + ENTER_BUFFER_MS
+    expect(isEntering(entry, ENTER_NODE_MS, now)).toBe(false)
+  })
+
+  it('is false well past the window, even at the max stagger delay', () => {
+    const entry = { at: 1000, delay: ENTER_STAGGER_MAX_MS }
+    const now = entry.at + ENTER_STAGGER_MAX_MS + ENTER_NODE_MS + ENTER_BUFFER_MS + 1000
+    expect(isEntering(entry, ENTER_NODE_MS, now)).toBe(false)
   })
 })
