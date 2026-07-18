@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
 import { nodeRadius } from './graphStyles' // LABELED_DOT_COUNT arrives with far mode in Task 8
 import type { PositionedEdge, SimNode } from './useSimulation'
@@ -17,6 +17,22 @@ const MOVE_THRESHOLD = 3
 const SUMMARY_MAX = 60
 const ARROW_LEN = 8
 const ARROW_WIDTH = 4
+
+// Enter-animation window: an id stays "entering" long enough for its (possibly
+// staggered) CSS animation to actually finish playing, not just for one commit.
+export const ENTER_NODE_MS = 420 // matches the graph-materialize animation duration
+export const ENTER_EDGE_MS = 2700 // matches graph-weave 0.9s x 3
+export const ENTER_BUFFER_MS = 120 // slack so a slow paint doesn't clip the tail
+export const ENTER_STAGGER_MS = 60 // per-item stagger within a single new-ids batch
+export const ENTER_STAGGER_MAX_MS = 600 // stagger cap
+
+export type EnterEntry = { at: number; delay: number }
+
+/** Pure window predicate: is `entry` still within its enter animation, including
+ * its stagger delay and a paint-slack buffer, as of `now`? Exported for unit tests. */
+export function isEntering(entry: EnterEntry, durationMs: number, now: number): boolean {
+  return now - entry.at < entry.delay + durationMs + ENTER_BUFFER_MS
+}
 
 /** First glyph of a name, upper-cased — the fallback "portrait" for nodes with none. */
 function nodeInitial(name: string): string {
@@ -49,7 +65,14 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
   const svgRef = useRef<SVGSVGElement>(null)
   const transformRef = useRef({ x: 0, y: 0, k: 1 }) // Task 8 drives this from d3-zoom
   const [hoveredId, setHoveredId] = useState<string | null>(null)
-  const seenIds = useRef(new Set<string>())
+  // Time-windowed entry registry, keyed by node/edge id. Populated synchronously
+  // during render (not in an effect) so a freshly-appeared id gets its enter
+  // class on the very same render, and so a tick re-render — a new nodes/edges
+  // array wrapper ~16ms later, same ids — doesn't reset the clock: the `has`
+  // check below makes registration idempotent per id, which is also what makes
+  // it safe under StrictMode's double-invoke (mirrors the gating note in
+  // useSimulation's synchronous position init).
+  const enteredRef = useRef(new Map<string, EnterEntry>())
   const dragState = useRef({ active: false, moved: false, startX: 0, startY: 0 })
 
   const maxDegree = Math.max(1, ...nodes.map((n) => n.degree))
@@ -65,16 +88,20 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
     return set
   }, [hoveredId, edges])
 
-  const newNodeIds = nodes.filter((n) => !seenIds.current.has(n.id)).map((n) => n.id)
-  const newEdgeIds = edges.filter((e) => !seenIds.current.has(e.id)).map((e) => e.id)
-
-  useEffect(() => {
-    for (const n of nodes) seenIds.current.add(n.id)
-    for (const e of edges) seenIds.current.add(e.id)
-  })
-
-  function enterDelay(index: number): string {
-    return `${Math.min(index * 60, 600)}ms`
+  const now = performance.now()
+  let nodeBatch = 0
+  for (const n of nodes) {
+    if (!enteredRef.current.has(n.id)) {
+      enteredRef.current.set(n.id, { at: now, delay: Math.min(nodeBatch * ENTER_STAGGER_MS, ENTER_STAGGER_MAX_MS) })
+      nodeBatch++
+    }
+  }
+  let edgeBatch = 0
+  for (const e of edges) {
+    if (!enteredRef.current.has(e.id)) {
+      enteredRef.current.set(e.id, { at: now, delay: Math.min(edgeBatch * ENTER_STAGGER_MS, ENTER_STAGGER_MAX_MS) })
+      edgeBatch++
+    }
   }
 
   function handlePointerDown(id: string, e: React.PointerEvent<SVGGElement>) {
@@ -137,21 +164,23 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
           const targetRadius = target ? nodeRadius(target.degree, maxDegree) : 0
           const incident = hoveredId !== null && (e.source === hoveredId || e.target === hoveredId)
           const dimmed = hoveredId !== null && !incident
-          const isNew = newEdgeIds.includes(e.id)
+          const entry = enteredRef.current.get(e.id) ?? { at: now, delay: 0 }
+          const isNew = isEntering(entry, ENTER_EDGE_MS, now)
           const midX = (e.sx + e.tx) / 2
           const midY = (e.sy + e.ty) / 2
           const arrow = arrowTransform(e.sx, e.sy, e.tx, e.ty, targetRadius)
+          const dimClass = dimmed ? 'graph-dim' : ''
           return (
             <g key={e.id}>
               <path
                 className={[
                   'graph-edge',
                   isNew ? 'graph-edge-weave' : '',
-                  dimmed ? 'graph-dim' : '',
+                  dimClass,
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                style={isNew ? { animationDelay: enterDelay(newEdgeIds.indexOf(e.id)) } : undefined}
+                style={isNew ? { animationDelay: `${entry.delay}ms` } : undefined}
                 d={`M${e.sx} ${e.sy} L${e.tx} ${e.ty}`}
                 stroke={e.color}
                 strokeWidth={incident ? 2.5 : 1.5}
@@ -161,12 +190,20 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
               />
               {e.directional && (
                 <polygon
+                  className={['graph-edge', dimClass].filter(Boolean).join(' ')}
                   points={`0,0 -${ARROW_LEN},-${ARROW_WIDTH} -${ARROW_LEN},${ARROW_WIDTH}`}
                   transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.deg})`}
                   fill={e.color}
                 />
               )}
-              <text x={midX} y={midY} fill="var(--color-ink-faint)" fontSize={8} textAnchor="middle">
+              <text
+                className={['graph-edge', dimClass].filter(Boolean).join(' ')}
+                x={midX}
+                y={midY}
+                fill="var(--color-ink-faint)"
+                fontSize={8}
+                textAnchor="middle"
+              >
                 {e.label}
               </text>
             </g>
@@ -176,7 +213,8 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
           const radius = nodeRadius(n.degree, maxDegree)
           const selected = n.id === selectedId
           const dimmed = hoveredId !== null && !neighborsOfHovered?.has(n.id)
-          const isNew = newNodeIds.includes(n.id)
+          const entry = enteredRef.current.get(n.id) ?? { at: now, delay: 0 }
+          const isNew = isEntering(entry, ENTER_NODE_MS, now)
           const portraitUrl = n.portraitMediaId
             ? n.portraitThumbReady
               ? mediaThumbUrl(worldId, n.portraitMediaId)
@@ -192,7 +230,7 @@ export function GraphCanvas({ worldId, nodes, edges, drag, selectedId, onSelect,
               ]
                 .filter(Boolean)
                 .join(' ')}
-              style={isNew ? { animationDelay: enterDelay(newNodeIds.indexOf(n.id)) } : undefined}
+              style={isNew ? { animationDelay: `${entry.delay}ms` } : undefined}
               role="button"
               tabIndex={0}
               aria-label={n.name}
