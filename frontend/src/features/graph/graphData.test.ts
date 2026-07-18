@@ -32,6 +32,19 @@ describe('mergeGraphs', () => {
     )
     expect(merged.nodes[0].has_more).toBe(false)
   })
+
+  it('truncation is sticky across merges', () => {
+    const merged = mergeGraphs(
+      { ...GRAPH([NODE('a')], []), truncated: true },
+      GRAPH([NODE('b')], []),
+    )
+    expect(merged.truncated).toBe(true)
+    const mergedOther = mergeGraphs(
+      GRAPH([NODE('a')], []),
+      { ...GRAPH([NODE('b')], []), truncated: true },
+    )
+    expect(mergedOther.truncated).toBe(true)
+  })
 })
 
 describe('toRenderModel', () => {
