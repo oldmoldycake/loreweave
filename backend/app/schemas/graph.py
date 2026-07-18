@@ -29,3 +29,9 @@ class GraphOut(BaseModel):
     truncated: bool
     nodes: list[GraphNode]
     edges: list[GraphEdge]
+
+
+class GraphOverviewOut(BaseModel):
+    truncated: bool
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]

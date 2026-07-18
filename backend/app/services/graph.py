@@ -99,6 +99,72 @@ async def _touching(
     return (await db.execute(query)).all()
 
 
+async def _induced_edges(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    included: set[uuid.UUID],
+    type_ids: set[uuid.UUID] | None,
+) -> tuple[list[dict], dict[uuid.UUID, bool]]:
+    """One boundary pass: rows fully inside are edges (induced subgraph);
+    rows crossing the boundary mark their inside endpoint as expandable."""
+    rows = await _touching(db, world_id, included, type_ids)
+    edges: list[dict] = []
+    has_more: dict[uuid.UUID, bool] = {}
+    for row in rows:
+        inside_source = row.source_entity_id in included
+        inside_target = row.target_entity_id in included
+        if inside_source and inside_target:
+            edges.append(
+                {
+                    "id": row.id,
+                    "source": row.source_entity_id,
+                    "target": row.target_entity_id,
+                    "type_key": row.key,
+                    "label": row.forward_label,
+                    "is_directional": row.is_directional,
+                }
+            )
+        elif inside_source:
+            has_more[row.source_entity_id] = True
+        else:
+            has_more[row.target_entity_id] = True
+    return edges, has_more
+
+
+async def build_overview(
+    db: AsyncSession, world_id: uuid.UUID, *, limit: int
+) -> dict:
+    """World constellation: top-`limit` entities by (degree desc, name asc),
+    induced edges among them. Zero-degree entities rank last but still fill
+    quiet worlds."""
+    src = select(Relationship.source_entity_id.label("eid")).where(
+        Relationship.world_id == world_id
+    )
+    tgt = select(Relationship.target_entity_id.label("eid")).where(
+        Relationship.world_id == world_id
+    )
+    endpoints = union_all(src, tgt).subquery()
+    deg = (
+        select(endpoints.c.eid, func.count().label("d"))
+        .group_by(endpoints.c.eid)
+        .subquery()
+    )
+    ranked = (
+        await db.scalars(
+            select(Entity.id)
+            .outerjoin(deg, deg.c.eid == Entity.id)
+            .where(Entity.world_id == world_id)
+            .order_by(func.coalesce(deg.c.d, 0).desc(), Entity.name, Entity.id)
+            .limit(limit + 1)  # +1 sentinel detects truncation without COUNT(*)
+        )
+    ).all()
+    truncated = len(ranked) > limit
+    included = set(ranked[:limit])
+    edges, has_more = await _induced_edges(db, world_id, included, None)
+    nodes = await _node_payloads(db, world_id, included, has_more)
+    return {"truncated": truncated, "nodes": nodes, "edges": edges}
+
+
 async def build_graph(
     db: AsyncSession,
     world_id: uuid.UUID,
@@ -151,29 +217,6 @@ async def build_graph(
         if truncated:
             break
 
-    # One boundary pass: rows fully inside are edges (induced subgraph);
-    # rows crossing the boundary mark their inside endpoint as expandable.
-    rows = await _touching(db, world_id, included, type_ids)
-    edges = []
-    has_more: dict[uuid.UUID, bool] = {}
-    for row in rows:
-        inside_source = row.source_entity_id in included
-        inside_target = row.target_entity_id in included
-        if inside_source and inside_target:
-            edges.append(
-                {
-                    "id": row.id,
-                    "source": row.source_entity_id,
-                    "target": row.target_entity_id,
-                    "type_key": row.key,
-                    "label": row.forward_label,
-                    "is_directional": row.is_directional,
-                }
-            )
-        elif inside_source:
-            has_more[row.source_entity_id] = True
-        else:
-            has_more[row.target_entity_id] = True
-
+    edges, has_more = await _induced_edges(db, world_id, included, type_ids)
     nodes = await _node_payloads(db, world_id, included, has_more)
     return {"root": root_id, "truncated": truncated, "nodes": nodes, "edges": edges}

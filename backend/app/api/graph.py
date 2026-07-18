@@ -4,9 +4,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.deps import DbSession, WorldContext, require_world_access
-from app.schemas.graph import GraphOut
+from app.schemas.graph import GraphOut, GraphOverviewOut
 from app.services.entities import get_entity_in_world
-from app.services.graph import build_graph
+from app.services.graph import build_graph, build_overview
 
 router = APIRouter(prefix="/worlds/{world_id}/graph", tags=["graph"])
 
@@ -27,3 +27,12 @@ async def get_graph(
         db, ctx.world.id, root, depth=depth, type_keys=types or []
     )
     return GraphOut(**graph)
+
+
+@router.get("/overview")
+async def get_graph_overview(
+    ctx: Viewer,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> GraphOverviewOut:
+    return GraphOverviewOut(**await build_overview(db, ctx.world.id, limit=limit))
