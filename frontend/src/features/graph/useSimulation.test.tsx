@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useSimulation } from './useSimulation'
@@ -49,6 +50,26 @@ describe('useSimulation', () => {
       const dist = Math.hypot(n.x - origin.x, n.y - origin.y)
       expect(dist).toBeLessThan(200)
     }
+  })
+
+  it('stays idempotent under StrictMode double-invoke', () => {
+    const model = MODEL(['a', 'b', 'c'])
+    const { result, rerender } = renderHook(
+      ({ model }: { model: RenderModel }) => useSimulation(model, null),
+      { initialProps: { model }, wrapper: StrictMode },
+    )
+    // First render (double-invoked by StrictMode) still yields finite, pre-spread
+    // positions with no duplicate/dropped nodes from a re-advanced ring/phyllotaxis index.
+    expect(result.current.nodes).toHaveLength(3)
+    for (const n of result.current.nodes) {
+      expect(Number.isFinite(n.x)).toBe(true)
+      expect(Number.isFinite(n.y)).toBe(true)
+    }
+
+    const before = result.current.nodes.find((n) => n.id === 'a')!
+    rerender({ model: MODEL(['a', 'b', 'c', 'd']) })
+    const after = result.current.nodes.find((n) => n.id === 'a')!
+    expect(after).toBe(before) // object identity preserved across the StrictMode-wrapped update too
   })
 
   it('drag pins during and releases after', () => {
