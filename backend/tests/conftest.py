@@ -165,6 +165,16 @@ async def jobs_recording_client(database_engine: AsyncEngine):
 
 
 @pytest.fixture
+async def anon(database_engine: AsyncEngine):
+    """Unauthenticated client: no cookies, no CSRF header — mirrors how a
+    public-page visitor hits the API. Own app instance, same pattern as
+    `bob`; sessions and world data live in the DB, so this still sees
+    whatever `client`/`world` committed."""
+    async with app_client() as c:
+        yield c
+
+
+@pytest.fixture
 def active_eras(database_engine: AsyncEngine):
     """abbreviation -> era-id (str) for a world's ACTIVE calendar, by direct
     SQL — sibling tasks must not call the calendars API (Task 3's endpoint),
