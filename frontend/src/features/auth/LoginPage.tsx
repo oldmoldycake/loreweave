@@ -6,7 +6,7 @@ import {
   loginMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import { Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
 import { safeNext } from './nextParam'
 
 export default function LoginPage() {
@@ -42,10 +42,7 @@ export default function LoginPage() {
         {oidc?.enabled && (
           // Plain anchor: the OAuth redirect dance is a full-page
           // navigation, not an XHR.
-          <a
-            href={ssoHref}
-            className="mb-4 block w-full rounded bg-ink px-3.5 py-2 text-center font-display text-sm font-medium text-ground hover:bg-ink/90"
-          >
+          <a href={ssoHref} className={`${buttonClasses('primary', 'md')} mb-4 w-full`}>
             Continue with {oidc.provider_name}
           </a>
         )}

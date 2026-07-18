@@ -5,7 +5,7 @@ import {
   previewInvitationOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText } from '../../components/ui'
+import { Button, Card, ErrorText, LinkButton, SkeletonShell } from '../../components/ui'
 import { useMe } from '../auth/useAuth'
 
 export default function JoinPage() {
@@ -23,9 +23,7 @@ export default function JoinPage() {
   const nextParam = `?next=${encodeURIComponent(`/join/${token}`)}`
 
   if (preview.isPending)
-    return (
-      <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
-    )
+    return <SkeletonShell />
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-ground px-4">
@@ -79,18 +77,12 @@ export default function JoinPage() {
             ) : (
               <div className="mt-5 space-y-2 text-sm">
                 <p className="text-ink-muted">Log in or sign up to accept:</p>
-                <Link
-                  className="block w-full rounded bg-primary px-3.5 py-2 text-center font-display font-medium text-on-accent hover:bg-primary-strong"
-                  to={`/login${nextParam}`}
-                >
+                <LinkButton to={`/login${nextParam}`} className="w-full">
                   Log in
-                </Link>
-                <Link
-                  className="block w-full rounded border border-hairline px-3.5 py-2 text-center font-display font-medium text-ink-muted hover:bg-ink/10"
-                  to={`/register${nextParam}`}
-                >
+                </LinkButton>
+                <LinkButton to={`/register${nextParam}`} variant="ghost" className="w-full border border-hairline">
                   Create an account
-                </Link>
+                </LinkButton>
               </div>
             )}
           </>
