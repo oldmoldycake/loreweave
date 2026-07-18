@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { TYPE_COLOR_PALETTE } from '../../components/ui'
 import TypeManagerPage from './TypeManagerPage'
 
 const TYPES = [
@@ -18,7 +19,7 @@ const RTYPES = [
     is_directional: false, is_symmetric: true, is_builtin: false, sort_order: 10 },
 ]
 
-function stubApi({ deleteStatus = 204 } = {}) {
+function stubApi({ deleteStatus = 204, types = TYPES as unknown[] } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
@@ -41,7 +42,7 @@ function stubApi({ deleteStatus = 204 } = {}) {
         : jsonResponse({ detail: '3 entities still use this type' }, deleteStatus)
     if (url.includes('/fields')) return jsonResponse([])
     if (url.includes('/relationships/types')) return jsonResponse(RTYPES)
-    if (url.includes('/entities/types')) return jsonResponse(TYPES)
+    if (url.includes('/entities/types')) return jsonResponse(types)
     return jsonResponse([])
   })
 }
@@ -67,12 +68,11 @@ describe('TypeManagerPage', () => {
     expect(screen.getByRole('button', { name: /delete type Deity/i })).toBeInTheDocument()
   })
 
-  it('creates a custom type', async () => {
-    const fetchMock = stubApi()
+  it('creates a custom type using the next palette default color', async () => {
+    const fetchMock = stubApi({ types: [] })
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await screen.findByDisplayValue('Person')
-    await userEvent.type(screen.getByLabelText(/new type/i), 'Spirit')
+    await userEvent.type(await screen.findByLabelText(/new type/i), 'Spirit')
     await userEvent.click(screen.getByRole('button', { name: /create type/i }))
     const post = fetchMock.mock.calls
       .map((c) => c[0])
@@ -81,7 +81,10 @@ describe('TypeManagerPage', () => {
           arg instanceof Request && arg.method === 'POST' && !arg.url.includes('duplicate'),
       )
     expect(post).toBeDefined()
-    expect(await post!.clone().json()).toMatchObject({ name: 'Spirit' })
+    expect(await post!.clone().json()).toMatchObject({
+      name: 'Spirit',
+      color: TYPE_COLOR_PALETTE[0],
+    })
   })
 
   it('renames a builtin type (name is editable; key is not shown as editable)', async () => {
@@ -126,13 +129,38 @@ describe('TypeManagerPage', () => {
     expect(save).toBeDisabled()
   })
 
-  it('surfaces delete 409s', async () => {
+  it('surfaces delete 409s through the confirm dialog', async () => {
     vi.stubGlobal('fetch', stubApi({ deleteStatus: 409 }))
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPage()
     await screen.findByDisplayValue('Deity')
     await userEvent.click(screen.getByRole('button', { name: /delete type Deity/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /Delete type Deity\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText(/3 entities still use this type/i)).toBeInTheDocument()
+  })
+
+  it('deletes a custom relationship type through the confirm dialog', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByDisplayValue('rival of')
+    await userEvent.click(
+      screen.getByRole('button', { name: /delete relationship type rival-of/i }),
+    )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Delete relationship type rival of\?/i,
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (c) =>
+            c[0] instanceof Request &&
+            c[0].method === 'DELETE' &&
+            c[0].url.includes('/relationships/types/rt-rival'),
+        ),
+      ).toBe(true),
+    )
   })
 
   it('edits custom relationship-type labels, not builtins', async () => {

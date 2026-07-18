@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconArrowsLeftRight, IconTrash } from '@tabler/icons-react'
 import {
   deleteRelationshipTypeMutation,
   listRelationshipTypesOptions,
@@ -8,7 +9,16 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, SectionRule } from '../../components/ui'
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  ErrorText,
+  IconButton,
+  Input,
+  SectionRule,
+  useToast,
+} from '../../components/ui'
 
 export default function RelationshipTypesSection({ worldId }: { worldId: string }) {
   const types = useQuery(listRelationshipTypesOptions({ path: { world_id: worldId } }))
@@ -24,7 +34,12 @@ export default function RelationshipTypesSection({ worldId }: { worldId: string 
             t.is_builtin ? (
               <li key={t.id} className="flex items-center gap-2 text-sm text-ink-faint">
                 <span>{t.forward_label}</span>
-                {t.is_directional && <span className="text-ink-faint">⇄ {t.inverse_label}</span>}
+                {t.is_directional && (
+                  <span className="flex items-center gap-1 text-ink-faint">
+                    <IconArrowsLeftRight size={14} aria-hidden className="inline" />
+                    {t.inverse_label}
+                  </span>
+                )}
                 <span className="ml-auto text-xs text-ink-faint">built-in</span>
               </li>
             ) : (
@@ -50,14 +65,28 @@ function CustomTypeRow({
   type: RelationshipTypeOut
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [forward, setForward] = useState(type.forward_label)
   const [inverse, setInverse] = useState(type.inverse_label)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const invalidate = () =>
     queryClient.invalidateQueries({
       queryKey: listRelationshipTypesQueryKey({ path: { world_id: worldId } }),
     })
-  const update = useMutation({ ...updateRelationshipTypeMutation(), onSuccess: invalidate })
-  const remove = useMutation({ ...deleteRelationshipTypeMutation(), onSuccess: invalidate })
+  const update = useMutation({
+    ...updateRelationshipTypeMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Relationship type saved')
+    },
+  })
+  const remove = useMutation({
+    ...deleteRelationshipTypeMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Relationship type deleted')
+    },
+  })
   const dirty =
     forward !== type.forward_label ||
     (type.is_directional && inverse !== type.inverse_label)
@@ -65,21 +94,23 @@ function CustomTypeRow({
 
   return (
     <li className="flex flex-wrap items-center gap-2 text-sm">
-      <input
-        aria-label={`forward label ${type.key}`}
-        className="rounded border border-hairline px-2 py-1 text-sm"
-        maxLength={100}
-        value={forward}
-        onChange={(e) => setForward(e.target.value)}
-      />
-      {type.is_directional && (
-        <input
-          aria-label={`inverse label ${type.key}`}
-          className="rounded border border-hairline px-2 py-1 text-sm"
+      <div className="w-40">
+        <Input
+          aria-label={`forward label ${type.key}`}
           maxLength={100}
-          value={inverse}
-          onChange={(e) => setInverse(e.target.value)}
+          value={forward}
+          onChange={(e) => setForward(e.target.value)}
         />
+      </div>
+      {type.is_directional && (
+        <div className="w-40">
+          <Input
+            aria-label={`inverse label ${type.key}`}
+            maxLength={100}
+            value={inverse}
+            onChange={(e) => setInverse(e.target.value)}
+          />
+        </div>
       )}
       {!type.is_directional && <span className="text-xs text-ink-faint">symmetric</span>}
       {dirty && (
@@ -102,18 +133,25 @@ function CustomTypeRow({
           Save relationship type
         </Button>
       )}
-      <button
-        type="button"
-        aria-label={`delete relationship type ${type.key}`}
-        className="ml-auto text-ink-muted hover:text-danger"
+      <IconButton
+        size="sm"
+        label={`delete relationship type ${type.key}`}
+        icon={IconTrash}
+        variant="ghost-danger"
+        className="ml-auto"
         disabled={remove.isPending}
-        onClick={() => {
-          if (window.confirm(`Delete relationship type "${type.forward_label}"?`))
-            remove.mutate({ path: { world_id: worldId, type_id: type.id } })
-        }}
-      >
-        Delete
-      </button>
+        onClick={() => setConfirmingDelete(true)}
+      />
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={`Delete relationship type ${type.forward_label}?`}
+        description="This fails if any relationships still use it."
+        confirmLabel="Delete"
+        danger
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate({ path: { world_id: worldId, type_id: type.id } })}
+      />
       <ErrorText>
         {failed ? errorDetail(failed.error, 'Relationship-type update failed') : null}
       </ErrorText>
