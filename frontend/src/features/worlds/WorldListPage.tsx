@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
+import { IconWorld } from '@tabler/icons-react'
 import {
   createWorldMutation,
   listWorldsOptions,
   listWorldsQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import { Button, Card, ErrorText, Input, Label, SkeletonCards } from '../../components/ui'
 
 export default function WorldListPage() {
   const navigate = useNavigate()
@@ -28,13 +29,16 @@ export default function WorldListPage() {
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <section>
         <h1 className="mb-4 font-display text-2xl font-semibold text-ink">Your worlds</h1>
-        {worlds.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+        {worlds.isPending && <SkeletonCards count={4} />}
         {worlds.isError && <ErrorText>{errorDetail(worlds.error)}</ErrorText>}
         {worlds.isSuccess &&
           (worlds.data.length === 0 ? (
-            <p className="text-sm text-ink-muted">
-              No worlds yet — name one below and start weaving.
-            </p>
+            <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
+              <IconWorld size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
+              <p className="text-sm text-ink-muted">
+                No worlds yet — name one below and start weaving.
+              </p>
+            </div>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {worlds.data.map((world) => (

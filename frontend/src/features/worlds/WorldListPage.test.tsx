@@ -37,4 +37,10 @@ describe('WorldListPage', () => {
 
     expect(await screen.findByText(/no worlds yet/i)).toBeInTheDocument()
   })
+
+  it('shows a card skeleton while worlds load', () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})))
+    renderWithProviders(<WorldListPage />)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+  })
 })
