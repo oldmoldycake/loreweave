@@ -1,10 +1,9 @@
 import type { CalendarDef } from '../calendars/engine'
+import { Select } from '../../components/ui'
 import { dateSideError, type DateRangeDraft } from './dates'
 
 const inputCls =
-  'w-16 rounded border border-hairline bg-ground px-1.5 py-0.5 text-xs text-ink'
-const selectCls =
-  'rounded border border-hairline bg-ground px-1.5 py-0.5 text-xs text-ink'
+  'w-16 rounded border border-hairline bg-ground px-1.5 py-0.5 text-xs text-ink focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
 
 /** Era + year + month + day inputs for an in-world date range, driven by
  * the world's ACTIVE calendar. Fully controlled. While the calendar is
@@ -47,33 +46,30 @@ export default function DateRangeFields({
     const error = dateSideError(calendar, dates, label)
     return (
       <span className="flex flex-wrap items-center gap-1">
-        <select
+        <Select
+          size="sm"
           aria-label={`${label} era`}
-          className={selectCls}
+          items={[
+            { value: '', label: '—' },
+            ...calendar.eras.map((era) => ({ value: era.id ?? '', label: era.abbreviation })),
+          ]}
           value={dates[e]}
-          onChange={(ev) => patch(e)(ev.target.value)}
-        >
-          <option value="">—</option>
-          {calendar.eras.map((era) => (
-            <option key={era.id ?? era.position} value={era.id ?? ''}>
-              {era.abbreviation}
-            </option>
-          ))}
-        </select>
+          onValueChange={patch(e)}
+        />
         {numField(y, `${label} year`)}
-        <select
+        <Select
+          size="sm"
           aria-label={`${label} month`}
-          className={selectCls}
+          items={[
+            { value: '', label: '—' },
+            ...calendar.months.map((month) => ({
+              value: String(month.position + 1),
+              label: `${month.name}${month.is_intercalary ? ' *' : ''}`,
+            })),
+          ]}
           value={dates[m]}
-          onChange={(ev) => patch(m)(ev.target.value)}
-        >
-          <option value="">—</option>
-          {calendar.months.map((month) => (
-            <option key={month.position} value={String(month.position + 1)}>
-              {month.name}{month.is_intercalary ? ' *' : ''}
-            </option>
-          ))}
-        </select>
+          onValueChange={patch(m)}
+        />
         {numField(d, `${label} day`)}
         {error && <span className="text-danger">{error}</span>}
       </span>

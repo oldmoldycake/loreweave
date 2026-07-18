@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
+import { IconCopy, IconPencil, IconTopologyStar3, IconTrash } from '@tabler/icons-react'
 import {
   deleteEntityMutation,
   duplicateEntityMutation,
@@ -11,7 +13,16 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
 import { errorDetail } from '../../api/errors'
-import { Badge, Button, ErrorText, Selvage } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Chip,
+  ConfirmDialog,
+  ErrorText,
+  Selvage,
+  SkeletonDetail,
+  useToast,
+} from '../../components/ui'
 import TagPicker from './TagPicker'
 import RelationshipsSection from '../relationships/RelationshipsSection'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
@@ -30,6 +41,8 @@ export default function EntityDetailPage() {
   const path = { world_id: worldId!, entity_id: entityId! }
   const { canEdit } = useWorldRole(worldId)
   const { calendar, extras } = useActiveCalendar(worldId)
+  const toast = useToast()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
@@ -44,6 +57,7 @@ export default function EntityDetailPage() {
       await queryClient.invalidateQueries({
         queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
       })
+      toast.success('Entity deleted')
       navigate(`/worlds/${worldId}/entities`)
     },
   })
@@ -61,11 +75,12 @@ export default function EntityDetailPage() {
       await queryClient.invalidateQueries({
         queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
       })
+      toast.success('Entity duplicated')
       navigate(`/worlds/${worldId}/entities/${copy.id}`)
     },
   })
 
-  if (entity.isPending) return <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
+  if (entity.isPending) return <SkeletonDetail />
   if (entity.isError)
     return (
       <div className="px-4 py-10 text-center">
@@ -115,30 +130,39 @@ export default function EntityDetailPage() {
         </div>
         <div className="flex shrink-0 gap-2">
           <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
-            <Button variant="ghost">View graph</Button>
+            <Button variant="ghost" icon={IconTopologyStar3}>View graph</Button>
           </Link>
           {canEdit && (
             <>
               <Button
                 variant="ghost"
+                icon={IconCopy}
                 disabled={duplicate.isPending}
                 onClick={() => duplicate.mutate({ path: { world_id: worldId!, entity_id: entityId! } })}
               >
                 {duplicate.isPending ? 'Duplicating…' : 'Duplicate'}
               </Button>
               <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
-                <Button variant="ghost">Edit</Button>
+                <Button variant="ghost" icon={IconPencil}>Edit</Button>
               </Link>
               <Button
                 variant="danger"
+                icon={IconTrash}
                 disabled={remove.isPending}
-                onClick={() => {
-                  if (window.confirm(`Delete "${entity.data.name}"? This cannot be undone.`))
-                    remove.mutate({ path })
-                }}
+                onClick={() => setConfirmingDelete(true)}
               >
                 {remove.isPending ? 'Deleting…' : 'Delete'}
               </Button>
+              <ConfirmDialog
+                open={confirmingDelete}
+                onOpenChange={setConfirmingDelete}
+                title={`Delete ${entity.data.name}?`}
+                description="Its relationships, mentions and media links will be removed. This cannot be undone."
+                confirmLabel="Delete"
+                danger
+                busy={remove.isPending}
+                onConfirm={() => remove.mutate({ path })}
+              />
             </>
           )}
         </div>
@@ -156,12 +180,7 @@ export default function EntityDetailPage() {
         ) : (
           <div className="flex flex-wrap gap-1">
             {(entity.data.tags ?? []).map((t) => (
-              <span
-                key={t.id}
-                className="rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted"
-              >
-                #{t.name}
-              </span>
+              <Chip key={t.id}>#{t.name}</Chip>
             ))}
           </div>
         )}
