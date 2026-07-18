@@ -24,27 +24,46 @@ export type PositionedEdge = RenderEdge & { sx: number; sy: number; tx: number; 
 export function useSimulation(model: RenderModel, expandedAt: string | null) {
   const nodesRef = useRef(new Map<string, SimNode>())
   const simRef = useRef<Simulation<SimNode, undefined> | null>(null)
+  const lastProcessedRef = useRef<{ model: RenderModel | null; expandedAt: string | null }>({
+    model: null,
+    expandedAt: null,
+  })
   const [, setTick] = useState(0)
 
-  // Synchronously initialize/update positions before render (d3 will refine via simulation)
-  const prev = nodesRef.current
-  const next = new Map<string, SimNode>()
-  const origin = expandedAt ? prev.get(expandedAt) : undefined
-  let spawned = 0
-  for (const n of model.nodes) {
-    const existing = prev.get(n.id)
-    if (existing) {
-      // Warm restart: keep the object (d3 owns x/y/vx/vy on it), refresh data.
-      next.set(n.id, Object.assign(existing, n))
-    } else if (origin) {
-      // Deterministic ring around the expansion origin — no Math.random.
-      const angle = (spawned++ * 2.4) % (2 * Math.PI)
-      next.set(n.id, { ...n, x: origin.x + 32 * Math.cos(angle), y: origin.y + 32 * Math.sin(angle) } as SimNode)
-    } else {
-      next.set(n.id, { ...n, x: 0, y: 0 } as SimNode) // d3 will update via phyllotaxis
+  // Synchronously initialize/update positions before render (d3 will refine via simulation).
+  // Gated on referential identity of model/expandedAt so this only reruns when the inputs
+  // actually change — not on every sim tick or drag-move re-render. This must stay idempotent:
+  // it's also what makes StrictMode's double-invoke a no-op (second pass sees the same refs
+  // as the first and skips, per Fix 2 below).
+  if (lastProcessedRef.current.model !== model || lastProcessedRef.current.expandedAt !== expandedAt) {
+    const prev = nodesRef.current
+    const next = new Map<string, SimNode>()
+    const origin = expandedAt ? prev.get(expandedAt) : undefined
+    // d3-force's initializeNodes formula, applied eagerly so first-render positions for
+    // no-origin spawns are finite AND pre-spread (a flat {x:0,y:0} stack relied on jiggle
+    // from a later simulation tick that hasn't run yet on first render).
+    const PHYLLO_RADIUS = 10
+    const PHYLLO_ANGLE = Math.PI * (3 - Math.sqrt(5))
+    let spawned = 0
+    for (const n of model.nodes) {
+      const existing = prev.get(n.id)
+      if (existing) {
+        // Warm restart: keep the object (d3 owns x/y/vx/vy on it), refresh data.
+        next.set(n.id, Object.assign(existing, n))
+      } else if (origin) {
+        // Deterministic ring around the expansion origin — no Math.random.
+        const angle = (spawned++ * 2.4) % (2 * Math.PI)
+        next.set(n.id, { ...n, x: origin.x + 32 * Math.cos(angle), y: origin.y + 32 * Math.sin(angle) } as SimNode)
+      } else {
+        const i = next.size
+        const r = PHYLLO_RADIUS * Math.sqrt(0.5 + i)
+        const a = i * PHYLLO_ANGLE
+        next.set(n.id, { ...n, x: r * Math.cos(a), y: r * Math.sin(a) } as SimNode)
+      }
     }
+    nodesRef.current = next
+    lastProcessedRef.current = { model, expandedAt }
   }
-  nodesRef.current = next
 
   useLayoutEffect(() => {
     const nodes = [...nodesRef.current.values()]
