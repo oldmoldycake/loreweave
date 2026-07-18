@@ -23,9 +23,7 @@ BUILTIN_RELATIONSHIP_TYPES: list[tuple[str, str, str, bool]] = [
 
 def seed_builtin_relationship_types(db: AsyncSession, world_id: uuid.UUID) -> None:
     """Add built-in relationship types to the session; caller owns the commit."""
-    for order, (key, forward, inverse, directional) in enumerate(
-        BUILTIN_RELATIONSHIP_TYPES
-    ):
+    for order, (key, forward, inverse, directional) in enumerate(BUILTIN_RELATIONSHIP_TYPES):
         db.add(
             RelationshipType(
                 world_id=world_id,
@@ -47,8 +45,7 @@ async def unique_type_key(db: AsyncSession, world_id: uuid.UUID, label: str) -> 
             await db.scalars(
                 select(RelationshipType.key).where(
                     RelationshipType.world_id == world_id,
-                    (RelationshipType.key == base)
-                    | (RelationshipType.key.like(f"{base}-%")),
+                    (RelationshipType.key == base) | (RelationshipType.key.like(f"{base}-%")),
                 )
             )
         ).all()
@@ -63,8 +60,6 @@ async def unique_type_key(db: AsyncSession, world_id: uuid.UUID, label: str) -> 
 
 async def next_sort_order(db: AsyncSession, world_id: uuid.UUID) -> int:
     highest = await db.scalar(
-        select(func.max(RelationshipType.sort_order)).where(
-            RelationshipType.world_id == world_id
-        )
+        select(func.max(RelationshipType.sort_order)).where(RelationshipType.world_id == world_id)
     )
     return (highest if highest is not None else -1) + 1

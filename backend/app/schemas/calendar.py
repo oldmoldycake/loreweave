@@ -29,15 +29,14 @@ class LeapRuleIn(BaseModel):
 class CalendarPayload(BaseModel):
     """Full nested definition. POST creates from it; PATCH wholesale-replaces
     with it (children diffed in place server-side). List order = position."""
+
     name: str = Field(min_length=1, max_length=100)
     description: str = ""
     anchor_day_offset: int = 0
     epoch_weekday: int = Field(default=0, ge=0)
     eras: list[EraIn] = Field(min_length=1)
     months: list[MonthIn] = Field(min_length=1)
-    weekdays: list[Annotated[str, Field(min_length=1, max_length=50)]] = Field(
-        default_factory=list
-    )
+    weekdays: list[Annotated[str, Field(min_length=1, max_length=50)]] = Field(default_factory=list)
     leap_rules: list[LeapRuleIn] = Field(default_factory=list)
 
 

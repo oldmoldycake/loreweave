@@ -26,8 +26,12 @@ async def test_list_entity_types(client, world) -> None:
 
 async def test_create_and_get_entity(client, world) -> None:
     created = await _create(
-        client, world, name="Frodo Baggins",
-        summary="A hobbit", body="Bearer of the **One Ring**.", dev_notes="rework arc",
+        client,
+        world,
+        name="Frodo Baggins",
+        summary="A hobbit",
+        body="Bearer of the **One Ring**.",
+        dev_notes="rework arc",
     )
     assert created["slug"] == "frodo-baggins"
 
@@ -93,8 +97,11 @@ async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{created['id']}")
     assert resp.status_code == 404
@@ -110,9 +117,7 @@ async def test_patch_explicit_null_rejected(client, world) -> None:
 
 async def test_patch_empty_body_is_noop(client, world) -> None:
     created = await _create(client, world, name="Frodo")
-    resp = await client.patch(
-        f"/api/worlds/{world['id']}/entities/{created['id']}", json={}
-    )
+    resp = await client.patch(f"/api/worlds/{world['id']}/entities/{created['id']}", json={})
     assert resp.status_code == 200
     assert resp.json()["name"] == "Frodo"
 
@@ -130,13 +135,9 @@ async def test_tag_filter_accepts_any_spelling(client, world) -> None:
         f"/api/worlds/{world['id']}/entities/{created['id']}/tags",
         json={"names": ["magic user"]},
     )
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities", params={"tag": "#Magic User "}
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities", params={"tag": "#Magic User "})
     assert resp.status_code == 200
     assert resp.json()["total"] == 1
 
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/entities", params={"tag": "x" * 101}
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/entities", params={"tag": "x" * 101})
     assert resp.status_code == 422

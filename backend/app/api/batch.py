@@ -25,15 +25,11 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
 @router.post("")
-async def batch_update_entities(
-    payload: BatchOperation, ctx: Editor, db: DbSession
-) -> BatchResult:
+async def batch_update_entities(payload: BatchOperation, ctx: Editor, db: DbSession) -> BatchResult:
     """One transaction, all-or-nothing: the session commits exactly once at
     the end; any error before that leaves the batch unapplied."""
     try:
-        entities = await svc.load_entities_in_world(
-            db, ctx.world.id, payload.entity_ids
-        )
+        entities = await svc.load_entities_in_world(db, ctx.world.id, payload.entity_ids)
     except LookupError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found") from None
 
@@ -42,9 +38,7 @@ async def batch_update_entities(
         try:
             tags = await get_or_create_tags(db, ctx.world.id, payload.tags)
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         for entity in entities:
             svc.merge_tags(entity, tags)
 
@@ -52,9 +46,7 @@ async def batch_update_entities(
         try:
             names = {normalize_tag_name(n) for n in payload.tags}
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         for entity in entities:
             svc.remove_tags(entity, names)
 
@@ -66,9 +58,7 @@ async def batch_update_entities(
             )
         )
         if definition is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown field definition"
-            )
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown field definition")
         if any(e.entity_type_id != definition.entity_type_id for e in entities):
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -81,20 +71,14 @@ async def batch_update_entities(
                 db, ctx.world.id, definition.entity_type_id, {key: payload.value}
             )
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
         for entity in entities:
             svc.set_field(entity, key, payload.value)
 
     elif isinstance(payload, BatchAddRelationship):
-        rtype = await get_type_in_world(
-            db, ctx.world.id, payload.relationship_type_id
-        )
+        rtype = await get_type_in_world(db, ctx.world.id, payload.relationship_type_id)
         if rtype is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown relationship type"
-            )
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown relationship type")
         try:
             [target] = await svc.load_entities_in_world(
                 db, ctx.world.id, [payload.target_entity_id]
@@ -103,9 +87,7 @@ async def batch_update_entities(
             # 422, not 404: mirrors create_relationship's "Unknown entity"
             # for a bad reference (app/api/relationships.py). entity_ids
             # stay 404 — those are the operation's subjects, not references.
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity"
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity") from None
         existing = await svc.existing_pairs(db, rtype.id, target.id)
         for entity in entities:
             if entity.id == target.id:

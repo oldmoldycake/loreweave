@@ -131,9 +131,7 @@ async def _induced_edges(
     return edges, has_more
 
 
-async def build_overview(
-    db: AsyncSession, world_id: uuid.UUID, *, limit: int
-) -> dict:
+async def build_overview(db: AsyncSession, world_id: uuid.UUID, *, limit: int) -> dict:
     """World constellation: top-`limit` entities by (degree desc, name asc),
     induced edges among them. Zero-degree entities rank last but still fill
     quiet worlds."""
@@ -144,11 +142,7 @@ async def build_overview(
         Relationship.world_id == world_id
     )
     endpoints = union_all(src, tgt).subquery()
-    deg = (
-        select(endpoints.c.eid, func.count().label("d"))
-        .group_by(endpoints.c.eid)
-        .subquery()
-    )
+    deg = select(endpoints.c.eid, func.count().label("d")).group_by(endpoints.c.eid).subquery()
     ranked = (
         await db.scalars(
             select(Entity.id)

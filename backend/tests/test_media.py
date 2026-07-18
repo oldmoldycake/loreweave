@@ -21,9 +21,7 @@ def _jpeg_with_exif() -> bytes:
     buf = io.BytesIO()
     exif = Image.Exif()
     exif[271] = "SpyCam Industries"  # tag 271 = Make
-    Image.new("RGB", (64, 64), (10, 120, 200)).save(
-        buf, format="JPEG", exif=exif
-    )
+    Image.new("RGB", (64, 64), (10, 120, 200)).save(buf, format="JPEG", exif=exif)
     return buf.getvalue()
 
 
@@ -40,8 +38,12 @@ def _animated_gif() -> bytes:
     for frame in frames:
         frame.putpalette(palette)
     frames[0].save(
-        buf, format="GIF", save_all=True, append_images=frames[1:],
-        duration=100, loop=0,
+        buf,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=100,
+        loop=0,
     )
     return buf.getvalue()
 
@@ -52,8 +54,11 @@ async def media_env(jobs_recording_client):
     client, jobs = jobs_recording_client
     resp = await client.post(
         "/api/auth/register",
-        json={"email": "ana@example.com", "password": "correct horse battery",
-              "display_name": "Ana"},
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
     )
     assert resp.status_code == 201
     world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
@@ -69,9 +74,14 @@ async def media_env(jobs_recording_client):
 
 
 async def _upload(
-    client: httpx.AsyncClient, world_id: str, entity_id: str, *,
-    data: bytes | None = None, content_type: str = "image/png",
-    role: str | None = None, filename: str = "art.png",
+    client: httpx.AsyncClient,
+    world_id: str,
+    entity_id: str,
+    *,
+    data: bytes | None = None,
+    content_type: str = "image/png",
+    role: str | None = None,
+    filename: str = "art.png",
 ) -> httpx.Response:
     return await client.post(
         f"/api/worlds/{world_id}/entities/{entity_id}/media",
@@ -98,12 +108,19 @@ async def test_spoofed_content_type_rejected(media_env) -> None:
     client, _, world, entity = media_env
     # PNG magic bytes, image/jpeg header: two-factor check must catch it.
     resp = await _upload(
-        client, world["id"], entity["id"], data=_png(),
-        content_type="image/jpeg", filename="totally-a.jpg",
+        client,
+        world["id"],
+        entity["id"],
+        data=_png(),
+        content_type="image/jpeg",
+        filename="totally-a.jpg",
     )
     assert resp.status_code == 422
     resp = await _upload(
-        client, world["id"], entity["id"], data=b"#!/bin/sh\nrm -rf /\n",
+        client,
+        world["id"],
+        entity["id"],
+        data=b"#!/bin/sh\nrm -rf /\n",
     )
     assert resp.status_code == 422  # not an image at all
 
@@ -111,9 +128,12 @@ async def test_spoofed_content_type_rejected(media_env) -> None:
 async def test_disallowed_type_415(media_env) -> None:
     client, _, world, entity = media_env
     resp = await _upload(
-        client, world["id"], entity["id"],
+        client,
+        world["id"],
+        entity["id"],
         data=b"<svg xmlns='http://www.w3.org/2000/svg'/>",
-        content_type="image/svg+xml", filename="evil.svg",
+        content_type="image/svg+xml",
+        filename="evil.svg",
     )
     assert resp.status_code == 415  # SVG can carry scripts; never accepted
 
@@ -124,14 +144,15 @@ async def test_size_cap_413(database_engine) -> None:
     async with app_client(headers=CSRF_HEADER, app=app) as client:
         resp = await client.post(
             "/api/auth/register",
-            json={"email": "cap@example.com", "password": "a fine passphrase",
-                  "display_name": "Cap"},
+            json={
+                "email": "cap@example.com",
+                "password": "a fine passphrase",
+                "display_name": "Cap",
+            },
         )
         assert resp.status_code == 201
         world = (await client.post("/api/worlds", json={"name": "W"})).json()
-        types = (
-            await client.get(f"/api/worlds/{world['id']}/entities/types")
-        ).json()
+        types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
         person = next(t["id"] for t in types if t["key"] == "person")
         entity = (
             await client.post(
@@ -139,9 +160,7 @@ async def test_size_cap_413(database_engine) -> None:
                 json={"entity_type_id": person, "name": "Frodo"},
             )
         ).json()
-        resp = await _upload(
-            client, world["id"], entity["id"], data=_png(size=(600, 600))
-        )
+        resp = await _upload(client, world["id"], entity["id"], data=_png(size=(600, 600)))
     assert resp.status_code == 413  # rejected BEFORE any storage write
 
 
@@ -150,13 +169,15 @@ async def test_exif_stripped_on_upload(media_env) -> None:
     original = _jpeg_with_exif()
     assert Image.open(io.BytesIO(original)).getexif()  # sanity: EXIF in
     resp = await _upload(
-        client, world["id"], entity["id"], data=original,
-        content_type="image/jpeg", filename="spy.jpg",
+        client,
+        world["id"],
+        entity["id"],
+        data=original,
+        content_type="image/jpeg",
+        filename="spy.jpg",
     )
     assert resp.status_code == 201, resp.text
-    served = await client.get(
-        f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file"
-    )
+    served = await client.get(f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file")
     assert served.status_code == 200
     img = Image.open(io.BytesIO(served.content))
     assert img.format == "JPEG"  # format preserved
@@ -167,30 +188,24 @@ async def test_animated_gif_passes_through_unchanged(media_env) -> None:
     client, _, world, entity = media_env
     gif = _animated_gif()
     resp = await _upload(
-        client, world["id"], entity["id"], data=gif,
-        content_type="image/gif", filename="wave.gif",
+        client,
+        world["id"],
+        entity["id"],
+        data=gif,
+        content_type="image/gif",
+        filename="wave.gif",
     )
     assert resp.status_code == 201, resp.text
-    served = await client.get(
-        f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file"
-    )
+    served = await client.get(f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file")
     # Byte-identical: animation frames survive (re-encode would drop them).
     assert served.content == gif
 
 
 async def test_portrait_upload_swaps_existing(media_env) -> None:
     client, _, world, entity = media_env
-    first = (
-        await _upload(client, world["id"], entity["id"], role="portrait")
-    ).json()
-    second = (
-        await _upload(client, world["id"], entity["id"], role="portrait")
-    ).json()
-    listing = (
-        await client.get(
-            f"/api/worlds/{world['id']}/entities/{entity['id']}/media"
-        )
-    ).json()
+    first = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
+    second = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
+    listing = (await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}/media")).json()
     roles = {m["id"]: m["media_role"] for m in listing}
     assert roles[first["id"]] == "gallery"  # demoted, not deleted
     assert roles[second["id"]] == "portrait"
@@ -205,11 +220,7 @@ async def test_patch_role_and_sort_order(media_env) -> None:
     assert resp.status_code == 200, resp.text
     assert resp.json()["media_role"] == "portrait"
     assert resp.json()["sort_order"] == 5
-    listing = (
-        await client.get(
-            f"/api/worlds/{world['id']}/entities/{entity['id']}/media"
-        )
-    ).json()
+    listing = (await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}/media")).json()
     assert {m["id"]: m["media_role"] for m in listing}[a["id"]] == "gallery"
     # Nulls rejected on non-nullable PATCH fields.
     assert (await client.patch(url, json={"media_role": None})).status_code == 422
@@ -233,15 +244,11 @@ async def test_serving_headers_and_304(media_env) -> None:
 async def test_thumb_404_until_ready(media_env) -> None:
     client, _, world, entity = media_env
     media = (await _upload(client, world["id"], entity["id"])).json()
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/media/{media['id']}/thumb"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/media/{media['id']}/thumb")
     assert resp.status_code == 404  # pending — Task 6's worker flips it
 
 
-async def test_permissions_and_world_scoping(
-    media_env, bob, grant_role
-) -> None:
+async def test_permissions_and_world_scoping(media_env, bob, grant_role) -> None:
     client, _, world, entity = media_env
     bob_client, bob_user = bob
     media = (await _upload(client, world["id"], entity["id"])).json()
@@ -252,23 +259,17 @@ async def test_permissions_and_world_scoping(
     # Viewer: may read...
     assert (await bob_client.get(file_url)).status_code == 200
     assert (
-        await bob_client.get(
-            f"/api/worlds/{world['id']}/entities/{entity['id']}/media"
-        )
+        await bob_client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}/media")
     ).status_code == 200
     # ...but not write (403 fires in the dependency, before any enqueue).
-    assert (
-        await _upload(bob_client, world["id"], entity["id"])
-    ).status_code == 403
+    assert (await _upload(bob_client, world["id"], entity["id"])).status_code == 403
     assert (
         await bob_client.delete(f"/api/worlds/{world['id']}/media/{media['id']}")
     ).status_code == 403
     # A media id from world A is invisible through world B's path.
     other = (await client.post("/api/worlds", json={"name": "Other"})).json()
     assert (
-        await client.get(
-            f"/api/worlds/{other['id']}/media/{media['id']}/file"
-        )
+        await client.get(f"/api/worlds/{other['id']}/media/{media['id']}/file")
     ).status_code == 404
 
 
@@ -279,13 +280,10 @@ async def test_delete_removes_row_and_objects(media_env) -> None:
     assert await storage.get_object_bytes(key)  # object landed
     resp = await client.delete(f"/api/worlds/{world['id']}/media/{media['id']}")
     assert resp.status_code == 204
-    listing = (
-        await client.get(
-            f"/api/worlds/{world['id']}/entities/{entity['id']}/media"
-        )
-    ).json()
+    listing = (await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}/media")).json()
     assert listing == []
     from botocore.exceptions import ClientError
+
     with pytest.raises(ClientError):
         await storage.get_object_bytes(key)  # object gone too
 

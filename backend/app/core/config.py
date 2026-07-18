@@ -53,9 +53,7 @@ class Settings(BaseSettings):
     oidc_provider_name: str = "SSO"
     password_auth_enabled: bool = True
 
-    @field_validator(
-        "smtp_host", "smtp_user", "smtp_password", "smtp_from", mode="before"
-    )
+    @field_validator("smtp_host", "smtp_user", "smtp_password", "smtp_from", mode="before")
     @classmethod
     def _empty_env_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and value.strip() == "" else value

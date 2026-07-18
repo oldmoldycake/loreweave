@@ -15,31 +15,21 @@ Viewer = Annotated[WorldContext, Depends(require_world_access())]
 
 
 @router.get("/links")
-async def get_entity_links(
-    entity_id: uuid.UUID, ctx: Viewer, db: DbSession
-) -> EntityLinksOut:
+async def get_entity_links(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> EntityLinksOut:
     """What this entity's prose points at — the derived wiki-link layer,
     deliberately separate from explicit relationships."""
     if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     resolved, unresolved = await wikilinks.list_links(db, entity_id)
     return EntityLinksOut(
-        resolved=[
-            ResolvedLink(name=e.name, entity=EntityRef.model_validate(e))
-            for e in resolved
-        ],
+        resolved=[ResolvedLink(name=e.name, entity=EntityRef.model_validate(e)) for e in resolved],
         unresolved=unresolved,
     )
 
 
 @router.get("/backlinks")
-async def get_entity_backlinks(
-    entity_id: uuid.UUID, ctx: Viewer, db: DbSession
-) -> list[EntityRef]:
+async def get_entity_backlinks(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> list[EntityRef]:
     """'Referenced by' — entities whose prose wiki-links to this one."""
     if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
-    return [
-        EntityRef.model_validate(e)
-        for e in await wikilinks.list_backlinks(db, entity_id)
-    ]
+    return [EntityRef.model_validate(e) for e in await wikilinks.list_backlinks(db, entity_id)]

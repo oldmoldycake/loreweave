@@ -27,8 +27,12 @@ def _sessionmaker(engine: AsyncEngine):
 async def test_new_user_created_with_null_password(database_engine) -> None:
     async with _sessionmaker(database_engine)() as db:
         user = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-1", email="Eve@Example.com",
-            email_verified=True, display_name="Eve",
+            db,
+            issuer=ISSUER,
+            subject="sub-1",
+            email="Eve@Example.com",
+            email_verified=True,
+            display_name="Eve",
         )
         assert user.email == "eve@example.com"
         assert user.password_hash is None
@@ -44,57 +48,73 @@ async def test_identity_match_wins_even_if_email_changed(
     maker = _sessionmaker(database_engine)
     async with maker() as db:
         first = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-1", email="eve@example.com",
-            email_verified=True, display_name="Eve",
+            db,
+            issuer=ISSUER,
+            subject="sub-1",
+            email="eve@example.com",
+            email_verified=True,
+            display_name="Eve",
         )
     async with maker() as db:
         again = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-1", email="renamed@example.com",
-            email_verified=True, display_name="Eve",
+            db,
+            issuer=ISSUER,
+            subject="sub-1",
+            email="renamed@example.com",
+            email_verified=True,
+            display_name="Eve",
         )
         assert again.id == first.id  # (issuer, sub) is the join key
         assert again.email == "eve@example.com"  # email NOT rewritten
 
 
-async def test_verified_email_attaches_to_existing_account(
-    client, database_engine
-) -> None:
+async def test_verified_email_attaches_to_existing_account(client, database_engine) -> None:
     resp = await client.post(
         "/api/auth/register",
-        json={"email": "ana@example.com", "password": "correct horse battery",
-              "display_name": "Ana"},
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
     )
     assert resp.status_code == 201
     ana_id = resp.json()["id"]
     async with _sessionmaker(database_engine)() as db:
         user = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-ana", email="ANA@example.com",
-            email_verified=True, display_name="Ana P.",
+            db,
+            issuer=ISSUER,
+            subject="sub-ana",
+            email="ANA@example.com",
+            email_verified=True,
+            display_name="Ana P.",
         )
         assert str(user.id) == ana_id  # attached, not duplicated
         assert user.password_hash is not None  # password login still works
 
 
-async def test_unverified_email_collision_rejected(
-    client, database_engine
-) -> None:
+async def test_unverified_email_collision_rejected(client, database_engine) -> None:
     resp = await client.post(
         "/api/auth/register",
-        json={"email": "ana@example.com", "password": "correct horse battery",
-              "display_name": "Ana"},
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
     )
     assert resp.status_code == 201
     async with _sessionmaker(database_engine)() as db:
         with pytest.raises(OidcAccountError):
             await resolve_oidc_user(
-                db, issuer=ISSUER, subject="sub-x", email="ana@example.com",
-                email_verified=False, display_name="Mallory",
+                db,
+                issuer=ISSUER,
+                subject="sub-x",
+                email="ana@example.com",
+                email_verified=False,
+                display_name="Mallory",
             )
     # No half-written identity survives the rollback.
     async with database_engine.connect() as conn:
-        count = (
-            await conn.execute(text("SELECT count(*) FROM identities"))
-        ).scalar_one()
+        count = (await conn.execute(text("SELECT count(*) FROM identities"))).scalar_one()
     assert count == 0
 
 
@@ -119,8 +139,12 @@ async def test_concurrent_identical_logins_race_to_409_not_403(
     async def _attempt():
         async with maker() as db:
             return await resolve_oidc_user(
-                db, issuer=ISSUER, subject=subject, email=email,
-                email_verified=True, display_name="Race",
+                db,
+                issuer=ISSUER,
+                subject=subject,
+                email=email,
+                email_verified=True,
+                display_name="Race",
             )
 
     results = await asyncio.gather(_attempt(), _attempt(), return_exceptions=True)
@@ -132,16 +156,11 @@ async def test_concurrent_identical_logins_race_to_409_not_403(
 
     async with database_engine.connect() as conn:
         user_count = (
-            await conn.execute(
-                text("SELECT count(*) FROM users WHERE email = :e"), {"e": email}
-            )
+            await conn.execute(text("SELECT count(*) FROM users WHERE email = :e"), {"e": email})
         ).scalar_one()
         identity_count = (
             await conn.execute(
-                text(
-                    "SELECT count(*) FROM identities"
-                    " WHERE issuer = :i AND subject = :s"
-                ),
+                text("SELECT count(*) FROM identities WHERE issuer = :i AND subject = :s"),
                 {"i": ISSUER, "s": subject},
             )
         ).scalar_one()
@@ -153,8 +172,12 @@ async def test_missing_email_rejected(database_engine) -> None:
     async with _sessionmaker(database_engine)() as db:
         with pytest.raises(OidcAccountError):
             await resolve_oidc_user(
-                db, issuer=ISSUER, subject="sub-1", email=None,
-                email_verified=False, display_name="Ghost",
+                db,
+                issuer=ISSUER,
+                subject="sub-1",
+                email=None,
+                email_verified=False,
+                display_name="Ghost",
             )
 
 
@@ -162,12 +185,20 @@ async def test_second_user_is_not_admin(database_engine) -> None:
     maker = _sessionmaker(database_engine)
     async with maker() as db:
         first = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-1", email="a@example.com",
-            email_verified=True, display_name="A",
+            db,
+            issuer=ISSUER,
+            subject="sub-1",
+            email="a@example.com",
+            email_verified=True,
+            display_name="A",
         )
         second = await resolve_oidc_user(
-            db, issuer=ISSUER, subject="sub-2", email="b@example.com",
-            email_verified=True, display_name="",
+            db,
+            issuer=ISSUER,
+            subject="sub-2",
+            email="b@example.com",
+            email_verified=True,
+            display_name="",
         )
         assert first.is_admin is True
         assert second.is_admin is False
@@ -191,7 +222,8 @@ async def test_auth_config_default(client) -> None:
 
 async def test_auth_config_reflects_flags(database_engine) -> None:
     app = _app(
-        oidc_enabled=True, oidc_provider_name="Keycloak",
+        oidc_enabled=True,
+        oidc_provider_name="Keycloak",
         password_auth_enabled=False,
     )
     async with app_client(app=app) as c:
@@ -275,24 +307,18 @@ class _FakeOidcClient:
         )
 
 
-async def test_callback_userinfo_failure_is_controlled_400(
-    database_engine, monkeypatch
-) -> None:
+async def test_callback_userinfo_failure_is_controlled_400(database_engine, monkeypatch) -> None:
     """Authlib's userinfo() raises httpx.HTTPStatusError (NOT OAuthError) on
     a non-2xx provider response; it must surface as a controlled 400, not an
     unhandled exception, and no session may be minted."""
-    monkeypatch.setattr(
-        "app.services.oidc.get_oidc_client", lambda settings: _FakeOidcClient()
-    )
+    monkeypatch.setattr("app.services.oidc.get_oidc_client", lambda settings: _FakeOidcClient())
     app = _app(oidc_enabled=True, oidc_issuer=ISSUER)
     async with app_client(app=app) as c:
         resp = await c.get("/api/auth/oidc/callback")
     assert resp.status_code == 400
     assert "loreweave_session" not in resp.cookies
     async with database_engine.connect() as conn:
-        sessions = (
-            await conn.execute(text("SELECT count(*) FROM sessions"))
-        ).scalar_one()
+        sessions = (await conn.execute(text("SELECT count(*) FROM sessions"))).scalar_one()
     assert sessions == 0
 
 
@@ -323,9 +349,7 @@ async def test_callback_malformed_userinfo_json_is_controlled_400(
     assert resp.status_code == 400
     assert "loreweave_session" not in resp.cookies
     async with database_engine.connect() as conn:
-        sessions = (
-            await conn.execute(text("SELECT count(*) FROM sessions"))
-        ).scalar_one()
+        sessions = (await conn.execute(text("SELECT count(*) FROM sessions"))).scalar_one()
     assert sessions == 0
 
 
@@ -337,8 +361,11 @@ async def test_callback_string_false_email_verified_is_not_trusted(
     existing account -> 403 refusal, never a silent attach."""
     resp = await client.post(
         "/api/auth/register",
-        json={"email": "ana@example.com", "password": "correct horse battery",
-              "display_name": "Ana"},
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
     )
     assert resp.status_code == 201
     claims = {
@@ -358,7 +385,5 @@ async def test_callback_string_false_email_verified_is_not_trusted(
     assert resp.status_code == 403
     assert "loreweave_session" not in resp.cookies
     async with database_engine.connect() as conn:
-        identities = (
-            await conn.execute(text("SELECT count(*) FROM identities"))
-        ).scalar_one()
+        identities = (await conn.execute(text("SELECT count(*) FROM identities"))).scalar_one()
     assert identities == 0  # Ana's account was NOT silently taken over

@@ -5,8 +5,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 FieldType = Literal[
-    "text", "markdown", "number", "boolean", "date",
-    "single_select", "multi_select", "reference",
+    "text",
+    "markdown",
+    "number",
+    "boolean",
+    "date",
+    "single_select",
+    "multi_select",
+    "reference",
 ]
 
 

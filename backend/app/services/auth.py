@@ -22,9 +22,7 @@ def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-async def register_user(
-    db: AsyncSession, *, email: str, password: str, display_name: str
-) -> User:
+async def register_user(db: AsyncSession, *, email: str, password: str, display_name: str) -> User:
     is_first_user = (await db.scalar(select(func.count()).select_from(User))) == 0
     user = User(
         email=_normalize_email(email),
@@ -66,9 +64,7 @@ async def create_session(db: AsyncSession, user: User, *, ttl_days: int) -> str:
 
 
 async def revoke_session(db: AsyncSession, token: str) -> None:
-    await db.execute(
-        delete(UserSession).where(UserSession.token_hash == hash_session_token(token))
-    )
+    await db.execute(delete(UserSession).where(UserSession.token_hash == hash_session_token(token)))
     await db.commit()
 
 

@@ -8,8 +8,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, TimestampMixin
 
 FIELD_TYPES = (
-    "text", "markdown", "number", "boolean", "date",
-    "single_select", "multi_select", "reference",
+    "text",
+    "markdown",
+    "number",
+    "boolean",
+    "date",
+    "single_select",
+    "multi_select",
+    "reference",
 )
 
 

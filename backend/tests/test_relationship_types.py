@@ -19,8 +19,11 @@ async def test_list_relationship_types(client, world) -> None:
 
 async def test_create_directional_type(client, world) -> None:
     resp = await _create_type(
-        client, world,
-        forward_label="apprentice of", inverse_label="mentor of", is_directional=True,
+        client,
+        world,
+        forward_label="apprentice of",
+        inverse_label="mentor of",
+        is_directional=True,
     )
     assert resp.status_code == 201, resp.text
     body = resp.json()
@@ -61,9 +64,7 @@ async def test_concurrent_duplicate_key_returns_409(client, world, monkeypatch) 
         # between the read and this request's insert.
         return taken_key
 
-    monkeypatch.setattr(
-        "app.services.relationship_types.unique_type_key", _fake_unique_type_key
-    )
+    monkeypatch.setattr("app.services.relationship_types.unique_type_key", _fake_unique_type_key)
 
     resp = await _create_type(client, world, forward_label="foe of", is_directional=False)
     assert resp.status_code == 409
@@ -73,8 +74,11 @@ async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
         "/api/auth/register",
-        json={"email": "ben@example.com", "password": "another fine passphrase",
-              "display_name": "Ben"},
+        json={
+            "email": "ben@example.com",
+            "password": "another fine passphrase",
+            "display_name": "Ben",
+        },
     )
     resp = await client.get(f"/api/worlds/{world['id']}/relationships/types")
     assert resp.status_code == 404
@@ -83,8 +87,10 @@ async def test_non_member_gets_404(client, world) -> None:
 async def test_patch_custom_relationship_type_labels(client, world) -> None:
     created = (
         await _create_type(
-            client, world,
-            forward_label="apprentice of", inverse_label="mentor of",
+            client,
+            world,
+            forward_label="apprentice of",
+            inverse_label="mentor of",
             is_directional=True,
         )
     ).json()
@@ -149,9 +155,7 @@ async def test_delete_relationship_type_rules(client, world) -> None:
     assert (await client.delete(f"{base}/{custom['id']}")).status_code == 409
 
     # Unused custom → 204.
-    await client.delete(
-        f"/api/worlds/{world['id']}/relationships/{rel.json()['id']}"
-    )
+    await client.delete(f"/api/worlds/{world['id']}/relationships/{rel.json()['id']}")
     assert (await client.delete(f"{base}/{custom['id']}")).status_code == 204
 
 
@@ -194,7 +198,5 @@ async def test_delete_race_returns_409(client, world, monkeypatch) -> None:
 
     monkeypatch.setattr(AsyncSession, "scalar", _fake_scalar)
 
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/relationships/types/{custom['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/relationships/types/{custom['id']}")
     assert resp.status_code == 409

@@ -69,18 +69,14 @@ def sanitize_image(data: bytes, declared_type: str) -> bytes:
 async def get_media_in_world(
     db: AsyncSession, world_id: uuid.UUID, media_id: uuid.UUID
 ) -> Media | None:
-    return await db.scalar(
-        select(Media).where(Media.id == media_id, Media.world_id == world_id)
-    )
+    return await db.scalar(select(Media).where(Media.id == media_id, Media.world_id == world_id))
 
 
 async def demote_existing_portrait(
     db: AsyncSession, entity_id: uuid.UUID, *, exclude_id: uuid.UUID | None = None
 ) -> None:
     """'Replacing swaps': the old portrait becomes gallery, never deleted."""
-    query = select(Media).where(
-        Media.entity_id == entity_id, Media.media_role == "portrait"
-    )
+    query = select(Media).where(Media.entity_id == entity_id, Media.media_role == "portrait")
     if exclude_id is not None:
         query = query.where(Media.id != exclude_id)
     for row in (await db.scalars(query)).all():

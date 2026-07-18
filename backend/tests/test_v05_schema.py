@@ -17,8 +17,7 @@ async def _user_id(engine: AsyncEngine) -> str:
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT INTO users (id, email, display_name, is_admin)"
-                " VALUES (:i, :e, 'T', false)"
+                "INSERT INTO users (id, email, display_name, is_admin) VALUES (:i, :e, 'T', false)"
             ),
             {"i": user_id, "e": f"{user_id}@example.com"},
         )
@@ -99,8 +98,14 @@ async def test_media_thumb_status_check(database_engine: AsyncEngine) -> None:
         async with database_engine.begin() as conn:
             await conn.execute(
                 text(_MEDIA_SQL),
-                {"w": world, "e": entity, "u": owner, "r": "gallery",
-                 "k": str(uuid.uuid4()), "ts": "sideways"},
+                {
+                    "w": world,
+                    "e": entity,
+                    "u": owner,
+                    "r": "gallery",
+                    "k": str(uuid.uuid4()),
+                    "ts": "sideways",
+                },
             )
 
 
@@ -113,21 +118,39 @@ async def test_one_portrait_per_entity_partial_unique(
     async with database_engine.begin() as conn:
         await conn.execute(
             text(_MEDIA_SQL),
-            {"w": world, "e": entity, "u": owner, "r": "portrait",
-             "k": str(uuid.uuid4()), "ts": "pending"},
+            {
+                "w": world,
+                "e": entity,
+                "u": owner,
+                "r": "portrait",
+                "k": str(uuid.uuid4()),
+                "ts": "pending",
+            },
         )
         # A second gallery row is fine — the index is portrait-only.
         await conn.execute(
             text(_MEDIA_SQL),
-            {"w": world, "e": entity, "u": owner, "r": "gallery",
-             "k": str(uuid.uuid4()), "ts": "pending"},
+            {
+                "w": world,
+                "e": entity,
+                "u": owner,
+                "r": "gallery",
+                "k": str(uuid.uuid4()),
+                "ts": "pending",
+            },
         )
     with pytest.raises(IntegrityError):
         async with database_engine.begin() as conn:
             await conn.execute(
                 text(_MEDIA_SQL),
-                {"w": world, "e": entity, "u": owner, "r": "portrait",
-                 "k": str(uuid.uuid4()), "ts": "pending"},
+                {
+                    "w": world,
+                    "e": entity,
+                    "u": owner,
+                    "r": "portrait",
+                    "k": str(uuid.uuid4()),
+                    "ts": "pending",
+                },
             )
 
 

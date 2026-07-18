@@ -6,10 +6,7 @@ from app.services.wikilinks import parse_wikilinks
 
 
 def test_parse_targets_aliases_and_dedupe() -> None:
-    body = (
-        "Born in [[The Shire]], friend of [[Samwise Gamgee|Sam]],"
-        " back to [[The Shire]] again."
-    )
+    body = "Born in [[The Shire]], friend of [[Samwise Gamgee|Sam]], back to [[The Shire]] again."
     assert parse_wikilinks(body) == ["The Shire", "Samwise Gamgee"]
 
 
@@ -19,9 +16,7 @@ def test_parse_ignores_empty_and_malformed() -> None:
     assert parse_wikilinks("[[]] [[ ]] [[a|b|c]] [[unclosed") == ["a"]
 
 
-async def _entity(
-    client: httpx.AsyncClient, world: dict, key: str, name: str, **extra
-) -> dict:
+async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     type_id = next(t["id"] for t in types if t["key"] == key)
     resp = await client.post(
@@ -32,9 +27,7 @@ async def _entity(
     return resp.json()
 
 
-async def _mentions(
-    engine: AsyncEngine, source_id: str
-) -> set[tuple[str | None, str | None]]:
+async def _mentions(engine: AsyncEngine, source_id: str) -> set[tuple[str | None, str | None]]:
     async with engine.connect() as conn:
         rows = (
             await conn.execute(
@@ -48,12 +41,13 @@ async def _mentions(
     return {(r[0], r[1]) for r in rows}
 
 
-async def test_create_indexes_resolved_and_unresolved(
-    client, world, database_engine
-) -> None:
+async def test_create_indexes_resolved_and_unresolved(client, world, database_engine) -> None:
     shire = await _entity(client, world, "place", "The Shire")
     frodo = await _entity(
-        client, world, "person", "Frodo",
+        client,
+        world,
+        "person",
+        "Frodo",
         body="Born in [[The Shire]], cousin of [[Merry]].",
     )
     assert await _mentions(database_engine, frodo["id"]) == {
@@ -62,13 +56,9 @@ async def test_create_indexes_resolved_and_unresolved(
     }
 
 
-async def test_body_update_rebuilds_mentions(
-    client, world, database_engine
-) -> None:
+async def test_body_update_rebuilds_mentions(client, world, database_engine) -> None:
     shire = await _entity(client, world, "place", "The Shire")
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="Born in [[The Shire]]."
-    )
+    frodo = await _entity(client, world, "person", "Frodo", body="Born in [[The Shire]].")
     resp = await client.patch(
         f"/api/worlds/{world['id']}/entities/{frodo['id']}",
         json={"body": "Now living in [[Rivendell]]."},
@@ -78,22 +68,14 @@ async def test_body_update_rebuilds_mentions(
     assert shire  # old mention gone, not merely superseded
 
 
-async def test_create_adopts_matching_unresolved(
-    client, world, database_engine
-) -> None:
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="Cousin of [[merry]]."
-    )
+async def test_create_adopts_matching_unresolved(client, world, database_engine) -> None:
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[merry]].")
     merry = await _entity(client, world, "person", "Merry")  # case differs
     assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
 
 
-async def test_rename_adopts_matching_unresolved(
-    client, world, database_engine
-) -> None:
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="Cousin of [[Merry]]."
-    )
+async def test_rename_adopts_matching_unresolved(client, world, database_engine) -> None:
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
     meriadoc = await _entity(client, world, "person", "Meriadoc")
     assert await _mentions(database_engine, frodo["id"]) == {(None, "Merry")}
     resp = await client.patch(
@@ -107,49 +89,33 @@ async def test_rename_adopts_matching_unresolved(
 async def test_resolution_prefers_exact_case_then_lowest_slug(
     client, world, database_engine
 ) -> None:
-    upper = await _entity(client, world, "person", "Rose")   # slug rose
-    lower = await _entity(client, world, "person", "rose")   # slug rose-2
-    exact = await _entity(
-        client, world, "person", "Sam", body="Loves [[rose]]."
-    )
+    upper = await _entity(client, world, "person", "Rose")  # slug rose
+    lower = await _entity(client, world, "person", "rose")  # slug rose-2
+    exact = await _entity(client, world, "person", "Sam", body="Loves [[rose]].")
     assert await _mentions(database_engine, exact["id"]) == {(lower["id"], None)}
-    tie = await _entity(
-        client, world, "person", "Bilbo", body="Loves [[ROSE]]."
-    )
+    tie = await _entity(client, world, "person", "Bilbo", body="Loves [[ROSE]].")
     # No exact-case match: lowest slug wins.
     assert await _mentions(database_engine, tie["id"]) == {(upper["id"], None)}
 
 
-async def test_self_mentions_are_skipped(
-    client, world, database_engine
-) -> None:
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="I am [[Frodo]]."
-    )
+async def test_self_mentions_are_skipped(client, world, database_engine) -> None:
+    frodo = await _entity(client, world, "person", "Frodo", body="I am [[Frodo]].")
     assert await _mentions(database_engine, frodo["id"]) == set()
 
 
-async def test_same_target_from_two_spellings_is_one_row(
-    client, world, database_engine
-) -> None:
+async def test_same_target_from_two_spellings_is_one_row(client, world, database_engine) -> None:
     merry = await _entity(client, world, "person", "Merry")
-    frodo = await _entity(
-        client, world, "person", "Frodo", body="[[Merry]] and [[merry]]."
-    )
+    frodo = await _entity(client, world, "person", "Frodo", body="[[Merry]] and [[merry]].")
     assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
 
 
-async def test_overlong_target_is_skipped_not_500(
-    client, world, database_engine
-) -> None:
+async def test_overlong_target_is_skipped_not_500(client, world, database_engine) -> None:
     # Entity names cap at 200 chars (String(200)), so a longer target could
     # never resolve; and unresolved_name sits under a btree unique
     # constraint that 500s once a single index tuple gets too large. Skip
     # it during parsing rather than trying to store it.
     giant_name = "x" * 250
-    frodo = await _entity(
-        client, world, "person", "Frodo", body=f"Cousin of [[{giant_name}]]."
-    )
+    frodo = await _entity(client, world, "person", "Frodo", body=f"Cousin of [[{giant_name}]].")
     assert await _mentions(database_engine, frodo["id"]) == set()
 
 
@@ -163,7 +129,10 @@ async def test_adoption_collapses_into_existing_resolved_row(
     # (source_entity_id, target_entity_id) unique violation.
     merry = await _entity(client, world, "person", "Merry")
     frodo = await _entity(
-        client, world, "person", "Frodo",
+        client,
+        world,
+        "person",
+        "Frodo",
         body="[[Merry]] and [[Meriadoc Brandybuck]].",
     )
     assert await _mentions(database_engine, frodo["id"]) == {

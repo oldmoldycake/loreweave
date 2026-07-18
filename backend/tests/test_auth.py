@@ -104,14 +104,11 @@ async def test_mutating_request_without_csrf_header_forbidden(database_engine) -
 
 async def test_password_auth_can_be_disabled(database_engine) -> None:
     app = create_app()
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        password_auth_enabled=False
-    )
+    app.dependency_overrides[get_settings] = lambda: Settings(password_auth_enabled=False)
     async with app_client(headers=CSRF_HEADER, app=app) as c:
         resp = await c.post(
             "/api/auth/register",
-            json={"email": "x@example.com", "password": "long enough pass",
-                  "display_name": "X"},
+            json={"email": "x@example.com", "password": "long enough pass", "display_name": "X"},
         )
         assert resp.status_code == 403
         resp = await c.post(

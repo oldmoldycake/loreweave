@@ -17,9 +17,7 @@ async def test_owner_listed_with_owner_role(client, world) -> None:
     assert members[0]["user_id"] == world["owner_id"]
 
 
-async def test_members_list_includes_granted_member(
-    client, world, bob, grant_role
-) -> None:
+async def test_members_list_includes_granted_member(client, world, bob, grant_role) -> None:
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "viewer")
     members = await _members(client, world)
@@ -28,9 +26,7 @@ async def test_members_list_includes_granted_member(
         ("Bob", "viewer"),
     }
     # Any member may read the list — including a viewer.
-    assert (
-        await bob_client.get(f"/api/worlds/{world['id']}/members")
-    ).status_code == 200
+    assert (await bob_client.get(f"/api/worlds/{world['id']}/members")).status_code == 200
 
 
 async def test_owner_changes_member_role(client, world, bob, grant_role) -> None:
@@ -50,9 +46,7 @@ async def test_owner_changes_member_role(client, world, bob, grant_role) -> None
     assert resp.status_code == 201, resp.text
 
 
-async def test_role_patch_rejects_owner_value(
-    client, world, bob, grant_role
-) -> None:
+async def test_role_patch_rejects_owner_value(client, world, bob, grant_role) -> None:
     _, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "viewer")
     resp = await client.patch(
@@ -68,15 +62,11 @@ async def test_owner_row_is_immutable(client, world) -> None:
     assert (await client.delete(url)).status_code == 409  # can't leave own world
 
 
-async def test_non_owner_cannot_manage_members(
-    client, world, bob, grant_role
-) -> None:
+async def test_non_owner_cannot_manage_members(client, world, bob, grant_role) -> None:
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "editor")
     url = f"/api/worlds/{world['id']}/members/{world['owner_id']}"
-    assert (
-        await bob_client.patch(url, json={"role": "viewer"})
-    ).status_code == 403
+    assert (await bob_client.patch(url, json={"role": "viewer"})).status_code == 403
     assert (await bob_client.delete(url)).status_code == 403
 
 
@@ -86,15 +76,11 @@ async def test_unknown_member_404(client, world) -> None:
     assert (await client.delete(url)).status_code == 404
 
 
-async def test_removal_takes_effect_immediately(
-    client, world, bob, grant_role
-) -> None:
+async def test_removal_takes_effect_immediately(client, world, bob, grant_role) -> None:
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "editor")
     assert (await bob_client.get(f"/api/worlds/{world['id']}")).status_code == 200
-    resp = await client.delete(
-        f"/api/worlds/{world['id']}/members/{bob_user['id']}"
-    )
+    resp = await client.delete(f"/api/worlds/{world['id']}/members/{bob_user['id']}")
     assert resp.status_code == 204
     # No session invalidation involved: require_world_access resolves
     # membership PER REQUEST, so the very next call is already locked out
@@ -107,9 +93,7 @@ async def test_member_can_leave_world(client, world, bob, grant_role) -> None:
     await grant_role(world["id"], bob_user["id"], "viewer")
     # Even a viewer may DELETE THEMSELVES (leave) — the one member write
     # that doesn't need the owner.
-    resp = await bob_client.delete(
-        f"/api/worlds/{world['id']}/members/{bob_user['id']}"
-    )
+    resp = await bob_client.delete(f"/api/worlds/{world['id']}/members/{bob_user['id']}")
     assert resp.status_code == 204
     assert (await bob_client.get(f"/api/worlds/{world['id']}")).status_code == 404
     assert len(await _members(client, world)) == 1

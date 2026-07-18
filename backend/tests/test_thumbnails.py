@@ -23,8 +23,11 @@ async def media_env(jobs_recording_client):
     client, jobs = jobs_recording_client
     resp = await client.post(
         "/api/auth/register",
-        json={"email": "ana@example.com", "password": "correct horse battery",
-              "display_name": "Ana"},
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
     )
     assert resp.status_code == 201
     world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
@@ -40,8 +43,12 @@ async def media_env(jobs_recording_client):
 
 
 async def _upload(
-    client: httpx.AsyncClient, world: dict, entity: dict,
-    data: bytes, content_type: str, filename: str,
+    client: httpx.AsyncClient,
+    world: dict,
+    entity: dict,
+    data: bytes,
+    content_type: str,
+    filename: str,
 ) -> dict:
     resp = await client.post(
         f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
@@ -65,13 +72,15 @@ def _ctx(engine: AsyncEngine) -> dict:
     return {"sessionmaker": async_sessionmaker(engine, expire_on_commit=False)}
 
 
-async def test_thumbnail_jpeg_for_opaque_and_512_cap(
-    media_env, database_engine
-) -> None:
+async def test_thumbnail_jpeg_for_opaque_and_512_cap(media_env, database_engine) -> None:
     client, _, world, entity = media_env
     media = await _upload(
-        client, world, entity,
-        _image_bytes("RGB", (1200, 800), "PNG"), "image/png", "big.png",
+        client,
+        world,
+        entity,
+        _image_bytes("RGB", (1200, 800), "PNG"),
+        "image/png",
+        "big.png",
     )
     await generate_thumbnail(_ctx(database_engine), media["id"])
     status, thumb_key = await _row(database_engine, media["id"])
@@ -83,13 +92,15 @@ async def test_thumbnail_jpeg_for_opaque_and_512_cap(
     assert thumb.size[0] / thumb.size[1] == pytest.approx(1200 / 800, rel=0.02)
 
 
-async def test_thumbnail_webp_preserves_alpha(
-    media_env, database_engine
-) -> None:
+async def test_thumbnail_webp_preserves_alpha(media_env, database_engine) -> None:
     client, _, world, entity = media_env
     media = await _upload(
-        client, world, entity,
-        _image_bytes("RGBA", (64, 64), "PNG"), "image/png", "ghost.png",
+        client,
+        world,
+        entity,
+        _image_bytes("RGBA", (64, 64), "PNG"),
+        "image/png",
+        "ghost.png",
     )
     await generate_thumbnail(_ctx(database_engine), media["id"])
     status, thumb_key = await _row(database_engine, media["id"])
@@ -98,20 +109,20 @@ async def test_thumbnail_webp_preserves_alpha(
     thumb = Image.open(io.BytesIO(await storage.get_object_bytes(thumb_key)))
     assert thumb.format == "WEBP"
     # ...and the serving route now answers (Task 4 returned 404 pre-thumb).
-    resp = await client.get(
-        f"/api/worlds/{world['id']}/media/{media['id']}/thumb"
-    )
+    resp = await client.get(f"/api/worlds/{world['id']}/media/{media['id']}/thumb")
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/webp"
 
 
-async def test_corrupt_original_marks_failed_not_raises(
-    media_env, database_engine
-) -> None:
+async def test_corrupt_original_marks_failed_not_raises(media_env, database_engine) -> None:
     client, _, world, entity = media_env
     media = await _upload(
-        client, world, entity,
-        _image_bytes("RGB", (32, 32), "PNG"), "image/png", "ok.png",
+        client,
+        world,
+        entity,
+        _image_bytes("RGB", (32, 32), "PNG"),
+        "image/png",
+        "ok.png",
     )
     key = f"worlds/{world['id']}/media/{media['id']}/original.png"
     await storage.put_object(key, b"not an image anymore", "image/png")
@@ -144,8 +155,12 @@ async def test_real_arq_worker_end_to_end(client, world, database_engine) -> Non
         )
     ).json()
     media = await _upload(
-        client, world, entity,
-        _image_bytes("RGB", (64, 64), "PNG"), "image/png", "real.png",
+        client,
+        world,
+        entity,
+        _image_bytes("RGB", (64, 64), "PNG"),
+        "image/png",
+        "real.png",
     )
     worker = Worker(
         functions=[generate_thumbnail],

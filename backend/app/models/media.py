@@ -21,12 +21,8 @@ THUMB_STATUSES = ("pending", "ready", "failed")
 class Media(Base):
     __tablename__ = "media"
     __table_args__ = (
-        CheckConstraint(
-            "media_role IN ('portrait', 'map', 'gallery')", name="media_role"
-        ),
-        CheckConstraint(
-            "thumb_status IN ('pending', 'ready', 'failed')", name="thumb_status"
-        ),
+        CheckConstraint("media_role IN ('portrait', 'map', 'gallery')", name="media_role"),
+        CheckConstraint("thumb_status IN ('pending', 'ready', 'failed')", name="thumb_status"),
         Index("ix_media_entity_role", "entity_id", "media_role"),
         # One portrait per entity as a DB invariant. The write path demotes
         # the old portrait to gallery first ("replacing swaps"); races land
@@ -43,9 +39,7 @@ class Media(Base):
     world_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("worlds.id", ondelete="CASCADE"), index=True
     )
-    entity_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("entities.id", ondelete="CASCADE")
-    )
+    entity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"))
     # Users aren't deletable in-app; plain FK (NO ACTION).
     uploader_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     media_role: Mapped[str] = mapped_column(String(20), default="gallery")
@@ -60,6 +54,4 @@ class Media(Base):
     thumb_status: Mapped[str] = mapped_column(
         String(20), default="pending", server_default="pending"
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

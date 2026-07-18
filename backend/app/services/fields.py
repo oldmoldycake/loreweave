@@ -13,9 +13,7 @@ from app.services.slugs import slugify_key
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-async def field_ids_by_type(
-    db: AsyncSession, world_id: uuid.UUID
-) -> dict[uuid.UUID, set[str]]:
+async def field_ids_by_type(db: AsyncSession, world_id: uuid.UUID) -> dict[uuid.UUID, set[str]]:
     """entity_type_id → its definition ids in JSONB-key form (strings)."""
     rows = await db.execute(
         select(FieldDefinition.entity_type_id, FieldDefinition.id).where(
@@ -34,9 +32,7 @@ def strip_orphans(values: dict[str, Any], allowed: set[str]) -> dict[str, Any]:
     return {k: v for k, v in values.items() if k in allowed}
 
 
-def merge_custom_fields(
-    current: dict[str, Any], updates: dict[str, Any]
-) -> dict[str, Any]:
+def merge_custom_fields(current: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:
     """PATCH semantics: per-key merge; an explicit null clears that key.
     Returns a fresh dict — JSONB columns must be reassigned, never mutated."""
     merged = dict(current)
@@ -82,14 +78,10 @@ async def check_field_value(
             raise ValueError(f"'{label}' must be one of its configured options")
     elif field_type == "multi_select":
         options = config.get("options", [])
-        if not isinstance(value, list) or not all(
-            isinstance(v, str) for v in value
-        ):
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise ValueError(f"'{label}' must be a list of options")
         if len(set(value)) != len(value) or not all(v in options for v in value):
-            raise ValueError(
-                f"'{label}' must be unique values from its configured options"
-            )
+            raise ValueError(f"'{label}' must be unique values from its configured options")
     elif field_type == "reference":
         try:
             entity_id = uuid.UUID(str(value))
@@ -102,9 +94,7 @@ async def check_field_value(
             raise ValueError(f"'{label}' must reference an entity in this world")
         target_type = config.get("target_entity_type_id")
         if target_type and str(entity.entity_type_id) != target_type:
-            raise ValueError(
-                f"'{label}' must reference an entity of the configured type"
-            )
+            raise ValueError(f"'{label}' must reference an entity of the configured type")
 
 
 async def validate_custom_fields(
@@ -152,17 +142,14 @@ async def validate_custom_fields(
     return values
 
 
-async def unique_field_key(
-    db: AsyncSession, entity_type_id: uuid.UUID, label: str
-) -> str:
+async def unique_field_key(db: AsyncSession, entity_type_id: uuid.UUID, label: str) -> str:
     base = slugify_key(label, "field")[:40]
     taken = set(
         (
             await db.scalars(
                 select(FieldDefinition.key).where(
                     FieldDefinition.entity_type_id == entity_type_id,
-                    (FieldDefinition.key == base)
-                    | (FieldDefinition.key.like(f"{base}-%")),
+                    (FieldDefinition.key == base) | (FieldDefinition.key.like(f"{base}-%")),
                 )
             )
         ).all()
@@ -175,9 +162,7 @@ async def unique_field_key(
     return f"{base}-{n}"
 
 
-async def next_field_sort_order(
-    db: AsyncSession, entity_type_id: uuid.UUID
-) -> int:
+async def next_field_sort_order(db: AsyncSession, entity_type_id: uuid.UUID) -> int:
     highest = await db.scalar(
         select(func.max(FieldDefinition.sort_order)).where(
             FieldDefinition.entity_type_id == entity_type_id
@@ -218,9 +203,7 @@ async def validate_field_config(
             or not all(isinstance(o, str) and o.strip() for o in options)
             or len(set(options)) != len(options)
         ):
-            raise ValueError(
-                "Select fields need a non-empty list of unique string options"
-            )
+            raise ValueError("Select fields need a non-empty list of unique string options")
     if field_type == "reference":
         allowed_keys.add("target_entity_type_id")
         target = config.get("target_entity_type_id")
@@ -228,13 +211,9 @@ async def validate_field_config(
             try:
                 target_id = uuid.UUID(str(target))
             except ValueError:
-                raise ValueError(
-                    "target_entity_type_id must be an entity-type id"
-                ) from None
+                raise ValueError("target_entity_type_id must be an entity-type id") from None
             if await get_type_in_world(db, world_id, target_id) is None:
-                raise ValueError(
-                    "target_entity_type_id must be an entity type in this world"
-                )
+                raise ValueError("target_entity_type_id must be an entity type in this world")
             config = {**config, "target_entity_type_id": str(target_id)}
     unknown = set(config) - allowed_keys
     if unknown:
@@ -242,7 +221,11 @@ async def validate_field_config(
     default = config.get("default")
     if default is not None:
         await check_field_value(
-            db, world_id,
-            field_type=field_type, config=config, label="default", value=default,
+            db,
+            world_id,
+            field_type=field_type,
+            config=config,
+            label="default",
+            value=default,
         )
     return config

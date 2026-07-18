@@ -5,8 +5,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 EXPECTED_KEYS = [
-    "parent-of", "member-of", "located-in", "born-in", "owns", "rules",
-    "sibling-of", "married-to", "ally-of", "enemy-of",
+    "parent-of",
+    "member-of",
+    "located-in",
+    "born-in",
+    "owns",
+    "rules",
+    "sibling-of",
+    "married-to",
+    "ally-of",
+    "enemy-of",
 ]
 
 
@@ -33,9 +41,7 @@ async def test_creating_world_seeds_builtin_relationship_types(
     assert all(r.is_directional != r.is_symmetric for r in rows)
 
 
-async def test_type_flags_cannot_agree(
-    world: dict, database_engine: AsyncEngine
-) -> None:
+async def test_type_flags_cannot_agree(world: dict, database_engine: AsyncEngine) -> None:
     with pytest.raises(IntegrityError):
         async with database_engine.begin() as conn:
             await conn.execute(

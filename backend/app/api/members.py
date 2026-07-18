@@ -60,18 +60,14 @@ async def update_member_role(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
     member, user = pair
     if member.user_id == ctx.world.owner_id:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "The owner's role cannot be changed"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, "The owner's role cannot be changed")
     member.role = payload.role
     await db.commit()
     return _member_out(member, user)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_member(
-    user_id: uuid.UUID, ctx: Viewer, user: CurrentUser, db: DbSession
-) -> None:
+async def remove_member(user_id: uuid.UUID, ctx: Viewer, user: CurrentUser, db: DbSession) -> None:
     # Owners remove anyone; ANY member (viewer included) may remove
     # THEMSELVES — that's "leave world".
     if ctx.role != "owner" and user.id != user_id:
@@ -81,8 +77,6 @@ async def remove_member(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
     member, _ = pair
     if member.user_id == ctx.world.owner_id:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "The owner cannot leave their own world"
-        )
+        raise HTTPException(status.HTTP_409_CONFLICT, "The owner cannot leave their own world")
     await db.delete(member)
     await db.commit()

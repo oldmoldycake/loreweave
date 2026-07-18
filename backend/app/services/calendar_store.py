@@ -1,6 +1,7 @@
 """ORM <-> engine bridge: load frozen CalendarDefs, and seed the default
 "Simple Reckoning" calendar every world starts with (the migration inlines
 its own copy of the same definition — migrations never import app code)."""
+
 import uuid
 
 from sqlalchemy import select
@@ -21,8 +22,13 @@ from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
 
 SIMPLE_RECKONING_NAME = "Simple Reckoning"
 SIMPLE_WEEKDAYS = (
-    "Firstday", "Secondday", "Thirdday", "Fourthday",
-    "Fifthday", "Sixthday", "Seventhday",
+    "Firstday",
+    "Secondday",
+    "Thirdday",
+    "Fourthday",
+    "Fifthday",
+    "Sixthday",
+    "Seventhday",
 )
 
 
@@ -49,25 +55,29 @@ def load_def(cal: Calendar) -> CalendarDef:
     by their relationships (leap rules by the canonical semantic sort —
     see _leap_rule_sort_key)."""
     pos_by_month_id = {m.id: m.position for m in cal.months}
-    leap_rules = sorted(
-        cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id)
-    )
+    leap_rules = sorted(cal.leap_rules, key=lambda r: _leap_rule_sort_key(r, pos_by_month_id))
     return CalendarDef(
         id=cal.id,
         anchor_day_offset=cal.anchor_day_offset,
         epoch_weekday=cal.epoch_weekday,
         eras=tuple(
             EraDef(
-                position=e.position, name=e.name, abbreviation=e.abbreviation,
-                year_count=e.year_count, counts_backward=e.counts_backward,
+                position=e.position,
+                name=e.name,
+                abbreviation=e.abbreviation,
+                year_count=e.year_count,
+                counts_backward=e.counts_backward,
                 id=e.id,
             )
             for e in cal.eras
         ),
         months=tuple(
             MonthDef(
-                position=m.position, name=m.name, day_count=m.day_count,
-                is_intercalary=m.is_intercalary, id=m.id,
+                position=m.position,
+                name=m.name,
+                day_count=m.day_count,
+                is_intercalary=m.is_intercalary,
+                id=m.id,
             )
             for m in cal.months
         ),
@@ -106,9 +116,7 @@ async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar
     re-discovering the same gap instead of it actually getting fixed. Safe
     to commit early — this is always the first DB write in a request, before
     a caller stages anything else in the session."""
-    cal = await db.scalar(
-        select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active)
-    )
+    cal = await db.scalar(select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active))
     if cal is not None:
         return cal
     try:
@@ -120,17 +128,13 @@ async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar
             select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active)
         )
         if cal is None:  # genuinely impossible: heal raced but no winner
-            raise RuntimeError(
-                f"world {world_id} has no active calendar after self-heal"
-            ) from None
+            raise RuntimeError(f"world {world_id} has no active calendar after self-heal") from None
     else:
         await db.commit()
     return cal
 
 
-async def get_active_calendar_def(
-    db: AsyncSession, world_id: uuid.UUID
-) -> CalendarDef:
+async def get_active_calendar_def(db: AsyncSession, world_id: uuid.UUID) -> CalendarDef:
     return load_def(await get_active_calendar(db, world_id))
 
 
@@ -156,25 +160,30 @@ def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
         leap_rules=[],
         eras=[
             CalendarEra(
-                position=0, name="Before Epoch", abbreviation="BE",
-                year_count=None, counts_backward=True,
+                position=0,
+                name="Before Epoch",
+                abbreviation="BE",
+                year_count=None,
+                counts_backward=True,
             ),
             CalendarEra(
-                position=1, name="Common Epoch", abbreviation="CE",
-                year_count=None, counts_backward=False,
+                position=1,
+                name="Common Epoch",
+                abbreviation="CE",
+                year_count=None,
+                counts_backward=False,
             ),
         ],
         months=[
             CalendarMonth(
-                position=i, name=f"Month {i + 1}", day_count=31,
+                position=i,
+                name=f"Month {i + 1}",
+                day_count=31,
                 is_intercalary=False,
             )
             for i in range(12)
         ],
-        weekdays=[
-            CalendarWeekday(position=i, name=n)
-            for i, n in enumerate(SIMPLE_WEEKDAYS)
-        ],
+        weekdays=[CalendarWeekday(position=i, name=n) for i, n in enumerate(SIMPLE_WEEKDAYS)],
     )
     db.add(cal)
     return cal
@@ -198,15 +207,20 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
         epoch_weekday=payload.epoch_weekday,
         eras=tuple(
             EraDef(
-                position=i, name=e.name, abbreviation=e.abbreviation,
-                year_count=e.year_count, counts_backward=e.counts_backward,
+                position=i,
+                name=e.name,
+                abbreviation=e.abbreviation,
+                year_count=e.year_count,
+                counts_backward=e.counts_backward,
                 id=e.id or uuid.uuid4(),
             )
             for i, e in enumerate(payload.eras)
         ),
         months=tuple(
             MonthDef(
-                position=i, name=m.name, day_count=m.day_count,
+                position=i,
+                name=m.name,
+                day_count=m.day_count,
                 is_intercalary=m.is_intercalary,
             )
             for i, m in enumerate(payload.months)
@@ -214,7 +228,8 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
         weekdays=tuple(payload.weekdays),
         leap_rules=tuple(
             LeapRuleDef(
-                every_n_years=r.every_n_years, month_position=r.month_index,
+                every_n_years=r.every_n_years,
+                month_position=r.month_index,
                 day_delta=r.day_delta,
             )
             for r in payload.leap_rules
@@ -222,9 +237,7 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
     )
 
 
-async def count_invalid_dates(
-    db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef
-) -> int:
+async def count_invalid_dates(db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef) -> int:
     """How many stored date SIDES would be invalid under the candidate
     definition (deleted era, out-of-range year, missing month, day past the
     leap-adjusted month length). O(dated rows) — fine at world scale."""
@@ -233,8 +246,7 @@ async def count_invalid_dates(
         rows = await db.scalars(
             select(model).where(
                 model.world_id == world_id,
-                (model.start_era_id.is_not(None))
-                | (model.end_era_id.is_not(None)),
+                (model.start_era_id.is_not(None)) | (model.end_era_id.is_not(None)),
             )
         )
         for row in rows:
@@ -301,8 +313,11 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
         if row is None:
             cal.eras.append(
                 CalendarEra(
-                    id=spec.id, position=spec.position, name=spec.name,
-                    abbreviation=spec.abbreviation, year_count=spec.year_count,
+                    id=spec.id,
+                    position=spec.position,
+                    name=spec.name,
+                    abbreviation=spec.abbreviation,
+                    year_count=spec.year_count,
                     counts_backward=spec.counts_backward,
                 )
             )
@@ -314,16 +329,15 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
             row.counts_backward = spec.counts_backward
     month_rows = [
         CalendarMonth(
-            position=i, name=m.name, day_count=m.day_count,
+            position=i,
+            name=m.name,
+            day_count=m.day_count,
             is_intercalary=m.is_intercalary,
         )
         for i, m in enumerate(payload.months)
     ]
     cal.months.extend(month_rows)
-    cal.weekdays.extend(
-        CalendarWeekday(position=i, name=n)
-        for i, n in enumerate(payload.weekdays)
-    )
+    cal.weekdays.extend(CalendarWeekday(position=i, name=n) for i, n in enumerate(payload.weekdays))
     await db.flush()
     cal.leap_rules.extend(
         CalendarLeapRule(
@@ -336,9 +350,7 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     await db.flush()
 
 
-async def activate_with_conversion(
-    db: AsyncSession, world_id: uuid.UUID, target: Calendar
-) -> int:
+async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target: Calendar) -> int:
     """Switch the storage calendar, bulk-converting every stored date
     through the shared day-axis in one transaction (caller commits).
     Partial dates convert via their earliest moment and KEEP their
@@ -356,8 +368,7 @@ async def activate_with_conversion(
         rows = await db.scalars(
             select(model).where(
                 model.world_id == world_id,
-                (model.start_era_id.is_not(None))
-                | (model.end_era_id.is_not(None)),
+                (model.start_era_id.is_not(None)) | (model.end_era_id.is_not(None)),
             )
         )
         for row in rows:
@@ -375,8 +386,8 @@ async def activate_with_conversion(
                     day,
                 )
                 try:
-                    era_pos, new_year, new_month_pos, new_day = (
-                        engine.from_world_day(dst, world_day)
+                    era_pos, new_year, new_month_pos, new_day = engine.from_world_day(
+                        dst, world_day
                     )
                 except engine.CalendarDateError:
                     failures += 1
@@ -384,7 +395,8 @@ async def activate_with_conversion(
                 setattr(row, f"{side}_era_id", era_id_at[era_pos])
                 setattr(row, f"{side}_year", new_year)
                 setattr(
-                    row, f"{side}_month",
+                    row,
+                    f"{side}_month",
                     new_month_pos + 1 if month is not None else None,
                 )
                 setattr(row, f"{side}_day", new_day if day is not None else None)

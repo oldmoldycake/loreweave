@@ -31,11 +31,13 @@ class EntityMention(Base):
         # convention's uq_%(table_name)s_%(column_0_name)s template would
         # otherwise collide and fail to create the second constraint.
         UniqueConstraint(
-            "source_entity_id", "target_entity_id",
+            "source_entity_id",
+            "target_entity_id",
             name="uq_entity_mentions_source_entity_id_target_entity_id",
         ),
         UniqueConstraint(
-            "source_entity_id", "unresolved_name",
+            "source_entity_id",
+            "unresolved_name",
             name="uq_entity_mentions_source_entity_id_unresolved_name",
         ),
     )
@@ -51,6 +53,4 @@ class EntityMention(Base):
         ForeignKey("entities.id", ondelete="CASCADE"), index=True, default=None
     )
     unresolved_name: Mapped[str | None] = mapped_column(Text, default=None)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

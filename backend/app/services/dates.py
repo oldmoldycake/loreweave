@@ -10,14 +10,21 @@ Ordering: dated key (0, earliest_world_day, month or 0, day or 0) — partials
 sort as the earliest moment of their period but strictly before more
 specific same-moment dates (v1.0 contract); undated is (1, 0, 0, 0).
 """
+
 import uuid
 
 from app.services import calendars as engine
 from app.services.calendars import CalendarDef
 
 DATE_FIELDS = (
-    "start_era_id", "start_year", "start_month", "start_day",
-    "end_era_id", "end_year", "end_month", "end_day",
+    "start_era_id",
+    "start_year",
+    "start_month",
+    "start_day",
+    "end_era_id",
+    "end_year",
+    "end_month",
+    "end_day",
 )
 
 _SIDES = ("start", "end")
@@ -96,11 +103,17 @@ def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
     if dates["start_year"] is None or dates["end_year"] is None:
         return True
     start = start_sort_key(
-        cal, dates["start_era_id"], dates["start_year"],
-        dates["start_month"], dates["start_day"],
+        cal,
+        dates["start_era_id"],
+        dates["start_year"],
+        dates["start_month"],
+        dates["start_day"],
     )
     end = start_sort_key(
-        cal, dates["end_era_id"], dates["end_year"],
-        dates["end_month"], dates["end_day"],
+        cal,
+        dates["end_era_id"],
+        dates["end_year"],
+        dates["end_month"],
+        dates["end_day"],
     )
     return end >= start

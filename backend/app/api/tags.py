@@ -44,9 +44,7 @@ async def create_tag(payload: TagCreate, ctx: Editor, db: DbSession) -> TagOut:
 
 @router.delete("/tags/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_tag(tag_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    tag = await db.scalar(
-        select(Tag).where(Tag.id == tag_id, Tag.world_id == ctx.world.id)
-    )
+    tag = await db.scalar(select(Tag).where(Tag.id == tag_id, Tag.world_id == ctx.world.id))
     if tag is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Tag not found")
     await db.delete(tag)

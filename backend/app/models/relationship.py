@@ -23,9 +23,7 @@ class RelationshipType(Base):
         UniqueConstraint("world_id", "key"),
         # A type is either directional (distinct labels per direction) or
         # symmetric (one label read from both ends) — never both, never neither.
-        CheckConstraint(
-            "is_directional != is_symmetric", name="directional_xor_symmetric"
-        ),
+        CheckConstraint("is_directional != is_symmetric", name="directional_xor_symmetric"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -48,12 +46,8 @@ class Relationship(TimestampMixin, Base):
         # Symmetric pairs are stored in canonical order (source = lower UUID),
         # so this blocks exact AND mirror duplicates; different types may
         # still link the same pair.
-        UniqueConstraint(
-            "relationship_type_id", "source_entity_id", "target_entity_id"
-        ),
-        CheckConstraint(
-            "source_entity_id != target_entity_id", name="no_self_relation"
-        ),
+        UniqueConstraint("relationship_type_id", "source_entity_id", "target_entity_id"),
+        CheckConstraint("source_entity_id != target_entity_id", name="no_self_relation"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -92,14 +86,12 @@ class Relationship(TimestampMixin, Base):
     note: Mapped[str] = mapped_column(Text, default="")
     weight: Mapped[int | None] = mapped_column(default=None)
 
-    source: Mapped[Entity] = relationship(
-        foreign_keys=[source_entity_id], lazy="selectin"
-    )
-    target: Mapped[Entity] = relationship(
-        foreign_keys=[target_entity_id], lazy="selectin"
-    )
+    source: Mapped[Entity] = relationship(foreign_keys=[source_entity_id], lazy="selectin")
+    target: Mapped[Entity] = relationship(foreign_keys=[target_entity_id], lazy="selectin")
     tags: Mapped[list[Tag]] = relationship(
-        secondary="relationship_tags", lazy="selectin", order_by="Tag.name",
+        secondary="relationship_tags",
+        lazy="selectin",
+        order_by="Tag.name",
         passive_deletes=True,
     )
 
@@ -113,6 +105,4 @@ class RelationshipTag(Base):
     tag_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

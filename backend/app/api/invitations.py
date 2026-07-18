@@ -71,9 +71,7 @@ async def create_invitation(
                     join_url=join_url,
                 )
             except Exception:
-                log.warning(
-                    "invitation_email_failed", to=to, world=world_name, exc_info=True
-                )
+                log.warning("invitation_email_failed", to=to, world=world_name, exc_info=True)
 
         background.add_task(send_safely)
     return InvitationCreated(
@@ -104,9 +102,7 @@ async def list_invitations(ctx: Owner, db: DbSession) -> list[InvitationOut]:
 
 
 @router.delete("/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_invitation(
-    invitation_id: uuid.UUID, ctx: Owner, db: DbSession
-) -> None:
+async def revoke_invitation(invitation_id: uuid.UUID, ctx: Owner, db: DbSession) -> None:
     invitation = await db.scalar(
         select(Invitation).where(
             Invitation.id == invitation_id,
@@ -124,9 +120,7 @@ async def preview_invitation(token: str, db: DbSession) -> InvitationPreview:
     invitation = await svc.get_valid_invitation(db, token)
     if invitation is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invitation not found")
-    world_name = await db.scalar(
-        select(World.name).where(World.id == invitation.world_id)
-    )
+    world_name = await db.scalar(select(World.name).where(World.id == invitation.world_id))
     inviter_name = await db.scalar(
         select(User.display_name).where(User.id == invitation.created_by)
     )

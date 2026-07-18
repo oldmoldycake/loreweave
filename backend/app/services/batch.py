@@ -16,9 +16,7 @@ async def load_entities_in_world(
     unique_ids = set(entity_ids)
     entities = (
         await db.scalars(
-            select(Entity).where(
-                Entity.world_id == world_id, Entity.id.in_(unique_ids)
-            )
+            select(Entity).where(Entity.world_id == world_id, Entity.id.in_(unique_ids))
         )
     ).all()
     if len(entities) != len(unique_ids):
@@ -38,9 +36,7 @@ def remove_tags(entity: Entity, names: set[str]) -> None:
 
 def set_field(entity: Entity, field_id: str, value: Any) -> None:
     # Reassign, never mutate: JSONB changes are only tracked on assignment.
-    entity.custom_fields = merge_custom_fields(
-        entity.custom_fields, {field_id: value}
-    )
+    entity.custom_fields = merge_custom_fields(entity.custom_fields, {field_id: value})
 
 
 async def existing_pairs(

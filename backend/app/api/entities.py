@@ -33,7 +33,10 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
     try:
         values = await fields_svc.validate_custom_fields(
-            db, ctx.world.id, payload.entity_type_id, payload.custom_fields,
+            db,
+            ctx.world.id,
+            payload.entity_type_id,
+            payload.custom_fields,
             enforce_required=True,
         )
     except ValueError as exc:
@@ -86,11 +89,10 @@ async def list_entities(
     )
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     return EntityListPage(
-        items=[
-            entity_out(e, ctx.role, by_type.get(e.entity_type_id, set()))
-            for e in items
-        ],
-        total=total, limit=limit, offset=offset,
+        items=[entity_out(e, ctx.role, by_type.get(e.entity_type_id, set())) for e in items],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -133,12 +135,8 @@ async def update_entity(
                 db, ctx.world.id, target_type, field_updates
             )
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
-        entity.custom_fields = fields_svc.merge_custom_fields(
-            entity.custom_fields, validated
-        )
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        entity.custom_fields = fields_svc.merge_custom_fields(entity.custom_fields, validated)
 
     renamed = "name" in changes and changes["name"] != entity.name
     body_changed = "body" in changes and changes["body"] != entity.body

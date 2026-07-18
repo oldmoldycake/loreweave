@@ -68,13 +68,9 @@ async def upload_entity_media(
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     try:
-        clean = await anyio.to_thread.run_sync(
-            svc.sanitize_image, data, content_type
-        )
+        clean = await anyio.to_thread.run_sync(svc.sanitize_image, data, content_type)
     except ValueError as exc:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-        ) from None
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
     if media_role == "portrait":
         await svc.demote_existing_portrait(db, entity.id)
@@ -85,8 +81,7 @@ async def upload_entity_media(
     # resolves (Pillow + MinIO + commit) — app-wide upload serialization.
     media_id = uuid.uuid4()
     object_key = (
-        f"worlds/{ctx.world.id}/media/{media_id}"
-        f"/original.{svc.ALLOWED_TYPES[content_type]}"
+        f"worlds/{ctx.world.id}/media/{media_id}/original.{svc.ALLOWED_TYPES[content_type]}"
     )
     media = Media(
         id=media_id,
@@ -106,9 +101,7 @@ async def upload_entity_media(
     except Exception:
         await db.rollback()
         log.exception("media_upload_storage_failed", key=object_key)
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Object storage upload failed"
-        ) from None
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
     try:
         await db.commit()
     except IntegrityError:
@@ -133,9 +126,7 @@ async def upload_entity_media(
 
 
 @router.get("/entities/{entity_id}/media")
-async def list_entity_media(
-    entity_id: uuid.UUID, ctx: Viewer, db: DbSession
-) -> list[MediaOut]:
+async def list_entity_media(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> list[MediaOut]:
     if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     rows = await db.scalars(
@@ -203,9 +194,7 @@ async def _object_response(
     headers = {
         "ETag": _etag(object_key),
         "Cache-Control": "private, max-age=3600",
-        "Content-Disposition": (
-            f'inline; filename="{filename.replace(chr(34), "")[:150]}"'
-        ),
+        "Content-Disposition": (f'inline; filename="{filename.replace(chr(34), "")[:150]}"'),
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
@@ -214,9 +203,7 @@ async def _object_response(
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code")
         if code in ("NoSuchKey", "404"):
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "Object missing from storage"
-            ) from None
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Object missing from storage") from None
         raise
     return StreamingResponse(stream, media_type=content_type, headers=headers)
 
@@ -228,9 +215,7 @@ async def get_media_file(
     media = await svc.get_media_in_world(db, ctx.world.id, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await _object_response(
-        request, media.object_key, media.content_type, media.filename
-    )
+    return await _object_response(request, media.object_key, media.content_type, media.filename)
 
 
 @router.get("/media/{media_id}/thumb")
@@ -241,6 +226,4 @@ async def get_media_thumb(
     if media is None or media.thumb_status != "ready" or media.thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
-    return await _object_response(
-        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
-    )
+    return await _object_response(request, media.thumb_key, thumb_type, f"thumb-{media.filename}")

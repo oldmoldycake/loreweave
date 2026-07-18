@@ -13,9 +13,15 @@ async def _person_type_id(client: httpx.AsyncClient, world: dict) -> str:
 
 
 async def _field_sql(
-    engine: AsyncEngine, world_id: str, entity_type_id: str, *,
-    key: str = "age", label: str = "Age", field_type: str = "number",
-    config: str = "'{}'::jsonb", required: bool = False,
+    engine: AsyncEngine,
+    world_id: str,
+    entity_type_id: str,
+    *,
+    key: str = "age",
+    label: str = "Age",
+    field_type: str = "number",
+    config: str = "'{}'::jsonb",
+    required: bool = False,
 ) -> str:
     field_id = str(uuid.uuid4())
     async with engine.begin() as conn:
@@ -25,8 +31,15 @@ async def _field_sql(
                 f" label, field_type, config, required, sort_order)"
                 f" VALUES (:i, :w, :t, :k, :l, :f, {config}, :r, 0)"
             ),
-            {"i": field_id, "w": world_id, "t": entity_type_id, "k": key,
-             "l": label, "f": field_type, "r": required},
+            {
+                "i": field_id,
+                "w": world_id,
+                "t": entity_type_id,
+                "k": key,
+                "l": label,
+                "f": field_type,
+                "r": required,
+            },
         )
     return field_id
 
@@ -60,9 +73,7 @@ async def test_unknown_field_definition_rejected(client, world) -> None:
     assert resp.status_code == 422
 
 
-async def test_valid_value_stored_and_returned(
-    client, world, database_engine
-) -> None:
+async def test_valid_value_stored_and_returned(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     field_id = await _field_sql(database_engine, world["id"], person)
     resp = await client.post(
@@ -77,13 +88,16 @@ async def test_valid_value_stored_and_returned(
     assert resp.json()["custom_fields"] == {field_id: 50}
 
 
-async def test_required_enforced_on_create_only(
-    client, world, database_engine
-) -> None:
+async def test_required_enforced_on_create_only(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     await _field_sql(
-        database_engine, world["id"], person,
-        key="domain", label="Domain", field_type="text", required=True,
+        database_engine,
+        world["id"],
+        person,
+        key="domain",
+        label="Domain",
+        field_type="text",
+        required=True,
     )
     url = f"/api/worlds/{world['id']}/entities"
     resp = await client.post(url, json={"entity_type_id": person, "name": "Frodo"})
@@ -93,73 +107,68 @@ async def test_required_enforced_on_create_only(
     # PATCH validates provided values only: an entity created before the
     # required field existed can still be edited without supplying it.
     async with database_engine.begin() as conn:
-        await conn.execute(
-            text("DELETE FROM field_definitions WHERE key = 'domain'")
-        )
-    created = (
-        await client.post(url, json={"entity_type_id": person, "name": "Frodo"})
-    ).json()
+        await conn.execute(text("DELETE FROM field_definitions WHERE key = 'domain'"))
+    created = (await client.post(url, json={"entity_type_id": person, "name": "Frodo"})).json()
     await _field_sql(
-        database_engine, world["id"], person,
-        key="domain2", label="Domain", field_type="text", required=True,
+        database_engine,
+        world["id"],
+        person,
+        key="domain2",
+        label="Domain",
+        field_type="text",
+        required=True,
     )
-    resp = await client.patch(
-        f"{url}/{created['id']}", json={"custom_fields": {age: 33}}
-    )
+    resp = await client.patch(f"{url}/{created['id']}", json={"custom_fields": {age: 33}})
     assert resp.status_code == 200, resp.text
     assert resp.json()["custom_fields"] == {age: 33}
 
 
-async def test_patch_merges_per_key_and_null_clears(
-    client, world, database_engine
-) -> None:
+async def test_patch_merges_per_key_and_null_clears(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     age = await _field_sql(database_engine, world["id"], person)
     alive = await _field_sql(
-        database_engine, world["id"], person,
-        key="alive", label="Alive", field_type="boolean",
+        database_engine,
+        world["id"],
+        person,
+        key="alive",
+        label="Alive",
+        field_type="boolean",
     )
     url = f"/api/worlds/{world['id']}/entities"
     created = (
         await client.post(
             url,
             json={
-                "entity_type_id": person, "name": "Frodo",
+                "entity_type_id": person,
+                "name": "Frodo",
                 "custom_fields": {age: 50, alive: True},
             },
         )
     ).json()
-    resp = await client.patch(
-        f"{url}/{created['id']}", json={"custom_fields": {age: 51}}
-    )
+    resp = await client.patch(f"{url}/{created['id']}", json={"custom_fields": {age: 51}})
     assert resp.json()["custom_fields"] == {age: 51, alive: True}  # merged
-    resp = await client.patch(
-        f"{url}/{created['id']}", json={"custom_fields": {alive: None}}
-    )
+    resp = await client.patch(f"{url}/{created['id']}", json={"custom_fields": {alive: None}})
     assert resp.json()["custom_fields"] == {age: 51}  # null cleared the key
     # The whole object may not be nulled (non-nullable PATCH rule).
     resp = await client.patch(f"{url}/{created['id']}", json={"custom_fields": None})
     assert resp.status_code == 422
 
 
-async def test_orphaned_keys_stripped_on_read(
-    client, world, database_engine
-) -> None:
+async def test_orphaned_keys_stripped_on_read(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     age = await _field_sql(database_engine, world["id"], person)
     created = (
         await client.post(
             f"/api/worlds/{world['id']}/entities",
             json={
-                "entity_type_id": person, "name": "Frodo",
+                "entity_type_id": person,
+                "name": "Frodo",
                 "custom_fields": {age: 50},
             },
         )
     ).json()
     async with database_engine.begin() as conn:
-        await conn.execute(
-            text("DELETE FROM field_definitions WHERE id = :i"), {"i": age}
-        )
+        await conn.execute(text("DELETE FROM field_definitions WHERE id = :i"), {"i": age})
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{created['id']}")
     assert resp.json()["custom_fields"] == {}  # stripped, not rewritten
     async with database_engine.connect() as conn:
@@ -172,20 +181,20 @@ async def test_orphaned_keys_stripped_on_read(
     assert age in raw  # storage untouched
 
 
-async def test_field_type_check_constraint(
-    client, world, database_engine
-) -> None:
+async def test_field_type_check_constraint(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     with pytest.raises(IntegrityError):
         await _field_sql(
-            database_engine, world["id"], person, key="geo", label="Geo",
+            database_engine,
+            world["id"],
+            person,
+            key="geo",
+            label="Geo",
             field_type="geolocation",
         )
 
 
-async def test_mention_exactly_one_side_set(
-    client, world, database_engine
-) -> None:
+async def test_mention_exactly_one_side_set(client, world, database_engine) -> None:
     person = await _person_type_id(client, world)
     created = (
         await client.post(

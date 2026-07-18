@@ -32,9 +32,7 @@ def _render_thumbnail(original: bytes) -> tuple[bytes, str, str]:
     img = Image.open(io.BytesIO(original))
     if getattr(img, "is_animated", False):
         img.seek(0)
-    has_alpha = img.mode in ("RGBA", "LA") or (
-        img.mode == "P" and "transparency" in img.info
-    )
+    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
     buf = io.BytesIO()
     if has_alpha:
         img = img.convert("RGBA")
@@ -50,19 +48,13 @@ def _render_thumbnail(original: bytes) -> tuple[bytes, str, str]:
 async def generate_thumbnail(ctx: dict, media_id: str) -> None:
     sessionmaker = ctx["sessionmaker"]
     async with sessionmaker() as db:
-        media = await db.scalar(
-            select(Media).where(Media.id == uuid.UUID(media_id))
-        )
+        media = await db.scalar(select(Media).where(Media.id == uuid.UUID(media_id)))
         if media is None:  # deleted before the job ran — nothing to do
             return
         try:
             original = await storage.get_object_bytes(media.object_key)
-            thumb, ext, content_type = await anyio.to_thread.run_sync(
-                _render_thumbnail, original
-            )
-            thumb_key = (
-                f"worlds/{media.world_id}/media/{media.id}/thumb.{ext}"
-            )
+            thumb, ext, content_type = await anyio.to_thread.run_sync(_render_thumbnail, original)
+            thumb_key = f"worlds/{media.world_id}/media/{media.id}/thumb.{ext}"
             await storage.put_object(thumb_key, thumb, content_type)
             media.thumb_key = thumb_key
             media.thumb_status = "ready"
@@ -74,9 +66,7 @@ async def generate_thumbnail(ctx: dict, media_id: str) -> None:
             # instance, and touching expired attributes outside a flush is
             # an async lazy-load hazard.
             await db.execute(
-                update(Media)
-                .where(Media.id == uuid.UUID(media_id))
-                .values(thumb_status="failed")
+                update(Media).where(Media.id == uuid.UUID(media_id)).values(thumb_status="failed")
             )
             await db.commit()
 

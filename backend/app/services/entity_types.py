@@ -24,15 +24,18 @@ def seed_builtin_types(db: AsyncSession, world_id: uuid.UUID) -> None:
     for order, (key, name, icon, color) in enumerate(BUILTIN_ENTITY_TYPES):
         db.add(
             EntityType(
-                world_id=world_id, key=key, name=name, icon=icon,
-                color=color, is_builtin=True, sort_order=order,
+                world_id=world_id,
+                key=key,
+                name=name,
+                icon=icon,
+                color=color,
+                is_builtin=True,
+                sort_order=order,
             )
         )
 
 
-async def unique_entity_type_key(
-    db: AsyncSession, world_id: uuid.UUID, name: str
-) -> str:
+async def unique_entity_type_key(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
     base = slugify_key(name, "type")[:40]
     taken = set(
         (

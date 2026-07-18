@@ -29,9 +29,7 @@ async def create_relationship(
 ) -> RelationshipOut:
     rtype = await svc.get_type_in_world(db, ctx.world.id, payload.relationship_type_id)
     if rtype is None:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown relationship type"
-        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown relationship type")
     if payload.source_entity_id == payload.target_entity_id:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "An entity cannot relate to itself"
@@ -63,9 +61,7 @@ async def create_relationship(
         try:
             rel.tags = await get_or_create_tags(db, ctx.world.id, payload.tags)
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     db.add(rel)
     try:
         await db.commit()
@@ -94,12 +90,19 @@ async def list_relationships(
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     items, total = await svc.list_relationships(
-        db, ctx.world.id, entity_id=entity, type_key=type_key,
-        tag_names=tag_names, limit=limit, offset=offset,
+        db,
+        ctx.world.id,
+        entity_id=entity,
+        type_key=type_key,
+        tag_names=tag_names,
+        limit=limit,
+        offset=offset,
     )
     return RelationshipListPage(
         items=[RelationshipOut.model_validate(r) for r in items],
-        total=total, limit=limit, offset=offset,
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -135,18 +138,14 @@ async def update_relationship(
         try:
             rel.tags = await get_or_create_tags(db, ctx.world.id, tag_names)
         except ValueError as exc:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)
-            ) from None
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     await db.commit()
     await db.refresh(rel)
     return RelationshipOut.model_validate(rel)
 
 
 @router.delete("/{relationship_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_relationship(
-    relationship_id: uuid.UUID, ctx: Editor, db: DbSession
-) -> None:
+async def delete_relationship(relationship_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
     rel = await svc.get_relationship_in_world(db, ctx.world.id, relationship_id)
     if rel is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship not found")

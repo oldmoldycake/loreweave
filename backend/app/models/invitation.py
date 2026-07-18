@@ -11,9 +11,7 @@ INVITABLE_ROLES = ("editor", "viewer")  # owner is never grantable
 
 class Invitation(Base):
     __tablename__ = "invitations"
-    __table_args__ = (
-        CheckConstraint("role IN ('editor', 'viewer')", name="role"),
-    )
+    __table_args__ = (CheckConstraint("role IN ('editor', 'viewer')", name="role"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     world_id: Mapped[uuid.UUID] = mapped_column(
@@ -32,6 +30,4 @@ class Invitation(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
