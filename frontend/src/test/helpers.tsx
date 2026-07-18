@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { render } from '@testing-library/react'
+import { ToastProvider } from '../components/ui'
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -16,7 +17,9 @@ export function renderWithProviders(ui: ReactElement, { route = '/' } = {}) {
   })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>
   )
   return render(ui, { wrapper })
