@@ -79,19 +79,3 @@ export function toRenderModel(graph: GraphLike, opts: RenderOptions): RenderMode
       })),
   }
 }
-
-/** TEMPORARY v1.6-compat shim for the old GraphPage; removed in the page rewrite. */
-export function toElements(
-  graph: GraphLike,
-  opts: { rootId: string; hiddenEntityTypeIds: ReadonlySet<string>; colorFor: (id: string) => string },
-) {
-  const model = toRenderModel(graph, { ...opts, rootId: opts.rootId || null })
-  return [
-    ...model.nodes.map((n) => ({
-      data: { id: n.id, name: n.name, color: n.color, isRoot: n.isRoot, hasMore: n.hasMore },
-    })),
-    ...model.edges.map((e) => ({
-      data: { id: e.id, source: e.source, target: e.target, label: e.label, directional: e.directional, color: e.color },
-    })),
-  ]
-}

@@ -5,45 +5,17 @@ import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import GraphPage from './GraphPage'
 
-const { cyStub } = vi.hoisted(() => ({
-  cyStub: {
-    add: vi.fn(),
-    elements: vi.fn(() => ({ remove: vi.fn() })),
-    layout: vi.fn(() => ({ run: vi.fn() })),
-    on: vi.fn(),
-    style: vi.fn(),
-    destroy: vi.fn(),
-  },
-}))
-vi.mock('cytoscape', () => ({
-  default: Object.assign(
-    vi.fn(() => cyStub),
-    { use: vi.fn() },
-  ),
-}))
-vi.mock('cytoscape-fcose', () => ({ default: {} }))
-
-const GRAPH = {
-  root: 'e1',
-  truncated: true,
-  nodes: [
-    { id: 'e1', name: 'Frodo', slug: 'frodo', entity_type_id: 't-person', has_more: false },
-    { id: 'e2', name: 'The Shire', slug: 'the-shire', entity_type_id: 't-place', has_more: true },
-  ],
-  edges: [
-    { id: 'r1', source: 'e1', target: 'e2', type_key: 'born-in', label: 'born in', is_directional: true },
-  ],
-}
-
-function stubApi() {
-  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input instanceof Request ? input.url : input)
-    if (url.includes('/graph')) return jsonResponse(GRAPH)
-    if (url.includes('/entities/types')) return jsonResponse([])
-    if (url.includes('/relationships/types')) return jsonResponse([])
-    return jsonResponse([])
-  })
-}
+const NODE = (id: string, hasMore = false) => ({
+  id,
+  name: `n-${id}`,
+  slug: `n-${id}`,
+  entity_type_id: 't1',
+  has_more: hasMore,
+  summary: '',
+  degree: 1,
+  portrait_media_id: null,
+  portrait_thumb_ready: false,
+})
 
 const REL_TYPES = [
   {
@@ -58,76 +30,117 @@ const REL_TYPES = [
   },
 ]
 
-function stubApiWithRelTypes() {
-  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input instanceof Request ? input.url : input)
-    if (url.includes('/graph')) return jsonResponse(GRAPH)
-    if (url.includes('/entities/types')) return jsonResponse([])
-    if (url.includes('/relationships/types')) return jsonResponse(REL_TYPES)
-    return jsonResponse([])
-  })
-}
-
-function stubApiWithFailingExpand() {
-  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input instanceof Request ? input.url : input)
-    if (url.includes('/graph') && url.includes('root=e2')) {
-      return jsonResponse({}, 500)
+// `needle` order matters: '/graph?' must not accidentally match '/graph/overview'
+// (it can't — the literal '?' isn't in that path — but callers list the more
+// specific needles first anyway for clarity).
+function stubRoutes(routes: Record<string, unknown>) {
+  return vi.fn().mockImplementation((input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input)
+    for (const [needle, body] of Object.entries(routes)) {
+      if (url.includes(needle)) return Promise.resolve(jsonResponse(body))
     }
-    if (url.includes('/graph')) return jsonResponse(GRAPH)
-    if (url.includes('/entities/types')) return jsonResponse([])
-    if (url.includes('/relationships/types')) return jsonResponse([])
-    return jsonResponse([])
+    return Promise.resolve(jsonResponse([]))
   })
 }
 
-function renderPage() {
+function renderOverview() {
   return renderWithProviders(
     <Routes>
       <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
     </Routes>,
-    { route: '/worlds/w1/graph?root=e1' },
+    { route: '/worlds/w1/graph' },
+  )
+}
+
+function renderRoot(root = 'a') {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
+    </Routes>,
+    { route: `/worlds/w1/graph?root=${root}` },
   )
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('GraphPage', () => {
-  it('loads the rooted graph, pushes elements to cytoscape, shows truncation', async () => {
-    const fetchMock = stubApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    expect(await screen.findByText(/first 2 nodes/i)).toBeInTheDocument()
-    expect(cyStub.add).toHaveBeenCalled()
-    const urls = fetchMock.mock.calls.map((c) =>
-      String(c[0] instanceof Request ? c[0].url : c[0]),
+  it('overview mode renders node buttons from the constellation payload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [NODE('a'), NODE('b')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
     )
-    expect(urls.some((u) => u.includes('/graph') && u.includes('root=e1'))).toBe(true)
+    renderOverview()
+    expect(await screen.findByRole('button', { name: 'n-a' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'n-b' })).toBeInTheDocument()
   })
 
-  it('refetches with the chosen depth', async () => {
-    const fetchMock = stubApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByText(/first 2 nodes/i)
-    await userEvent.click(screen.getByLabelText(/depth/i))
-    await userEvent.click(await screen.findByRole('option', { name: '2' }))
-    const urls = fetchMock.mock.calls.map((c) =>
-      String(c[0] instanceof Request ? c[0].url : c[0]),
+  it('?root= deep link fetches the neighborhood and shows the "Web of" breadcrumb', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [], edges: [] },
+        '/graph?': { root: 'a', truncated: false, nodes: [NODE('a')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
     )
-    expect(urls.some((u) => u.includes('depth=2'))).toBe(true)
+    renderRoot('a')
+    expect(await screen.findByRole('button', { name: 'n-a' })).toBeInTheDocument()
+    expect(screen.getByText('Web of n-a')).toBeInTheDocument()
   })
 
-  it('gates the graph query and shows a message when every relationship type is unchecked', async () => {
-    const fetchMock = stubApiWithRelTypes()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByText(/first 2 nodes/i)
+  it('clicking a node opens the inspector', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [NODE('a')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
+    )
+    renderOverview()
+    const nodeButton = await screen.findByRole('button', { name: 'n-a' })
+    await userEvent.click(nodeButton)
+    expect(await screen.findByRole('heading', { name: 'n-a' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open entity' })).toHaveAttribute(
+      'href',
+      '/worlds/w1/entities/a',
+    )
+  })
 
-    const depthCallsBefore = fetchMock.mock.calls.filter((c) =>
-      String(c[0] instanceof Request ? c[0].url : c[0]).includes('depth='),
-    ).length
+  it('double-clicking a has_more node fires the expand request and the merged node appears', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [NODE('a', true)], edges: [] },
+        '/graph?': { root: 'a', truncated: false, nodes: [NODE('a'), NODE('b')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
+    )
+    renderOverview()
+    const nodeButton = await screen.findByRole('button', { name: 'n-a' })
+    await userEvent.dblClick(nodeButton)
+    expect(await screen.findByRole('button', { name: 'n-b' })).toBeInTheDocument()
+  })
 
+  it('unchecking every relationship type shows the gating message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [NODE('a')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': REL_TYPES,
+      }),
+    )
+    renderOverview()
+    await screen.findByRole('button', { name: 'n-a' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'born in' }))
 
     expect(
@@ -135,84 +148,40 @@ describe('GraphPage', () => {
         /no relationship types selected — pick at least one to draw the graph/i,
       ),
     ).toBeInTheDocument()
-
-    const depthCallsAfter = fetchMock.mock.calls.filter((c) =>
-      String(c[0] instanceof Request ? c[0].url : c[0]).includes('depth='),
-    ).length
-    expect(depthCallsAfter).toBe(depthCallsBefore)
+    expect(screen.queryByRole('button', { name: 'n-a' })).not.toBeInTheDocument()
   })
 
-  it('surfaces expand-on-tap failures near the graph instead of an unhandled rejection', async () => {
-    const fetchMock = stubApiWithFailingExpand()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByText(/first 2 nodes/i)
-
-    // cyStub.on accumulates calls across every test in this file (it's a module-level
-    // stub, never cleared), so take the most recent 'tap'/'node' registration — the
-    // one from this test's own mounted GraphPage instance.
-    const tapCalls = cyStub.on.mock.calls.filter((c) => c[0] === 'tap' && c[1] === 'node')
-    const handler = tapCalls.at(-1)?.[2] as ((evt: unknown) => void) | undefined
-    expect(handler).toBeTypeOf('function')
-
-    const evt = {
-      target: {
-        id: () => 'e2',
-        data: (key: string) => ({ name: 'The Shire', hasMore: true })[key as 'name' | 'hasMore'],
-      },
-    }
-    handler?.(evt)
-
-    expect(await screen.findByText(/could not expand that node/i)).toBeInTheDocument()
+  it('a truncated payload renders the truncation pill', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: true, nodes: [NODE('a')], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
+    )
+    renderOverview()
+    expect(
+      await screen.findByText('Showing the first 1 nodes — expand nodes to see more.'),
+    ).toBeInTheDocument()
   })
 
-  it('discards an in-flight expand that resolves after the canvas was reset', async () => {
-    let releaseExpand!: () => void
-    const held = new Promise<void>((resolve) => { releaseExpand = resolve })
-    const EXPANSION = {
-      root: 'e2',
-      truncated: false,
-      nodes: [
-        { id: 'e2', name: 'The Shire', slug: 'the-shire', entity_type_id: 't-place', has_more: false },
-        { id: 'e3', name: 'Bilbo', slug: 'bilbo', entity_type_id: 't-person', has_more: false },
-      ],
-      edges: [],
-    }
-    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input instanceof Request ? input.url : input)
-      if (url.includes('/graph') && url.includes('root=e2')) {
-        await held // hold the expand open until the test releases it
-        return jsonResponse(EXPANSION)
-      }
-      if (url.includes('/graph')) return jsonResponse(GRAPH)
-      if (url.includes('/entities/types')) return jsonResponse([])
-      if (url.includes('/relationships/types')) return jsonResponse([])
-      return jsonResponse([])
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByText(/first 2 nodes/i)
-
-    // Tap the expandable node — the expand request starts and hangs.
-    const tapCalls = cyStub.on.mock.calls.filter((c) => c[0] === 'tap' && c[1] === 'node')
-    const handler = tapCalls.at(-1)?.[2] as ((evt: unknown) => void) | undefined
-    expect(handler).toBeTypeOf('function')
-    handler?.({
-      target: {
-        id: () => 'e2',
-        data: (key: string) => ({ name: 'The Shire', hasMore: true })[key as 'name' | 'hasMore'],
-      },
-    })
-
-    // Reset the canvas while the expand is in flight: depth change → fresh root graph.
-    await userEvent.click(screen.getByLabelText(/depth/i))
-    await userEvent.click(await screen.findByRole('option', { name: '2' }))
-    await screen.findByText(/first 2 nodes/i)
-
-    // Let the stale expand land — its nodes must NOT merge into the new canvas.
-    releaseExpand()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.getByText(/first 2 nodes/i)).toBeInTheDocument()
-    expect(screen.queryByText(/first 3 nodes/i)).not.toBeInTheDocument()
+  it('an empty overview renders the dashed empty state with an Entities link', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubRoutes({
+        '/graph/overview': { truncated: false, nodes: [], edges: [] },
+        '/entities/types': [],
+        '/relationships/types': [],
+      }),
+    )
+    renderOverview()
+    expect(
+      await screen.findByText('Nothing to weave yet — create entities and relationships to see the web.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Entities' })).toHaveAttribute(
+      'href',
+      '/worlds/w1/entities',
+    )
   })
 })

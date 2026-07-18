@@ -61,7 +61,7 @@ pnpm generate                        # regenerate typed API client — run after
 - Feature folders under `src/features/` (auth, entities, relationships, graph, media, ...); tests co-located as `*.test.tsx` next to sources. Shared primitives in `src/components/ui.tsx`.
 - **`src/api/generated/` is machine-generated** (@hey-api/openapi-ts + TanStack Query) — never hand-edit; run `pnpm generate` instead. The spec is exported from the live backend code by `backend/scripts/export_openapi.py`.
 - Data fetching uses TanStack Query with the generated `@tanstack` option helpers; routing is React Router; styling is Tailwind CSS v4 (config lives in CSS, `src/index.css`) with a first-class dark theme.
-- Graph view uses cytoscape + fcose; the entity editor is CodeMirror 6 with markdown + wikilink support.
+- Graph view is a custom SVG + d3-force canvas (`features/graph/`); the entity editor is CodeMirror 6 with markdown + wikilink support.
 
 ### Project docs
 
