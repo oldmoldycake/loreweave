@@ -62,6 +62,7 @@ describe('WorldSettingsPage', () => {
   it('lists members with an owner badge and role controls', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()
+    expect(await screen.findByRole('heading', { name: 'Aria — settings' })).toBeInTheDocument()
     expect(await screen.findByText('Ana')).toBeInTheDocument()
     expect(screen.getByText(/owner/)).toBeInTheDocument()
     expect(screen.getByLabelText('role Bob')).toHaveValue('viewer')

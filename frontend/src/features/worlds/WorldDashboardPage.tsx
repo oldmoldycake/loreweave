@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Card, ErrorText } from '../../components/ui'
+import { Card, ErrorText, SkeletonCards } from '../../components/ui'
 
 export default function WorldDashboardPage() {
   const { worldId } = useParams()
   const world = useQuery(getWorldOptions({ path: { world_id: worldId! } }))
 
   if (world.isPending) {
-    return <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
+    return <div className="px-4 py-10"><SkeletonCards count={5} /></div>
   }
   if (world.isError) {
     return (
@@ -47,9 +47,9 @@ export default function WorldDashboardPage() {
         </Link>
         <Link to={`/worlds/${worldId}/settings`}>
           <Card className="h-full transition-colors hover:border-primary/50">
-            <h2 className="font-display font-medium text-ink">Members</h2>
+            <h2 className="font-display font-medium text-ink">Settings</h2>
             <p className="mt-1 text-xs text-ink-muted">
-              Invite collaborators and manage roles
+              Members, invitations and calendars
             </p>
           </Card>
         </Link>
@@ -61,11 +61,11 @@ export default function WorldDashboardPage() {
             </p>
           </Card>
         </Link>
-        <Link to={`/worlds/${worldId}/entities`}>
+        <Link to={`/worlds/${worldId}/graph`}>
           <Card className="h-full transition-colors hover:border-primary/50">
-            <h2 className="font-display font-medium text-ink">Relationships & graph</h2>
+            <h2 className="font-display font-medium text-ink">Graph</h2>
             <p className="mt-1 text-xs text-ink-muted">
-              Connect entities from any entity page, then explore the web visually
+              Explore the web of connections between entities
             </p>
           </Card>
         </Link>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { ErrorText } from '../../components/ui'
@@ -22,17 +22,9 @@ export default function WorldSettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-semibold text-ink">
-          {world.data ? `${world.data.name} — members` : 'Members'}
-        </h1>
-        <Link
-          to={`/worlds/${worldId}`}
-          className="text-sm text-primary hover:underline"
-        >
-          Back to dashboard
-        </Link>
-      </div>
+      <h1 className="font-display text-2xl font-semibold text-ink">
+        {world.data ? `${world.data.name} — settings` : 'Settings'}
+      </h1>
       <MembersSection worldId={worldId!} isOwner={isOwner} />
       {isOwner && <InvitationsSection worldId={worldId!} />}
       <CalendarsSection worldId={worldId!} isOwner={isOwner} />
