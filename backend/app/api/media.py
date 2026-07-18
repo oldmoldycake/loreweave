@@ -188,9 +188,13 @@ def _etag(object_key: str) -> str:
     return f'"{hashlib.sha256(object_key.encode()).hexdigest()[:32]}"'
 
 
-async def _object_response(
+async def stream_media_object(
     request: Request, object_key: str, content_type: str, filename: str
 ) -> Response:
+    """Shared object-storage streaming helper: ETag/304 + StreamingResponse.
+    Reused by the public media routes (app/api/public.py) — the storage
+    lookup and caching headers are identical there, only the visibility
+    gate differs."""
     headers = {
         "ETag": _etag(object_key),
         "Cache-Control": "private, max-age=3600",
@@ -215,7 +219,7 @@ async def get_media_file(
     media = await svc.get_media_in_world(db, ctx.world.id, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await _object_response(request, media.object_key, media.content_type, media.filename)
+    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
 
 
 @router.get("/media/{media_id}/thumb")
@@ -226,4 +230,6 @@ async def get_media_thumb(
     if media is None or media.thumb_status != "ready" or media.thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
-    return await _object_response(request, media.thumb_key, thumb_type, f"thumb-{media.filename}")
+    return await stream_media_object(
+        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+    )

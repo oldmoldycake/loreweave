@@ -1,9 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from sqlalchemy import func, select
 
+from app.api.media import stream_media_object
 from app.deps import DbSession
 from app.models import (
     Calendar,
@@ -23,19 +25,27 @@ from app.schemas.public import (
     PublicEntityListPage,
     PublicEntityOut,
     PublicEraOut,
+    PublicGraphOut,
+    PublicGraphOverviewOut,
     PublicLeapRuleOut,
     PublicLinkOut,
     PublicMediaOut,
     PublicMonthOut,
     PublicRelationshipOut,
     PublicSearchResult,
+    PublicTimelineEntityItem,
+    PublicTimelineEntityRef,
+    PublicTimelineOut,
+    PublicTimelineRelationshipItem,
     PublicTypeOut,
     PublicWorldOut,
 )
+from app.services import calendar_store, wikilinks
 from app.services import entities as entities_svc
 from app.services import public as public_svc
 from app.services import relationships as relationships_svc
-from app.services import wikilinks
+from app.services import timeline as timeline_svc
+from app.services.graph import build_graph, build_overview
 from app.services.search import search_entities
 from app.services.tags import normalize_tag_filters
 
@@ -328,3 +338,111 @@ async def public_search(
 ) -> list[PublicSearchResult]:
     rows = await search_entities(db, world.id, q, public_only=True)
     return [PublicSearchResult(**row) for row in rows]
+
+
+@router.get("/{world_slug}/graph/overview")
+async def public_graph_overview(
+    world: PublishedWorld,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> PublicGraphOverviewOut:
+    return PublicGraphOverviewOut(
+        **await build_overview(db, world.id, limit=limit, public_only=True)
+    )
+
+
+@router.get("/{world_slug}/graph")
+async def public_graph(
+    world: PublishedWorld,
+    db: DbSession,
+    root: Annotated[uuid.UUID, Query()],
+    depth: Annotated[int, Query(ge=1, le=3)] = 1,
+    types: Annotated[list[str] | None, Query()] = None,
+) -> PublicGraphOut:
+    root_entity = await entities_svc.get_entity_in_world(db, world.id, root)
+    if root_entity is None or root_entity.hidden_from_public:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    graph = await build_graph(
+        db, world.id, root, depth=depth, type_keys=types or [], public_only=True
+    )
+    return PublicGraphOut(**graph)
+
+
+@router.get("/{world_slug}/timeline")
+async def public_timeline(
+    world: PublishedWorld,
+    db: DbSession,
+    types: Annotated[list[str] | None, Query()] = None,
+    relationships: Annotated[bool, Query()] = False,
+) -> PublicTimelineOut:
+    cal = await calendar_store.get_active_calendar_def(db, world.id)
+    entities, ents_truncated = await timeline_svc.dated_entities(
+        db, world.id, types or [], cal, public_only=True
+    )
+    rel_items: list[PublicTimelineRelationshipItem] = []
+    rels_truncated = False
+    if relationships:
+        pairs, rels_truncated = await timeline_svc.dated_relationships(
+            db, world.id, cal, public_only=True
+        )
+        rel_items = [
+            PublicTimelineRelationshipItem(
+                id=rel.id,
+                type_key=rtype.key,
+                label=rtype.forward_label,
+                source=PublicTimelineEntityRef.model_validate(rel.source),
+                target=PublicTimelineEntityRef.model_validate(rel.target),
+                note=rel.note,
+                start_era_id=rel.start_era_id,
+                start_year=rel.start_year,
+                start_month=rel.start_month,
+                start_day=rel.start_day,
+                end_era_id=rel.end_era_id,
+                end_year=rel.end_year,
+                end_month=rel.end_month,
+                end_day=rel.end_day,
+            )
+            for rel, rtype in pairs
+        ]
+    return PublicTimelineOut(
+        entities=[PublicTimelineEntityItem.model_validate(e) for e in entities],
+        relationships=rel_items,
+        truncated=ents_truncated or rels_truncated,
+    )
+
+
+async def _visible_media(db: DbSession, world: World, media_id: uuid.UUID) -> Media | None:
+    """Resolve a media row only if it belongs to a visible entity in this
+    (already-published) world: media → its entity → world_id match and not
+    hidden_from_public. Mirrors the world-existence-is-private pattern —
+    unknown id, foreign-world id, and hidden-entity id all 404 identically."""
+    media = await db.get(Media, media_id)
+    if media is None:
+        return None
+    entity = await db.get(Entity, media.entity_id)
+    if entity is None or entity.world_id != world.id or entity.hidden_from_public:
+        return None
+    return media
+
+
+@router.get("/{world_slug}/media/{media_id}/file")
+async def public_media_file(
+    media_id: uuid.UUID, world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
+    media = await _visible_media(db, world, media_id)
+    if media is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
+    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
+
+
+@router.get("/{world_slug}/media/{media_id}/thumb")
+async def public_media_thumb(
+    media_id: uuid.UUID, world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
+    media = await _visible_media(db, world, media_id)
+    if media is None or media.thumb_status != "ready" or media.thumb_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
+    thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
+    return await stream_media_object(
+        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+    )
