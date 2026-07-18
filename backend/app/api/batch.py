@@ -13,6 +13,7 @@ from app.schemas.batch import (
     BatchRemoveTags,
     BatchResult,
     BatchSetField,
+    BatchSetHiddenFromPublic,
 )
 from app.services import batch as svc
 from app.services.fields import validate_custom_fields
@@ -106,6 +107,10 @@ async def batch_update_entities(payload: BatchOperation, ctx: Editor, db: DbSess
                 )
             )
             existing.add(pair)
+
+    elif isinstance(payload, BatchSetHiddenFromPublic):
+        for entity in entities:
+            entity.hidden_from_public = payload.value
 
     else:
         assert_never(payload)

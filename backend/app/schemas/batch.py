@@ -30,8 +30,17 @@ class BatchAddRelationship(_BatchBase):
     target_entity_id: uuid.UUID
 
 
+class BatchSetHiddenFromPublic(_BatchBase):
+    operation: Literal["set_hidden_from_public"]
+    value: bool
+
+
 BatchOperation = Annotated[
-    BatchAddTags | BatchRemoveTags | BatchSetField | BatchAddRelationship,
+    BatchAddTags
+    | BatchRemoveTags
+    | BatchSetField
+    | BatchAddRelationship
+    | BatchSetHiddenFromPublic,
     Field(discriminator="operation"),
 ]
 

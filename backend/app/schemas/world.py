@@ -1,12 +1,25 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class WorldCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=10_000)
+
+
+class WorldUpdate(BaseModel):
+    # Owner-only (app/api/worlds.py enforces the role check on this field
+    # specifically); non-null, so an explicit null is rejected below.
+    published: bool | None = None
+
+    @field_validator("published")
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("field may not be null")
+        return value
 
 
 class WorldOut(BaseModel):
@@ -17,6 +30,7 @@ class WorldOut(BaseModel):
     slug: str
     description: str
     owner_id: uuid.UUID
+    published: bool
     # The CALLER's role in this world (not an attribute of the world row) —
     # populated by app/api/worlds.py::world_out.
     role: str

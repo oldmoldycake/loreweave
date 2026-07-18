@@ -60,8 +60,17 @@ class EntityUpdate(BaseModel):
     end_year: int | None = None
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
+    hidden_from_public: bool | None = None
 
-    @field_validator("entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields")
+    @field_validator(
+        "entity_type_id",
+        "name",
+        "summary",
+        "body",
+        "dev_notes",
+        "custom_fields",
+        "hidden_from_public",
+    )
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:
@@ -79,6 +88,7 @@ class EntityOut(BaseModel):
     summary: str
     body: str
     dev_notes: str
+    hidden_from_public: bool
     custom_fields: dict[str, Any]
     start_era_id: uuid.UUID | None
     start_year: int | None
