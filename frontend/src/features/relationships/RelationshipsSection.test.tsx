@@ -85,10 +85,8 @@ describe('RelationshipsSection', () => {
     renderSection()
     await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
     // "birthplace of" is the inverse option of born-in: picked entity = source.
-    await userEvent.selectOptions(
-      screen.getByLabelText(/label/i),
-      screen.getByRole('option', { name: 'birthplace of' }),
-    )
+    await userEvent.click(screen.getByLabelText(/label/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'birthplace of' }))
     await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
     await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
@@ -118,6 +116,7 @@ describe('RelationshipsSection', () => {
       ),
     ).toBe(true)
     expect(urls.some((u) => u.includes('/relationships'))).toBe(true)
+    expect(await screen.findByText('Relationship removed')).toBeInTheDocument()
   })
 
   it('edits mutable fields via PATCH', async () => {
@@ -142,10 +141,8 @@ describe('RelationshipsSection', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
     await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
-    await userEvent.selectOptions(
-      screen.getByLabelText(/label/i),
-      screen.getByRole('option', { name: 'born in' }),
-    )
+    await userEvent.click(screen.getByLabelText(/label/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'born in' }))
     await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
     await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
     await userEvent.click(screen.getByRole('button', { name: /dates, note, weight, tags/i }))
@@ -177,10 +174,8 @@ describe('RelationshipsSection', () => {
     vi.stubGlobal('fetch', stubApi({ createStatus: 409 }))
     renderSection()
     await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
-    await userEvent.selectOptions(
-      screen.getByLabelText(/label/i),
-      screen.getByRole('option', { name: 'born in' }),
-    )
+    await userEvent.click(screen.getByLabelText(/label/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'born in' }))
     await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
     await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))

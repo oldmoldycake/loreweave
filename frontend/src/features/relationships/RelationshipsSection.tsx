@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { IconLink, IconPencil, IconX } from '@tabler/icons-react'
 import {
   deleteRelationshipMutation,
   listRelationshipsOptions,
@@ -10,7 +11,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText, SectionRule } from '../../components/ui'
+import { Button, ErrorText, IconButton, SectionRule, SkeletonRows, useToast } from '../../components/ui'
 import AddRelationshipForm from './AddRelationshipForm'
 import {
   fmtDateRange,
@@ -34,6 +35,7 @@ export default function RelationshipsSection({
   canEdit?: boolean
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const { calendar } = useActiveCalendar(worldId)
@@ -52,6 +54,7 @@ export default function RelationshipsSection({
       await queryClient.invalidateQueries({
         queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
       })
+      toast.success('Relationship removed')
     },
   })
 
@@ -93,9 +96,14 @@ export default function RelationshipsSection({
       {rels.isError && (
         <ErrorText>{errorDetail(rels.error, 'Could not load relationships')}</ErrorText>
       )}
-      {rels.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+      {rels.isPending && <SkeletonRows count={3} />}
       {groups.length === 0 && !rels.isPending && !adding && (
-        <p className="text-sm text-ink-muted">No relationships yet — add one to weave this entity into the world.</p>
+        <div className="rounded border border-dashed border-hairline px-4 py-6 text-center">
+          <IconLink size={22} aria-hidden className="mx-auto mb-1.5 text-ink-faint" />
+          <p className="text-sm text-ink-muted">
+            No relationships yet — add one to weave this entity into the world.
+          </p>
+        </div>
       )}
       {groups.map(([label, items]) => (
         <div key={label}>
@@ -135,29 +143,27 @@ export default function RelationshipsSection({
                   )}
                   {canEdit && (
                     <>
-                      <button
-                        type="button"
-                        aria-label={`edit relationship ${other.name}`}
-                        className="ml-auto text-ink-muted hover:text-ink"
+                      <IconButton
+                        size="sm"
+                        label={`edit relationship ${other.name}`}
+                        icon={IconPencil}
+                        className="ml-auto"
                         onClick={() =>
                           setEditingId((cur) => (cur === rel.id ? null : rel.id))
                         }
-                      >
-                        ✎
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`remove relationship ${other.name}`}
-                        className="text-ink-muted hover:text-danger"
+                      />
+                      <IconButton
+                        size="sm"
+                        label={`remove relationship ${other.name}`}
+                        icon={IconX}
+                        className="hover:bg-danger/10 hover:text-danger"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate({
                             path: { world_id: worldId, relationship_id: rel.id },
                           })
                         }
-                      >
-                        ×
-                      </button>
+                      />
                     </>
                   )}
                   {editingId === rel.id && (
@@ -199,6 +205,7 @@ function EditRelationshipForm({
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [note, setNote] = useState(rel.note)
   const [weight, setWeight] = useState(rel.weight == null ? '' : String(rel.weight))
   const [tags, setTags] = useState(rel.tags.map((t) => t.name).join(', '))
@@ -220,6 +227,7 @@ function EditRelationshipForm({
       await queryClient.invalidateQueries({
         queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
       })
+      toast.success('Relationship saved')
       onDone()
     },
   })
@@ -245,7 +253,7 @@ function EditRelationshipForm({
   }
 
   return (
-    <div className="mt-2 w-full space-y-2 rounded bg-ink/5 p-2">
+    <div className="pop-in mt-2 w-full space-y-2 rounded bg-ink/5 p-2">
       <RelationshipDetailFields
         dates={dates}
         onDatesChange={setDates}
