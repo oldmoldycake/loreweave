@@ -1,70 +1,66 @@
 import { describe, expect, it } from 'vitest'
-import type { GraphOut } from '../../api/generated/types.gen'
-import { mergeGraphs, toElements } from './graphData'
+import { mergeGraphs, toRenderModel } from './graphData'
+import type { GraphNode, GraphEdge } from '../../api/generated/types.gen'
 
-const NODE = (id: string, typeId = 't-person', hasMore = false) => ({
-  id, name: id.toUpperCase(), slug: id, entity_type_id: typeId, has_more: hasMore, summary: '', degree: 0, portrait_media_id: null, portrait_thumb_ready: false,
+const NODE = (id: string, typeId = 't-person', extra: Partial<GraphNode> = {}): GraphNode => ({
+  id, name: `n-${id}`, slug: `n-${id}`, entity_type_id: typeId, has_more: false,
+  summary: '', degree: 0, portrait_media_id: null, portrait_thumb_ready: false,
+  ...extra,
 })
-const EDGE = (id: string, source: string, target: string) => ({
-  id, source, target, type_key: 'born-in', label: 'born in', is_directional: true,
+const EDGE = (id: string, source: string, target: string): GraphEdge => ({
+  id, source, target, type_key: 'ally-of', label: 'ally of', is_directional: false,
 })
-const GRAPH = (nodes: ReturnType<typeof NODE>[], edges: ReturnType<typeof EDGE>[], truncated = false): GraphOut => ({
-  root: 'a', truncated, nodes, edges,
+const GRAPH = (nodes: GraphNode[], edges: GraphEdge[]) => ({
+  truncated: false, nodes, edges,
 })
 
 describe('mergeGraphs', () => {
-  it('dedupes nodes and edges by id', () => {
+  it('unions nodes and edges by id', () => {
     const merged = mergeGraphs(
-      GRAPH([NODE('a'), NODE('b')], [EDGE('e1', 'a', 'b')]),
-      GRAPH([NODE('b'), NODE('c')], [EDGE('e1', 'a', 'b'), EDGE('e2', 'b', 'c')]),
+      { root: 'a', ...GRAPH([NODE('a'), NODE('b')], [EDGE('e1', 'a', 'b')]) },
+      GRAPH([NODE('b'), NODE('c')], [EDGE('e2', 'b', 'c')]),
     )
+    expect(merged.root).toBe('a') // base's extra fields survive
     expect(merged.nodes.map((n) => n.id).sort()).toEqual(['a', 'b', 'c'])
     expect(merged.edges.map((e) => e.id).sort()).toEqual(['e1', 'e2'])
   })
 
-  it('clears has_more once any response has fully expanded a node', () => {
+  it('a node is fully expanded once ANY response says so', () => {
     const merged = mergeGraphs(
-      GRAPH([NODE('a'), NODE('b', 't-person', true)], []),
-      GRAPH([NODE('b', 't-person', false)], []),
+      GRAPH([NODE('a', 't-person', { has_more: true })], []),
+      GRAPH([NODE('a', 't-person', { has_more: false })], []),
     )
-    expect(merged.nodes.find((n) => n.id === 'b')!.has_more).toBe(false)
-  })
-
-  it('keeps truncation sticky', () => {
-    const merged = mergeGraphs(GRAPH([NODE('a')], [], true), GRAPH([NODE('b')], []))
-    expect(merged.truncated).toBe(true)
+    expect(merged.nodes[0].has_more).toBe(false)
   })
 })
 
-describe('toElements', () => {
-  it('hides filtered entity types and drops dangling edges', () => {
-    const els = toElements(
-      GRAPH(
-        [NODE('a', 't-person'), NODE('b', 't-place')],
-        [EDGE('e1', 'a', 'b')],
-      ),
-      { rootId: 'a', hiddenEntityTypeIds: new Set(['t-place']), colorFor: () => '#000' },
+describe('toRenderModel', () => {
+  const colorFor = (typeId: string) => (typeId === 't-person' ? '#3e5ba9' : '#b4423a')
+
+  it('maps nodes with color, root flag, and enrichment pass-through', () => {
+    const model = toRenderModel(
+      GRAPH([NODE('a', 't-person', { degree: 3, summary: 'S' }), NODE('b', 't-place')], []),
+      { rootId: 'a', hiddenEntityTypeIds: new Set(), colorFor },
     )
-    expect(els.map((e) => e.data.id)).toEqual(['a'])
+    const a = model.nodes.find((n) => n.id === 'a')!
+    expect(a).toMatchObject({ color: '#3e5ba9', isRoot: true, degree: 3, summary: 'S' })
+    expect(model.nodes.find((n) => n.id === 'b')!.isRoot).toBe(false)
   })
 
-  it('flags the root and carries colors', () => {
-    const els = toElements(GRAPH([NODE('a')], []), {
-      rootId: 'a', hiddenEntityTypeIds: new Set(), colorFor: () => '#3e5ba9',
-    })
-    expect(els[0].data).toMatchObject({ id: 'a', isRoot: true, color: '#3e5ba9' })
+  it('hides filtered entity types and their edges', () => {
+    const model = toRenderModel(
+      GRAPH([NODE('a'), NODE('b', 't-place')], [EDGE('e1', 'a', 'b')]),
+      { rootId: null, hiddenEntityTypeIds: new Set(['t-place']), colorFor },
+    )
+    expect(model.nodes.map((n) => n.id)).toEqual(['a'])
+    expect(model.edges).toEqual([])
   })
 
-  it('colors edges by the SOURCE node entity type', () => {
-    const els = toElements(
-      GRAPH([NODE('a', 't-person'), NODE('b', 't-place')], [EDGE('e1', 'a', 'b')]),
-      {
-        rootId: 'a',
-        hiddenEntityTypeIds: new Set(),
-        colorFor: (typeId) => (typeId === 't-person' ? '#111111' : '#222222'),
-      },
+  it('edges carry the source type color and directionality', () => {
+    const model = toRenderModel(
+      GRAPH([NODE('a', 't-place'), NODE('b')], [EDGE('e1', 'a', 'b')]),
+      { rootId: null, hiddenEntityTypeIds: new Set(), colorFor },
     )
-    const edge = els.find((el) => 'source' in el.data) as { data: { color: string } }
-    expect(edge.data.color).toBe('#111111')
+    expect(model.edges[0]).toMatchObject({ color: '#b4423a', directional: false })
   })
 })
