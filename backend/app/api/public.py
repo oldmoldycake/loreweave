@@ -28,10 +28,10 @@ from app.schemas.public import (
     PublicMediaOut,
     PublicMonthOut,
     PublicRelationshipOut,
+    PublicSearchResult,
     PublicTypeOut,
     PublicWorldOut,
 )
-from app.schemas.search import SearchResult
 from app.services import entities as entities_svc
 from app.services import public as public_svc
 from app.services import relationships as relationships_svc
@@ -325,6 +325,6 @@ async def public_search(
     world: PublishedWorld,
     db: DbSession,
     q: Annotated[str, Query(min_length=2, max_length=200)],
-) -> list[SearchResult]:
+) -> list[PublicSearchResult]:
     rows = await search_entities(db, world.id, q, public_only=True)
-    return [SearchResult(**row) for row in rows]
+    return [PublicSearchResult(**row) for row in rows]

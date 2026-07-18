@@ -116,6 +116,19 @@ class PublicMediaOut(BaseModel):
     thumb_status: str
 
 
+class PublicSearchResult(BaseModel):
+    """Same row shape as the private `SearchResult` — hand-written here
+    rather than imported so a future private-search field addition never
+    ships to the public internet without an explicit allowlist edit."""
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    entity_type_id: uuid.UUID
+    rank: float
+    snippet: str
+
+
 class PublicEntityOut(BaseModel):
     id: uuid.UUID
     slug: str
