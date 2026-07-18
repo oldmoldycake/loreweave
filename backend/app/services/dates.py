@@ -1,32 +1,106 @@
-"""Simple Earth-like in-world dates — the single seam v1.5 swaps out.
+"""Calendar-aware in-world dates — the seam v1.0 was built to swap.
 
-v1.0 stores dates as six nullable ints (start/end x year/month/day) on both
-entities and relationships. Every consumer routes ordering and range
-comparison through this module so v1.5 can replace tuple ordering with a
-calendar-aware absolute-day-index conversion in exactly one place.
+Dates are stored in the world's single ACTIVE calendar as
+(era_id FK, year, month, day) per side, all nullable, hierarchical:
+day => month => year => era, and era requires year (an era-only date has no
+place on the day-axis). Stored year/month/day are 1-based; the engine's
+era/month positions are 0-based — THIS module owns that conversion.
+
+Ordering: dated key (0, earliest_world_day, month or 0, day or 0) — partials
+sort as the earliest moment of their period but strictly before more
+specific same-moment dates (v1.0 contract); undated is (1, 0, 0, 0).
 """
+import uuid
+
+from app.services import calendars as engine
+from app.services.calendars import CalendarDef
 
 DATE_FIELDS = (
-    "start_year", "start_month", "start_day", "end_year", "end_month", "end_day",
+    "start_era_id", "start_year", "start_month", "start_day",
+    "end_era_id", "end_year", "end_month", "end_day",
 )
+
+_SIDES = ("start", "end")
+
+
+def completeness_error(dates: dict) -> str | None:
+    for side in _SIDES:
+        era = dates.get(f"{side}_era_id")
+        year = dates.get(f"{side}_year")
+        month = dates.get(f"{side}_month")
+        day = dates.get(f"{side}_day")
+        if day is not None and month is None:
+            return f"{side} day requires a {side} month"
+        if month is not None and year is None:
+            return f"{side} month requires a {side} year"
+        if year is not None and era is None:
+            return f"{side} year requires a {side} era"
+        if era is not None and year is None:
+            return f"{side} era requires a {side} year"
+    return None
+
+
+def validate_dates(cal: CalendarDef, dates: dict) -> str | None:
+    """Completeness + calendar validity. None = valid; else the 422 detail."""
+    err = completeness_error(dates)
+    if err is not None:
+        return err
+    for side in _SIDES:
+        era_id = dates.get(f"{side}_era_id")
+        if era_id is None:
+            continue
+        month = dates.get(f"{side}_month")
+        try:
+            engine.validate_date(
+                cal,
+                engine.era_position(cal, _as_uuid(era_id)),
+                dates[f"{side}_year"],
+                month - 1 if month is not None else None,
+                dates.get(f"{side}_day"),
+            )
+        except engine.CalendarDateError as exc:
+            return f"{side} date: {exc}"
+    return None
+
+
+def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(value)
 
 
 def start_sort_key(
-    year: int | None, month: int | None, day: int | None
+    cal: CalendarDef,
+    era_id: uuid.UUID | str | None,
+    year: int | None,
+    month: int | None,
+    day: int | None,
 ) -> tuple[int, int, int, int]:
-    """(nulls_last, year, month, day). Undated items sort after every dated
-    one; missing month/day sort as the earliest moment of their period
-    (before month 1 / day 1 — deliberate: 'the 500s' precedes 'Jan 500')."""
-    if year is None:
+    """(nulls_last, earliest_world_day, month or 0, day or 0). Undated items
+    sort after every dated one. Callers guarantee stored dates are valid
+    (service validation + breaking-edit blocking), so era_id resolves."""
+    if year is None or era_id is None:
         return (1, 0, 0, 0)
-    return (0, year, month or 0, day or 0)
+    world_day = engine.earliest_world_day(
+        cal,
+        engine.era_position(cal, _as_uuid(era_id)),
+        year,
+        month - 1 if month is not None else None,
+        day,
+    )
+    return (0, world_day, month or 0, day or 0)
 
 
-def date_range_is_valid(dates: dict[str, int | None]) -> bool:
+def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
     """End must not precede start; comparable only when both years are set.
-    Missing month/day sort as the earliest moment of their period."""
+    Compares full sort keys so v1.0's precision rule holds (a year-only end
+    precedes a fully-specified start at the same moment)."""
     if dates["start_year"] is None or dates["end_year"] is None:
         return True
-    start = (dates["start_year"], dates["start_month"] or 0, dates["start_day"] or 0)
-    end = (dates["end_year"], dates["end_month"] or 0, dates["end_day"] or 0)
+    start = start_sort_key(
+        cal, dates["start_era_id"], dates["start_year"],
+        dates["start_month"], dates["start_day"],
+    )
+    end = start_sort_key(
+        cal, dates["end_era_id"], dates["end_year"],
+        dates["end_month"], dates["end_day"],
+    )
     return end >= start

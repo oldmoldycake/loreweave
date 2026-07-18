@@ -1,86 +1,156 @@
 import { describe, expect, it } from 'vitest'
+import type { CalendarDef } from '../calendars/engine'
 import type { TimelineEntityItem, TimelineRelationshipItem } from '../../api/generated/types.gen'
-import { eraLabel, groupByEra, mergeItems } from './timelineGroups'
+import { groupByEra, mergeItems, sortKey, UNDATED_LABEL, type Zoom } from './timelineGroups'
 
-const entity = (name: string, y: number | null, m: number | null = null, d: number | null = null): TimelineEntityItem => ({
-  id: `e-${name}`, name, slug: name.toLowerCase(), entity_type_id: 't-event', summary: '',
-  start_year: y, start_month: m, start_day: d,
-  end_year: null, end_month: null, end_day: null,
-})
+const SIMPLE: CalendarDef = {
+  anchor_day_offset: 0,
+  epoch_weekday: 0,
+  eras: [
+    { id: 'be', position: 0, name: 'Before Epoch', abbreviation: 'BE',
+      year_count: null, counts_backward: true },
+    { id: 'ce', position: 1, name: 'Common Epoch', abbreviation: 'CE',
+      year_count: null, counts_backward: false },
+  ],
+  months: Array.from({ length: 12 }, (_, i) => ({
+    position: i, name: `Month ${i + 1}`, day_count: 31, is_intercalary: false,
+  })),
+  weekdays: ['Firstday', 'Secondday', 'Thirdday', 'Fourthday', 'Fifthday',
+             'Sixthday', 'Seventhday'],
+  leap_rules: [],
+}
 
-const rel = (label: string, y: number, m: number | null = null): TimelineRelationshipItem => ({
-  id: `r-${label}`, type_key: label, label,
-  source: { id: 's1', name: 'A', slug: 'a', entity_type_id: 't-person' },
-  target: { id: 's2', name: 'B', slug: 'b', entity_type_id: 't-person' },
-  note: '', start_year: y, start_month: m, start_day: null,
-  end_year: null, end_month: null, end_day: null,
-})
+// Two adjacent, non-backward eras sharing the same name AND abbreviation —
+// era identity (id) is the only thing that distinguishes them; the data
+// model gives eras no uniqueness constraint on name/abbreviation.
+const DUPLICATE_ERA_NAMES: CalendarDef = {
+  anchor_day_offset: 0,
+  epoch_weekday: 0,
+  eras: [
+    { id: 'era-a', position: 0, name: 'The Interregnum', abbreviation: 'XX',
+      year_count: 500, counts_backward: false },
+    { id: 'era-b', position: 1, name: 'The Interregnum', abbreviation: 'XX',
+      year_count: null, counts_backward: false },
+  ],
+  months: SIMPLE.months,
+  weekdays: SIMPLE.weekdays,
+  leap_rules: [],
+}
 
-describe('eraLabel', () => {
-  it('century / decade / year labels, negative-year safe', () => {
-    expect(eraLabel(521, 'century')).toBe('500–599')
-    expect(eraLabel(521, 'decade')).toBe('520s')
-    expect(eraLabel(521, 'year')).toBe('Year 521')
-    expect(eraLabel(0, 'century')).toBe('0–99')
-    expect(eraLabel(-42, 'century')).toBe('-100–-1')
-    expect(eraLabel(-42, 'decade')).toBe('-50s')
+let seq = 0
+function entity(
+  era: string | null, y: number | null, m: number | null = null,
+  d: number | null = null, name = `E${++seq}`,
+): TimelineEntityItem {
+  return {
+    id: `id-${seq}`, name, slug: name.toLowerCase(), entity_type_id: 't1',
+    summary: '', start_era_id: era, start_year: y, start_month: m, start_day: d,
+    end_era_id: null, end_year: null, end_month: null, end_day: null,
+  }
+}
+
+function relationship(
+  era: string | null, y: number | null, m: number | null = null,
+  d: number | null = null, label = `R${++seq}`,
+): TimelineRelationshipItem {
+  return {
+    id: `rid-${++seq}`, type_key: 'rel', label,
+    source: { id: 's', name: 'Source', slug: 's', entity_type_id: 't1' },
+    target: { id: 't', name: 'Target', slug: 't', entity_type_id: 't1' },
+    note: '', start_era_id: era, start_year: y, start_month: m, start_day: d,
+    end_era_id: null, end_year: null, end_month: null, end_day: null,
+  }
+}
+
+describe('sortKey / mergeItems', () => {
+  it('orders backward-era years, the era boundary, partials and undated', () => {
+    const undated = entity(null, null)
+    const be5 = entity('be', 5)
+    const be1 = entity('be', 1, 12, 31)
+    const ce1 = entity('ce', 1, 1, 1)
+    const ce1YearOnly = entity('ce', 1)
+    const items = mergeItems([undated, ce1, be5, ce1YearOnly, be1], [], SIMPLE)
+    expect(items.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
+      be5.name, be1.name, ce1YearOnly.name, ce1.name, undated.name,
+    ]) // year-only CE 1 precedes CE 1-1-1: earliest-moment tie, less specific first
+    expect(sortKey({ kind: 'entity', entity: undated }, SIMPLE)).toEqual([1, 0, 0, 0])
   })
-})
 
-describe('mergeItems', () => {
-  it('interleaves relationships between entities by (year, month, day)', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Siege', 521, 4)],
-      [rel('married to', 517), rel('crowned', 521, 12)],
-    )
+  it('interleaves entities and relationships in world-day order, entity-first on exact ties', () => {
+    // Input order deliberately does NOT match chronological order within
+    // either list, so a pass here can't be explained by "each list was
+    // already sorted" — the merge has to interleave across types.
+    const e5 = entity('ce', 5, null, null, 'E5')
+    const e1 = entity('ce', 1, null, null, 'E1')
+    const eTie = entity('ce', 10, null, null, 'ETie')
+    const r3 = relationship('ce', 3, null, null, 'R3')
+    const r8 = relationship('ce', 8, null, null, 'R8')
+    const rTie = relationship('ce', 10, null, null, 'RTie') // full tie vs eTie
+
+    const items = mergeItems([e5, e1, eTie], [r3, r8, rTie], SIMPLE)
+
     expect(
-      merged.map((i) => (i.kind === 'entity' ? i.entity.name : i.rel.label)),
-    ).toEqual(['Sundering', 'married to', 'Siege', 'crowned'])
-  })
-
-  it('month-less items precede month 1 within a year (matches backend seam)', () => {
-    const merged = mergeItems([entity('Bare', 521), entity('January', 521, 1)], [])
-    expect(merged.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Bare', 'January',
+      items.map((i) => (i.kind === 'entity' ? `E:${i.entity.name}` : `R:${i.rel.label}`)),
+    ).toEqual([
+      'E:E1', 'R:R3', 'E:E5', 'R:R8',
+      // documented contract: sortKey ties are broken by input order, and
+      // mergeItems places all entities ahead of all relationships before
+      // sorting — so on a full-date tie the entity comes first.
+      'E:ETie', 'R:RTie',
     ])
   })
+})
 
-  it('null-year items sort after every dated item (matches backend nulls-last contract)', () => {
-    const merged = mergeItems(
-      [entity('Undated', null), entity('Coronation', 521), entity('Gullwing', 538)],
-      [],
+describe('groupByEra merges by era identity, not label', () => {
+  // Same era NAME and ABBREVIATION on two distinct, adjacent eras. Nothing
+  // in the data model prevents this; groupByEra must not merge across the
+  // real era boundary just because the rendered label happens to match.
+  it('keeps eras with identical names as separate groups at era zoom', () => {
+    const items = mergeItems(
+      [entity('era-a', 500, null, null, 'Alpha'), entity('era-b', 550, null, null, 'Beta')],
+      [], DUPLICATE_ERA_NAMES,
     )
-    expect(merged.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Coronation', 'Gullwing', 'Undated',
-    ])
+    const groups = groupByEra(items, 'era', DUPLICATE_ERA_NAMES)
+    expect(groups.map((g) => g.label)).toEqual(['The Interregnum', 'The Interregnum'])
+    expect(groups.map((g) => g.items.length)).toEqual([1, 1])
+  })
+
+  it('keeps eras with identical bucket labels separate at century zoom', () => {
+    // era-a year 500 -> "XX 500s"; era-b year 550 -> "XX 500s" too (same
+    // label, different era) — must still be two groups, one item each.
+    const items = mergeItems(
+      [entity('era-a', 500, null, null, 'Alpha'), entity('era-b', 550, null, null, 'Beta')],
+      [], DUPLICATE_ERA_NAMES,
+    )
+    const groups = groupByEra(items, 'century', DUPLICATE_ERA_NAMES)
+    expect(groups.map((g) => g.label)).toEqual(['XX 500s', 'XX 500s'])
+    expect(groups.map((g) => g.items.length)).toEqual([1, 1])
   })
 })
 
 describe('groupByEra', () => {
-  it('buckets consecutive items under era headers', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Coronation', 521), entity('Siege', 521, 4), entity('Gullwing', 538)],
-      [],
-    )
-    expect(groupByEra(merged, 'century').map((g) => [g.label, g.items.length])).toEqual([
-      ['0–99', 1],
-      ['500–599', 3],
-    ])
-    expect(groupByEra(merged, 'decade').map((g) => g.label)).toEqual(['0s', '520s', '530s'])
-    expect(groupByEra(merged, 'year').map((g) => g.label)).toEqual([
-      'Year 0', 'Year 521', 'Year 538',
-    ])
+  const items = mergeItems(
+    [
+      entity('be', 3, null, null, 'Deep'),
+      entity('ce', 512, 4, null, 'Founding'),
+      entity('ce', 517, null, null, 'Feast'),
+      entity('ce', 521, 4, 12, 'Siege'),
+      entity(null, null, null, null, 'Someday'),
+    ],
+    [], SIMPLE,
+  )
+  const labels = (zoom: Zoom) => groupByEra(items, zoom, SIMPLE).map((g) => g.label)
+
+  it('era zoom uses full era names', () => {
+    expect(labels('era')).toEqual(['Before Epoch', 'Common Epoch', UNDATED_LABEL])
   })
 
-  it('null-year items land in a final Undated group, ordered last', () => {
-    const merged = mergeItems(
-      [entity('Sundering', 0), entity('Coronation', 521), entity('Undated', null)],
-      [],
-    )
-    const groups = groupByEra(merged, 'century')
-    expect(groups.map((g) => g.label)).toEqual(['0–99', '500–599', 'Undated'])
-    expect(groups[groups.length - 1].items.map((i) => (i.kind === 'entity' ? i.entity.name : ''))).toEqual([
-      'Undated',
-    ])
+  it('century and decade zoom use era-qualified spans', () => {
+    expect(labels('century')).toEqual(['BE 0s', 'CE 500s', UNDATED_LABEL])
+    expect(labels('decade')).toEqual(['BE 0s', 'CE 510s', 'CE 520s', UNDATED_LABEL])
+  })
+
+  it('year zoom uses era-qualified years', () => {
+    expect(labels('year')).toEqual(['BE 3', 'CE 512', 'CE 517', 'CE 521', UNDATED_LABEL])
   })
 })

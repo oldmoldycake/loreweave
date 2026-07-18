@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity
 from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUpdate
-from app.services import dates, wikilinks
+from app.services import calendar_store, dates, wikilinks
 from app.services import entities as svc
 from app.services import fields as fields_svc
 from app.services.tags import normalize_tag_filters
@@ -40,10 +40,12 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
     date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    if not dates.date_range_is_valid(date_values):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
-        )
+    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
+    date_error = dates.validate_dates(cal, date_values)
+    if date_error is None and not dates.date_range_is_valid(cal, date_values):
+        date_error = "End date precedes start date"
+    if date_error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
 
     entity = Entity(
         world_id=ctx.world.id,
@@ -110,10 +112,12 @@ async def update_entity(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     changes = payload.model_dump(exclude_unset=True)
     merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
-    if not dates.date_range_is_valid(merged):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "End date precedes start date"
-        )
+    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
+    date_error = dates.validate_dates(cal, merged)
+    if date_error is None and not dates.date_range_is_valid(cal, merged):
+        date_error = "End date precedes start date"
+    if date_error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api import (
     auth,
     batch,
+    calendars,
     entities,
     entity_types,
     fields,
@@ -40,6 +41,7 @@ api_router.include_router(relationship_types.router)
 api_router.include_router(relationships.router)
 api_router.include_router(graph.router)
 api_router.include_router(timeline.router)
+api_router.include_router(calendars.router)
 api_router.include_router(members.router)
 api_router.include_router(invitations.router)
 api_router.include_router(invitations.public_router)

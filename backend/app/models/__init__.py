@@ -1,3 +1,10 @@
+from app.models.calendar import (
+    Calendar,
+    CalendarEra,
+    CalendarLeapRule,
+    CalendarMonth,
+    CalendarWeekday,
+)
 from app.models.entity import Entity, EntityType
 from app.models.field import FIELD_TYPES, FieldDefinition
 from app.models.identity import Identity
@@ -11,8 +18,25 @@ from app.models.world import World, WorldMember
 
 __all__ = [
     "FIELD_TYPES",
-    "Entity", "EntityMention", "EntityTag", "EntityType", "FieldDefinition",
-    "Identity", "Invitation", "Media",
-    "Relationship", "RelationshipTag", "RelationshipType", "Tag",
-    "User", "UserSession", "World", "WorldMember",
+    "Entity",
+    "EntityMention",
+    "EntityTag",
+    "EntityType",
+    "FieldDefinition",
+    "Calendar",
+    "CalendarEra",
+    "CalendarLeapRule",
+    "CalendarMonth",
+    "CalendarWeekday",
+    "Identity",
+    "Invitation",
+    "Media",
+    "Relationship",
+    "RelationshipTag",
+    "RelationshipType",
+    "Tag",
+    "User",
+    "UserSession",
+    "World",
+    "WorldMember",
 ]

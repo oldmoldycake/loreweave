@@ -72,10 +72,20 @@ class Relationship(TimestampMixin, Base):
     target_entity_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
-    # Simple in-world dates (v1.5 swaps these for calendar-aware dates).
+    # Calendar-aware in-world dates (v1.5): era FK + 1-based year/month/day
+    # in the world's ACTIVE calendar. Same eight-column seam as Relationship;
+    # ordering/validation flow through app/services/dates.py.
+    # RESTRICT is a DB backstop only — the calendars API blocks breaking
+    # edits with 409 + affected count before the FK can ever fire.
+    start_era_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("calendar_eras.id", ondelete="RESTRICT"), default=None
+    )
     start_year: Mapped[int | None] = mapped_column(default=None)
     start_month: Mapped[int | None] = mapped_column(default=None)
     start_day: Mapped[int | None] = mapped_column(default=None)
+    end_era_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("calendar_eras.id", ondelete="RESTRICT"), default=None
+    )
     end_year: Mapped[int | None] = mapped_column(default=None)
     end_month: Mapped[int | None] = mapped_column(default=None)
     end_day: Mapped[int | None] = mapped_column(default=None)
