@@ -156,7 +156,7 @@ export default function RelationshipsSection({
                         size="sm"
                         label={`remove relationship ${other.name}`}
                         icon={IconX}
-                        className="hover:bg-danger/10 hover:text-danger"
+                        variant="ghost-danger"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate({

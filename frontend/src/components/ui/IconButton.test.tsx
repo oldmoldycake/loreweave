@@ -13,4 +13,10 @@ describe('IconButton', () => {
     expect(onClick).toHaveBeenCalledOnce()
     expect(btn.querySelector('svg')).toBeInTheDocument()
   })
+
+  it('ghost-danger variant carries exactly one hover text tone', () => {
+    render(<IconButton label="remove x" icon={IconTrash} variant="ghost-danger" />)
+    const btn = screen.getByRole('button', { name: 'remove x' })
+    expect(btn.className.match(/hover:text-/g)).toHaveLength(1)
+  })
 })
