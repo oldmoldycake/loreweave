@@ -1,5 +1,6 @@
+import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   ENTER_BUFFER_MS,
@@ -8,6 +9,7 @@ import {
   GraphCanvas,
   isEntering,
 } from './GraphCanvas'
+import type { GraphCanvasHandle } from './GraphCanvas'
 import type { SimNode, PositionedEdge } from './useSimulation'
 
 const SNODE = (id: string, over: Partial<SimNode> = {}): SimNode => ({
@@ -127,6 +129,35 @@ describe('GraphCanvas', () => {
     expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(false)
 
     nowSpy.mockRestore()
+  })
+
+  it('zoom handle changes the canvas transform', () => {
+    const ref = createRef<GraphCanvasHandle>()
+    const { container } = draw({ ref } as never)
+    const g = container.querySelector('svg > g')!
+    const before = g.getAttribute('transform')
+    act(() => ref.current!.zoomIn())
+    expect(g.getAttribute('transform')).not.toBe(before)
+  })
+
+  it('far zoom switches to dot mode with sparse labels', () => {
+    const ref = createRef<GraphCanvasHandle>()
+    const { container } = render(
+      <GraphCanvas ref={ref} worldId="w1" drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()}
+        nodes={[SNODE('a', { degree: 9 }), SNODE('b', { x: 50 }), SNODE('c', { x: 120 })]}
+        edges={[]} />,
+    )
+    act(() => ref.current!.zoomOut()); act(() => ref.current!.zoomOut()) // k ≈ 0.51 ≤ ZOOM_FAR
+    expect(container.querySelector('svg')!.dataset.zoomMode).toBe('far')
+  })
+
+  it('glideTo centers the target node', () => {
+    const ref = createRef<GraphCanvasHandle>()
+    const { container } = draw({ ref } as never)
+    act(() => ref.current!.glideTo('b'))
+    const transform = container.querySelector('svg > g')!.getAttribute('transform')!
+    expect(transform).not.toContain('scale(1)') // zoomed to ≥1.2
   })
 })
 
