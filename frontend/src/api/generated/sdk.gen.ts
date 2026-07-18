@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteErrors, AcceptInvitationRouteResponses, ActivateCalendarData, ActivateCalendarErrors, ActivateCalendarResponses, BatchUpdateEntitiesData, BatchUpdateEntitiesErrors, BatchUpdateEntitiesResponses, CreateCalendarData, CreateCalendarErrors, CreateCalendarResponses, CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateEntityTypeData, CreateEntityTypeErrors, CreateEntityTypeResponses, CreateFieldDefinitionData, CreateFieldDefinitionErrors, CreateFieldDefinitionResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteCalendarData, DeleteCalendarErrors, DeleteCalendarResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteEntityTypeData, DeleteEntityTypeErrors, DeleteEntityTypeResponses, DeleteFieldDefinitionData, DeleteFieldDefinitionErrors, DeleteFieldDefinitionResponses, DeleteMediaData, DeleteMediaErrors, DeleteMediaResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelationshipTypeData, DeleteRelationshipTypeErrors, DeleteRelationshipTypeResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, DuplicateEntityData, DuplicateEntityErrors, DuplicateEntityResponses, DuplicateEntityTypeData, DuplicateEntityTypeErrors, DuplicateEntityTypeResponses, GetAuthConfigData, GetAuthConfigResponses, GetEntityBacklinksData, GetEntityBacklinksErrors, GetEntityBacklinksResponses, GetEntityData, GetEntityErrors, GetEntityLinksData, GetEntityLinksErrors, GetEntityLinksResponses, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphOverviewData, GetGraphOverviewErrors, GetGraphOverviewResponses, GetGraphResponses, GetMediaFileData, GetMediaFileErrors, GetMediaFileResponses, GetMediaThumbData, GetMediaThumbErrors, GetMediaThumbResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetTimelineData, GetTimelineErrors, GetTimelineResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListCalendarsData, ListCalendarsErrors, ListCalendarsResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityMediaData, ListEntityMediaErrors, ListEntityMediaResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListFieldDefinitionsData, ListFieldDefinitionsErrors, ListFieldDefinitionsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, OidcCallbackData, OidcCallbackResponses, OidcLoginData, OidcLoginErrors, OidcLoginResponses, PreviewInvitationData, PreviewInvitationErrors, PreviewInvitationResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, RemoveMemberData, RemoveMemberErrors, RemoveMemberResponses, RevokeInvitationData, RevokeInvitationErrors, RevokeInvitationResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateCalendarData, UpdateCalendarErrors, UpdateCalendarResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateEntityTypeData, UpdateEntityTypeErrors, UpdateEntityTypeResponses, UpdateFieldDefinitionData, UpdateFieldDefinitionErrors, UpdateFieldDefinitionResponses, UpdateMediaData, UpdateMediaErrors, UpdateMediaResponses, UpdateMemberRoleData, UpdateMemberRoleErrors, UpdateMemberRoleResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelationshipTypeData, UpdateRelationshipTypeErrors, UpdateRelationshipTypeResponses, UploadEntityMediaData, UploadEntityMediaErrors, UploadEntityMediaResponses } from './types.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteErrors, AcceptInvitationRouteResponses, ActivateCalendarData, ActivateCalendarErrors, ActivateCalendarResponses, BatchUpdateEntitiesData, BatchUpdateEntitiesErrors, BatchUpdateEntitiesResponses, CreateCalendarData, CreateCalendarErrors, CreateCalendarResponses, CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateEntityTypeData, CreateEntityTypeErrors, CreateEntityTypeResponses, CreateFieldDefinitionData, CreateFieldDefinitionErrors, CreateFieldDefinitionResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldResponses, DeleteCalendarData, DeleteCalendarErrors, DeleteCalendarResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteEntityTypeData, DeleteEntityTypeErrors, DeleteEntityTypeResponses, DeleteFieldDefinitionData, DeleteFieldDefinitionErrors, DeleteFieldDefinitionResponses, DeleteMediaData, DeleteMediaErrors, DeleteMediaResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelationshipTypeData, DeleteRelationshipTypeErrors, DeleteRelationshipTypeResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, DuplicateEntityData, DuplicateEntityErrors, DuplicateEntityResponses, DuplicateEntityTypeData, DuplicateEntityTypeErrors, DuplicateEntityTypeResponses, GetAuthConfigData, GetAuthConfigResponses, GetEntityBacklinksData, GetEntityBacklinksErrors, GetEntityBacklinksResponses, GetEntityData, GetEntityErrors, GetEntityLinksData, GetEntityLinksErrors, GetEntityLinksResponses, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphOverviewData, GetGraphOverviewErrors, GetGraphOverviewResponses, GetGraphResponses, GetMediaFileData, GetMediaFileErrors, GetMediaFileResponses, GetMediaThumbData, GetMediaThumbErrors, GetMediaThumbResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetTimelineData, GetTimelineErrors, GetTimelineResponses, GetWorldData, GetWorldErrors, GetWorldResponses, HealthzData, HealthzResponses, ListCalendarsData, ListCalendarsErrors, ListCalendarsResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityMediaData, ListEntityMediaErrors, ListEntityMediaResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListFieldDefinitionsData, ListFieldDefinitionsErrors, ListFieldDefinitionsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, OidcCallbackData, OidcCallbackResponses, OidcLoginData, OidcLoginErrors, OidcLoginResponses, PreviewInvitationData, PreviewInvitationErrors, PreviewInvitationResponses, PublicGetEntityData, PublicGetEntityErrors, PublicGetEntityResponses, PublicGetWorldData, PublicGetWorldErrors, PublicGetWorldResponses, PublicGraphData, PublicGraphErrors, PublicGraphOverviewData, PublicGraphOverviewErrors, PublicGraphOverviewResponses, PublicGraphResponses, PublicListEntitiesData, PublicListEntitiesErrors, PublicListEntitiesResponses, PublicMediaFileData, PublicMediaFileErrors, PublicMediaFileResponses, PublicMediaThumbData, PublicMediaThumbErrors, PublicMediaThumbResponses, PublicSearchData, PublicSearchErrors, PublicSearchResponses, PublicTimelineData, PublicTimelineErrors, PublicTimelineResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, RemoveMemberData, RemoveMemberErrors, RemoveMemberResponses, RevokeInvitationData, RevokeInvitationErrors, RevokeInvitationResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateCalendarData, UpdateCalendarErrors, UpdateCalendarResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateEntityTypeData, UpdateEntityTypeErrors, UpdateEntityTypeResponses, UpdateFieldDefinitionData, UpdateFieldDefinitionErrors, UpdateFieldDefinitionResponses, UpdateMediaData, UpdateMediaErrors, UpdateMediaResponses, UpdateMemberRoleData, UpdateMemberRoleErrors, UpdateMemberRoleResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelationshipTypeData, UpdateRelationshipTypeErrors, UpdateRelationshipTypeResponses, UpdateWorldData, UpdateWorldErrors, UpdateWorldResponses, UploadEntityMediaData, UploadEntityMediaErrors, UploadEntityMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -100,6 +100,18 @@ export const createWorld = <ThrowOnError extends boolean = false>(options: Optio
  * Get World
  */
 export const getWorld = <ThrowOnError extends boolean = false>(options: Options<GetWorldData, ThrowOnError>): RequestResult<GetWorldResponses, GetWorldErrors, ThrowOnError> => (options.client ?? client).get<GetWorldResponses, GetWorldErrors, ThrowOnError>({ url: '/api/worlds/{world_id}', ...options });
+
+/**
+ * Update World
+ */
+export const updateWorld = <ThrowOnError extends boolean = false>(options: Options<UpdateWorldData, ThrowOnError>): RequestResult<UpdateWorldResponses, UpdateWorldErrors, ThrowOnError> => (options.client ?? client).patch<UpdateWorldResponses, UpdateWorldErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Entity Types
@@ -530,3 +542,48 @@ export const getMediaFile = <ThrowOnError extends boolean = false>(options: Opti
  * Get Media Thumb
  */
 export const getMediaThumb = <ThrowOnError extends boolean = false>(options: Options<GetMediaThumbData, ThrowOnError>): RequestResult<GetMediaThumbResponses, GetMediaThumbErrors, ThrowOnError> => (options.client ?? client).get<GetMediaThumbResponses, GetMediaThumbErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/media/{media_id}/thumb', ...options });
+
+/**
+ * Public Get World
+ */
+export const publicGetWorld = <ThrowOnError extends boolean = false>(options: Options<PublicGetWorldData, ThrowOnError>): RequestResult<PublicGetWorldResponses, PublicGetWorldErrors, ThrowOnError> => (options.client ?? client).get<PublicGetWorldResponses, PublicGetWorldErrors, ThrowOnError>({ url: '/api/public/{world_slug}', ...options });
+
+/**
+ * Public List Entities
+ */
+export const publicListEntities = <ThrowOnError extends boolean = false>(options: Options<PublicListEntitiesData, ThrowOnError>): RequestResult<PublicListEntitiesResponses, PublicListEntitiesErrors, ThrowOnError> => (options.client ?? client).get<PublicListEntitiesResponses, PublicListEntitiesErrors, ThrowOnError>({ url: '/api/public/{world_slug}/entities', ...options });
+
+/**
+ * Public Get Entity
+ */
+export const publicGetEntity = <ThrowOnError extends boolean = false>(options: Options<PublicGetEntityData, ThrowOnError>): RequestResult<PublicGetEntityResponses, PublicGetEntityErrors, ThrowOnError> => (options.client ?? client).get<PublicGetEntityResponses, PublicGetEntityErrors, ThrowOnError>({ url: '/api/public/{world_slug}/entities/{entity_slug}', ...options });
+
+/**
+ * Public Search
+ */
+export const publicSearch = <ThrowOnError extends boolean = false>(options: Options<PublicSearchData, ThrowOnError>): RequestResult<PublicSearchResponses, PublicSearchErrors, ThrowOnError> => (options.client ?? client).get<PublicSearchResponses, PublicSearchErrors, ThrowOnError>({ url: '/api/public/{world_slug}/search', ...options });
+
+/**
+ * Public Graph Overview
+ */
+export const publicGraphOverview = <ThrowOnError extends boolean = false>(options: Options<PublicGraphOverviewData, ThrowOnError>): RequestResult<PublicGraphOverviewResponses, PublicGraphOverviewErrors, ThrowOnError> => (options.client ?? client).get<PublicGraphOverviewResponses, PublicGraphOverviewErrors, ThrowOnError>({ url: '/api/public/{world_slug}/graph/overview', ...options });
+
+/**
+ * Public Graph
+ */
+export const publicGraph = <ThrowOnError extends boolean = false>(options: Options<PublicGraphData, ThrowOnError>): RequestResult<PublicGraphResponses, PublicGraphErrors, ThrowOnError> => (options.client ?? client).get<PublicGraphResponses, PublicGraphErrors, ThrowOnError>({ url: '/api/public/{world_slug}/graph', ...options });
+
+/**
+ * Public Timeline
+ */
+export const publicTimeline = <ThrowOnError extends boolean = false>(options: Options<PublicTimelineData, ThrowOnError>): RequestResult<PublicTimelineResponses, PublicTimelineErrors, ThrowOnError> => (options.client ?? client).get<PublicTimelineResponses, PublicTimelineErrors, ThrowOnError>({ url: '/api/public/{world_slug}/timeline', ...options });
+
+/**
+ * Public Media File
+ */
+export const publicMediaFile = <ThrowOnError extends boolean = false>(options: Options<PublicMediaFileData, ThrowOnError>): RequestResult<PublicMediaFileResponses, PublicMediaFileErrors, ThrowOnError> => (options.client ?? client).get<PublicMediaFileResponses, PublicMediaFileErrors, ThrowOnError>({ url: '/api/public/{world_slug}/media/{media_id}/file', ...options });
+
+/**
+ * Public Media Thumb
+ */
+export const publicMediaThumb = <ThrowOnError extends boolean = false>(options: Options<PublicMediaThumbData, ThrowOnError>): RequestResult<PublicMediaThumbResponses, PublicMediaThumbErrors, ThrowOnError> => (options.client ?? client).get<PublicMediaThumbResponses, PublicMediaThumbErrors, ThrowOnError>({ url: '/api/public/{world_slug}/media/{media_id}/thumb', ...options });
