@@ -12,12 +12,15 @@ export function IconButton({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string
   icon: IconComponent
-  variant?: 'ghost' | 'danger'
+  variant?: 'ghost' | 'danger' | 'ghost-danger'
   size?: 'sm' | 'md'
 }) {
   const tone = {
     ghost: 'text-ink-muted hover:bg-ink/10 hover:text-ink',
     danger: 'text-danger hover:bg-danger/10',
+    // Rest-neutral, danger on hover — never emulate via className overrides
+    // on ghost (both hover:text-* utilities would collide).
+    'ghost-danger': 'text-ink-muted hover:bg-danger/10 hover:text-danger',
   }[variant]
   const box = size === 'sm' ? 'size-7' : 'size-9'
   return (
