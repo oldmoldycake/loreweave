@@ -9,7 +9,7 @@ export default function WorldDashboardPage() {
   const world = useQuery(getWorldOptions({ path: { world_id: worldId! } }))
 
   if (world.isPending) {
-    return <div className="px-4 py-10"><SkeletonCards count={5} /></div>
+    return <div className="mx-auto max-w-4xl px-4 py-10"><SkeletonCards count={5} /></div>
   }
   if (world.isError) {
     return (

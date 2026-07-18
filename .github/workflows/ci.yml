@@ -116,6 +116,8 @@ jobs:
         run: |
           ! grep -rEn -- "-(stone|gray|zinc|neutral|slate|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}\b" src --include='*.tsx' --include='*.ts'
           ! grep -rEn -- "rounded-(md|lg|xl)\b|shadow-" src --include='*.tsx' --include='*.ts'
+      - name: UI-foundation gates
+        run: ./scripts/check-ui-foundations.sh
 
   images:
     runs-on: ubuntu-latest
