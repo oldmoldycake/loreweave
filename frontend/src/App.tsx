@@ -11,6 +11,7 @@ import TypeManagerPage from './features/types/TypeManagerPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
 import WorldSettingsPage from './features/worlds/WorldSettingsPage'
+import { SkeletonShell } from './components/ui'
 
 // Route-split the two heavyweight bundles: cytoscape (~314 kB) and the
 // CodeMirror editor only load when their screens are visited.
@@ -20,9 +21,7 @@ const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
 
 export default function App() {
   return (
-    <Suspense
-      fallback={<p className="px-4 py-10 text-center text-sm text-ink-muted">Loading…</p>}
-    >
+    <Suspense fallback={<SkeletonShell />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
