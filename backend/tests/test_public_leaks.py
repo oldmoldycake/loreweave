@@ -1,0 +1,148 @@
+"""One world, one hidden entity, distinctive private markers — swept across
+every public endpoint. If any marker ever appears in a public response body,
+a schema or filter regressed.
+
+Adapted from the task-6 brief against the real code:
+- MEMBER_EMAIL matches ANA_USER["email"] in conftest.py verbatim.
+- The bare `/graph` route requires a `root` query param with no default
+  (see app/api/public.py::public_graph), so PUBLIC_PATHS carries a
+  `{visible_id}` placeholder resolved after `_setup` creates the entities,
+  rather than a literal `/graph`.
+- Dated entities require `start_era_id` alongside `start_year`
+  (app/services/dates.py::completeness_error), so `_setup` pulls the
+  active calendar's CE era via the `active_eras` fixture, mirroring
+  test_public_api.py's dated-entity idiom.
+- `_setup` also relates the visible entity to the hidden one (not just a
+  wikilink) so the graph-metadata test below can exercise degree/has_more
+  filtering on a real edge — verified this doesn't change any marker-sweep
+  assertion (relationships to a hidden `other` are already dropped from the
+  public entity detail's `relationships` list; the edge is dropped from
+  graph/overview and the graph root route for the same reason).
+"""
+
+import pytest
+
+DEV_NOTE = "SECRET-DEV-NOTE-93af"
+HIDDEN_NAME = "Hidden-Widget-77b1"
+MEMBER_EMAIL = "ana@example.com"  # ANA_USER["email"] in conftest.py
+
+
+async def _relate(client, world, src_id, dst_id) -> None:
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": rtype_id,
+            "source_entity_id": src_id,
+            "target_entity_id": dst_id,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+
+async def _setup(client, world, active_eras) -> dict:
+    ce = (await active_eras(world["id"]))["CE"]
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    vis = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={
+            "entity_type_id": person,
+            "name": "Visible Soul",
+            "body": f"Knows [[{HIDDEN_NAME}]].",
+            "dev_notes": DEV_NOTE,
+            "start_era_id": ce,
+            "start_year": 10,
+        },
+    )
+    hid = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={
+            "entity_type_id": person,
+            "name": HIDDEN_NAME,
+            "start_era_id": ce,
+            "start_year": 20,
+        },
+    )
+    assert vis.status_code == 201 and hid.status_code == 201
+    vis, hid = vis.json(), hid.json()
+    await _relate(client, world, vis["id"], hid["id"])
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{hid['id']}",
+        json={"hidden_from_public": True},
+    )
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    return {"visible": vis, "hidden": hid}
+
+
+PUBLIC_PATHS = [
+    "",
+    "/entities",
+    "/entities/visible-soul",
+    "/search?q=visible",
+    "/search?q=hidden",
+    "/graph/overview",
+    "/graph?root={visible_id}",
+    "/timeline",
+]
+
+
+@pytest.mark.parametrize("path", PUBLIC_PATHS)
+async def test_no_private_markers_leak(client, world, anon, active_eras, path) -> None:
+    setup = await _setup(client, world, active_eras)
+    resolved = path.format(visible_id=setup["visible"]["id"])
+    resp = await anon.get(f"/api/public/{world['slug']}{resolved}")
+    assert resp.status_code == 200, (path, resp.text)
+    text = resp.text
+    assert DEV_NOTE not in text, path
+    assert MEMBER_EMAIL not in text, path
+    if path != "/entities/visible-soul":
+        assert HIDDEN_NAME not in text, path
+    else:
+        # the body text itself may mention the name; the LINK must be dead
+        detail = resp.json()
+        row = next(link for link in detail["links"] if link["name"] == HIDDEN_NAME)
+        assert row["slug"] is None
+        assert HIDDEN_NAME not in [b["name"] for b in detail["backlinks"]]
+        assert HIDDEN_NAME not in [r["other"]["name"] for r in detail["relationships"]]
+
+
+@pytest.mark.parametrize("path", PUBLIC_PATHS)
+async def test_everything_404s_when_unpublished(client, world, anon, active_eras, path) -> None:
+    setup = await _setup(client, world, active_eras)
+    resolved = path.format(visible_id=setup["visible"]["id"])
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
+    resp = await anon.get(f"/api/public/{world['slug']}{resolved}")
+    assert resp.status_code == 404, path
+
+
+async def test_overview_degree_and_has_more_ignore_hidden_ties(
+    client, world, anon, active_eras
+) -> None:
+    """Pins Task 3's fix at the public HTTP layer: a visible node's
+    `/graph/overview` degree must count only ties to OTHER VISIBLE entities
+    — not the tie to the hidden entity that never appears as a node — and
+    `has_more` must stay false when the only unexpanded tie leads to a
+    hidden entity. A dangling "there's more" affordance pointing at nothing
+    would itself leak that hidden content exists."""
+    setup = await _setup(client, world, active_eras)
+    visible = setup["visible"]
+
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    friend = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": person, "name": "Visible Friend"},
+    )
+    assert friend.status_code == 201, friend.text
+    friend = friend.json()
+    await _relate(client, world, visible["id"], friend["id"])
+
+    g = (await anon.get(f"/api/public/{world['slug']}/graph/overview")).json()
+    names = {n["name"] for n in g["nodes"]}
+    assert names == {"Visible Soul", "Visible Friend"}
+    node = next(n for n in g["nodes"] if n["id"] == visible["id"])
+    assert node["degree"] == 1  # the visible-hidden tie from _setup must not count
+    assert node["has_more"] is False  # nor announce that a hidden tie exists
+    assert len(g["edges"]) == 1
