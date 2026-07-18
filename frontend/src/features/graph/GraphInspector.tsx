@@ -76,14 +76,17 @@ export function GraphInspector({
           >
             Open entity
           </LinkButton>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!node.hasMore}
-            onClick={() => onExpand(node.id)}
-          >
-            Expand ties
-          </Button>
+          {node.hasMore ? (
+            <Button variant="ghost" size="sm" onClick={() => onExpand(node.id)}>
+              Expand ties
+            </Button>
+          ) : (
+            // Small worlds fit entirely on the canvas — say so instead of
+            // presenting a permanently-dead button (looked broken in the wild).
+            <p className="px-2.5 py-1.5 text-center text-xs text-ink-faint">
+              All ties in view
+            </p>
+          )}
           <Button
             variant="ghost"
             size="sm"
