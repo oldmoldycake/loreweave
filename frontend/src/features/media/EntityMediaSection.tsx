@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconArrowDown, IconArrowUp, IconPhoto, IconTrash } from '@tabler/icons-react'
 import {
   deleteMediaMutation,
   listEntityMediaOptions,
@@ -9,10 +10,33 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { MediaOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText, Label, SectionRule } from '../../components/ui'
+import {
+  ConfirmDialog,
+  ErrorText,
+  FileInput,
+  IconButton,
+  Label,
+  SectionRule,
+  Select,
+  Skeleton,
+  SkeletonRows,
+  useToast,
+} from '../../components/ui'
 import { mediaFileUrl, mediaThumbUrl } from './urls'
 
 type UploadRole = 'portrait' | 'map' | 'gallery'
+
+const UPLOAD_ROLE_ITEMS = [
+  { value: 'gallery', label: 'gallery' },
+  { value: 'portrait', label: 'portrait' },
+  { value: 'map', label: 'map' },
+]
+
+const CONTROL_ROLE_ITEMS = [
+  { value: 'portrait', label: 'portrait' },
+  { value: 'map', label: 'map' },
+  { value: 'gallery', label: 'gallery' },
+]
 
 export default function EntityMediaSection({
   worldId,
@@ -24,7 +48,9 @@ export default function EntityMediaSection({
   canEdit: boolean
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [role, setRole] = useState<UploadRole>('gallery')
+  const [deleting, setDeleting] = useState<MediaOut | null>(null)
 
   const media = useQuery({
     ...listEntityMediaOptions({
@@ -40,9 +66,22 @@ export default function EntityMediaSection({
         path: { world_id: worldId, entity_id: entityId },
       }),
     })
-  const upload = useMutation({ ...uploadEntityMediaMutation(), onSuccess: invalidate })
+  const upload = useMutation({
+    ...uploadEntityMediaMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Media uploaded')
+    },
+  })
   const patch = useMutation({ ...updateMediaMutation(), onSuccess: invalidate })
-  const remove = useMutation({ ...deleteMediaMutation(), onSuccess: invalidate })
+  const remove = useMutation({
+    ...deleteMediaMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Media deleted')
+      setDeleting(null)
+    },
+  })
   const failed = [upload, patch, remove].find((m) => m.isError)
 
   const items = media.data ?? []
@@ -64,12 +103,29 @@ export default function EntityMediaSection({
     })
   }
 
+  const moveLater = (item: MediaOut, group: MediaOut[]) => {
+    const index = group.findIndex((m) => m.id === item.id)
+    if (index === -1 || index >= group.length - 1) return
+    const next = group[index + 1]
+    patch.mutate({
+      path: { world_id: worldId, media_id: item.id },
+      body: { sort_order: next.sort_order },
+    })
+    patch.mutate({
+      path: { world_id: worldId, media_id: next.id },
+      body: { sort_order: item.sort_order },
+    })
+  }
+
   return (
     <div className="space-y-3">
       <SectionRule>Media</SectionRule>
-      {media.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+      {media.isPending && <SkeletonRows count={2} />}
       {media.isSuccess && items.length === 0 && (
-        <p className="text-sm text-ink-muted">No media yet.</p>
+        <div className="rounded border border-dashed border-hairline px-4 py-6 text-center">
+          <IconPhoto size={22} aria-hidden className="mx-auto mb-1.5 text-ink-faint" />
+          <p className="text-sm text-ink-muted">No media yet.</p>
+        </div>
       )}
       {maps.map((m) => (
         <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
@@ -90,10 +146,8 @@ export default function EntityMediaSection({
                   })
                 }
                 onMoveEarlier={() => moveEarlier(m, maps)}
-                onDelete={() => {
-                  if (window.confirm(`Delete "${m.filename}"?`))
-                    remove.mutate({ path: { world_id: worldId, media_id: m.id } })
-                }}
+                onMoveLater={() => moveLater(m, maps)}
+                onDelete={() => setDeleting(m)}
               />
             )}
           </figcaption>
@@ -103,8 +157,9 @@ export default function EntityMediaSection({
         {gallery.map((m) => (
           <figure key={m.id} className="space-y-1">
             {m.thumb_status === 'pending' ? (
-              <div className="flex aspect-square items-center justify-center rounded bg-ink/10 text-xs text-ink-faint">
-                Processing…
+              <div className="relative">
+                <Skeleton className="aspect-square w-full" />
+                <span className="sr-only">Processing thumbnail</span>
               </div>
             ) : (
               <a
@@ -139,10 +194,8 @@ export default function EntityMediaSection({
                     })
                   }
                   onMoveEarlier={() => moveEarlier(m, gallery)}
-                  onDelete={() => {
-                    if (window.confirm(`Delete "${m.filename}"?`))
-                      remove.mutate({ path: { world_id: worldId, media_id: m.id } })
-                  }}
+                  onMoveLater={() => moveLater(m, gallery)}
+                  onDelete={() => setDeleting(m)}
                 />
               )}
             </figcaption>
@@ -153,31 +206,23 @@ export default function EntityMediaSection({
         <div className="flex flex-wrap items-end gap-2 rounded bg-ink/5 p-3">
           <div>
             <Label htmlFor="media-role">Upload as</Label>
-            <select
+            <Select
+              size="sm"
               id="media-role"
-              className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
+              items={UPLOAD_ROLE_ITEMS}
               value={role}
-              onChange={(e) => setRole(e.target.value as UploadRole)}
-            >
-              <option value="gallery">gallery</option>
-              <option value="portrait">portrait</option>
-              <option value="map">map</option>
-            </select>
+              onValueChange={(v) => setRole(v as UploadRole)}
+            />
           </div>
-          <input
-            type="file"
-            aria-label="Upload image"
+          <FileInput
+            label="Upload image"
             accept="image/jpeg,image/png,image/webp,image/gif"
-            className="text-sm"
             disabled={upload.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (!file) return
+            onFiles={([file]) => {
               upload.mutate({
                 path: { world_id: worldId, entity_id: entityId },
                 body: { file, media_role: role },
               })
-              e.target.value = '' // allow re-selecting the same file
             }}
           />
           {upload.isPending && (
@@ -185,6 +230,21 @@ export default function EntityMediaSection({
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+        title={`Delete ${deleting?.filename ?? ''}?`}
+        description="The file and its thumbnail will be removed."
+        confirmLabel="Delete"
+        danger
+        busy={remove.isPending}
+        onConfirm={() =>
+          deleting &&
+          remove.mutate({ path: { world_id: worldId, media_id: deleting.id } })
+        }
+      />
       <ErrorText>
         {failed ? errorDetail(failed.error, 'Media operation failed') : null}
       </ErrorText>
@@ -196,41 +256,43 @@ function MediaControls({
   item,
   onRole,
   onMoveEarlier,
+  onMoveLater,
   onDelete,
 }: {
   item: MediaOut
   onRole: (role: UploadRole) => void
   onMoveEarlier: () => void
+  onMoveLater: () => void
   onDelete: () => void
 }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1">
-      <select
+      <Select
+        size="sm"
         aria-label={`role ${item.filename}`}
-        className="rounded border border-hairline bg-ground px-1 py-0.5 text-xs text-ink"
+        items={CONTROL_ROLE_ITEMS}
         value={item.media_role}
-        onChange={(e) => onRole(e.target.value as UploadRole)}
-      >
-        <option value="portrait">portrait</option>
-        <option value="map">map</option>
-        <option value="gallery">gallery</option>
-      </select>
-      <button
-        type="button"
-        aria-label={`move ${item.filename} earlier`}
-        className="text-ink-muted hover:text-ink"
+        onValueChange={(v) => onRole(v as UploadRole)}
+      />
+      <IconButton
+        size="sm"
+        label={`move ${item.filename} earlier`}
+        icon={IconArrowUp}
         onClick={onMoveEarlier}
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        aria-label={`delete ${item.filename}`}
-        className="text-ink-muted hover:text-danger"
+      />
+      <IconButton
+        size="sm"
+        label={`move ${item.filename} later`}
+        icon={IconArrowDown}
+        onClick={onMoveLater}
+      />
+      <IconButton
+        size="sm"
+        label={`delete ${item.filename}`}
+        icon={IconTrash}
+        variant="ghost-danger"
         onClick={onDelete}
-      >
-        Delete {item.filename}
-      </button>
+      />
     </span>
   )
 }
