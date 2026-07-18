@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Entity
 
 _ENGLISH = cast(literal("english"), REGCONFIG)
+# « » markers survive JSON and are rendered as <mark> by the frontend without
+# ever injecting HTML from user content.
 _HEADLINE_OPTS = "StartSel=«, StopSel=», MaxWords=30, MinWords=10, ShortWord=2"
 _WORD_RE = re.compile(r"[\w']+", re.UNICODE)
 
@@ -16,9 +18,15 @@ def _prefix_expression(q: str) -> str | None:
     """`to_tsquery` input where the final term is a prefix match.
 
     'the ash' → "the & ash:*" — Postgres drops the stopword itself. Returns
-    None when the query has no lexable words (punctuation-only input).
+    None when the query has no lexable words (punctuation-only input, or
+    input that lexes to only apostrophes). Leading/trailing apostrophes are
+    stripped from each token first — `to_tsquery` treats a leading `'` as
+    opening a quoted lexeme, so tokens like `'` or `''` are invalid tsquery
+    source and would otherwise raise a syntax error; internal apostrophes
+    (don't) are left intact.
     """
-    terms = _WORD_RE.findall(q)
+    terms = [t.strip("'") for t in _WORD_RE.findall(q)]
+    terms = [t for t in terms if t]
     if not terms:
         return None
     terms[-1] = terms[-1] + ":*"

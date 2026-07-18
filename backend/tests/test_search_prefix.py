@@ -42,3 +42,15 @@ async def test_punctuation_only_query_returns_empty(client, world) -> None:
     await _entity(client, world, "Bilbo")
     results = (await client.get(f"/api/worlds/{world['id']}/search?q=%26%26")).json()
     assert results == []
+
+
+async def test_apostrophe_only_query_returns_empty(client, world) -> None:
+    await _entity(client, world, "Bilbo")
+    results = (await client.get(f"/api/worlds/{world['id']}/search?q=%27%27")).json()
+    assert results == []
+
+
+async def test_trailing_apostrophe_still_prefix_matches(client, world) -> None:
+    await _entity(client, world, "Famille Estate")
+    results = (await client.get(f"/api/worlds/{world['id']}/search?q=famille%27")).json()
+    assert [r["name"] for r in results] == ["Famille Estate"]
