@@ -1,8 +1,10 @@
+import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
 import type { CalendarDraft, EraDraft, MonthDraft, RuleDraft } from './calendarDraft'
 import { moveItem } from './calendarDraft'
-import { Button, ErrorText } from '../../components/ui'
+import { Button, Checkbox, ErrorText, IconButton, Select } from '../../components/ui'
 
-const inputCls = 'rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink'
+const inputCls =
+  'rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
 
 /** Fully-controlled builder form: ordered era/month/weekday editors, leap
  * rule rows, intercalary toggles. The caller owns the draft state and the
@@ -65,24 +67,32 @@ export default function CalendarEditor({
             <input aria-label={`era ${i + 1} year count`} inputMode="numeric"
               placeholder="open" className={`${inputCls} w-20`} value={era.yearCount}
               onChange={(e) => setEra(i, { yearCount: e.target.value })} />
-            <label className="flex items-center gap-1 text-xs text-ink-muted">
-              <input type="checkbox" className="h-4 w-4 accent-primary"
-                aria-label={`era ${i + 1} counts backward`}
-                checked={era.countsBackward} disabled={i !== 0}
-                onChange={(e) => setEra(i, { countsBackward: e.target.checked })} />
-              counts backward
-            </label>
-            <button type="button" aria-label={`remove era ${i + 1}`}
-              className="ml-auto text-ink-muted hover:text-danger"
-              onClick={() => set({ eras: draft.eras.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
+            <Checkbox
+              aria-label={`era ${i + 1} counts backward`}
+              label="counts backward"
+              checked={era.countsBackward}
+              disabled={i !== 0}
+              onCheckedChange={(c) => setEra(i, { countsBackward: c })}
+            />
+            <IconButton
+              size="sm"
+              label={`remove era ${i + 1}`}
+              icon={IconX}
+              variant="ghost-danger"
+              className="ml-auto"
+              onClick={() => set({ eras: draft.eras.filter((_, j) => j !== i) })}
+            />
           </div>
         ))}
-        <Button type="button" onClick={() => set({
-          eras: [...draft.eras,
-            { id: null, name: '', abbreviation: '', yearCount: '', countsBackward: false }],
-        })}>
+        <Button
+          type="button"
+          size="sm"
+          icon={IconPlus}
+          onClick={() => set({
+            eras: [...draft.eras,
+              { id: null, name: '', abbreviation: '', yearCount: '', countsBackward: false }],
+          })}
+        >
           Add era
         </Button>
       </fieldset>
@@ -96,32 +106,44 @@ export default function CalendarEditor({
             <input aria-label={`month ${i + 1} days`} inputMode="numeric"
               className={`${inputCls} w-16`} value={month.dayCount}
               onChange={(e) => setMonth(i, { dayCount: e.target.value })} />
-            <label className="flex items-center gap-1 text-xs text-ink-muted">
-              <input type="checkbox" className="h-4 w-4 accent-primary"
-                aria-label={`month ${i + 1} intercalary`} checked={month.isIntercalary}
-                onChange={(e) => setMonth(i, { isIntercalary: e.target.checked })} />
-              intercalary
-            </label>
-            <button type="button" aria-label={`move month ${i + 1} up`}
-              className="text-ink-muted hover:text-ink" disabled={i === 0}
-              onClick={() => set({ months: moveItem(draft.months, i, -1) })}>
-              Up
-            </button>
-            <button type="button" aria-label={`move month ${i + 1} down`}
-              className="text-ink-muted hover:text-ink" disabled={i === draft.months.length - 1}
-              onClick={() => set({ months: moveItem(draft.months, i, 1) })}>
-              Down
-            </button>
-            <button type="button" aria-label={`remove month ${i + 1}`}
-              className="ml-auto text-ink-muted hover:text-danger"
-              onClick={() => set({ months: draft.months.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
+            <Checkbox
+              aria-label={`month ${i + 1} intercalary`}
+              label="intercalary"
+              checked={month.isIntercalary}
+              onCheckedChange={(c) => setMonth(i, { isIntercalary: c })}
+            />
+            <IconButton
+              size="sm"
+              label={`move month ${i + 1} up`}
+              icon={IconArrowUp}
+              disabled={i === 0}
+              onClick={() => set({ months: moveItem(draft.months, i, -1) })}
+            />
+            <IconButton
+              size="sm"
+              label={`move month ${i + 1} down`}
+              icon={IconArrowDown}
+              disabled={i === draft.months.length - 1}
+              onClick={() => set({ months: moveItem(draft.months, i, 1) })}
+            />
+            <IconButton
+              size="sm"
+              label={`remove month ${i + 1}`}
+              icon={IconX}
+              variant="ghost-danger"
+              className="ml-auto"
+              onClick={() => set({ months: draft.months.filter((_, j) => j !== i) })}
+            />
           </div>
         ))}
-        <Button type="button" onClick={() => set({
-          months: [...draft.months, { name: '', dayCount: '30', isIntercalary: false }],
-        })}>
+        <Button
+          type="button"
+          size="sm"
+          icon={IconPlus}
+          onClick={() => set({
+            months: [...draft.months, { name: '', dayCount: '30', isIntercalary: false }],
+          })}
+        >
           Add month
         </Button>
       </fieldset>
@@ -137,27 +159,36 @@ export default function CalendarEditor({
               onChange={(e) => set({
                 weekdays: draft.weekdays.map((w, j) => (j === i ? e.target.value : w)),
               })} />
-            <button type="button" aria-label={`remove weekday ${i + 1}`}
-              className="text-ink-muted hover:text-danger"
-              onClick={() => set({ weekdays: draft.weekdays.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
+            <IconButton
+              size="sm"
+              label={`remove weekday ${i + 1}`}
+              icon={IconX}
+              variant="ghost-danger"
+              onClick={() => set({ weekdays: draft.weekdays.filter((_, j) => j !== i) })}
+            />
           </div>
         ))}
         <div className="flex items-center gap-3">
-          <Button type="button" onClick={() => set({ weekdays: [...draft.weekdays, ''] })}>
+          <Button
+            type="button"
+            size="sm"
+            icon={IconPlus}
+            onClick={() => set({ weekdays: [...draft.weekdays, ''] })}
+          >
             Add weekday
           </Button>
           {draft.weekdays.length > 0 && (
             <label className="flex items-center gap-1 text-xs text-ink-muted">
               epoch falls on
-              <select aria-label="epoch weekday" className={inputCls}
+              <Select
+                size="sm"
+                aria-label="epoch weekday"
+                items={draft.weekdays.map((w, i) => ({
+                  value: String(i), label: w || `weekday ${i + 1}`,
+                }))}
                 value={draft.epochWeekday}
-                onChange={(e) => set({ epochWeekday: e.target.value })}>
-                {draft.weekdays.map((w, i) => (
-                  <option key={i} value={String(i)}>{w || `weekday ${i + 1}`}</option>
-                ))}
-              </select>
+                onValueChange={(v) => set({ epochWeekday: v })}
+              />
             </label>
           )}
         </div>
@@ -174,28 +205,38 @@ export default function CalendarEditor({
               className={`${inputCls} w-16`} value={rule.everyN}
               onChange={(e) => setRule(i, { everyN: e.target.value })} />
             years,
-            <select aria-label={`rule ${i + 1} month`} className={inputCls}
+            <Select
+              size="sm"
+              aria-label={`rule ${i + 1} month`}
+              items={draft.months.map((m, j) => ({
+                value: String(j), label: m.name || `month ${j + 1}`,
+              }))}
               value={rule.monthIndex}
-              onChange={(e) => setRule(i, { monthIndex: e.target.value })}>
-              {draft.months.map((m, j) => (
-                <option key={j} value={String(j)}>{m.name || `month ${j + 1}`}</option>
-              ))}
-            </select>
+              onValueChange={(v) => setRule(i, { monthIndex: v })}
+            />
             gains
             <input aria-label={`rule ${i + 1} day delta`} inputMode="numeric"
               className={`${inputCls} w-16`} value={rule.dayDelta}
               onChange={(e) => setRule(i, { dayDelta: e.target.value })} />
             day(s)
-            <button type="button" aria-label={`remove rule ${i + 1}`}
-              className="ml-auto text-ink-muted hover:text-danger"
-              onClick={() => set({ rules: draft.rules.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
+            <IconButton
+              size="sm"
+              label={`remove rule ${i + 1}`}
+              icon={IconX}
+              variant="ghost-danger"
+              className="ml-auto"
+              onClick={() => set({ rules: draft.rules.filter((_, j) => j !== i) })}
+            />
           </div>
         ))}
-        <Button type="button" onClick={() => set({
-          rules: [...draft.rules, { everyN: '4', monthIndex: '0', dayDelta: '1' }],
-        })}>
+        <Button
+          type="button"
+          size="sm"
+          icon={IconPlus}
+          onClick={() => set({
+            rules: [...draft.rules, { everyN: '4', monthIndex: '0', dayDelta: '1' }],
+          })}
+        >
           Add leap rule
         </Button>
       </fieldset>

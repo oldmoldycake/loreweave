@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import {
   activateCalendarMutation,
   createCalendarMutation,
@@ -12,7 +13,15 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { CalendarOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, SectionRule } from '../../components/ui'
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  ErrorText,
+  IconButton,
+  SectionRule,
+  useToast,
+} from '../../components/ui'
 import CalendarEditor from './CalendarEditor'
 import { useCalendars } from './useCalendars'
 import {
@@ -34,10 +43,12 @@ export default function CalendarsSection({
 }) {
   const calendars = useCalendars(worldId)
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [editing, setEditing] = useState<'new' | string | null>(null)
   const [draft, setDraft] = useState<CalendarDraft>(emptyDraft())
   const [formError, setFormError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [activating, setActivating] = useState<CalendarOut | null>(null)
+  const [deleting, setDeleting] = useState<CalendarOut | null>(null)
 
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -47,14 +58,23 @@ export default function CalendarsSection({
     setEditing(null)
     setFormError(null)
     invalidate()
+    toast.success('Calendar saved')
   }
   const create = useMutation({ ...createCalendarMutation(), onSuccess: closeEditor })
   const update = useMutation({ ...updateCalendarMutation(), onSuccess: closeEditor })
-  const remove = useMutation({ ...deleteCalendarMutation(), onSuccess: invalidate })
+  const remove = useMutation({
+    ...deleteCalendarMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Calendar deleted')
+      setDeleting(null)
+    },
+  })
   const activate = useMutation({
     ...activateCalendarMutation(),
     onSuccess: (out) => {
-      setNotice(`Calendar activated — ${out.converted_dates} dates converted.`)
+      toast.success(`Calendar activated — ${out.converted_dates} dates converted.`)
+      setActivating(null)
       invalidate()
       // activate_with_conversion rewrites every stored entity/relationship
       // date server-side, so mounted consumers of those need a refetch too.
@@ -86,7 +106,6 @@ export default function CalendarsSection({
   }
 
   const openEditor = (cal: CalendarOut | null) => {
-    setNotice(null)
     setFormError(null)
     setEditing(cal ? cal.id : 'new')
     setDraft(cal ? draftFromCalendar(cal) : emptyDraft())
@@ -119,39 +138,32 @@ export default function CalendarsSection({
                 {cal.leap_rules.length > 0 && ` · ${cal.leap_rules.length} leap rules`}
               </span>
               {isOwner && (
-                <span className="ml-auto flex gap-2">
-                  <button type="button" aria-label={`edit ${cal.name}`}
-                    className="text-primary hover:underline"
-                    onClick={() => openEditor(cal)}>
-                    Edit
-                  </button>
+                <span className="ml-auto flex items-center gap-2">
+                  <IconButton
+                    size="sm"
+                    label={`edit ${cal.name}`}
+                    icon={IconPencil}
+                    onClick={() => openEditor(cal)}
+                  />
                   {!cal.is_active && (
                     <>
-                      <button type="button" aria-label={`activate ${cal.name}`}
-                        className="text-primary hover:underline"
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`activate ${cal.name}`}
                         disabled={activate.isPending}
-                        onClick={() => {
-                          if (window.confirm(
-                            `Activate "${cal.name}"? Every stored date will be ` +
-                            'converted through the shared day-axis.',
-                          ))
-                            activate.mutate({
-                              path: { world_id: worldId, calendar_id: cal.id },
-                            })
-                        }}>
+                        onClick={() => setActivating(cal)}
+                      >
                         Activate
-                      </button>
-                      <button type="button" aria-label={`delete ${cal.name}`}
-                        className="text-ink-muted hover:text-danger"
+                      </Button>
+                      <IconButton
+                        size="sm"
+                        label={`delete ${cal.name}`}
+                        icon={IconTrash}
+                        variant="ghost-danger"
                         disabled={remove.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Delete calendar "${cal.name}"?`))
-                            remove.mutate({
-                              path: { world_id: worldId, calendar_id: cal.id },
-                            })
-                        }}>
-                        Delete
-                      </button>
+                        onClick={() => setDeleting(cal)}
+                      />
                     </>
                   )}
                 </span>
@@ -159,24 +171,27 @@ export default function CalendarsSection({
             </li>
           ))}
         </ul>
-        {notice && <p className="mt-2 text-xs text-ink-muted">{notice}</p>}
         <ErrorText>
           {mutationError ? errorDetail(mutationError, 'Calendar change failed') : null}
         </ErrorText>
         {isOwner && editing === null && (
           <div className="mt-3">
-            <Button type="button" onClick={() => openEditor(null)}>New calendar</Button>
+            <Button type="button" icon={IconPlus} onClick={() => openEditor(null)}>
+              New calendar
+            </Button>
           </div>
         )}
         {isOwner && editing !== null && (
-          <CalendarEditor
-            draft={draft}
-            onChange={setDraft}
-            onSubmit={submit}
-            submitLabel="Save calendar"
-            error={formError}
-            pending={pending}
-          />
+          <div className="pop-in">
+            <CalendarEditor
+              draft={draft}
+              onChange={setDraft}
+              onSubmit={submit}
+              submitLabel="Save calendar"
+              error={formError}
+              pending={pending}
+            />
+          </div>
         )}
       </Card>
       <p className="text-xs text-ink-faint">
@@ -184,6 +199,35 @@ export default function CalendarsSection({
         read-only conversions until you activate one, which converts every
         stored date in one step (blocked with a count if any date will not fit).
       </p>
+      <ConfirmDialog
+        open={activating !== null}
+        onOpenChange={(open) => {
+          if (!open) setActivating(null)
+        }}
+        title={`Activate ${activating?.name ?? ''}?`}
+        description="Every stored date will be converted through the shared day-axis."
+        confirmLabel="Activate"
+        busy={activate.isPending}
+        onConfirm={() =>
+          activating &&
+          activate.mutate({ path: { world_id: worldId, calendar_id: activating.id } })
+        }
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+        title={`Delete calendar ${deleting?.name ?? ''}?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        danger
+        busy={remove.isPending}
+        onConfirm={() =>
+          deleting &&
+          remove.mutate({ path: { world_id: worldId, calendar_id: deleting.id } })
+        }
+      />
     </section>
   )
 }
