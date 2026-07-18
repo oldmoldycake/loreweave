@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { IconX } from '@tabler/icons-react'
 import {
   getEntityQueryKey,
   listTagsQueryKey,
@@ -7,7 +8,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { TagOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText } from '../../components/ui'
+import { Chip, ErrorText } from '../../components/ui'
 
 export default function TagPicker({
   worldId,
@@ -42,21 +43,18 @@ export default function TagPicker({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         {currentTags.map((t) => (
-          <span
-            key={t.id}
-            className="flex items-center gap-1 rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted"
-          >
+          <Chip key={t.id} className="gap-1">
             #{t.name}
             <button
               type="button"
               aria-label={`remove ${t.name}`}
-              className="text-ink-muted hover:text-ink"
+              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
               disabled={setTags.isPending}
               onClick={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
             >
-              ×
+              <IconX size={12} aria-hidden />
             </button>
-          </span>
+          </Chip>
         ))}
         <input
           className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs focus:border-primary focus:outline-none"

@@ -11,7 +11,17 @@ import {
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import {
+  Button,
+  Card,
+  ErrorText,
+  Input,
+  Label,
+  Select,
+  SkeletonDetail,
+  Textarea,
+  useToast,
+} from '../../components/ui'
 import CustomFieldInputs from '../fields/CustomFieldInputs'
 import MarkdownEditor from '../editor/MarkdownEditor'
 import {
@@ -38,6 +48,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const toast = useToast()
   const { calendar } = useActiveCalendar(worldId)
 
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
@@ -97,8 +108,20 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
     })
     navigate(`/worlds/${worldId}/entities/${id}`)
   }
-  const create = useMutation({ ...createEntityMutation(), onSuccess: (e) => afterSave(e.id) })
-  const update = useMutation({ ...updateEntityMutation(), onSuccess: (e) => afterSave(e.id) })
+  const create = useMutation({
+    ...createEntityMutation(),
+    onSuccess: (e) => {
+      toast.success('Entity created')
+      return afterSave(e.id)
+    },
+  })
+  const update = useMutation({
+    ...updateEntityMutation(),
+    onSuccess: (e) => {
+      toast.success('Entity saved')
+      return afterSave(e.id)
+    },
+  })
   const active = mode === 'create' ? create : update
 
   const searchNames = useCallback(
@@ -114,7 +137,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   )
 
   if (mode === 'edit' && existing.isPending) {
-    return <p className="px-4 py-10 text-center text-sm text-ink-faint">Loading…</p>
+    return <SkeletonDetail />
   }
 
   return (
@@ -167,19 +190,13 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           )}
           <div>
             <Label htmlFor="type">Type</Label>
-            <select
+            <Select
               id="type"
-              className="w-full rounded border border-hairline bg-ground px-3 py-2 text-sm text-ink"
-              value={typeId}
-              onChange={(e) => setTypeId(e.target.value)}
-              required
-            >
-              {(types.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              items={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+              value={typeId || null}
+              onValueChange={setTypeId}
+              placeholder="Choose a type"
+            />
           </div>
           <div>
             <Label htmlFor="name">Name</Label>
@@ -220,10 +237,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           </div>
           <div>
             <Label htmlFor="dev_notes">Dev notes (private, non-canon)</Label>
-            <textarea
+            <Textarea
               id="dev_notes"
               rows={4}
-              className="w-full rounded border border-note/50 bg-note-wash px-3 py-2 text-sm text-ink"
+              tone="note"
               value={devNotes}
               onChange={(e) => setDevNotes(e.target.value)}
             />

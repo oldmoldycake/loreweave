@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { IconX } from '@tabler/icons-react'
 import {
   getEntityOptions,
   searchWorldOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
-import { Input, Label } from '../../components/ui'
+import { Checkbox, Chip, Input, Label, Select, Textarea } from '../../components/ui'
 import type { FieldDraft, FieldValue } from './fieldValues'
 
 export default function CustomFieldInputs({
@@ -69,10 +70,10 @@ function FieldInput({
       return (
         <div>
           <Label htmlFor={inputId}>{label}</Label>
-          <textarea
+          <Textarea
             id={inputId}
             rows={4}
-            className="w-full rounded border border-hairline bg-ground px-3 py-2 font-mono text-sm text-ink"
+            className="font-mono"
             value={typeof value === 'string' ? value : ''}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -85,6 +86,7 @@ function FieldInput({
           <Input
             id={inputId}
             type="number"
+            error={typeof value === 'string' && value.trim() !== ''}
             value={
               typeof value === 'number'
                 ? String(value)
@@ -114,16 +116,11 @@ function FieldInput({
       )
     case 'boolean':
       return (
-        <label className="flex items-center gap-2 text-sm font-medium text-ink-muted">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            aria-label={label}
-            checked={value === true}
-            onChange={(e) => onChange(e.target.checked)}
-          />
-          {label}
-        </label>
+        <Checkbox
+          label={label}
+          checked={value === true}
+          onCheckedChange={(c) => onChange(c)}
+        />
       )
     case 'date':
       return (
@@ -141,19 +138,12 @@ function FieldInput({
       return (
         <div>
           <Label htmlFor={inputId}>{label}</Label>
-          <select
+          <Select
             id={inputId}
-            className="w-full rounded border border-hairline bg-ground px-3 py-2 text-sm text-ink"
+            items={[{ value: '', label: '—' }, ...options.map((o) => ({ value: o, label: o }))]}
             value={typeof value === 'string' ? value : ''}
-            onChange={(e) => onChange(e.target.value)}
-          >
-            <option value="">—</option>
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
+            onValueChange={onChange}
+          />
         </div>
       )
     case 'multi_select': {
@@ -165,22 +155,14 @@ function FieldInput({
           </legend>
           <div className="flex flex-wrap gap-3">
             {options.map((o) => (
-              <label key={o} className="flex items-center gap-1 text-sm text-ink-muted">
-                <input
-                  type="checkbox"
-                  className="accent-primary"
-                  aria-label={o}
-                  checked={picked.includes(o)}
-                  onChange={(e) =>
-                    onChange(
-                      e.target.checked
-                        ? [...picked, o]
-                        : picked.filter((p) => p !== o),
-                    )
-                  }
-                />
-                {o}
-              </label>
+              <Checkbox
+                key={o}
+                label={o}
+                checked={picked.includes(o)}
+                onCheckedChange={(c) =>
+                  onChange(c ? [...picked, o] : picked.filter((p) => p !== o))
+                }
+              />
             ))}
           </div>
         </fieldset>
@@ -231,10 +213,10 @@ function ReferencePicker({
         <button
           type="button"
           aria-label="clear reference"
-          className="text-primary/60 hover:text-primary"
+          className="rounded text-primary/60 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
           onClick={() => onChange('')}
         >
-          ×
+          <IconX size={12} aria-hidden />
         </button>
       </span>
     )
@@ -250,17 +232,15 @@ function ReferencePicker({
       {(results.data ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1">
           {(results.data ?? []).map((r) => (
-            <button
+            <Chip
               key={r.id}
-              type="button"
-              className="rounded-full border border-hairline px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 onChange(r.id)
                 setSearch('')
               }}
             >
               {r.name}
-            </button>
+            </Chip>
           ))}
         </div>
       )}

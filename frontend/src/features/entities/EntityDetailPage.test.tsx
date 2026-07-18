@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -83,25 +83,27 @@ describe('EntityDetailPage', () => {
     ).toBe(true)
   })
 
-  it('disables Delete while pending and surfaces a delete failure', async () => {
+  it('deletes through the confirm dialog', async () => {
     let failDelete!: () => void
     const held = new Promise<Response>((resolve) => {
       // resolves as a 500 whose body has no `detail` → the fallback copy renders
       failDelete = () => resolve(jsonResponse({ message: 'boom' }, 500))
     })
     vi.stubGlobal('fetch', stubApi({ deleteEntity: () => held }))
-    vi.stubGlobal('confirm', vi.fn(() => true))
     renderPage()
     await screen.findByRole('heading', { name: 'Frodo' })
-    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog', { name: /Delete .+\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
-    // in flight: the button reads "Deleting…" and is disabled
+    // in flight: the dialog's confirm button is disabled (the trigger button
+    // behind it is inert while the modal is open, so assert on the dialog)
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /deleting/i })).toBeDisabled(),
+      expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled(),
     )
 
     failDelete()
     expect(await screen.findByText('Could not delete this entity')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^delete$/i })).not.toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).not.toBeDisabled()
   })
 })
