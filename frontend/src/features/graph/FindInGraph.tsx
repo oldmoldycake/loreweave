@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card } from '../../components/ui'
+import { Card, Input } from '../../components/ui'
 import { IconSearch } from '@tabler/icons-react'
 import type { RenderNode } from './graphData'
 
@@ -54,7 +54,7 @@ export function FindInGraph({ nodes, onPick }: { nodes: RenderNode[]; onPick: (i
       <div className="relative w-64">
         <div className="relative">
           <IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
-          <input
+          <Input
             ref={inputRef}
             type="text"
             placeholder="Type to find..."
@@ -62,13 +62,13 @@ export function FindInGraph({ nodes, onPick }: { nodes: RenderNode[]; onPick: (i
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             aria-label="Find in graph"
-            className="w-full rounded border bg-ground px-3 py-2 pl-10 text-sm text-ink placeholder:text-ink-faint focus:ring-1 focus:outline-none border-hairline focus:border-primary focus:ring-primary"
+            className="pl-10"
           />
         </div>
 
         {query && (
           <div className="absolute top-full left-0 right-0 mt-2 pop-in">
-            <Card className="max-w-sm p-3">
+            <Card padding="sm" className="max-w-sm">
               {matches.length > 0 ? (
                 <div className="space-y-1">
                   {matches.map((node) => (
@@ -79,7 +79,7 @@ export function FindInGraph({ nodes, onPick }: { nodes: RenderNode[]; onPick: (i
                       aria-label={node.name}
                     >
                       <span className="font-medium">{node.name}</span>
-                      <span className="text-ink-muted text-xs">{node.entityTypeId.charAt(0).toUpperCase()}</span>
+                      <span aria-hidden className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: node.color }} />
                     </button>
                   ))}
                 </div>
