@@ -111,7 +111,7 @@ describe('TimelinePage', () => {
     renderPage()
     await screen.findByText('The Sundering')
     expect(screen.queryByText('married to')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByLabelText('dated relationships'))
+    await userEvent.click(screen.getByRole('checkbox', { name: /dated relationships/i }))
     expect(await screen.findByText('married to')).toBeInTheDocument()
     const urls = fetchMock.mock.calls.map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
     expect(urls.some((u) => u.includes('relationships=true'))).toBe(true)

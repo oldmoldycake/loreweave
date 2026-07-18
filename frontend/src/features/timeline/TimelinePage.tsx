@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
+import { IconCalendarTime } from '@tabler/icons-react'
 import {
   getTimelineOptions,
   listEntityTypesOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Badge, ErrorText, SectionRule } from '../../components/ui'
+import { Badge, Checkbox, ErrorText, SegmentedControl, SectionRule, SkeletonRows } from '../../components/ui'
 import type { CalendarDef } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
 import { fmtRange } from '../dates/dates'
@@ -48,41 +49,32 @@ export default function TimelinePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-semibold text-ink">Timeline</h1>
         <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="zoom" className="flex overflow-hidden rounded border border-hairline">
-            {ZOOMS.map((z) => (
-              <button
-                key={z}
-                type="button"
-                onClick={() => setZoom(z)}
-                className={`px-3 py-1 font-display text-sm transition-colors ${
-                  zoom === z ? 'bg-primary/10 text-primary' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                {z}
-              </button>
-            ))}
-          </div>
-          <label className="flex items-center gap-1.5 text-sm text-ink-muted">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-primary"
-              checked={showRels}
-              onChange={(e) => setShowRels(e.target.checked)}
-            />
-            dated relationships
-          </label>
+          <SegmentedControl
+            aria-label="zoom"
+            options={ZOOMS.map((z) => ({ value: z, label: z }))}
+            value={zoom}
+            onValueChange={(v) => setZoom(v as Zoom)}
+          />
+          <Checkbox
+            label="dated relationships"
+            checked={showRels}
+            onCheckedChange={setShowRels}
+          />
         </div>
       </div>
 
-      {(timeline.isPending || !calendar) && <p className="text-sm text-ink-faint">Loading…</p>}
+      {(timeline.isPending || !calendar) && <SkeletonRows count={4} />}
       {timeline.isError && (
         <ErrorText>{errorDetail(timeline.error, 'Could not load the timeline')}</ErrorText>
       )}
       {timeline.isSuccess && calendar && items.length === 0 && (
-        <p className="text-sm text-ink-muted">
-          No dated entries yet — give events (or any entity) a start year and they will
-          appear here in order.
-        </p>
+        <div className="space-y-2 text-center text-ink-muted">
+          <IconCalendarTime className="mx-auto h-12 w-12" aria-hidden />
+          <p className="text-sm">
+            No dated entries yet — give events (or any entity) a start year and they will
+            appear here in order.
+          </p>
+        </div>
       )}
 
       {groups.map((group) => (
