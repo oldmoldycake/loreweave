@@ -767,6 +767,22 @@ export type GraphNode = {
      * Has More
      */
     has_more: boolean;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Degree
+     */
+    degree: number;
+    /**
+     * Portrait Media Id
+     */
+    portrait_media_id: string | null;
+    /**
+     * Portrait Thumb Ready
+     */
+    portrait_thumb_ready: boolean;
 };
 
 /**
@@ -777,6 +793,24 @@ export type GraphOut = {
      * Root
      */
     root: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+    /**
+     * Nodes
+     */
+    nodes: Array<GraphNode>;
+    /**
+     * Edges
+     */
+    edges: Array<GraphEdge>;
+};
+
+/**
+ * GraphOverviewOut
+ */
+export type GraphOverviewOut = {
     /**
      * Truncated
      */
@@ -3143,6 +3177,41 @@ export type GetGraphResponses = {
 };
 
 export type GetGraphResponse = GetGraphResponses[keyof GetGraphResponses];
+
+export type GetGraphOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/worlds/{world_id}/graph/overview';
+};
+
+export type GetGraphOverviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetGraphOverviewError = GetGraphOverviewErrors[keyof GetGraphOverviewErrors];
+
+export type GetGraphOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: GraphOverviewOut;
+};
+
+export type GetGraphOverviewResponse = GetGraphOverviewResponses[keyof GetGraphOverviewResponses];
 
 export type GetTimelineData = {
     body?: never;
