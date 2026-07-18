@@ -37,4 +37,9 @@ describe('GraphInspector', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Focus here' }))
     expect(onFocusHere).toHaveBeenCalledWith('a')
   })
+
+  it('shows singular tie label when degree is 1', () => {
+    draw({ degree: 1 })
+    expect(screen.getByText('1 tie')).toBeInTheDocument()
+  })
 })

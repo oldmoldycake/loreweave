@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { GraphFilters } from './GraphFilters'
 
@@ -30,5 +30,29 @@ describe('GraphFilters', () => {
     expect(screen.getByText('2')).toBeInTheDocument() // rel filter + hidden types
     await userEvent.click(screen.getByRole('button', { name: /Filters/ }))
     expect(screen.queryByText('Depth')).not.toBeInTheDocument()
+  })
+
+  it('closes popover on outside pointerdown and stays open on inside click', async () => {
+    render(
+      <GraphFilters mode="root" depth={1} setDepth={vi.fn()}
+        relTypes={[REL('ally-of', 'ally of')]} activeKeys={null} toggleRelType={vi.fn()}
+        entityTypes={[ETYPE('t1', 'Character')]} hiddenEntityTypes={new Set()} toggleEntityType={vi.fn()} />,
+    )
+    // Open popover
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.getByText('Entity types')).toBeInTheDocument()
+
+    // Click outside (document.body) should close
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByText('Entity types')).not.toBeInTheDocument()
+
+    // Reopen
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.getByText('Entity types')).toBeInTheDocument()
+
+    // Click inside popover (on the checkbox) should NOT close
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.pointerDown(checkboxes[1]) // Entity type checkbox
+    expect(screen.getByText('Entity types')).toBeInTheDocument()
   })
 })
