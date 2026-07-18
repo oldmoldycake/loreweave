@@ -7,7 +7,7 @@ this module."""
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class PublicTypeOut(BaseModel):
@@ -127,6 +127,108 @@ class PublicSearchResult(BaseModel):
     entity_type_id: uuid.UUID
     rank: float
     snippet: str
+
+
+class PublicGraphNode(BaseModel):
+    """Byte-shape copy of the private `GraphNode` (app/schemas/graph.py) —
+    the frontend graph canvas consumes both without knowing which it got."""
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    entity_type_id: uuid.UUID
+    has_more: bool
+    summary: str
+    degree: int
+    portrait_media_id: uuid.UUID | None
+    portrait_thumb_ready: bool
+
+
+class PublicGraphEdge(BaseModel):
+    """Byte-shape copy of the private `GraphEdge`."""
+
+    id: uuid.UUID
+    source: uuid.UUID
+    target: uuid.UUID
+    type_key: str
+    label: str  # forward label; reads correctly along source→target
+    is_directional: bool
+
+
+class PublicGraphOut(BaseModel):
+    """Byte-shape copy of the private `GraphOut`."""
+
+    root: uuid.UUID
+    truncated: bool
+    nodes: list[PublicGraphNode]
+    edges: list[PublicGraphEdge]
+
+
+class PublicGraphOverviewOut(BaseModel):
+    """Byte-shape copy of the private `GraphOverviewOut`."""
+
+    truncated: bool
+    nodes: list[PublicGraphNode]
+    edges: list[PublicGraphEdge]
+
+
+class PublicTimelineEntityRef(BaseModel):
+    """Byte-shape copy of the private `EntityRef` (app/schemas/relationship.py),
+    used only for the source/target of a public timeline relationship item."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    entity_type_id: uuid.UUID
+
+
+class PublicTimelineEntityItem(BaseModel):
+    """Byte-shape copy of the private `TimelineEntityItem`."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    entity_type_id: uuid.UUID
+    summary: str
+    start_era_id: uuid.UUID | None
+    start_year: int | None
+    start_month: int | None
+    start_day: int | None
+    end_era_id: uuid.UUID | None
+    end_year: int | None
+    end_month: int | None
+    end_day: int | None
+
+
+class PublicTimelineRelationshipItem(BaseModel):
+    """Byte-shape copy of the private `TimelineRelationshipItem`."""
+
+    id: uuid.UUID
+    type_key: str
+    label: str  # forward label; reads correctly along source→target
+    source: PublicTimelineEntityRef
+    target: PublicTimelineEntityRef
+    note: str
+    start_era_id: uuid.UUID | None
+    start_year: int | None
+    start_month: int | None
+    start_day: int | None
+    end_era_id: uuid.UUID | None
+    end_year: int | None
+    end_month: int | None
+    end_day: int | None
+
+
+class PublicTimelineOut(BaseModel):
+    """Byte-shape copy of the private `TimelineOut`."""
+
+    entities: list[PublicTimelineEntityItem]
+    relationships: list[PublicTimelineRelationshipItem]
+    truncated: bool
 
 
 class PublicEntityOut(BaseModel):

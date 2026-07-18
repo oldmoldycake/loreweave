@@ -1,4 +1,13 @@
+import io
+
 import httpx
+from PIL import Image
+
+
+def _png(size=(64, 64), color=(200, 30, 30)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, name: str, **extra) -> dict:
@@ -144,3 +153,58 @@ async def test_public_world_tags_exclude_hidden_only(client, world, anon) -> Non
     body = (await anon.get(f"/api/public/{world['slug']}")).json()
     assert "shared-tag" in body["tags"]
     assert "secret-only-tag" not in body["tags"]
+
+
+async def _relate(client: httpx.AsyncClient, world: dict, src_id: str, dst_id: str) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in types if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": rtype_id,
+            "source_entity_id": src_id,
+            "target_entity_id": dst_id,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+
+async def test_public_graph_drops_edges_touching_hidden(client, world, anon) -> None:
+    await _publish(client, world)
+    a = await _entity(client, world, "Alpha")
+    b = await _entity(client, world, "Beta")
+    h = await _entity(client, world, "Hidden Hub")
+    await _relate(client, world, a["id"], b["id"])
+    await _relate(client, world, a["id"], h["id"])
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{h['id']}",
+        json={"hidden_from_public": True},
+    )
+    g = (await anon.get(f"/api/public/{world['slug']}/graph/overview")).json()
+    names = {n["name"] for n in g["nodes"]}
+    assert "Hidden Hub" not in names and {"Alpha", "Beta"} <= names
+    assert len(g["edges"]) == 1
+
+
+async def test_public_timeline_and_media_gate(client, world, anon, active_eras) -> None:
+    await _publish(client, world)
+    ce = (await active_eras(world["id"]))["CE"]
+    await _entity(client, world, "Dated One", start_era_id=ce, start_year=100)
+    tl = (await anon.get(f"/api/public/{world['slug']}/timeline")).json()
+    assert any(item["name"] == "Dated One" for item in tl["entities"])
+    # media on a hidden entity is unreachable
+    h = await _entity(client, world, "Hidden Painter")
+    files = {"file": ("p.png", _png(), "image/png")}
+    up = await client.post(
+        f"/api/worlds/{world['id']}/entities/{h['id']}/media",
+        files=files,
+        data={"media_role": "gallery"},
+    )
+    assert up.status_code == 201, up.text
+    media_id = up.json()["id"]
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{h['id']}",
+        json={"hidden_from_public": True},
+    )
+    resp = await anon.get(f"/api/public/{world['slug']}/media/{media_id}/file")
+    assert resp.status_code == 404
