@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import { IconCopy, IconDeviceFloppy, IconListDetails, IconTrash } from '@tabler/icons-react'
 import {
   createEntityTypeMutation,
   deleteEntityTypeMutation,
@@ -11,7 +12,18 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { EntityTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import {
+  Button,
+  Card,
+  ColorSwatchPicker,
+  ConfirmDialog,
+  ErrorText,
+  Input,
+  Label,
+  SkeletonRows,
+  nextDefaultColor,
+  useToast,
+} from '../../components/ui'
 import { useWorldRole } from '../worlds/useWorldRole'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
 import RelationshipTypesSection from './RelationshipTypesSection'
@@ -23,18 +35,11 @@ export default function TypeManagerPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-semibold text-ink">Types & fields</h1>
-        <Link
-          to={`/worlds/${worldId}/entities`}
-          className="text-sm text-primary hover:underline"
-        >
-          Back to entities
-        </Link>
-      </div>
+      <h1 className="font-display text-2xl font-semibold text-ink">Types & fields</h1>
       {types.isError && (
         <ErrorText>{errorDetail(types.error, 'Could not load entity types')}</ErrorText>
       )}
+      {types.isPending && <SkeletonRows count={3} />}
       {canEdit ? (
         <>
           <section className="space-y-3" aria-label="entity types">
@@ -42,7 +47,10 @@ export default function TypeManagerPage() {
               <TypeRow key={t.id} worldId={worldId!} type={t} />
             ))}
           </section>
-          <NewTypeForm worldId={worldId!} />
+          <NewTypeForm
+            worldId={worldId!}
+            existingColors={(types.data ?? []).map((t) => t.color)}
+          />
           <RelationshipTypesSection worldId={worldId!} />
         </>
       ) : (
@@ -62,18 +70,38 @@ export default function TypeManagerPage() {
 
 function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [name, setName] = useState(type.name)
   const [icon, setIcon] = useState(type.icon)
   const [color, setColor] = useState(type.color)
   const [showFields, setShowFields] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const invalidate = () =>
     queryClient.invalidateQueries({
       queryKey: listEntityTypesQueryKey({ path: { world_id: worldId } }),
     })
-  const update = useMutation({ ...updateEntityTypeMutation(), onSuccess: invalidate })
-  const duplicate = useMutation({ ...duplicateEntityTypeMutation(), onSuccess: invalidate })
-  const remove = useMutation({ ...deleteEntityTypeMutation(), onSuccess: invalidate })
+  const update = useMutation({
+    ...updateEntityTypeMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Type saved')
+    },
+  })
+  const duplicate = useMutation({
+    ...duplicateEntityTypeMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Type duplicated')
+    },
+  })
+  const remove = useMutation({
+    ...deleteEntityTypeMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Type deleted')
+    },
+  })
   const failed = [update, duplicate, remove].find((m) => m.isError)
   const dirty = name !== type.name || icon !== type.icon || color !== type.color
 
@@ -106,16 +134,12 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
         </div>
         <div>
           <Label htmlFor={`type-color-${type.id}`}>Color</Label>
-          <input
-            id={`type-color-${type.id}`}
-            type="color"
-            className="h-9 w-14 cursor-pointer rounded border border-hairline"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-          />
+          <ColorSwatchPicker id={`type-color-${type.id}`} value={color} onChange={setColor} />
         </div>
         {dirty && (
           <Button
+            icon={IconDeviceFloppy}
+            aria-label={`Save type ${name}`}
             disabled={update.isPending || !name.trim() || !icon.trim()}
             onClick={() =>
               update.mutate({
@@ -124,48 +148,82 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
               })
             }
           >
-            Save type {name}
+            Save
           </Button>
         )}
-        <Button variant="ghost" onClick={() => setShowFields((s) => !s)}>
-          {showFields ? `Hide fields ${type.name}` : `Fields ${type.name}`}
+        <Button
+          variant="ghost"
+          icon={IconListDetails}
+          aria-label={showFields ? `Hide fields ${type.name}` : `Fields ${type.name}`}
+          onClick={() => setShowFields((s) => !s)}
+        >
+          {showFields ? 'Hide fields' : 'Fields'}
         </Button>
         <Button
           variant="ghost"
+          icon={IconCopy}
+          aria-label={`Duplicate ${type.name}`}
           disabled={duplicate.isPending}
           onClick={() =>
             duplicate.mutate({ path: { world_id: worldId, type_id: type.id } })
           }
         >
-          Duplicate {type.name}
+          Duplicate
         </Button>
         {!type.is_builtin && (
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Delete type "${type.name}"?`))
+          <>
+            <Button
+              variant="danger"
+              icon={IconTrash}
+              aria-label={`Delete type ${type.name}`}
+              disabled={remove.isPending}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Delete
+            </Button>
+            <ConfirmDialog
+              open={confirmingDelete}
+              onOpenChange={setConfirmingDelete}
+              title={`Delete type ${type.name}?`}
+              description="This cannot be undone."
+              confirmLabel="Delete"
+              danger
+              busy={remove.isPending}
+              onConfirm={() =>
                 remove.mutate({ path: { world_id: worldId, type_id: type.id } })
-            }}
-          >
-            Delete type {type.name}
-          </Button>
+              }
+            />
+          </>
         )}
       </div>
       <ErrorText>{failed ? errorDetail(failed.error, 'Type update failed') : null}</ErrorText>
-      {showFields && <FieldDefinitionsEditor worldId={worldId} typeId={type.id} />}
+      {showFields && (
+        <div className="pop-in">
+          <FieldDefinitionsEditor worldId={worldId} typeId={type.id} />
+        </div>
+      )}
     </Card>
   )
 }
 
-function NewTypeForm({ worldId }: { worldId: string }) {
+function NewTypeForm({
+  worldId,
+  existingColors,
+}: {
+  worldId: string
+  existingColors: string[]
+}) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [name, setName] = useState('')
-  const [color, setColor] = useState('#6366f1')
+  const [color, setColor] = useState('')
+  const effectiveColor = color || nextDefaultColor(existingColors)
   const create = useMutation({
     ...createEntityTypeMutation(),
     onSuccess: async () => {
       setName('')
+      setColor('')
+      toast.success('Type created')
       await queryClient.invalidateQueries({
         queryKey: listEntityTypesQueryKey({ path: { world_id: worldId } }),
       })
@@ -180,7 +238,7 @@ function NewTypeForm({ worldId }: { worldId: string }) {
           if (name.trim())
             create.mutate({
               path: { world_id: worldId },
-              body: { name: name.trim(), color },
+              body: { name: name.trim(), color: effectiveColor },
             })
         }}
       >
@@ -196,13 +254,7 @@ function NewTypeForm({ worldId }: { worldId: string }) {
         </div>
         <div>
           <Label htmlFor="new-type-color">Color</Label>
-          <input
-            id="new-type-color"
-            type="color"
-            className="h-9 w-14 cursor-pointer rounded border border-hairline"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-          />
+          <ColorSwatchPicker id="new-type-color" value={effectiveColor} onChange={setColor} />
         </div>
         <Button type="submit" disabled={create.isPending || !name.trim()}>
           Create type

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconDeviceFloppy, IconTrash } from '@tabler/icons-react'
 import {
   createFieldDefinitionMutation,
   deleteFieldDefinitionMutation,
@@ -10,7 +11,18 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText, Input, Label } from '../../components/ui'
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  ErrorText,
+  IconButton,
+  Input,
+  Label,
+  Select,
+  SkeletonRows,
+  useToast,
+} from '../../components/ui'
 import { buildConfig, FIELD_TYPES, type FieldTypeName } from './fieldConfig'
 
 export default function FieldDefinitionsEditor({
@@ -21,6 +33,8 @@ export default function FieldDefinitionsEditor({
   typeId: string
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
+  const [deleting, setDeleting] = useState<FieldDefinitionOut | null>(null)
   const fields = useQuery(
     listFieldDefinitionsOptions({ path: { world_id: worldId, type_id: typeId } }),
   )
@@ -30,14 +44,21 @@ export default function FieldDefinitionsEditor({
         path: { world_id: worldId, type_id: typeId },
       }),
     })
-  const remove = useMutation({ ...deleteFieldDefinitionMutation(), onSuccess: invalidate })
+  const remove = useMutation({
+    ...deleteFieldDefinitionMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Field deleted')
+      setDeleting(null)
+    },
+  })
 
   return (
     <div className="mt-4 space-y-3 border-t border-hairline pt-3">
       {fields.isError && (
         <ErrorText>{errorDetail(fields.error, 'Could not load fields')}</ErrorText>
       )}
-      {fields.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+      {fields.isPending && <SkeletonRows count={2} />}
       {fields.isSuccess && fields.data.length === 0 && (
         <p className="text-sm text-ink-muted">No custom fields yet.</p>
       )}
@@ -49,14 +70,27 @@ export default function FieldDefinitionsEditor({
             typeId={typeId}
             field={f}
             onChanged={invalidate}
-            onDelete={() =>
-              remove.mutate({
-                path: { world_id: worldId, type_id: typeId, field_id: f.id },
-              })
-            }
+            onDelete={() => setDeleting(f)}
           />
         ))}
       </ul>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+        title={`Delete field ${deleting?.label ?? ''}?`}
+        description="Stored values for this field will no longer be shown."
+        confirmLabel="Delete"
+        danger
+        busy={remove.isPending}
+        onConfirm={() =>
+          deleting &&
+          remove.mutate({
+            path: { world_id: worldId, type_id: typeId, field_id: deleting.id },
+          })
+        }
+      />
       <ErrorText>
         {remove.isError ? errorDetail(remove.error, 'Could not delete field') : null}
       </ErrorText>
@@ -78,35 +112,41 @@ function FieldRow({
   onChanged: () => void
   onDelete: () => void
 }) {
+  const toast = useToast()
   const [label, setLabel] = useState(field.label)
   const [required, setRequired] = useState(field.required)
-  const update = useMutation({ ...updateFieldDefinitionMutation(), onSuccess: onChanged })
+  const update = useMutation({
+    ...updateFieldDefinitionMutation(),
+    onSuccess: () => {
+      onChanged()
+      toast.success('Field saved')
+    },
+  })
   const dirty = label !== field.label || required !== field.required
 
   return (
     <li className="flex flex-wrap items-center gap-2 rounded border border-hairline px-2 py-1">
-      <input
-        aria-label={`label ${field.label}`}
-        className="rounded border border-hairline px-2 py-1 text-sm"
-        maxLength={100}
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-      />
+      <div className="w-40">
+        <Input
+          aria-label={`label ${field.label}`}
+          maxLength={100}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+      </div>
       <span className="text-xs text-ink-faint">
         {field.field_type} · {field.key}
       </span>
-      <label className="flex items-center gap-1 text-xs text-ink-faint">
-        <input
-          type="checkbox"
-          aria-label={`required ${field.label}`}
-          className="accent-primary"
-          checked={required}
-          onChange={(e) => setRequired(e.target.checked)}
-        />
-        required
-      </label>
+      <Checkbox
+        aria-label={`required ${field.label}`}
+        label="required"
+        checked={required}
+        onCheckedChange={setRequired}
+      />
       {dirty && (
         <Button
+          icon={IconDeviceFloppy}
+          aria-label={`Save ${field.label}`}
           disabled={update.isPending || !label.trim()}
           onClick={() =>
             update.mutate({
@@ -115,17 +155,17 @@ function FieldRow({
             })
           }
         >
-          Save {field.label}
+          Save
         </Button>
       )}
-      <button
-        type="button"
-        aria-label={`delete ${field.label}`}
-        className="ml-auto text-ink-muted hover:text-danger"
+      <IconButton
+        size="sm"
+        label={`delete ${field.label}`}
+        icon={IconTrash}
+        variant="ghost-danger"
+        className="ml-auto"
         onClick={onDelete}
-      >
-        Delete {field.label}
-      </button>
+      />
       <ErrorText>
         {update.isError ? errorDetail(update.error, 'Could not update field') : null}
       </ErrorText>
@@ -142,6 +182,7 @@ function NewFieldForm({
   typeId: string
   onCreated: () => void
 }) {
+  const toast = useToast()
   const [label, setLabel] = useState('')
   const [fieldType, setFieldType] = useState<FieldTypeName>('text')
   const [options, setOptions] = useState('')
@@ -158,6 +199,7 @@ function NewFieldForm({
       setDefaultRaw('')
       setRequired(false)
       onCreated()
+      toast.success('Field added')
     },
   })
 
@@ -175,18 +217,12 @@ function NewFieldForm({
         </div>
         <div>
           <Label htmlFor={`new-field-type-${typeId}`}>Field type</Label>
-          <select
+          <Select
             id={`new-field-type-${typeId}`}
-            className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
+            items={FIELD_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
             value={fieldType}
-            onChange={(e) => setFieldType(e.target.value as FieldTypeName)}
-          >
-            {FIELD_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t.replace('_', ' ')}
-              </option>
-            ))}
-          </select>
+            onValueChange={(v) => setFieldType(v as FieldTypeName)}
+          />
         </div>
         {(fieldType === 'single_select' || fieldType === 'multi_select') && (
           <div>
@@ -201,19 +237,15 @@ function NewFieldForm({
         {fieldType === 'reference' && (
           <div>
             <Label htmlFor={`new-field-target-${typeId}`}>Target type (optional)</Label>
-            <select
+            <Select
               id={`new-field-target-${typeId}`}
-              className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
+              items={[
+                { value: '', label: 'any' },
+                ...(entityTypes.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              ]}
               value={targetTypeId}
-              onChange={(e) => setTargetTypeId(e.target.value)}
-            >
-              <option value="">any</option>
-              {(entityTypes.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setTargetTypeId}
+            />
           </div>
         )}
         <div>
@@ -224,15 +256,12 @@ function NewFieldForm({
             onChange={(e) => setDefaultRaw(e.target.value)}
           />
         </div>
-        <label className="flex items-center gap-1 pb-2 text-xs text-ink-faint">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={required}
-            onChange={(e) => setRequired(e.target.checked)}
-          />
-          required
-        </label>
+        <Checkbox
+          className="pb-2"
+          label="required"
+          checked={required}
+          onCheckedChange={setRequired}
+        />
         <Button
           disabled={create.isPending || !label.trim()}
           onClick={() =>

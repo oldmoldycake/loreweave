@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
@@ -77,7 +77,8 @@ describe('FieldDefinitionsEditor', () => {
     expect(await screen.findByDisplayValue('Age')).toBeInTheDocument()
 
     await userEvent.type(screen.getByLabelText(/new field label/i), 'Alignment')
-    await userEvent.selectOptions(screen.getByLabelText(/field type/i), 'single_select')
+    await userEvent.click(screen.getByLabelText(/field type/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'single select' }))
     await userEvent.type(screen.getByLabelText(/options/i), 'good,evil')
     await userEvent.click(screen.getByRole('button', { name: /add field/i }))
 
@@ -110,6 +111,8 @@ describe('FieldDefinitionsEditor', () => {
     expect(await patch!.clone().json()).toMatchObject({ required: true })
 
     await userEvent.click(screen.getByRole('button', { name: /delete Age/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /Delete field Age\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(
       fetchMock.mock.calls.some(
         (c) => c[0] instanceof Request && c[0].method === 'DELETE' && c[0].url.includes('/f-age'),
