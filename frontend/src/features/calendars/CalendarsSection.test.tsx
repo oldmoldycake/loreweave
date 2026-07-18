@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { ToastProvider } from '../../components/ui'
 import {
   getTimelineQueryKey,
   listEntitiesQueryKey,
@@ -71,9 +72,11 @@ function renderSectionWithClient(isOwner = true) {
   })
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <CalendarsSection worldId="w1" isOwner={isOwner} />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>
+          <CalendarsSection worldId="w1" isOwner={isOwner} />
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   )
   return queryClient
@@ -90,22 +93,28 @@ describe('CalendarsSection', () => {
 
   it('activates with confirmation and shows the converted count', async () => {
     vi.stubGlobal('fetch', stubApi())
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSection()
     await userEvent.click(
       await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
     )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Activate Tally of the Weave\?/,
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Activate' }))
     expect(await screen.findByText(/12 dates converted/i)).toBeInTheDocument()
   })
 
   it('invalidates entities, relationships and timeline caches on activate — the conversion rewrites every stored date', async () => {
     vi.stubGlobal('fetch', stubApi())
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const queryClient = renderSectionWithClient()
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
     await userEvent.click(
       await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
     )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Activate Tally of the Weave\?/,
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Activate' }))
     await screen.findByText(/12 dates converted/i)
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: listEntitiesQueryKey({ path: { world_id: 'w1' } }),
@@ -120,11 +129,14 @@ describe('CalendarsSection', () => {
 
   it('surfaces the 409 count verbatim as actionable copy', async () => {
     vi.stubGlobal('fetch', stubApi({ activateStatus: 409 }))
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSection()
     await userEvent.click(
       await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
     )
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Activate Tally of the Weave\?/,
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Activate' }))
     expect(
       await screen.findByText(/3 stored dates cannot be represented/i),
     ).toBeInTheDocument()
@@ -156,7 +168,6 @@ describe('CalendarsSection', () => {
 
   it('deletes only non-active calendars', async () => {
     vi.stubGlobal('fetch', stubApi())
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderSection()
     expect(await screen.findByRole('button', { name: /delete Tally of the Weave/i }))
       .toBeInTheDocument()

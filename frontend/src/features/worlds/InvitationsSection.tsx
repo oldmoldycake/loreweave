@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconX } from '@tabler/icons-react'
 import {
   createInvitationMutation,
   listInvitationsOptions,
@@ -8,14 +9,31 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { InvitationCreated } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import {
+  Button,
+  Card,
+  ErrorText,
+  IconButton,
+  Input,
+  Label,
+  Select,
+  SkeletonRows,
+  useToast,
+} from '../../components/ui'
 
 export default function InvitationsSection({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'editor' | 'viewer'>('editor')
   const [created, setCreated] = useState<InvitationCreated | null>(null)
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
 
   const invitations = useQuery(listInvitationsOptions({ path: { world_id: worldId } }))
   const invalidate = () =>
@@ -29,9 +47,16 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
       setCopied(false)
       setEmail('')
       invalidate()
+      toast.success('Invitation created')
     },
   })
-  const revoke = useMutation({ ...revokeInvitationMutation(), onSuccess: invalidate })
+  const revoke = useMutation({
+    ...revokeInvitationMutation(),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Invitation revoked')
+    },
+  })
 
   return (
     <Card>
@@ -59,15 +84,17 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
         </div>
         <div>
           <Label htmlFor="invite-role">Role</Label>
-          <select
-            id="invite-role"
-            className="rounded border border-hairline bg-ground px-2 py-2 text-sm text-ink"
-            value={role}
-            onChange={(e) => setRole(e.target.value as 'editor' | 'viewer')}
-          >
-            <option value="editor">editor</option>
-            <option value="viewer">viewer</option>
-          </select>
+          <div className="w-32">
+            <Select
+              id="invite-role"
+              items={[
+                { value: 'editor', label: 'editor' },
+                { value: 'viewer', label: 'viewer' },
+              ]}
+              value={role}
+              onValueChange={(v) => setRole(v as 'editor' | 'viewer')}
+            />
+          </div>
         </div>
         <Button type="submit" disabled={create.isPending || !email.trim()}>
           Create invitation
@@ -94,6 +121,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
                 try {
                   await navigator.clipboard.writeText(created.join_url)
                   setCopied(true)
+                  toast.success('Link copied')
                 } catch {
                   // select-to-copy via the focused input remains available
                 }
@@ -112,7 +140,7 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
       {invitations.isError && (
         <ErrorText>{errorDetail(invitations.error, 'Could not load invitations')}</ErrorText>
       )}
-      {invitations.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+      {invitations.isPending && <SkeletonRows count={2} />}
       {invitations.isSuccess && invitations.data.length === 0 && (
         <p className="text-sm text-ink-muted">No invitations yet — invite someone above.</p>
       )}
@@ -130,18 +158,19 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
                 {inv.role} · {expired ? 'expired' : 'expires'}{' '}
                 {new Date(inv.expires_at).toLocaleDateString()}
               </span>
-              <button
-                type="button"
-                className="ml-auto text-xs text-ink-muted hover:text-danger"
+              <IconButton
+                size="sm"
+                label={`Revoke ${inv.email}`}
+                icon={IconX}
+                variant="ghost-danger"
+                className="ml-auto"
                 disabled={revoke.isPending}
                 onClick={() =>
                   revoke.mutate({
                     path: { world_id: worldId, invitation_id: inv.id },
                   })
                 }
-              >
-                Revoke {inv.email}
-              </button>
+              />
             </li>
           )
         })}

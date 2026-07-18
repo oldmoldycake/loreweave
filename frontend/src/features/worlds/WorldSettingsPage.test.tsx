@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -65,14 +65,15 @@ describe('WorldSettingsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Aria — settings' })).toBeInTheDocument()
     expect(await screen.findByText('Ana')).toBeInTheDocument()
     expect(screen.getByText(/owner/)).toBeInTheDocument()
-    expect(screen.getByLabelText('role Bob')).toHaveValue('viewer')
+    expect(screen.getByLabelText('role Bob')).toHaveTextContent('viewer')
   })
 
   it('changes a member role via PATCH', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await userEvent.selectOptions(await screen.findByLabelText('role Bob'), 'editor')
+    await userEvent.click(await screen.findByLabelText('role Bob'))
+    await userEvent.click(await screen.findByRole('option', { name: 'editor' }))
     expect(
       fetchMock.mock.calls.some(
         (c) => c[0] instanceof Request && c[0].method === 'PATCH' &&
@@ -93,9 +94,10 @@ describe('WorldSettingsPage', () => {
 
   it('offers Leave world to a non-owner and navigates home', async () => {
     vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /leave world/i }))
+    const dialog = await screen.findByRole('alertdialog', { name: /Leave this world\?/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
     expect(await screen.findByText('home')).toBeInTheDocument()
     // No invitations section for non-owners.
     expect(screen.queryByText('Invitations')).not.toBeInTheDocument()
