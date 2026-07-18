@@ -142,6 +142,68 @@
   }
 }
 
+/* Graph canvas motion (v1.7). Plain classes — they target SVG children by
+   state. Weave runs 3 short iterations (~2.7s) then settles still; enter
+   uses `backwards` fill so per-node animation-delay staggering works. */
+.graph-edge,
+.graph-node {
+  transition: opacity 250ms ease;
+}
+.graph-dim {
+  opacity: 0.18;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes graph-weave {
+    to {
+      stroke-dashoffset: -20;
+    }
+  }
+  @keyframes graph-materialize {
+    0% {
+      transform: scale(0);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.1);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes graph-pulse {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.8;
+    }
+    70%,
+    100% {
+      transform: scale(1.35);
+      opacity: 0;
+    }
+  }
+  .graph-edge-weave {
+    animation: graph-weave 0.9s linear 3;
+  }
+  .graph-node-enter {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: graph-materialize 420ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  }
+  .graph-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: graph-pulse 2.4s ease-out infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph-edge,
+  .graph-node {
+    transition: none;
+  }
+}
+
 /* Reading surface: serif prose on the tokens. Used as `prose prose-loom`
    (the plugin's own 65ch max-width is kept — do NOT add max-w-none).
    Deliberately a PLAIN (unlayered) class, not @utility: the typography

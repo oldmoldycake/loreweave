@@ -2310,6 +2310,61 @@
         }
       }
     },
+    "/api/worlds/{world_id}/graph/overview": {
+      "get": {
+        "tags": [
+          "graph"
+        ],
+        "summary": "Get Graph Overview",
+        "operationId": "get_graph_overview",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/timeline": {
       "get": {
         "tags": [
@@ -4713,6 +4768,30 @@
           "has_more": {
             "type": "boolean",
             "title": "Has More"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "degree": {
+            "type": "integer",
+            "title": "Degree"
+          },
+          "portrait_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Media Id"
+          },
+          "portrait_thumb_ready": {
+            "type": "boolean",
+            "title": "Portrait Thumb Ready"
           }
         },
         "type": "object",
@@ -4721,7 +4800,11 @@
           "name",
           "slug",
           "entity_type_id",
-          "has_more"
+          "has_more",
+          "summary",
+          "degree",
+          "portrait_media_id",
+          "portrait_thumb_ready"
         ],
         "title": "GraphNode"
       },
@@ -4759,6 +4842,35 @@
           "edges"
         ],
         "title": "GraphOut"
+      },
+      "GraphOverviewOut": {
+        "properties": {
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "truncated",
+          "nodes",
+          "edges"
+        ],
+        "title": "GraphOverviewOut"
       },
       "HTTPValidationError": {
         "properties": {

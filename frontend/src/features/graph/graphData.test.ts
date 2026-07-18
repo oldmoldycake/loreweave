@@ -3,7 +3,7 @@ import type { GraphOut } from '../../api/generated/types.gen'
 import { mergeGraphs, toElements } from './graphData'
 
 const NODE = (id: string, typeId = 't-person', hasMore = false) => ({
-  id, name: id.toUpperCase(), slug: id, entity_type_id: typeId, has_more: hasMore,
+  id, name: id.toUpperCase(), slug: id, entity_type_id: typeId, has_more: hasMore, summary: '', degree: 0, portrait_media_id: null, portrait_thumb_ready: false,
 })
 const EDGE = (id: string, source: string, target: string) => ({
   id, source, target, type_key: 'born-in', label: 'born in', is_directional: true,
