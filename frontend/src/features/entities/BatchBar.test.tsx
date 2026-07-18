@@ -65,7 +65,9 @@ describe('BatchBar', () => {
       entity_ids: ['e1', 'e2'],
       tags: ['hobbit', 'shire-folk'],
     })
-    expect(await screen.findByText(/updated 2/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/updated 2/i, { selector: 'p' }),
+    ).toBeInTheDocument()
   })
 
   it('bulk-sets a field for a single-type selection', async () => {
@@ -78,8 +80,10 @@ describe('BatchBar', () => {
         onClear={vi.fn()}
       />,
     )
-    await userEvent.selectOptions(screen.getByLabelText(/operation/i), 'set_field')
-    await userEvent.selectOptions(await screen.findByLabelText(/^field$/i), 'f-age')
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Set field' }))
+    await userEvent.click(await screen.findByLabelText(/^field$/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Age' }))
     await userEvent.type(screen.getByLabelText(/value/i), '50')
     await userEvent.click(screen.getByRole('button', { name: /apply/i }))
 
@@ -103,7 +107,8 @@ describe('BatchBar', () => {
         onClear={vi.fn()}
       />,
     )
-    await userEvent.selectOptions(screen.getByLabelText(/operation/i), 'set_field')
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Set field' }))
     expect(
       await screen.findByText(/select entities of one type/i),
     ).toBeInTheDocument()
@@ -136,8 +141,10 @@ describe('BatchBar', () => {
         onClear={vi.fn()}
       />,
     )
-    await userEvent.selectOptions(screen.getByLabelText(/operation/i), 'set_field')
-    await userEvent.selectOptions(await screen.findByLabelText(/^field$/i), 'f-age')
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Set field' }))
+    await userEvent.click(await screen.findByLabelText(/^field$/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Age' }))
     await userEvent.type(screen.getByLabelText(/value/i), 'abc')
     expect(await screen.findByText(/value must be a number/i)).toBeInTheDocument()
     const apply = screen.getByRole('button', { name: /apply/i })
@@ -159,12 +166,10 @@ describe('BatchBar', () => {
         onClear={vi.fn()}
       />,
     )
-    await userEvent.selectOptions(
-      screen.getByLabelText(/operation/i), 'add_relationship',
-    )
-    await userEvent.selectOptions(
-      await screen.findByLabelText(/relationship type/i), 'rt-born',
-    )
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Add relationship' }))
+    await userEvent.click(await screen.findByLabelText(/relationship type/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'born in' }))
     await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sh')
     await userEvent.click(await screen.findByRole('button', { name: 'The Shire' }))
     await userEvent.click(screen.getByRole('button', { name: /apply/i }))
@@ -178,6 +183,8 @@ describe('BatchBar', () => {
       relationship_type_id: 'rt-born',
       target_entity_id: 'e-shire',
     })
-    expect(await screen.findByText(/updated 1 · skipped 1/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/updated 1 · skipped 1/i, { selector: 'p' }),
+    ).toBeInTheDocument()
   })
 })

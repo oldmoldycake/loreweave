@@ -6,9 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityBrowserPage from './EntityBrowserPage'
 
+const WORLD_ID = 'w1'
 const TYPES = [
   { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#6366f1', is_builtin: true, sort_order: 0 },
   { id: 't-place', key: 'place', name: 'Place', icon: 'map-pin', color: '#10b981', is_builtin: true, sort_order: 1 },
+  { id: 't-character', key: 'character', name: 'Character', icon: 'user', color: '#f59e0b', is_builtin: true, sort_order: 2 },
 ]
 const ENTITY = (name: string, typeId: string) => ({
   id: crypto.randomUUID(), entity_type_id: typeId, name,
@@ -191,5 +193,18 @@ describe('EntityBrowserPage', () => {
     })
 
     expect(screen.getByTestId('location-search').textContent).toBe('?q=castle')
+  })
+
+  it('type filter chips expose pressed state', async () => {
+    vi.stubGlobal('fetch', stubApi([]))
+    renderWithProviders(<EntityBrowserPage />, { route: `/worlds/${WORLD_ID}/entities` })
+    const chip = await screen.findByRole('button', { name: 'Character' })
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('shows a card skeleton while entities load', () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})))
+    renderWithProviders(<EntityBrowserPage />, { route: `/worlds/${WORLD_ID}/entities` })
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
   })
 })

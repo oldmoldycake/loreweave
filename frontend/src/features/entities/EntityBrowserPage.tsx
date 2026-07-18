@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { IconLoader2, IconSearch, IconSparkles } from '@tabler/icons-react'
 import {
   listEntitiesOptions,
   listEntityTypesOptions,
   listTagsOptions,
+  searchWorldQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Badge, Button, Card, ErrorText, Input, Selvage } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Chip,
+  ErrorText,
+  Input,
+  Selvage,
+  SkeletonCards,
+} from '../../components/ui'
 import SearchResults from '../search/SearchResults'
 import { useWorldRole } from '../worlds/useWorldRole'
 import BatchBar from './BatchBar'
@@ -87,6 +99,13 @@ export default function EntityBrowserPage() {
   const selectedEntities = (entities.data?.items ?? []).filter((e) =>
     selectedIds.has(e.id),
   )
+  const searchFetching =
+    useIsFetching({
+      queryKey: searchWorldQueryKey({
+        path: { world_id: worldId! },
+        query: { q: trimmedSearch },
+      }),
+    }) > 0
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
@@ -99,11 +118,26 @@ export default function EntityBrowserPage() {
         )}
       </div>
 
-      <Input
-        placeholder="Search this world…"
-        value={searchInput}
-        onChange={(e) => setSearchInput(e.target.value)}
-      />
+      <div className="relative">
+        <IconSearch
+          size={16}
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint"
+        />
+        <Input
+          className="pl-9"
+          placeholder="Search this world…"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+        />
+        {trimmedSearch.length >= 2 && searchFetching && (
+          <IconLoader2
+            size={16}
+            aria-hidden
+            className="absolute top-1/2 right-3 -translate-y-1/2 animate-spin text-ink-faint motion-reduce:animate-none"
+          />
+        )}
+      </div>
 
       {trimmedSearch.length >= 2 ? (
         <SearchResults worldId={worldId!} query={trimmedSearch} />
@@ -111,26 +145,22 @@ export default function EntityBrowserPage() {
         <>
           <section data-slot="filters" className="flex flex-wrap items-center gap-2">
             {(types.data ?? []).map((t) => (
-              <button
+              <Chip
                 key={t.id}
-                type="button"
+                selected={typeKey === t.key}
+                color={t.color}
                 onClick={() => setTypeKey(typeKey === t.key ? null : t.key)}
-                className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                  typeKey === t.key
-                    ? 'border-primary/60 bg-primary/10 text-primary'
-                    : 'border-hairline text-ink-muted hover:border-ink-faint'
-                }`}
               >
                 {t.name}
-              </button>
+              </Chip>
             ))}
             {types.isError && <ErrorText>Could not load entity types</ErrorText>}
             {(tags.data ?? [])
               .filter((t) => t.entity_count > 0)
               .map((t) => (
-                <button
+                <Chip
                   key={t.id}
-                  type="button"
+                  selected={tagNames.includes(t.name)}
                   onClick={() =>
                     setTagNames(
                       tagNames.includes(t.name)
@@ -138,19 +168,14 @@ export default function EntityBrowserPage() {
                         : [...tagNames, t.name],
                     )
                   }
-                  className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                    tagNames.includes(t.name)
-                      ? 'border-note bg-note-wash text-note-ink'
-                      : 'border-hairline text-ink-muted hover:border-ink-faint'
-                  }`}
                 >
                   #{t.name}
-                </button>
+                </Chip>
               ))}
             {tagNames.length > 0 && (
               <button
                 type="button"
-                className="text-xs text-ink-muted hover:text-ink"
+                className="rounded text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 onClick={() => setTagNames([])}
               >
                 clear tags
@@ -166,13 +191,16 @@ export default function EntityBrowserPage() {
             />
           )}
 
-          {entities.isPending && <p className="text-sm text-ink-faint">Loading…</p>}
+          {entities.isPending && <SkeletonCards count={6} />}
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
             (entities.data.items.length === 0 ? (
-              <p className="text-sm text-ink-muted">
-                No entities yet — press "New entity" to add your first person, place or thing.
-              </p>
+              <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
+                <IconSparkles size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
+                <p className="text-sm text-ink-muted">
+                  No entities yet — press "New entity" to add your first person, place or thing.
+                </p>
+              </div>
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">
@@ -181,12 +209,11 @@ export default function EntityBrowserPage() {
                     return (
                       <li key={e.id} className="relative">
                         {canEdit && (
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             aria-label={`select ${e.name}`}
-                            className="absolute top-3 left-3 z-10 h-4 w-4 accent-primary"
+                            className="absolute top-3 left-3 z-10"
                             checked={selectedIds.has(e.id)}
-                            onChange={() => toggleSelected(e.id)}
+                            onCheckedChange={() => toggleSelected(e.id)}
                           />
                         )}
                         <Link
