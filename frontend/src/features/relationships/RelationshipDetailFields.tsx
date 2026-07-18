@@ -1,3 +1,4 @@
+import { Input, Textarea } from '../../components/ui'
 import type { CalendarDef } from '../calendars/engine'
 import DateRangeFields from '../dates/DateRangeFields'
 import type { DateRangeDraft } from '../dates/dates'
@@ -35,30 +36,31 @@ export default function RelationshipDetailFields({
   return (
     <>
       <DateRangeFields dates={dates} onChange={onDatesChange} calendar={calendar} />
-      <textarea
+      <Textarea
         aria-label="note"
-        className="w-full rounded border border-hairline px-2 py-1 text-sm"
-        placeholder={notePlaceholder}
         rows={2}
+        placeholder={notePlaceholder}
         value={note}
         onChange={(e) => onNoteChange(e.target.value)}
       />
       <div className="flex gap-2">
-        <input
-          aria-label="weight"
-          inputMode="numeric"
-          className="w-20 rounded border border-hairline px-2 py-1 text-sm"
-          placeholder="weight"
-          value={weight}
-          onChange={(e) => onWeightChange(e.target.value)}
-        />
-        <input
-          aria-label="tags"
-          className="flex-1 rounded border border-hairline px-2 py-1 text-sm"
-          placeholder="tags, comma separated"
-          value={tags}
-          onChange={(e) => onTagsChange(e.target.value)}
-        />
+        <div className="w-20">
+          <Input
+            aria-label="weight"
+            inputMode="numeric"
+            placeholder="weight"
+            value={weight}
+            onChange={(e) => onWeightChange(e.target.value)}
+          />
+        </div>
+        <div className="flex-1">
+          <Input
+            aria-label="tags"
+            placeholder="tags, comma separated"
+            value={tags}
+            onChange={(e) => onTagsChange(e.target.value)}
+          />
+        </div>
       </div>
     </>
   )

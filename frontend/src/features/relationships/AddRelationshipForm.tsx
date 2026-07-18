@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconChevronRight, IconX } from '@tabler/icons-react'
 import {
   createRelationshipMutation,
   listRelationshipsQueryKey,
@@ -7,7 +8,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText } from '../../components/ui'
+import { Button, Chip, ErrorText, Input, Select, useToast } from '../../components/ui'
 import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
 import { dateDraftToCreate, EMPTY_DATES } from '../dates/dates'
@@ -27,6 +28,7 @@ export default function AddRelationshipForm({
   onDone: () => void
 }) {
   const queryClient = useQueryClient()
+  const toast = useToast()
   const options = useMemo(() => labelOptions(types), [types])
   const { calendar } = useActiveCalendar(worldId)
   const [optionIdx, setOptionIdx] = useState('0')
@@ -50,6 +52,7 @@ export default function AddRelationshipForm({
       await queryClient.invalidateQueries({
         queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
       })
+      toast.success('Relationship added')
       onDone()
     },
   })
@@ -77,64 +80,63 @@ export default function AddRelationshipForm({
   }
 
   return (
-    <div className="space-y-2 rounded border border-hairline bg-ink/5 p-3">
+    <div className="pop-in space-y-2 rounded border border-hairline bg-ink/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-ink-muted">This entity is…</span>
-        <select
+        <Select
+          size="sm"
           aria-label="relationship label"
-          className="rounded border border-hairline bg-ground px-2 py-1 text-sm text-ink"
+          items={options.map((o, i) => ({ value: String(i), label: o.label }))}
           value={optionIdx}
-          onChange={(e) => setOptionIdx(e.target.value)}
-        >
-          {options.map((o, i) => (
-            <option key={`${o.typeId}-${o.inverse}`} value={String(i)}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={setOptionIdx}
+        />
         {picked ? (
           <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
             {picked.name}
             <button
               type="button"
               aria-label="clear entity"
-              className="text-primary/60 hover:text-primary"
+              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
               onClick={() => setPicked(null)}
             >
-              ×
+              <IconX size={12} aria-hidden />
             </button>
           </span>
         ) : (
-          <input
-            className="rounded border border-hairline px-2 py-1 text-sm"
-            placeholder="find an entity…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="w-48">
+            <Input
+              placeholder="find an entity…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         )}
       </div>
       {!picked && (results.data ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1">
           {(results.data ?? []).map((r) => (
-            <button
+            <Chip
               key={r.id}
-              type="button"
-              className="rounded-full border border-hairline px-2 py-0.5 text-xs hover:bg-ink/10"
               onClick={() => {
                 setPicked({ id: r.id, name: r.name })
                 setSearch('')
               }}
             >
               {r.name}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
       <button
         type="button"
-        className="text-xs text-ink-muted underline"
+        className="flex items-center gap-1 rounded text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         onClick={() => setShowDetails((s) => !s)}
       >
+        <IconChevronRight
+          size={12}
+          aria-hidden
+          className={`transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+        />
         {showDetails ? 'hide details' : 'dates, note, weight, tags…'}
       </button>
       {showDetails && (
