@@ -13,8 +13,8 @@ import WorldListPage from './features/worlds/WorldListPage'
 import WorldSettingsPage from './features/worlds/WorldSettingsPage'
 import { SkeletonShell } from './components/ui'
 
-// Route-split the two heavyweight bundles: cytoscape (~314 kB) and the
-// CodeMirror editor only load when their screens are visited.
+// Route-split the two heavyweight bundles: the graph canvas (d3-force/d3-zoom)
+// and the CodeMirror editor only load when their screens are visited.
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
