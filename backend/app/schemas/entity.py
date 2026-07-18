@@ -31,12 +31,14 @@ class EntityCreate(BaseModel):
     body: str = ""
     dev_notes: str = ""
     custom_fields: dict[str, Any] = Field(default_factory=dict)
+    start_era_id: uuid.UUID | None = None
     start_year: int | None = None
-    start_month: int | None = Field(default=None, ge=1, le=12)
-    start_day: int | None = Field(default=None, ge=1, le=31)
+    start_month: int | None = Field(default=None, ge=1)
+    start_day: int | None = Field(default=None, ge=1)
+    end_era_id: uuid.UUID | None = None
     end_year: int | None = None
-    end_month: int | None = Field(default=None, ge=1, le=12)
-    end_day: int | None = Field(default=None, ge=1, le=31)
+    end_month: int | None = Field(default=None, ge=1)
+    end_day: int | None = Field(default=None, ge=1)
 
 
 class EntityUpdate(BaseModel):
@@ -50,12 +52,14 @@ class EntityUpdate(BaseModel):
     custom_fields: dict[str, Any] | None = None
     # Dates are genuinely nullable: explicit null clears them (same contract
     # as RelationshipUpdate) — deliberately NOT in _reject_explicit_null.
+    start_era_id: uuid.UUID | None = None
     start_year: int | None = None
-    start_month: int | None = Field(default=None, ge=1, le=12)
-    start_day: int | None = Field(default=None, ge=1, le=31)
+    start_month: int | None = Field(default=None, ge=1)
+    start_day: int | None = Field(default=None, ge=1)
+    end_era_id: uuid.UUID | None = None
     end_year: int | None = None
-    end_month: int | None = Field(default=None, ge=1, le=12)
-    end_day: int | None = Field(default=None, ge=1, le=31)
+    end_month: int | None = Field(default=None, ge=1)
+    end_day: int | None = Field(default=None, ge=1)
 
     @field_validator(
         "entity_type_id", "name", "summary", "body", "dev_notes", "custom_fields"
@@ -78,9 +82,11 @@ class EntityOut(BaseModel):
     body: str
     dev_notes: str
     custom_fields: dict[str, Any]
+    start_era_id: uuid.UUID | None
     start_year: int | None
     start_month: int | None
     start_day: int | None
+    end_era_id: uuid.UUID | None
     end_year: int | None
     end_month: int | None
     end_day: int | None

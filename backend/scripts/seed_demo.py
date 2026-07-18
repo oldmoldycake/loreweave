@@ -229,6 +229,68 @@ RELATIONSHIPS = [
 ]
 
 
+def era_qualified(payload: dict, eras: dict[str, str]) -> dict:
+    """v1.5: dates need era ids. Positive years -> CE; year <= 0 -> BE with
+    the year mirrored (0 -> BE 1), matching the migration's backfill rule."""
+    out = dict(payload)
+    for side in ("start", "end"):
+        year = out.get(f"{side}_year")
+        if year is None:
+            continue
+        if year > 0:
+            out[f"{side}_era_id"] = eras["CE"]
+        else:
+            out[f"{side}_era_id"] = eras["BE"]
+            out[f"{side}_year"] = 1 - year
+    return out
+
+
+TALLY_CALENDAR = {
+    "name": "Tally of the Weave",
+    "description": "The weavers' reckoning: a backward Dawn, two Weaves, "
+                   "two intercalary feasts, and a five-year leap.",
+    "anchor_day_offset": 0,
+    "epoch_weekday": 2,
+    "eras": [
+        {"name": "Dawn Years", "abbreviation": "DY", "year_count": None,
+         "counts_backward": True},
+        {"name": "First Weave", "abbreviation": "FW", "year_count": 300,
+         "counts_backward": False},
+        {"name": "Second Weave", "abbreviation": "SW", "year_count": None,
+         "counts_backward": False},
+    ],
+    "months": [
+        {"name": "Deepwinter", "day_count": 30, "is_intercalary": False},
+        {"name": "Midwinter Rest", "day_count": 1, "is_intercalary": True},
+        {"name": "Thaw", "day_count": 31, "is_intercalary": False},
+        {"name": "Seedfall", "day_count": 30, "is_intercalary": False},
+        {"name": "Highsun", "day_count": 32, "is_intercalary": False},
+        {"name": "Feast of the Loom", "day_count": 2, "is_intercalary": True},
+        {"name": "Harvest", "day_count": 30, "is_intercalary": False},
+        {"name": "Duskfall", "day_count": 30, "is_intercalary": False},
+    ],
+    "weekdays": ["Spindle", "Warp", "Weft", "Dye", "Loom", "Rest"],
+    "leap_rules": [
+        {"every_n_years": 5, "month_index": 5, "day_delta": 1},
+        {"every_n_years": 25, "month_index": 5, "day_delta": -1},
+    ],
+}
+
+
+def adopt_bespoke_calendar(client: httpx.Client, world_id: str) -> None:
+    """Define the Tally and activate it — every seeded date converts
+    through the shared day-axis (the v1.0 -> bespoke adoption path)."""
+    resp = client.post(f"/api/worlds/{world_id}/calendars", json=TALLY_CALENDAR)
+    if resp.status_code != 201:
+        die(f"calendar create failed: {resp.status_code} {resp.text}")
+    cal_id = resp.json()["id"]
+    resp = client.post(f"/api/worlds/{world_id}/calendars/{cal_id}/activate")
+    if resp.status_code != 200:
+        die(f"calendar activate failed: {resp.status_code} {resp.text}")
+    print(f"Activated 'Tally of the Weave' — "
+          f"{resp.json()['converted_dates']} dates converted.")
+
+
 def die(msg: str) -> None:
     print(f"error: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -269,6 +331,9 @@ def main() -> None:
     }).json()
     wid = world["id"]
 
+    cals = c.get(f"/api/worlds/{wid}/calendars").json()
+    eras = {e["abbreviation"]: e["id"] for e in cals[0]["eras"]}
+
     entity_types = {t["key"]: t["id"]
                     for t in c.get(f"/api/worlds/{wid}/entities/types").json()}
     rel_types = {t["key"]: t["id"]
@@ -288,7 +353,7 @@ def main() -> None:
         r = c.post(f"/api/worlds/{wid}/entities", json={
             "entity_type_id": entity_types[type_key], "name": name,
             "summary": summary, "body": body_md, "dev_notes": dev_notes,
-            **ENTITY_DATES.get(handle, {}),
+            **era_qualified(ENTITY_DATES.get(handle, {}), eras),
         })
         if r.status_code != 201:
             die(f"entity {name!r}: {r.status_code} {r.text}")
@@ -304,11 +369,13 @@ def main() -> None:
             "relationship_type_id": rel_types[type_key],
             "source_entity_id": ids[source],
             "target_entity_id": ids[target],
-            **extra,
+            **era_qualified(extra, eras),
         })
         if r.status_code != 201:
             die(f"relationship {source} -{type_key}-> {target}: "
                 f"{r.status_code} {r.text}")
+
+    adopt_bespoke_calendar(c, wid)
 
     print(f'seeded "{args.world_name}" ({wid})')
     print(f"  {len(ENTITIES)} entities, {len(RELATIONSHIPS)} relationships, "

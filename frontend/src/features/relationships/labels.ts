@@ -1,4 +1,5 @@
 import type { EntityRef, RelationshipOut, RelationshipTypeOut } from '../../api/generated/types.gen'
+import type { CalendarDef } from '../calendars/engine'
 import { datesAreValid, fmtRange } from '../dates/dates'
 import type { RelationshipDates } from './RelationshipDetailFields'
 
@@ -35,8 +36,8 @@ export function otherEnd(rel: RelationshipOut, entityId: string): EntityRef {
   return rel.source.id === entityId ? rel.target : rel.source
 }
 
-export function fmtDateRange(rel: RelationshipOut): string {
-  return fmtRange(rel)
+export function fmtDateRange(rel: RelationshipOut, cal?: CalendarDef | null): string {
+  return fmtRange(rel, cal)
 }
 
 export const NUMERIC_FIELD_ERROR = 'Dates and weight must be numbers'

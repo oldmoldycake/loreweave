@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityType, Relationship, RelationshipType
+from app.services.calendars import CalendarDef
 from app.services.dates import start_sort_key
 
 # The timeline is a world-scale reading view, not a pager: fetch everything
@@ -16,6 +17,7 @@ async def dated_entities(
     db: AsyncSession,
     world_id: uuid.UUID,
     type_keys: list[str],
+    cal: CalendarDef,
     *,
     cap: int = MAX_ITEMS,
 ) -> tuple[list[Entity], bool]:
@@ -35,7 +37,7 @@ async def dated_entities(
     # are returned.
     rows.sort(
         key=lambda e: (
-            start_sort_key(e.start_year, e.start_month, e.start_day),
+            start_sort_key(cal, e.start_era_id, e.start_year, e.start_month, e.start_day),
             e.name,
             str(e.id),
         )
@@ -46,6 +48,7 @@ async def dated_entities(
 async def dated_relationships(
     db: AsyncSession,
     world_id: uuid.UUID,
+    cal: CalendarDef,
     *,
     cap: int = MAX_ITEMS,
 ) -> tuple[list[tuple[Relationship, RelationshipType]], bool]:
@@ -68,7 +71,9 @@ async def dated_relationships(
     # cheap to sort by without an extra join, so fall back to id.
     pairs.sort(
         key=lambda p: (
-            start_sort_key(p[0].start_year, p[0].start_month, p[0].start_day),
+            start_sort_key(
+                cal, p[0].start_era_id, p[0].start_year, p[0].start_month, p[0].start_day
+            ),
             str(p[0].id),
         )
     )

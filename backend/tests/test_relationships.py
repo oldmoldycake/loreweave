@@ -54,12 +54,13 @@ async def _link(
     )
 
 
-async def test_create_and_get_relationship(client, database_engine, world) -> None:
+async def test_create_and_get_relationship(client, database_engine, world, active_eras) -> None:
+    ce = (await active_eras(world["id"]))["CE"]
     frodo = await _entity(client, world, "person", "Frodo")
     shire = await _entity(client, world, "place", "The Shire")
     resp = await _link(
         client, database_engine, world, "born-in", frodo, shire,
-        start_year=2968, note="Bag End, to be exact", weight=5, tags=["Canon"],
+        start_era_id=ce, start_year=2968, note="Bag End, to be exact", weight=5, tags=["Canon"],
     )
     assert resp.status_code == 201, resp.text
     created = resp.json()
@@ -141,29 +142,33 @@ async def test_tag_filter_is_and(client, database_engine, world) -> None:
     assert page["items"][0]["source"]["name"] == "Frodo"
 
 
-async def test_date_validation(client, database_engine, world) -> None:
+async def test_date_validation(client, database_engine, world, active_eras) -> None:
+    ce = (await active_eras(world["id"]))["CE"]
     frodo = await _entity(client, world, "person", "Frodo")
     shire = await _entity(client, world, "place", "The Shire")
     resp = await _link(client, database_engine, world, "born-in", frodo, shire, start_month=13)
     assert resp.status_code == 422
     resp = await _link(
-        client, database_engine, world, "born-in", frodo, shire, start_year=3000, end_year=2999
+        client, database_engine, world, "born-in", frodo, shire,
+        start_era_id=ce, end_era_id=ce, start_year=3000, end_year=2999
     )
     assert resp.status_code == 422
     # Partial dates are fine: year-only range.
     resp = await _link(
-        client, database_engine, world, "born-in", frodo, shire, start_year=2968, end_year=3021
+        client, database_engine, world, "born-in", frodo, shire,
+        start_era_id=ce, end_era_id=ce, start_year=2968, end_year=3021
     )
     assert resp.status_code == 201
 
 
-async def test_patch_updates_and_clears(client, database_engine, world) -> None:
+async def test_patch_updates_and_clears(client, database_engine, world, active_eras) -> None:
+    ce = (await active_eras(world["id"]))["CE"]
     frodo = await _entity(client, world, "person", "Frodo")
     shire = await _entity(client, world, "place", "The Shire")
     created = (
         await _link(
             client, database_engine, world, "born-in", frodo, shire,
-            start_year=2968, weight=3,
+            start_era_id=ce, start_year=2968, weight=3,
         )
     ).json()
     url = f"/api/worlds/{world['id']}/relationships/{created['id']}"
@@ -175,7 +180,9 @@ async def test_patch_updates_and_clears(client, database_engine, world) -> None:
     assert resp.json()["start_year"] == 2968  # untouched fields survive
 
     # Nullable fields clear via explicit null…
-    resp = await client.patch(url, json={"start_year": None, "weight": None})
+    resp = await client.patch(
+        url, json={"start_era_id": None, "start_year": None, "weight": None}
+    )
     assert resp.status_code == 200
     assert resp.json()["start_year"] is None
     assert resp.json()["weight"] is None

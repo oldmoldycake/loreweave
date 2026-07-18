@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acceptInvitationRoute, batchUpdateEntities, createEntity, createEntityType, createFieldDefinition, createInvitation, createRelationship, createRelationshipType, createTag, createWorld, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getMediaFile, getMediaThumb, getRelationship, getTimeline, getWorld, healthz, listEntities, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMembers, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, readyz, register, removeMember, revokeInvitation, searchWorld, setEntityTags, updateEntity, updateEntityType, updateFieldDefinition, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, uploadEntityMedia } from '../sdk.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphResponse, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
+import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createRelationship, createRelationshipType, createTag, createWorld, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getMediaFile, getMediaThumb, getRelationship, getTimeline, getWorld, healthz, listCalendars, listEntities, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMembers, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, readyz, register, removeMember, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, uploadEntityMedia } from '../sdk.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphResponse, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -949,6 +949,101 @@ export const getTimelineOptions = (options: Options<GetTimelineData>) => queryOp
     },
     queryKey: getTimelineQueryKey(options)
 });
+
+export const listCalendarsQueryKey = (options: Options<ListCalendarsData>) => createQueryKey('listCalendars', options);
+
+/**
+ * List Calendars
+ *
+ * Full nested definitions, active first — feeds the frontend engine.
+ */
+export const listCalendarsOptions = (options: Options<ListCalendarsData>) => queryOptions<ListCalendarsResponse, ListCalendarsError, ListCalendarsResponse, ReturnType<typeof listCalendarsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listCalendars({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listCalendarsQueryKey(options)
+});
+
+/**
+ * Create Calendar
+ */
+export const createCalendarMutation = (options?: Partial<Options<CreateCalendarData>>): UseMutationOptions<CreateCalendarResponse, CreateCalendarError, Options<CreateCalendarData>> => {
+    const mutationOptions: UseMutationOptions<CreateCalendarResponse, CreateCalendarError, Options<CreateCalendarData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createCalendar({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Calendar
+ */
+export const deleteCalendarMutation = (options?: Partial<Options<DeleteCalendarData>>): UseMutationOptions<DeleteCalendarResponse, DeleteCalendarError, Options<DeleteCalendarData>> => {
+    const mutationOptions: UseMutationOptions<DeleteCalendarResponse, DeleteCalendarError, Options<DeleteCalendarData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteCalendar({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Calendar
+ *
+ * Wholesale nested replace — no per-child CRUD. Breaking edits on the
+ * active calendar are blocked with 409 + affected-date count.
+ */
+export const updateCalendarMutation = (options?: Partial<Options<UpdateCalendarData>>): UseMutationOptions<UpdateCalendarResponse, UpdateCalendarError, Options<UpdateCalendarData>> => {
+    const mutationOptions: UseMutationOptions<UpdateCalendarResponse, UpdateCalendarError, Options<UpdateCalendarData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateCalendar({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Activate Calendar
+ *
+ * Switch the storage calendar, converting every stored date through the
+ * world-day axis in one transaction. 409 + count if any date has no
+ * representation in the target.
+ */
+export const activateCalendarMutation = (options?: Partial<Options<ActivateCalendarData>>): UseMutationOptions<ActivateCalendarResponse, ActivateCalendarError, Options<ActivateCalendarData>> => {
+    const mutationOptions: UseMutationOptions<ActivateCalendarResponse, ActivateCalendarError, Options<ActivateCalendarData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await activateCalendar({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const listMembersQueryKey = (options: Options<ListMembersData>) => createQueryKey('listMembers', options);
 

@@ -5,6 +5,17 @@ export type ClientOptions = {
 };
 
 /**
+ * ActivateOut
+ */
+export type ActivateOut = {
+    calendar: CalendarOut;
+    /**
+     * Converted Dates
+     */
+    converted_dates: number;
+};
+
+/**
  * AuthConfigOut
  */
 export type AuthConfigOut = {
@@ -124,6 +135,93 @@ export type BodyUploadEntityMedia = {
 };
 
 /**
+ * CalendarOut
+ */
+export type CalendarOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Anchor Day Offset
+     */
+    anchor_day_offset: number;
+    /**
+     * Epoch Weekday
+     */
+    epoch_weekday: number;
+    /**
+     * Is Active
+     */
+    is_active: boolean;
+    /**
+     * Eras
+     */
+    eras: Array<EraOut>;
+    /**
+     * Months
+     */
+    months: Array<MonthOut>;
+    /**
+     * Weekdays
+     */
+    weekdays: Array<string>;
+    /**
+     * Leap Rules
+     */
+    leap_rules: Array<LeapRuleOut>;
+};
+
+/**
+ * CalendarPayload
+ *
+ * Full nested definition. POST creates from it; PATCH wholesale-replaces
+ * with it (children diffed in place server-side). List order = position.
+ */
+export type CalendarPayload = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * Anchor Day Offset
+     */
+    anchor_day_offset?: number;
+    /**
+     * Epoch Weekday
+     */
+    epoch_weekday?: number;
+    /**
+     * Eras
+     */
+    eras: Array<EraIn>;
+    /**
+     * Months
+     */
+    months: Array<MonthIn>;
+    /**
+     * Weekdays
+     */
+    weekdays?: Array<string>;
+    /**
+     * Leap Rules
+     */
+    leap_rules?: Array<LeapRuleIn>;
+};
+
+/**
  * EntityCreate
  */
 export type EntityCreate = {
@@ -154,6 +252,10 @@ export type EntityCreate = {
         [key: string]: unknown;
     };
     /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
      * Start Year
      */
     start_year?: number | null;
@@ -165,6 +267,10 @@ export type EntityCreate = {
      * Start Day
      */
     start_day?: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
     /**
      * End Year
      */
@@ -254,6 +360,10 @@ export type EntityOut = {
         [key: string]: unknown;
     };
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
      * Start Year
      */
     start_year: number | null;
@@ -265,6 +375,10 @@ export type EntityOut = {
      * Start Day
      */
     start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
     /**
      * End Year
      */
@@ -414,6 +528,10 @@ export type EntityUpdate = {
         [key: string]: unknown;
     } | null;
     /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
      * Start Year
      */
     start_year?: number | null;
@@ -426,6 +544,10 @@ export type EntityUpdate = {
      */
     start_day?: number | null;
     /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
+    /**
      * End Year
      */
     end_year?: number | null;
@@ -437,6 +559,62 @@ export type EntityUpdate = {
      * End Day
      */
     end_day?: number | null;
+};
+
+/**
+ * EraIn
+ */
+export type EraIn = {
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Abbreviation
+     */
+    abbreviation: string;
+    /**
+     * Year Count
+     */
+    year_count?: number | null;
+    /**
+     * Counts Backward
+     */
+    counts_backward?: boolean;
+};
+
+/**
+ * EraOut
+ */
+export type EraOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Abbreviation
+     */
+    abbreviation: string;
+    /**
+     * Year Count
+     */
+    year_count: number | null;
+    /**
+     * Counts Backward
+     */
+    counts_backward: boolean;
 };
 
 /**
@@ -734,6 +912,42 @@ export type InvitationPreview = {
 };
 
 /**
+ * LeapRuleIn
+ */
+export type LeapRuleIn = {
+    /**
+     * Every N Years
+     */
+    every_n_years: number;
+    /**
+     * Month Index
+     */
+    month_index: number;
+    /**
+     * Day Delta
+     */
+    day_delta: number;
+};
+
+/**
+ * LeapRuleOut
+ */
+export type LeapRuleOut = {
+    /**
+     * Every N Years
+     */
+    every_n_years: number;
+    /**
+     * Month Index
+     */
+    month_index: number;
+    /**
+     * Day Delta
+     */
+    day_delta: number;
+};
+
+/**
  * LoginRequest
  */
 export type LoginRequest = {
@@ -840,6 +1054,50 @@ export type MemberRoleUpdate = {
 };
 
 /**
+ * MonthIn
+ */
+export type MonthIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Day Count
+     */
+    day_count: number;
+    /**
+     * Is Intercalary
+     */
+    is_intercalary?: boolean;
+};
+
+/**
+ * MonthOut
+ */
+export type MonthOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Position
+     */
+    position: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Day Count
+     */
+    day_count: number;
+    /**
+     * Is Intercalary
+     */
+    is_intercalary: boolean;
+};
+
+/**
  * OidcConfigOut
  */
 export type OidcConfigOut = {
@@ -888,6 +1146,10 @@ export type RelationshipCreate = {
      */
     target_entity_id: string;
     /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
      * Start Year
      */
     start_year?: number | null;
@@ -899,6 +1161,10 @@ export type RelationshipCreate = {
      * Start Day
      */
     start_day?: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
     /**
      * End Year
      */
@@ -962,6 +1228,10 @@ export type RelationshipOut = {
     source: EntityRef;
     target: EntityRef;
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
      * Start Year
      */
     start_year: number | null;
@@ -973,6 +1243,10 @@ export type RelationshipOut = {
      * Start Day
      */
     start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
     /**
      * End Year
      */
@@ -1082,6 +1356,10 @@ export type RelationshipTypeUpdate = {
  */
 export type RelationshipUpdate = {
     /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
      * Start Year
      */
     start_year?: number | null;
@@ -1093,6 +1371,10 @@ export type RelationshipUpdate = {
      * Start Day
      */
     start_day?: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
     /**
      * End Year
      */
@@ -1237,6 +1519,10 @@ export type TimelineEntityItem = {
      */
     summary: string;
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
      * Start Year
      */
     start_year: number | null;
@@ -1248,6 +1534,10 @@ export type TimelineEntityItem = {
      * Start Day
      */
     start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
     /**
      * End Year
      */
@@ -1303,6 +1593,10 @@ export type TimelineRelationshipItem = {
      */
     note: string;
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
      * Start Year
      */
     start_year: number | null;
@@ -1314,6 +1608,10 @@ export type TimelineRelationshipItem = {
      * Start Day
      */
     start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
     /**
      * End Year
      */
@@ -2884,6 +3182,170 @@ export type GetTimelineResponses = {
 };
 
 export type GetTimelineResponse = GetTimelineResponses[keyof GetTimelineResponses];
+
+export type ListCalendarsData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/calendars';
+};
+
+export type ListCalendarsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListCalendarsError = ListCalendarsErrors[keyof ListCalendarsErrors];
+
+export type ListCalendarsResponses = {
+    /**
+     * Response List Calendars
+     *
+     * Successful Response
+     */
+    200: Array<CalendarOut>;
+};
+
+export type ListCalendarsResponse = ListCalendarsResponses[keyof ListCalendarsResponses];
+
+export type CreateCalendarData = {
+    body: CalendarPayload;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/calendars';
+};
+
+export type CreateCalendarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateCalendarError = CreateCalendarErrors[keyof CreateCalendarErrors];
+
+export type CreateCalendarResponses = {
+    /**
+     * Successful Response
+     */
+    201: CalendarOut;
+};
+
+export type CreateCalendarResponse = CreateCalendarResponses[keyof CreateCalendarResponses];
+
+export type DeleteCalendarData = {
+    body?: never;
+    path: {
+        /**
+         * Calendar Id
+         */
+        calendar_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/calendars/{calendar_id}';
+};
+
+export type DeleteCalendarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCalendarError = DeleteCalendarErrors[keyof DeleteCalendarErrors];
+
+export type DeleteCalendarResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCalendarResponse = DeleteCalendarResponses[keyof DeleteCalendarResponses];
+
+export type UpdateCalendarData = {
+    body: CalendarPayload;
+    path: {
+        /**
+         * Calendar Id
+         */
+        calendar_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/calendars/{calendar_id}';
+};
+
+export type UpdateCalendarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateCalendarError = UpdateCalendarErrors[keyof UpdateCalendarErrors];
+
+export type UpdateCalendarResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalendarOut;
+};
+
+export type UpdateCalendarResponse = UpdateCalendarResponses[keyof UpdateCalendarResponses];
+
+export type ActivateCalendarData = {
+    body?: never;
+    path: {
+        /**
+         * Calendar Id
+         */
+        calendar_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/calendars/{calendar_id}/activate';
+};
+
+export type ActivateCalendarErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ActivateCalendarError = ActivateCalendarErrors[keyof ActivateCalendarErrors];
+
+export type ActivateCalendarResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivateOut;
+};
+
+export type ActivateCalendarResponse = ActivateCalendarResponses[keyof ActivateCalendarResponses];
 
 export type ListMembersData = {
     body?: never;
