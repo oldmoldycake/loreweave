@@ -136,15 +136,18 @@ describe('GraphPage', () => {
   })
 
   it('unchecking every relationship type shows the gating message', async () => {
+    // Relationship-type checkboxes only render in root mode (the overview
+    // graph doesn't filter by type — see GraphFilters' mode === 'root' gate).
     vi.stubGlobal(
       'fetch',
       stubRoutes({
-        '/graph/overview': { truncated: false, nodes: [NODE('a')], edges: [] },
+        '/graph/overview': { truncated: false, nodes: [], edges: [] },
+        '/graph?': { root: 'a', truncated: false, nodes: [NODE('a')], edges: [] },
         '/entities/types': [],
         '/relationships/types': REL_TYPES,
       }),
     )
-    renderOverview()
+    renderRoot('a')
     await screen.findByRole('button', { name: 'n-a' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Filters' }))

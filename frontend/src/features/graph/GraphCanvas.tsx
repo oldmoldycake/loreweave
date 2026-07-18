@@ -141,7 +141,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }
 
   function fitTransform(): ZoomTransform {
-    if (nodes.length === 0) return zoomIdentity
+    // Mirror the one-time initial pan (see the mount effect below): with no
+    // nodes to bound, center the origin in the viewport instead of pinning it
+    // to the top-left corner via a bare identity transform.
+    if (nodes.length === 0) return zoomIdentity.translate(...viewportCenter())
     let minX = Infinity
     let maxX = -Infinity
     let minY = Infinity
@@ -358,7 +361,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </g>
           )
         })}
-        {nodes.map((n) => {
+        {[...nodes].sort((a, b) => a.name.localeCompare(b.name)).map((n) => {
           const radius = nodeRadius(n.degree, maxDegree)
           const selected = n.id === selectedId
           const dimmed = hoveredId !== null && !neighborsOfHovered?.has(n.id)

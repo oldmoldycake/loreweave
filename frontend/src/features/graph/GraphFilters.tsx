@@ -29,7 +29,7 @@ export function GraphFilters({
 
   // Calculate active filter count
   const activeCount =
-    (activeKeys !== null ? 1 : 0) +
+    (mode === 'root' && activeKeys !== null ? 1 : 0) +
     (hiddenEntityTypes.size > 0 ? 1 : 0) +
     (mode === 'root' && depth !== 1 ? 1 : 0)
 
@@ -63,7 +63,7 @@ export function GraphFilters({
           size="md"
           icon={IconAdjustments}
           onClick={() => setIsOpen(!isOpen)}
-          aria-label="Filters"
+          aria-label={activeCount > 0 ? `Filters (${activeCount} active)` : 'Filters'}
         >
           Filters
           {activeCount > 0 && (
@@ -101,26 +101,30 @@ export function GraphFilters({
                   </div>
                 )}
 
-                {/* Relationship types */}
-                <div>
-                  <label className="text-xs font-display font-medium text-ink-muted mb-2 block">
-                    Relationship types
-                  </label>
-                  <div className="space-y-2">
-                    {relTypes.length > 0 ? (
-                      relTypes.map((rel) => (
-                        <Checkbox
-                          key={rel.id}
-                          label={rel.forward_label}
-                          checked={activeKeys === null || activeKeys.has(rel.key)}
-                          onCheckedChange={() => toggleRelType(rel.key)}
-                        />
-                      ))
-                    ) : (
-                      <p className="text-xs text-ink-muted">No relationship types</p>
-                    )}
+                {/* Relationship types - only in root mode; the overview graph
+                    doesn't filter by relationship type, so the checkboxes
+                    would be a dead control there. */}
+                {mode === 'root' && (
+                  <div>
+                    <label className="text-xs font-display font-medium text-ink-muted mb-2 block">
+                      Relationship types
+                    </label>
+                    <div className="space-y-2">
+                      {relTypes.length > 0 ? (
+                        relTypes.map((rel) => (
+                          <Checkbox
+                            key={rel.id}
+                            label={rel.forward_label}
+                            checked={activeKeys === null || activeKeys.has(rel.key)}
+                            onCheckedChange={() => toggleRelType(rel.key)}
+                          />
+                        ))
+                      ) : (
+                        <p className="text-xs text-ink-muted">No relationship types</p>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Entity types */}
                 <div>

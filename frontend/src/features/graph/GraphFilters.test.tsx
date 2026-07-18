@@ -21,15 +21,22 @@ describe('GraphFilters', () => {
     expect(toggleRelType).toHaveBeenCalledWith('ally-of')
   })
 
-  it('depth select renders only in root mode; badge counts active filters', async () => {
+  it('depth select and relationship types render only in root mode; badge ignores rel filter in overview', async () => {
     render(
-      <GraphFilters mode="overview" depth={1} setDepth={vi.fn()} relTypes={[]}
+      <GraphFilters mode="overview" depth={1} setDepth={vi.fn()}
+        relTypes={[REL('ally-of', 'ally of')]}
         activeKeys={new Set(['x'])} toggleRelType={vi.fn()}
         entityTypes={[]} hiddenEntityTypes={new Set(['t2'])} toggleEntityType={vi.fn()} />,
     )
-    expect(screen.getByText('2')).toBeInTheDocument() // rel filter + hidden types
+    // Overview mode's rel-type selection isn't applied to the query it fetches
+    // (only root mode filters by type), so it's a dead control there and must
+    // not count toward the badge — only the hidden-entity-type filter does.
+    expect(screen.getByText('1')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Filters/ }))
     expect(screen.queryByText('Depth')).not.toBeInTheDocument()
+    expect(screen.queryByText('Relationship types')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'ally of' })).not.toBeInTheDocument()
+    expect(screen.getByText('Entity types')).toBeInTheDocument()
   })
 
   it('closes popover on outside pointerdown and stays open on inside click', async () => {
