@@ -1,7 +1,11 @@
 import io
+import uuid
 
 import httpx
 from PIL import Image
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.worker import generate_thumbnail
 
 
 def _png(size=(64, 64), color=(200, 30, 30)) -> bytes:
@@ -207,4 +211,102 @@ async def test_public_timeline_and_media_gate(client, world, anon, active_eras) 
         json={"hidden_from_public": True},
     )
     resp = await anon.get(f"/api/public/{world['slug']}/media/{media_id}/file")
+    assert resp.status_code == 404
+
+
+async def test_public_graph_root_route_happy_path(client, world, anon) -> None:
+    await _publish(client, world)
+    a = await _entity(client, world, "Alpha Root")
+    b = await _entity(client, world, "Beta Neighbor")
+    await _relate(client, world, a["id"], b["id"])
+    resp = await anon.get(f"/api/public/{world['slug']}/graph", params={"root": a["id"]})
+    assert resp.status_code == 200, resp.text
+    g = resp.json()
+    assert g["root"] == a["id"]
+    names = {n["name"] for n in g["nodes"]}
+    assert {"Alpha Root", "Beta Neighbor"} <= names
+    assert len(g["edges"]) == 1
+
+
+async def test_public_graph_hidden_root_404(client, world, anon) -> None:
+    await _publish(client, world)
+    h = await _entity(client, world, "Hidden Root")
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{h['id']}",
+        json={"hidden_from_public": True},
+    )
+    resp = await anon.get(f"/api/public/{world['slug']}/graph", params={"root": h["id"]})
+    assert resp.status_code == 404
+
+
+async def test_public_graph_missing_root_404(client, world, anon) -> None:
+    await _publish(client, world)
+    resp = await anon.get(f"/api/public/{world['slug']}/graph", params={"root": str(uuid.uuid4())})
+    assert resp.status_code == 404
+
+
+async def test_public_timeline_relationships_overlay(client, world, anon, active_eras) -> None:
+    await _publish(client, world)
+    ce = (await active_eras(world["id"]))["CE"]
+    alice = await _entity(client, world, "Rel Alice")
+    bob = await _entity(client, world, "Rel Bob")
+    types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in types if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": rtype_id,
+            "source_entity_id": alice["id"],
+            "target_entity_id": bob["id"],
+            "start_era_id": ce,
+            "start_year": 100,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+    tl = (
+        await anon.get(f"/api/public/{world['slug']}/timeline", params={"relationships": "true"})
+    ).json()
+    rels = tl["relationships"]
+    assert len(rels) == 1
+    assert rels[0]["source"]["name"] == "Rel Alice"
+    assert rels[0]["target"]["name"] == "Rel Bob"
+    assert rels[0]["label"] == "ally of"
+    assert rels[0]["type_key"] == "ally-of"
+    assert rels[0]["start_year"] == 100
+
+    # hiding one endpoint removes the relationship from the public overlay
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{bob['id']}",
+        json={"hidden_from_public": True},
+    )
+    tl2 = (
+        await anon.get(f"/api/public/{world['slug']}/timeline", params={"relationships": "true"})
+    ).json()
+    assert tl2["relationships"] == []
+
+
+async def test_public_media_thumb_gate(client, world, anon, database_engine) -> None:
+    await _publish(client, world)
+    h = await _entity(client, world, "Hidden Sculptor")
+    up = await client.post(
+        f"/api/worlds/{world['id']}/entities/{h['id']}/media",
+        files={"file": ("p.png", _png(), "image/png")},
+        data={"media_role": "gallery"},
+    )
+    assert up.status_code == 201, up.text
+    media_id = up.json()["id"]
+    sessionmaker = async_sessionmaker(database_engine, expire_on_commit=False)
+    await generate_thumbnail({"sessionmaker": sessionmaker}, media_id)
+
+    # visible entity: a ready thumbnail is reachable
+    resp = await anon.get(f"/api/public/{world['slug']}/media/{media_id}/thumb")
+    assert resp.status_code == 200
+
+    # hidden entity: the same ready thumbnail becomes unreachable
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{h['id']}",
+        json={"hidden_from_public": True},
+    )
+    resp = await anon.get(f"/api/public/{world['slug']}/media/{media_id}/thumb")
     assert resp.status_code == 404
