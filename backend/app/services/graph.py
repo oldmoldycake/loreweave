@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy import func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models import Entity, Media, Relationship, RelationshipType
 
@@ -14,16 +15,37 @@ async def _node_payloads(
     world_id: uuid.UUID,
     included: set[uuid.UUID],
     has_more: dict[uuid.UUID, bool],
+    *,
+    public_only: bool = False,
 ) -> list[dict]:
     """Node dicts for `included`, name-ordered, enriched with total degree
     and portrait info. Degree counts EVERY in-world relationship touching the
-    entity — identity info, deliberately independent of any type filter."""
-    src = select(Relationship.source_entity_id.label("eid")).where(
-        Relationship.world_id == world_id
-    )
-    tgt = select(Relationship.target_entity_id.label("eid")).where(
-        Relationship.world_id == world_id
-    )
+    entity — identity info, deliberately independent of the relationship-TYPE
+    filter — but it IS filtered by the public/private privacy boundary: a
+    hidden entity is invisible everywhere, so a relationship to one must not
+    inflate a visible neighbor's public-facing degree either."""
+    if public_only:
+        src_entity = aliased(Entity)
+        tgt_entity = aliased(Entity)
+        visible_rels = (
+            select(Relationship.source_entity_id, Relationship.target_entity_id)
+            .join(src_entity, Relationship.source_entity_id == src_entity.id)
+            .join(tgt_entity, Relationship.target_entity_id == tgt_entity.id)
+            .where(
+                Relationship.world_id == world_id,
+                src_entity.hidden_from_public.is_(False),
+                tgt_entity.hidden_from_public.is_(False),
+            )
+        ).subquery()
+        src = select(visible_rels.c.source_entity_id.label("eid"))
+        tgt = select(visible_rels.c.target_entity_id.label("eid"))
+    else:
+        src = select(Relationship.source_entity_id.label("eid")).where(
+            Relationship.world_id == world_id
+        )
+        tgt = select(Relationship.target_entity_id.label("eid")).where(
+            Relationship.world_id == world_id
+        )
     endpoints = union_all(src, tgt).subquery()
     degree_rows = await db.execute(
         select(endpoints.c.eid, func.count())
@@ -71,28 +93,44 @@ async def _touching(
     world_id: uuid.UUID,
     ids: set[uuid.UUID],
     type_ids: set[uuid.UUID] | None,
+    *,
+    public_only: bool = False,
 ):
-    """All relationship rows with at least one endpoint in `ids`."""
-    query = (
-        select(
-            Relationship.id,
-            Relationship.source_entity_id,
-            Relationship.target_entity_id,
-            RelationshipType.key,
-            RelationshipType.forward_label,
-            RelationshipType.is_directional,
+    """All relationship rows with at least one endpoint in `ids`. When
+    `public_only`, each row also carries `source_hidden`/`target_hidden` so
+    `_induced_edges` can tell whether a boundary crosses into a hidden
+    entity (and must therefore stay silent rather than set `has_more`)."""
+    columns = [
+        Relationship.id,
+        Relationship.source_entity_id,
+        Relationship.target_entity_id,
+        RelationshipType.key,
+        RelationshipType.forward_label,
+        RelationshipType.is_directional,
+    ]
+    if public_only:
+        src_entity = aliased(Entity)
+        tgt_entity = aliased(Entity)
+        query = (
+            select(
+                *columns,
+                src_entity.hidden_from_public.label("source_hidden"),
+                tgt_entity.hidden_from_public.label("target_hidden"),
+            )
+            .join(src_entity, Relationship.source_entity_id == src_entity.id)
+            .join(tgt_entity, Relationship.target_entity_id == tgt_entity.id)
         )
-        .join(
-            RelationshipType,
-            Relationship.relationship_type_id == RelationshipType.id,
-        )
-        .where(
-            Relationship.world_id == world_id,
-            or_(
-                Relationship.source_entity_id.in_(ids),
-                Relationship.target_entity_id.in_(ids),
-            ),
-        )
+    else:
+        query = select(*columns)
+    query = query.join(
+        RelationshipType,
+        Relationship.relationship_type_id == RelationshipType.id,
+    ).where(
+        Relationship.world_id == world_id,
+        or_(
+            Relationship.source_entity_id.in_(ids),
+            Relationship.target_entity_id.in_(ids),
+        ),
     )
     if type_ids is not None:
         query = query.where(Relationship.relationship_type_id.in_(type_ids))
@@ -104,10 +142,15 @@ async def _induced_edges(
     world_id: uuid.UUID,
     included: set[uuid.UUID],
     type_ids: set[uuid.UUID] | None,
+    *,
+    public_only: bool = False,
 ) -> tuple[list[dict], dict[uuid.UUID, bool]]:
     """One boundary pass: rows fully inside are edges (induced subgraph);
-    rows crossing the boundary mark their inside endpoint as expandable."""
-    rows = await _touching(db, world_id, included, type_ids)
+    rows crossing the boundary mark their inside endpoint as expandable —
+    unless `public_only` and the outside endpoint is itself hidden, since a
+    dead "there's more" affordance pointing at nothing would still hint that
+    hidden content exists."""
+    rows = await _touching(db, world_id, included, type_ids, public_only=public_only)
     edges: list[dict] = []
     has_more: dict[uuid.UUID, bool] = {}
     for row in rows:
@@ -125,9 +168,11 @@ async def _induced_edges(
                 }
             )
         elif inside_source:
-            has_more[row.source_entity_id] = True
+            if not public_only or not row.target_hidden:
+                has_more[row.source_entity_id] = True
         else:
-            has_more[row.target_entity_id] = True
+            if not public_only or not row.source_hidden:
+                has_more[row.target_entity_id] = True
     return edges, has_more
 
 
@@ -161,8 +206,8 @@ async def build_overview(
     ).all()
     truncated = len(ranked) > limit
     included = set(ranked[:limit])
-    edges, has_more = await _induced_edges(db, world_id, included, None)
-    nodes = await _node_payloads(db, world_id, included, has_more)
+    edges, has_more = await _induced_edges(db, world_id, included, None, public_only=public_only)
+    nodes = await _node_payloads(db, world_id, included, has_more, public_only=public_only)
     return {"truncated": truncated, "nodes": nodes, "edges": edges}
 
 
@@ -232,6 +277,8 @@ async def build_graph(
         if truncated:
             break
 
-    edges, has_more = await _induced_edges(db, world_id, included, type_ids)
-    nodes = await _node_payloads(db, world_id, included, has_more)
+    edges, has_more = await _induced_edges(
+        db, world_id, included, type_ids, public_only=public_only
+    )
+    nodes = await _node_payloads(db, world_id, included, has_more, public_only=public_only)
     return {"root": root_id, "truncated": truncated, "nodes": nodes, "edges": edges}
