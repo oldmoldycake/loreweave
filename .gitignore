@@ -27,3 +27,7 @@ frontend/dist/
 # Local data volumes (if bind-mounted)
 .data/
 .superpowers/
+
+# Local-only: agent instructions and build plans (untracked by choice)
+CLAUDE.md
+docs/
