@@ -63,3 +63,25 @@ async def test_private_routes_unaffected(tiny_limit_anon) -> None:
     for _ in range(5):
         r = await tiny_limit_anon.get("/api/auth/me")
         assert r.status_code != 429
+
+
+@pytest.fixture
+async def rpm_zero_anon(database_engine, monkeypatch):
+    monkeypatch.setenv("PUBLIC_RATE_LIMIT_RPM", "0")
+    monkeypatch.setenv("PUBLIC_RATE_LIMIT_BURST", "3")
+    get_settings.cache_clear()
+    from app.main import create_app
+
+    app = create_app()
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    get_settings.cache_clear()
+
+
+async def test_rpm_zero_disables_limiter(rpm_zero_anon) -> None:
+    for _ in range(10):
+        r = await rpm_zero_anon.get("/api/public/nope")
+        assert r.status_code != 429
+        assert r.status_code == 404  # limiter never installed, world still doesn't exist
