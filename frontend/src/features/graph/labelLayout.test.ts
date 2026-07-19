@@ -44,3 +44,51 @@ describe('computeVisibleLabels', () => {
     expect(computeVisibleLabels([], 1)).toEqual(new Set())
   })
 })
+
+describe('computeVisibleLabels with forcedIds', () => {
+  it('reserves a forced low-degree label\'s box, so a same-position higher-degree neighbor loses the collision', () => {
+    const nodes = [
+      { id: 'lo', x: 0, y: 0, degree: 1, labelWidth: 40 },
+      { id: 'hi', x: 0, y: 0, degree: 10, labelWidth: 40 },
+    ]
+    const visible = computeVisibleLabels(nodes, 1, new Set(['lo']))
+    // Without the reservation, degree-DESC ordering would show 'hi' instead.
+    expect(visible).toEqual(new Set(['lo']))
+  })
+
+  it('still admits a disjoint third node alongside a forced reservation', () => {
+    const nodes = [
+      { id: 'lo', x: 0, y: 0, degree: 1, labelWidth: 40 },
+      { id: 'hi', x: 0, y: 0, degree: 10, labelWidth: 40 },
+      { id: 'far', x: 1000, y: 0, degree: 1, labelWidth: 40 },
+    ]
+    const visible = computeVisibleLabels(nodes, 1, new Set(['lo']))
+    expect(visible).toEqual(new Set(['lo', 'far']))
+  })
+
+  it('shows every forced node even when two forced nodes overlap each other', () => {
+    const nodes = [
+      { id: 'a', x: 5, y: 5, degree: 1, labelWidth: 40 },
+      { id: 'b', x: 5, y: 5, degree: 9, labelWidth: 40 },
+    ]
+    const visible = computeVisibleLabels(nodes, 1, new Set(['a', 'b']))
+    expect(visible).toEqual(new Set(['a', 'b']))
+  })
+
+  it('is deterministic with forced ties, independent of input order', () => {
+    const overlapping = (order: string[]) =>
+      order.map((id) => ({ id, x: 0, y: 0, degree: 4, labelWidth: 40 }))
+    const forced = new Set(['a', 'b'])
+
+    expect(computeVisibleLabels(overlapping(['b', 'a']), 1, forced)).toEqual(new Set(['a', 'b']))
+    expect(computeVisibleLabels(overlapping(['a', 'b']), 1, forced)).toEqual(new Set(['a', 'b']))
+  })
+
+  it('omitting forcedIds behaves exactly like the 2-arg form (no forced reservations)', () => {
+    const nodes = [
+      { id: 'low', x: 0, y: 0, degree: 2, labelWidth: 40 },
+      { id: 'high', x: 0, y: 0, degree: 5, labelWidth: 40 },
+    ]
+    expect(computeVisibleLabels(nodes, 1, new Set())).toEqual(computeVisibleLabels(nodes, 1))
+  })
+})
