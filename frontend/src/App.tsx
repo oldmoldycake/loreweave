@@ -12,6 +12,7 @@ import JoinPage from './features/invitations/JoinPage'
 import PublicEntitiesPage from './features/public/PublicEntitiesPage'
 import PublicEntityPage from './features/public/PublicEntityPage'
 import PublicLayout from './features/public/PublicLayout'
+import PublicNotFound from './features/public/PublicNotFound'
 import TypeManagerPage from './features/types/TypeManagerPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
@@ -60,7 +61,7 @@ export default function App() {
             <Route path="e/:entitySlug" element={<PublicEntityPage />} />
             <Route path="graph" element={<PublicGraphPage />} />
             <Route path="timeline" element={<PublicTimelinePage />} />
-            <Route path="*" element={<NotFoundPage />} />
+            <Route path="*" element={<PublicNotFound />} />
           </Route>
           {/* Bare fallback for anything that isn't under /login, /p, or the
               authed tree's /worlds/:worldId subtree below (e.g. pure typos

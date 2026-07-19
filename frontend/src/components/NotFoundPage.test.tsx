@@ -33,6 +33,13 @@ describe('NotFoundPage', () => {
     expect(screen.getByRole('heading', { name: HEADING })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to your worlds' })).toHaveAttribute('href', '/')
   })
+
+  it('renders a custom action link when one is passed', () => {
+    renderWithProviders(<NotFoundPage action={{ label: 'Back to Aria', to: '/p/aria' }} />)
+    expect(screen.getByRole('heading', { name: HEADING })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Aria' })).toHaveAttribute('href', '/p/aria')
+    expect(screen.queryByRole('link', { name: 'Back to your worlds' })).not.toBeInTheDocument()
+  })
 })
 
 describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () => {
