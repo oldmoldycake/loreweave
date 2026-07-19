@@ -151,7 +151,17 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
     types = (
         await db.scalars(
             select(EntityType)
-            .where(EntityType.world_id == world.id)
+            .where(
+                EntityType.world_id == world.id,
+                # Same rationale as the tags filter below: a type that exists
+                # solely for hidden content would leak its name/icon/color.
+                EntityType.id.in_(
+                    select(Entity.entity_type_id).where(
+                        Entity.world_id == world.id,
+                        Entity.hidden_from_public.is_(False),
+                    )
+                ),
+            )
             .order_by(EntityType.sort_order, EntityType.name)
         )
     ).all()

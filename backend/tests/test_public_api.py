@@ -66,6 +66,17 @@ async def test_public_world_404_until_published(client, world, anon) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["name"] == "Aria" and body["entity_count"] == 0
+    # Task 4: with zero entities, no type has a visible carrier yet.
+    assert body["types"] == []
+
+    # Give the world one visible entity per type this test asserts below, so
+    # the visible-only `types` filter (Task 4) doesn't hide them — without
+    # touching the entity_count==0 assertion above.
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    for key in ("person", "place"):
+        type_id = next(t["id"] for t in types if t["key"] == key)
+        await _entity(client, world, f"A {key}", entity_type_id=type_id)
+    body = (await anon.get(f"/api/public/{world['slug']}")).json()
     assert {t["key"] for t in body["types"]} >= {"person", "place"}
 
 

@@ -188,3 +188,33 @@ async def test_overview_ranking_ignores_hidden_ties(client, world, anon) -> None
     ids = {n["id"] for n in g["nodes"]}
     assert ids == {b, c}, ids
     assert a not in ids  # A's only ties are hidden; must not outrank B/C for a slot
+
+
+HIDDEN_TYPE_NAME = "Hidden-Type-4c9e"
+
+
+async def test_hidden_only_type_absent_from_public_world(client, world, anon, active_eras) -> None:
+    """A type carried solely by a hidden entity must not appear in the
+    public world payload's `types` list — same leak class as tags."""
+    await _setup(client, world, active_eras)
+    # EntityTypeCreate has no `key` field (server derives it from `name` via
+    # svc.unique_entity_type_key) — payload adapted from the brief's guess
+    # to match app/schemas/entity_type.py.
+    created = await client.post(
+        f"/api/worlds/{world['id']}/entities/types",
+        json={"name": HIDDEN_TYPE_NAME, "icon": "eye-off", "color": "#334455"},
+    )
+    assert created.status_code == 201, created.text
+    lurker = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": created.json()["id"], "name": "Lurker"},
+    )
+    assert lurker.status_code == 201, lurker.text
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{lurker.json()['id']}",
+        json={"hidden_from_public": True},
+    )
+    body = (await anon.get(f"/api/public/{world['slug']}")).json()
+    names = {t["name"] for t in body["types"]}
+    assert HIDDEN_TYPE_NAME not in names
+    assert "Person" in names or any(t["key"] == "person" for t in body["types"])
