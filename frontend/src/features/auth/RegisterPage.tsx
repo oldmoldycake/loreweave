@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -8,6 +8,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
 import { safeNext } from './nextParam'
+import { PASSWORD_HINT, emailError, passwordError, requiredError } from '../forms/validation'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
@@ -17,6 +18,14 @@ export default function RegisterPage() {
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    displayName?: string | null
+    email?: string | null
+    password?: string | null
+  }>({})
+  const nameRef = useRef<HTMLInputElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
 
   const config = useQuery(getAuthConfigOptions())
   const showPasswordForm = config.data?.password_auth !== false
@@ -39,8 +48,27 @@ export default function RegisterPage() {
         {showPasswordForm ? (
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault()
+              const errors = {
+                displayName: requiredError('Display name', displayName),
+                email: emailError('Email', email),
+                password: passwordError(password),
+              }
+              setFieldErrors(errors)
+              if (errors.displayName) {
+                nameRef.current?.focus()
+                return
+              }
+              if (errors.email) {
+                emailRef.current?.focus()
+                return
+              }
+              if (errors.password) {
+                passwordRef.current?.focus()
+                return
+              }
               register.mutate({
                 body: { display_name: displayName, email, password },
               })
@@ -50,34 +78,47 @@ export default function RegisterPage() {
               <Label htmlFor="display_name">Display name</Label>
               <Input
                 id="display_name"
+                ref={nameRef}
                 required
                 maxLength={120}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
+                error={!!fieldErrors.displayName}
+                aria-describedby={fieldErrors.displayName ? 'display_name-error' : undefined}
               />
+              <ErrorText id="display_name-error">{fieldErrors.displayName}</ErrorText>
             </div>
             <div>
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
+                ref={emailRef}
                 type="email"
                 autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                error={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               />
+              <ErrorText id="email-error">{fieldErrors.email}</ErrorText>
             </div>
             <div>
               <Label htmlFor="password">Password</Label>
+              <p className="mb-1 text-xs text-ink-faint">{PASSWORD_HINT}</p>
               <Input
                 id="password"
+                ref={passwordRef}
                 type="password"
                 autoComplete="new-password"
                 required
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                error={!!fieldErrors.password}
+                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               />
+              <ErrorText id="password-error">{fieldErrors.password}</ErrorText>
             </div>
             <ErrorText>{register.isError ? errorDetail(register.error) : null}</ErrorText>
             <Button type="submit" className="w-full" disabled={register.isPending}>

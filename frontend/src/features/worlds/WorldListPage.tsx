@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { IconWorld } from '@tabler/icons-react'
@@ -10,6 +10,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label, SkeletonCards } from '../../components/ui'
 import { formatRelativeTime } from './relativeTime'
+import { requiredError } from '../forms/validation'
 
 export default function WorldListPage() {
   const navigate = useNavigate()
@@ -17,6 +18,8 @@ export default function WorldListPage() {
   const worlds = useQuery(listWorldsOptions())
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const createWorld = useMutation({
     ...createWorldMutation(),
@@ -72,8 +75,15 @@ export default function WorldListPage() {
         <Card>
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault()
+              const error = requiredError('Name', name)
+              setNameError(error)
+              if (error) {
+                nameRef.current?.focus()
+                return
+              }
               createWorld.mutate({ body: { name, description } })
             }}
           >
@@ -81,12 +91,16 @@ export default function WorldListPage() {
               <Label htmlFor="world-name">Name</Label>
               <Input
                 id="world-name"
+                ref={nameRef}
                 required
                 maxLength={200}
                 placeholder="Middle Earth"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                error={!!nameError}
+                aria-describedby={nameError ? 'world-name-error' : undefined}
               />
+              <ErrorText id="world-name-error">{nameError}</ErrorText>
             </div>
             <div>
               <Label htmlFor="world-description">Description (optional)</Label>

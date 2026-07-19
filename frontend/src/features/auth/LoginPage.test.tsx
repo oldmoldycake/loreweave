@@ -61,6 +61,50 @@ describe('LoginPage', () => {
     expect(await screen.findByText(/invalid email or password/i)).toBeInTheDocument()
     expect(screen.queryByText('HOME PAGE')).not.toBeInTheDocument()
   })
+
+  it('has noValidate on the form so the browser never shows native bubbles', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(USER)))
+    renderLogin()
+    const email = await screen.findByLabelText(/email/i)
+    expect(email.closest('form')).toHaveAttribute('novalidate')
+  })
+
+  it('renders per-field errors and focuses email first on an empty submit, firing no request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(USER))
+    vi.stubGlobal('fetch', fetchMock)
+    renderLogin()
+
+    await screen.findByLabelText(/email/i)
+    await userEvent.click(screen.getByRole('button', { name: /log in/i }))
+
+    expect(await screen.findByText('Email is required.')).toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByLabelText(/email/i))
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-invalid', 'true')
+
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/login'),
+      ),
+    ).toBe(false)
+  })
+
+  it('flags a malformed email address without submitting', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(USER))
+    vi.stubGlobal('fetch', fetchMock)
+    renderLogin()
+
+    await userEvent.type(screen.getByLabelText(/email/i), 'not-an-email')
+    await userEvent.type(screen.getByLabelText(/password/i), 'whatever')
+    await userEvent.click(screen.getByRole('button', { name: /log in/i }))
+
+    expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/login'),
+      ),
+    ).toBe(false)
+  })
 })
 
 describe('LoginPage auth config', () => {

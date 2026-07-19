@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import WorldListPage from './WorldListPage'
 
@@ -76,5 +77,57 @@ describe('WorldListPage', () => {
     const ariaCard = screen.getByText('Aria').closest('li')!
     expect(within(ariaCard).getByText(/0 entities/i)).toBeInTheDocument()
     expect(within(ariaCard).queryByText(/ago/i)).not.toBeInTheDocument()
+  })
+
+  it('has noValidate on the create-world form so the browser never shows native bubbles', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
+    renderWithProviders(<WorldListPage />)
+    const name = await screen.findByLabelText(/^name$/i)
+    expect(name.closest('form')).toHaveAttribute('novalidate')
+  })
+
+  it('renders an inline error and focuses the name field on an empty submit, firing no request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse([]))
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<WorldListPage />)
+
+    await screen.findByLabelText(/^name$/i)
+    await userEvent.click(screen.getByRole('button', { name: /create world/i }))
+
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByLabelText(/^name$/i))
+    expect(screen.getByLabelText(/^name$/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST',
+      ),
+    ).toBe(false)
+  })
+
+  it('creates a world once the name is filled in', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : null
+      const method = (req ? req.method : init?.method) ?? 'GET'
+      if (method === 'POST')
+        return jsonResponse({
+          id: 'w-new', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+          role: 'owner', published: false, entity_count: 0, last_entity_edit: null,
+          created_at: '2026-07-10T12:00:00Z', updated_at: '2026-07-10T12:00:00Z',
+        }, 201)
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<WorldListPage />)
+
+    await userEvent.type(await screen.findByLabelText(/^name$/i), 'Aria')
+    await userEvent.click(screen.getByRole('button', { name: /create world/i }))
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (c) => c[0] instanceof Request && c[0].method === 'POST',
+        ),
+      ).toBe(true),
+    )
   })
 })
