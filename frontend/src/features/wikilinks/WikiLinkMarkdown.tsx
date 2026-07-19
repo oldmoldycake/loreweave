@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { getEntityLinksOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { EntityRef } from '../../api/generated/types.gen'
-import { preprocessWikilinks, wikilinkName } from './wikilinkText'
+import { foldName, preprocessWikilinks, wikilinkName } from './wikilinkText'
 
 // react-markdown's default URL sanitizer only allows a fixed protocol
 // allowlist (http(s), irc(s), mailto, xmpp) and blanks anything else — our
@@ -39,11 +39,9 @@ export default function WikiLinkMarkdown({
     enabled: !resolveLink && !!worldId && !!entityId,
   })
   // Prose spellings match resolved entries case-insensitively (the server
-  // resolves that way and stores the target's current name). Normalize
-  // first so visually-identical names typed with different Unicode
-  // composition (e.g. NFC vs. NFD accents from different input sources)
-  // still compare equal.
-  const foldName = (name: string) => name.normalize('NFC').toLowerCase()
+  // resolves that way and stores the target's current name) — foldName is
+  // shared with the public page's resolveLink so both sides of any lookup
+  // fold identically (see wikilinkText.ts).
   const resolvedByName = useMemo(
     () =>
       new Map<string, EntityRef>(

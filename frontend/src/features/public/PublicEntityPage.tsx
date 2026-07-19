@@ -6,6 +6,7 @@ import type { PublicRelationshipOut } from '../../api/generated/types.gen'
 import NotFoundPage from '../../components/NotFoundPage'
 import { Badge, Chip, SectionRule, SkeletonDetail } from '../../components/ui'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
+import { foldName } from '../wikilinks/wikilinkText'
 import { fmtRange } from '../dates/dates'
 import { publicEngineDefFrom } from './publicCalendar'
 import { publicMediaFileUrl, publicMediaThumbUrl } from './urls'
@@ -27,12 +28,19 @@ export default function PublicEntityPage() {
 
   const calendar = world.calendar ? publicEngineDefFrom(world.calendar) : null
 
+  // Keyed by the same case/composition-folded name WikiLinkMarkdown's own
+  // private-query matcher uses — the backend resolves case-insensitively
+  // and reports each target's current canonical name, which can drift from
+  // how a wikilink was actually typed in prose (e.g. `[[sam]]` vs. the
+  // canonical `Sam`). Fold BOTH sides of the lookup or a case mismatch
+  // silently falls through to plain text on the public page while the
+  // private page still links it.
   const bySlug = useMemo(
-    () => new Map((entity.data?.links ?? []).map((l) => [l.name, l.slug])),
+    () => new Map((entity.data?.links ?? []).map((l) => [foldName(l.name), l.slug])),
     [entity.data],
   )
   const resolveLink = (name: string) => {
-    const slug = bySlug.get(name)
+    const slug = bySlug.get(foldName(name))
     return slug ? `/p/${world.slug}/e/${slug}` : null
   }
 
