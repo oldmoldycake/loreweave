@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse } from '../../test/helpers'
 import type { PublicWorldOut } from '../../api/generated/types.gen'
@@ -74,14 +74,14 @@ function stubPagedApi(allEntities: ReturnType<typeof CARD>[]) {
   })
 }
 
-function renderPage(route = '/p/aria') {
+function renderPage(route = '/p/aria', world: PublicWorldOut = WORLD) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
-        <PublicWorldContext.Provider value={WORLD}>
+        <PublicWorldContext.Provider value={world}>
           <Routes>
             <Route path="/p/:worldSlug" element={<PublicEntitiesPage />} />
           </Routes>
@@ -118,6 +118,64 @@ describe('PublicEntitiesPage', () => {
     expect(urls.some((u) => u.includes('/public/aria/entities') && u.includes('type=person'))).toBe(
       true,
     )
+  })
+
+  it('renders a chip for each of the world tags in the filters section', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage('/p/aria', { ...WORLD, tags: ['legends', 'ruins'] })
+    await screen.findByText('Frodo')
+    const filters = document.querySelector('[data-slot="filters"]')
+    expect(filters).not.toBeNull()
+    expect(within(filters as HTMLElement).getByRole('button', { name: 'legends' })).toBeInTheDocument()
+    expect(within(filters as HTMLElement).getByRole('button', { name: 'ruins' })).toBeInTheDocument()
+  })
+
+  it('requests a tag-filtered list when a tag chip is clicked, and clears it on a second click', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage('/p/aria', { ...WORLD, tags: ['legends', 'ruins'] })
+    await screen.findByText('Frodo')
+
+    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) =>
+        String(c[0] instanceof Request ? c[0].url : c[0]),
+      )
+      expect(urls.some((u) => u.includes('/public/aria/entities') && u.includes('tag=legends'))).toBe(
+        true,
+      )
+    })
+
+    fetchMock.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) =>
+        String(c[0] instanceof Request ? c[0].url : c[0]),
+      )
+      expect(urls.some((u) => u.includes('/public/aria/entities'))).toBe(true)
+      expect(urls.every((u) => !u.includes('tag='))).toBe(true)
+    })
+  })
+
+  it('combines an active tag chip with an active type chip in the same request', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage('/p/aria', { ...WORLD, tags: ['legends', 'ruins'] })
+    await screen.findByText('Frodo')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Person' }))
+    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) =>
+        String(c[0] instanceof Request ? c[0].url : c[0]),
+      )
+      expect(
+        urls.some(
+          (u) =>
+            u.includes('/public/aria/entities') && u.includes('type=person') && u.includes('tag=legends'),
+        ),
+      ).toBe(true)
+    })
   })
 
   it('has no New entity button and no batch checkboxes', async () => {
