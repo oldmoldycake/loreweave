@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { IconLink, IconPencil, IconX } from '@tabler/icons-react'
+import { IconPencil, IconX } from '@tabler/icons-react'
 import {
   deleteRelationshipMutation,
   listRelationshipsOptions,
@@ -97,14 +97,6 @@ export default function RelationshipsSection({
         <ErrorText>{errorDetail(rels.error, 'Could not load relationships')}</ErrorText>
       )}
       {rels.isPending && <SkeletonRows count={3} />}
-      {groups.length === 0 && !rels.isPending && !adding && (
-        <div className="rounded border border-dashed border-hairline px-4 py-6 text-center">
-          <IconLink size={22} aria-hidden className="mx-auto mb-1.5 text-ink-faint" />
-          <p className="text-sm text-ink-muted">
-            No relationships yet — add one to weave this entity into the world.
-          </p>
-        </div>
-      )}
       {groups.map(([label, items]) => (
         <div key={label}>
           <h3 className="mb-1 font-display text-sm font-medium text-ink-muted">{label}</h3>
