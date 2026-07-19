@@ -9,6 +9,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label, SkeletonCards } from '../../components/ui'
+import { formatRelativeTime } from './relativeTime'
 
 export default function WorldListPage() {
   const navigate = useNavigate()
@@ -41,20 +42,27 @@ export default function WorldListPage() {
             </div>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
-              {worlds.data.map((world) => (
-                <li key={world.id}>
-                  <Link to={`/worlds/${world.id}`} className="block h-full">
-                    <Card className="h-full transition-colors hover:border-primary/50">
-                      <h2 className="font-display font-medium text-ink">{world.name}</h2>
-                      {world.description && (
-                        <p className="mt-1 line-clamp-2 text-sm text-ink-muted">
-                          {world.description}
+              {worlds.data.map((world) => {
+                const edited = formatRelativeTime(world.last_entity_edit)
+                return (
+                  <li key={world.id}>
+                    <Link to={`/worlds/${world.id}`} className="block h-full">
+                      <Card className="h-full transition-colors hover:border-primary/50">
+                        <h2 className="font-display font-medium text-ink">{world.name}</h2>
+                        {world.description && (
+                          <p className="mt-1 line-clamp-2 text-sm text-ink-muted">
+                            {world.description}
+                          </p>
+                        )}
+                        <p className="mt-2 text-xs text-ink-faint">
+                          {world.entity_count} {world.entity_count === 1 ? 'entity' : 'entities'}
+                          {edited && ` · edited ${edited}`}
                         </p>
-                      )}
-                    </Card>
-                  </Link>
-                </li>
-              ))}
+                      </Card>
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
           ))}
       </section>
