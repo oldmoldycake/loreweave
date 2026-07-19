@@ -152,6 +152,16 @@
 .graph-dim {
   opacity: 0.18;
 }
+/* Node labels: collision-hidden labels (Task 18's computeVisibleLabels) fade
+   out via opacity rather than unmounting — no relayout, and it stays motion-
+   safe the same way `.graph-edge`/`.graph-node` do below. */
+.graph-node text {
+  transition: opacity 250ms ease;
+}
+.graph-node text.label-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   @keyframes graph-weave {
     to {
@@ -199,7 +209,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .graph-edge,
-  .graph-node {
+  .graph-node,
+  .graph-node text {
     transition: none;
   }
 }
