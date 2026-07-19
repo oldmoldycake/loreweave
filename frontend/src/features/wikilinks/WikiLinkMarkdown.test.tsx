@@ -117,4 +117,37 @@ describe('WikiLinkMarkdown', () => {
     expect(screen.getByText('the shire', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('the Silvertine', { exact: false })).toBeInTheDocument()
   })
+
+  // Public-page seam: resolveLink replaces the private per-entity links
+  // query entirely. worldId/entityId are omitted below to prove they're
+  // not required once resolveLink is provided.
+  describe('resolveLink prop (public-page seam)', () => {
+    it('renders an anchor from resolveLink, never touching the private links query', async () => {
+      const fetchMock = vi.fn().mockRejectedValue(new Error('must not fetch'))
+      vi.stubGlobal('fetch', fetchMock)
+      renderWithProviders(
+        <WikiLinkMarkdown resolveLink={(name) => (name === 'Sam' ? '/p/aria/e/sam' : null)}>
+          {'Friend of [[Sam]].'}
+        </WikiLinkMarkdown>,
+      )
+      const link = await screen.findByRole('link', { name: 'Sam' })
+      expect(link).toHaveAttribute('href', '/p/aria/e/sam')
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('renders a plain span with no href or dangling-link styling when resolveLink returns null', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('must not fetch')))
+      const { container } = renderWithProviders(
+        <WikiLinkMarkdown resolveLink={() => null}>
+          {'Haunted by [[Ghost]].'}
+        </WikiLinkMarkdown>,
+      )
+      await screen.findByText('Ghost', { exact: false })
+      expect(screen.queryByRole('link', { name: 'Ghost' })).not.toBeInTheDocument()
+      const span = container.querySelector('span')
+      expect(span).not.toBeNull()
+      expect(span).not.toHaveAttribute('href')
+      expect(span?.className).toBe('')
+    })
+  })
 })

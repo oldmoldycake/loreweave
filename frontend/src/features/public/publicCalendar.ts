@@ -1,0 +1,13 @@
+import { type CalendarDef, engineDefFrom } from '../calendars/engine'
+import type { PublicCalendarOut } from '../../api/generated/types.gen'
+
+/** PublicCalendarOut -> engine form, reusing the exact private conversion
+ * (engineDefFrom) rather than re-deriving the field mapping here. The two
+ * shapes are identical except PublicCalendarOut omits `id`/`is_active` —
+ * CRUD-only metadata engineDefFrom never reads, and which mean nothing on
+ * the public surface (at most one calendar is ever exposed). Fabricated
+ * placeholders fill the gap so the same shared display path (fmtRange,
+ * fmtConvertedStart, ...) runs for public pages too. */
+export function publicEngineDefFrom(cal: PublicCalendarOut): CalendarDef {
+  return engineDefFrom({ ...cal, id: '', is_active: true })
+}

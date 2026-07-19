@@ -17,15 +17,27 @@ const urlTransform = (url: string) =>
 export default function WikiLinkMarkdown({
   worldId,
   entityId,
+  resolveLink,
   children,
 }: {
-  worldId: string
-  entityId: string
+  worldId?: string
+  entityId?: string
+  /** Public-page seam: resolves a wikilink name from an already-fetched
+   * payload (e.g. PublicEntityOut.links) instead of the private per-entity
+   * links query below. Returns an href, or null to render plain text — the
+   * public surface never invites creating an entity, so null gets no
+   * dangling-link styling either. When provided, worldId/entityId and the
+   * private query are unused; default (private-page) behavior is
+   * unchanged when it's omitted. */
+  resolveLink?: (name: string) => string | null
   children: string
 }) {
-  const links = useQuery(
-    getEntityLinksOptions({ path: { world_id: worldId, entity_id: entityId } }),
-  )
+  const links = useQuery({
+    ...getEntityLinksOptions({
+      path: { world_id: worldId ?? '', entity_id: entityId ?? '' },
+    }),
+    enabled: !resolveLink && !!worldId && !!entityId,
+  })
   // Prose spellings match resolved entries case-insensitively (the server
   // resolves that way and stores the target's current name). Normalize
   // first so visually-identical names typed with different Unicode
@@ -64,6 +76,20 @@ export default function WikiLinkMarkdown({
               {linkChildren}
             </a>
           )
+          if (resolveLink) {
+            const target = resolveLink(name)
+            if (target) {
+              return (
+                <Link
+                  to={target}
+                  className="font-medium text-primary underline decoration-dashed decoration-primary/40 underline-offset-2 hover:decoration-primary"
+                >
+                  {linkChildren}
+                </Link>
+              )
+            }
+            return <span>{linkChildren}</span>
+          }
           // Resolved vs. unresolved styling shares the same display text, so
           // rendering a guess before the links query settles would flash the
           // wrong state (and race consumers awaiting the final href). Hold
