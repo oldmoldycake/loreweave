@@ -100,6 +100,25 @@ async def test_get_world_returns_real_entity_stats(client: httpx.AsyncClient, wo
     assert fetched["last_entity_edit"] is not None
 
 
+async def test_world_reports_hidden_entity_count(client: httpx.AsyncClient, world) -> None:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    a = await client.post(
+        f"/api/worlds/{world['id']}/entities", json={"entity_type_id": person, "name": "A"}
+    )
+    await client.post(
+        f"/api/worlds/{world['id']}/entities", json={"entity_type_id": person, "name": "B"}
+    )
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{a.json()['id']}",
+        json={"hidden_from_public": True},
+    )
+    got = (await client.get(f"/api/worlds/{world['id']}")).json()
+    assert got["entity_count"] == 2 and got["hidden_entity_count"] == 1
+    [listed] = (await client.get("/api/worlds")).json()
+    assert listed["hidden_entity_count"] == 1
+
+
 async def test_world_responses_expose_caller_role(client, world, bob, grant_role) -> None:
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "editor")

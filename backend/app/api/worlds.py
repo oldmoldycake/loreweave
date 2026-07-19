@@ -15,7 +15,11 @@ Viewer = Annotated[WorldContext, Depends(require_world_access())]
 
 
 def world_out(
-    world: World, role: str, entity_count: int, last_entity_edit: datetime | None
+    world: World,
+    role: str,
+    entity_count: int,
+    hidden_entity_count: int,
+    last_entity_edit: datetime | None,
 ) -> WorldOut:
     """`role` is the caller's, not the world's — so no from_attributes here."""
     return WorldOut(
@@ -27,6 +31,7 @@ def world_out(
         published=world.published,
         role=role,
         entity_count=entity_count,
+        hidden_entity_count=hidden_entity_count,
         last_entity_edit=last_entity_edit,
         created_at=world.created_at,
         updated_at=world.updated_at,
@@ -39,19 +44,19 @@ async def create_world(payload: WorldCreate, user: CurrentUser, db: DbSession) -
         db, user, name=payload.name, description=payload.description
     )
     # A brand-new world cannot have entities yet — no query needed.
-    return world_out(world, "owner", 0, None)
+    return world_out(world, "owner", 0, 0, None)
 
 
 @router.get("")
 async def list_worlds(user: CurrentUser, db: DbSession) -> list[WorldOut]:
     rows = await worlds_service.list_worlds_for_user(db, user)
-    return [world_out(world, role, ec, led) for world, role, ec, led in rows]
+    return [world_out(world, role, ec, hec, led) for world, role, ec, hec, led in rows]
 
 
 @router.get("/{world_id}")
 async def get_world(ctx: Viewer, db: DbSession) -> WorldOut:
-    ec, led = await worlds_service.world_stats(db, ctx.world.id)
-    return world_out(ctx.world, ctx.role, ec, led)
+    ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
+    return world_out(ctx.world, ctx.role, ec, hec, led)
 
 
 @router.patch("/{world_id}")
@@ -62,5 +67,5 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
         ctx.world.published = payload.published
     await db.commit()
     await db.refresh(ctx.world)
-    ec, led = await worlds_service.world_stats(db, ctx.world.id)
-    return world_out(ctx.world, ctx.role, ec, led)
+    ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
+    return world_out(ctx.world, ctx.role, ec, hec, led)
