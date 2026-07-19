@@ -53,6 +53,27 @@ function stubApi({
   })
 }
 
+/** Respects offset/limit so the "Load more" pagination test sees real
+ * slices instead of always the full list back — twin of EntityBrowserPage
+ * .test.tsx's stubPagedApi. */
+function stubPagedApi(allEntities: ReturnType<typeof CARD>[]) {
+  return vi.fn().mockImplementation((input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/search')) return Promise.resolve(jsonResponse([]))
+    const parsed = new URL(url, 'http://localhost')
+    const offset = Number(parsed.searchParams.get('offset') ?? '0')
+    const limit = Number(parsed.searchParams.get('limit') ?? '50')
+    return Promise.resolve(
+      jsonResponse({
+        items: allEntities.slice(offset, offset + limit),
+        total: allEntities.length,
+        limit,
+        offset,
+      }),
+    )
+  })
+}
+
 function renderPage(route = '/p/aria') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -133,5 +154,45 @@ describe('PublicEntitiesPage', () => {
       )
     })
     expect(await screen.findByText('Sam')).toBeInTheDocument()
+  })
+
+  it(
+    'loads more without a 200-item ceiling (5 pages of 50)',
+    async () => {
+      const all = Array.from({ length: 250 }, (_, i) =>
+        CARD({ id: `e-${i}`, slug: `entity-${i}`, name: `Entity ${String(i).padStart(3, '0')}` }),
+      )
+      vi.stubGlobal('fetch', stubPagedApi(all))
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Entity 000' })
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(50)
+
+      for (let page = 2; page <= 5; page++) {
+        await userEvent.click(screen.getByRole('button', { name: 'Load more' }))
+        await waitFor(() =>
+          expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(50 * page),
+        )
+      }
+
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(250)
+      expect(screen.getByText('Showing 250 of 250')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+    },
+    15000,
+  )
+
+  it('renders a portrait image when portrait_media_id is present', async () => {
+    vi.stubGlobal('fetch', stubApi({ entities: [CARD({ portrait_media_id: 'm-1' })] }))
+    renderPage()
+    const img = await screen.findByRole('img', { name: /frodo portrait/i })
+    expect(img).toHaveAttribute('src', expect.stringContaining('/public/aria/media/m-1/thumb'))
+  })
+
+  it('renders no portrait image when portrait_media_id is null', async () => {
+    vi.stubGlobal('fetch', stubApi({ entities: [CARD({ portrait_media_id: null })] }))
+    renderPage()
+    await screen.findByText('Frodo')
+    expect(screen.queryByRole('img', { name: /portrait/i })).not.toBeInTheDocument()
   })
 })

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { IconSearch, IconSparkles } from '@tabler/icons-react'
+import { IconLoader2, IconSearch, IconSparkles } from '@tabler/icons-react'
 import {
-  publicListEntitiesOptions,
+  publicListEntitiesInfiniteOptions,
   publicSearchOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Badge,
+  Button,
   Card,
   Chip,
   ErrorText,
@@ -18,7 +19,13 @@ import {
   SkeletonRows,
 } from '../../components/ui'
 import { renderSnippet } from '../search/snippet'
+import { publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
+
+// Fixed per-page size for "Load more" — no ceiling on how much can be
+// accumulated, mirroring EntityBrowserPage's Task 13 fix (list mode only;
+// search stays capped by the API's own search limit).
+const PAGE_SIZE = 50
 
 export default function PublicEntitiesPage() {
   const world = usePublicWorld()
@@ -56,12 +63,20 @@ export default function PublicEntitiesPage() {
       return next
     })
 
-  const entities = useQuery({
-    ...publicListEntitiesOptions({
+  const entities = useInfiniteQuery({
+    ...publicListEntitiesInfiniteOptions({
       path: { world_slug: world.slug },
-      query: { type: typeKey ?? undefined },
+      query: { type: typeKey ?? undefined, limit: PAGE_SIZE },
     }),
     enabled: trimmedSearch.length < 2,
+    initialPageParam: 0,
+    // pageParam is the offset to fetch; a query-key change (type filter) is
+    // a brand-new query in TanStack Query, so it naturally restarts from
+    // page one — accumulated pages reset for free when the chip changes.
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
   })
   const search = useQuery({
     ...publicSearchOptions({
@@ -70,6 +85,8 @@ export default function PublicEntitiesPage() {
     }),
     enabled: trimmedSearch.length >= 2,
   })
+  const items = entities.data?.pages.flatMap((page) => page.items) ?? []
+  const total = entities.data?.pages.at(-1)?.total ?? 0
   const typeById = new Map(world.types.map((t) => [t.id, t]))
 
   return (
@@ -130,7 +147,7 @@ export default function PublicEntitiesPage() {
           {entities.isPending && <SkeletonCards count={6} />}
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
-            (entities.data.items.length === 0 ? (
+            (items.length === 0 ? (
               <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
                 <IconSparkles size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
                 <p className="text-sm text-ink-muted">Nothing here yet.</p>
@@ -138,28 +155,40 @@ export default function PublicEntitiesPage() {
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">
-                  {entities.data.items.map((e) => {
+                  {items.map((e) => {
                     const type = typeById.get(e.entity_type_id)
                     return (
                       <li key={e.id}>
                         <Link to={`/p/${world.slug}/e/${e.slug}`} className="block h-full">
                           <Card className="h-full transition-colors hover:border-primary/50">
-                            <Selvage color={type?.color ?? 'var(--color-hairline)'}>
-                              <div className="flex items-start justify-between gap-2">
-                                <h2 className="font-display font-medium text-ink">{e.name}</h2>
-                                {type && <Badge color={type.color}>{type.name}</Badge>}
-                              </div>
-                              {e.summary && (
-                                <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
-                                  {e.summary}
-                                </p>
+                            <div className="flex gap-3">
+                              {e.portrait_media_id && (
+                                <img
+                                  src={publicMediaThumbUrl(world.slug, e.portrait_media_id)}
+                                  alt={`${e.name} portrait`}
+                                  className="h-12 w-12 shrink-0 rounded border border-hairline object-cover"
+                                />
                               )}
-                              {e.tags.length > 0 && (
-                                <p className="mt-2 text-xs text-ink-faint">
-                                  {e.tags.map((t) => `#${t}`).join('  ')}
-                                </p>
-                              )}
-                            </Selvage>
+                              <Selvage
+                                color={type?.color ?? 'var(--color-hairline)'}
+                                className="min-w-0 flex-1"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <h2 className="font-display font-medium text-ink">{e.name}</h2>
+                                  {type && <Badge color={type.color}>{type.name}</Badge>}
+                                </div>
+                                {e.summary && (
+                                  <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
+                                    {e.summary}
+                                  </p>
+                                )}
+                                {e.tags.length > 0 && (
+                                  <p className="mt-2 text-xs text-ink-faint">
+                                    {e.tags.map((t) => `#${t}`).join('  ')}
+                                  </p>
+                                )}
+                              </Selvage>
+                            </div>
                           </Card>
                         </Link>
                       </li>
@@ -167,8 +196,24 @@ export default function PublicEntitiesPage() {
                   })}
                 </ul>
                 <p className="text-xs text-ink-faint">
-                  Showing {entities.data.items.length} of {entities.data.total}
+                  Showing {items.length} of {total}
                 </p>
+                {entities.hasNextPage && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => entities.fetchNextPage()}
+                    disabled={entities.isFetchingNextPage}
+                  >
+                    {entities.isFetchingNextPage && (
+                      <IconLoader2
+                        size={14}
+                        aria-hidden
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                    )}
+                    Load more
+                  </Button>
+                )}
               </>
             ))}
         </>
