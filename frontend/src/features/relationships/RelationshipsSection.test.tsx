@@ -49,12 +49,12 @@ function stubApi({
   })
 }
 
-function renderSection() {
+function renderSection(canEdit = true) {
   return renderWithProviders(
     <Routes>
       <Route
         path="/worlds/:worldId/entities/:entityId"
-        element={<RelationshipsSection worldId="w1" entityId={FRODO.id} />}
+        element={<RelationshipsSection worldId="w1" entityId={FRODO.id} canEdit={canEdit} />}
       />
     </Routes>,
     { route: `/worlds/w1/entities/${FRODO.id}` },
@@ -182,6 +182,20 @@ describe('RelationshipsSection', () => {
     expect(
       await screen.findByText(/already linked with this type/i),
     ).toBeInTheDocument()
+  })
+
+  it('shows the public-page fallback copy to viewers when there are no relationships', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderSection(false)
+    expect(await screen.findByText('No relationships to show.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add relationship/i })).not.toBeInTheDocument()
+  })
+
+  it('does not show the viewer fallback copy to editors, even when empty', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderSection(true)
+    await screen.findByRole('button', { name: /add relationship/i })
+    expect(screen.queryByText(/no relationships to show/i)).not.toBeInTheDocument()
   })
 
   it('notes when more relationships exist than are listed', async () => {

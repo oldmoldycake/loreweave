@@ -110,4 +110,18 @@ describe('EntityMediaSection', () => {
       screen.queryByRole('button', { name: /delete/i }),
     ).not.toBeInTheDocument()
   })
+
+  it('shows the public-page fallback copy to viewers when there is no media', async () => {
+    vi.stubGlobal('fetch', stubApi([]))
+    renderSection(false)
+    expect(await screen.findByText('No media to show.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add image/i })).not.toBeInTheDocument()
+  })
+
+  it('does not show the viewer fallback copy to editors, even when empty', async () => {
+    vi.stubGlobal('fetch', stubApi([]))
+    renderSection()
+    await screen.findByRole('button', { name: /add image/i })
+    expect(screen.queryByText(/no media to show/i)).not.toBeInTheDocument()
+  })
 })
