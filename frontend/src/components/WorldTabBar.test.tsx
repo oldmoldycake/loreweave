@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { jsonResponse, renderWithProviders } from '../test/helpers'
 import WorldTabBar from './WorldTabBar'
 
@@ -43,7 +43,7 @@ describe('WorldTabBar', () => {
       'href',
       `/worlds/${WORLD_ID}/entities`,
     )
-    expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       `/worlds/${WORLD_ID}/settings`,
     )
@@ -57,5 +57,32 @@ describe('WorldTabBar', () => {
       'page',
     )
     expect(screen.getByRole('link', { name: 'Graph' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('makes the strip horizontally scrollable with snap points, for narrow viewports', async () => {
+    stubWorlds()
+    renderWithProviders(<WorldTabBar />, { route: `/worlds/${WORLD_ID}/timeline` })
+    await screen.findByText('Emberfall')
+    const strip = screen.getByRole('navigation', { name: 'World sections' })
+      .firstElementChild as HTMLElement
+    expect(strip.className).toContain('overflow-x-auto')
+    expect(strip.className).toContain('snap-x')
+  })
+
+  it('only applies the masked edge fade once the strip actually overflows', async () => {
+    stubWorlds()
+    renderWithProviders(<WorldTabBar />, { route: `/worlds/${WORLD_ID}/timeline` })
+    await screen.findByText('Emberfall')
+    const strip = screen.getByRole('navigation', { name: 'World sections' })
+      .firstElementChild as HTMLElement
+
+    // jsdom reports 0/0 for scroll/client width by default: no overflow yet.
+    expect(strip.className).not.toContain('mask-image')
+
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 800 })
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+    fireEvent(window, new Event('resize'))
+
+    expect(strip.className).toContain('mask-image')
   })
 })

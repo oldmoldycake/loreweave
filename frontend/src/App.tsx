@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useParams } from 'react-router'
 import AppLayout from './AppLayout'
 import NotFoundPage from './components/NotFoundPage'
 import LoginPage from './features/auth/LoginPage'
@@ -28,6 +28,15 @@ const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
 const PublicGraphPage = lazy(() => import('./features/public/PublicGraphPage'))
 const PublicTimelinePage = lazy(() => import('./features/public/PublicTimelinePage'))
+
+// The tab bar's "Members" tab was renamed to "Settings" (same page, the
+// canonical path stays /settings). Old bookmarks/links to /members still
+// need to land somewhere — redirect to the same world's settings page
+// rather than 404ing them.
+function MembersRedirect() {
+  const { worldId } = useParams()
+  return <Navigate to={`/worlds/${worldId}/settings`} replace />
+}
 
 export default function App() {
   return (
@@ -80,6 +89,7 @@ export default function App() {
           <Route path="/worlds/:worldId">
             <Route index element={<WorldDashboardPage />} />
             <Route path="settings" element={<WorldSettingsPage />} />
+            <Route path="members" element={<MembersRedirect />} />
             <Route path="graph" element={<GraphPage />} />
             <Route path="timeline" element={<TimelinePage />} />
             <Route path="types" element={<TypeManagerPage />} />
