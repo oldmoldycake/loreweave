@@ -2530,6 +2530,10 @@ export type WorldOut = {
      */
     entity_count: number;
     /**
+     * Hidden Entity Count
+     */
+    hidden_entity_count: number;
+    /**
      * Last Entity Edit
      */
     last_entity_edit: string | null;
