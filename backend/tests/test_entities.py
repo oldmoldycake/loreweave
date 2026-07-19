@@ -321,3 +321,36 @@ async def test_get_entity_returns_real_portrait_media_id(jobs_recording_client) 
 
     fetched = (await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}")).json()
     assert fetched["portrait_media_id"] == media_id
+
+
+async def test_patch_entity_returns_real_portrait_media_id(jobs_recording_client) -> None:
+    """The PATCH route does its own portrait lookup too (like GET) — verify
+    updating an unrelated field doesn't silently default portrait_media_id
+    back to None for an entity that actually has a portrait."""
+    client, _jobs = jobs_recording_client
+    resp = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
+    )
+    assert resp.status_code == 201
+    world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
+    entity = await _create(client, world, name="Frodo")
+
+    upload = await client.post(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
+        files={"file": ("portrait.png", _png(), "image/png")},
+        data={"media_role": "portrait"},
+    )
+    assert upload.status_code == 201, upload.text
+    media_id = upload.json()["id"]
+
+    patched = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}",
+        json={"summary": "Ring-bearer"},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["portrait_media_id"] == media_id

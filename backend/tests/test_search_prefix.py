@@ -54,3 +54,9 @@ async def test_trailing_apostrophe_still_prefix_matches(client, world) -> None:
     await _entity(client, world, "Famille Estate")
     results = (await client.get(f"/api/worlds/{world['id']}/search?q=famille%27")).json()
     assert [r["name"] for r in results] == ["Famille Estate"]
+
+
+async def test_leading_apostrophe_still_prefix_matches(client, world) -> None:
+    await _entity(client, world, "Famille Estate")
+    results = (await client.get(f"/api/worlds/{world['id']}/search?q=%27famille")).json()
+    assert [r["name"] for r in results] == ["Famille Estate"]
