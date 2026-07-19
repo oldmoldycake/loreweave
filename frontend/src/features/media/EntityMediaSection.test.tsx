@@ -51,7 +51,7 @@ describe('EntityMediaSection', () => {
     const fetchMock = stubApi([])
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
-    await screen.findByText(/no media yet/i)
+    await userEvent.click(await screen.findByRole('button', { name: /add image/i }))
     await userEvent.click(screen.getByLabelText('Upload as'))
     await userEvent.click(await screen.findByRole('option', { name: 'portrait' }))
     const file = new File(['png-bytes'], 'hero.png', { type: 'image/png' })

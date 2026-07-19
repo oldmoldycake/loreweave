@@ -214,6 +214,16 @@ export default function EntityDetailPage() {
         )}
       </section>
 
+      {entity.data.summary && (
+        <p className="font-prose text-lg text-ink-muted italic">{entity.data.summary}</p>
+      )}
+
+      <article className="prose prose-loom max-w-[70ch]">
+        <WikiLinkMarkdown worldId={worldId!} entityId={entityId!}>
+          {entity.data.body}
+        </WikiLinkMarkdown>
+      </article>
+
       <section data-slot="custom-fields">
         <CustomFieldsDisplay
           worldId={worldId!}
@@ -222,23 +232,13 @@ export default function EntityDetailPage() {
         />
       </section>
 
-      <section data-slot="media">
-        <EntityMediaSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
-      </section>
-
       <section data-slot="relationships">
         <RelationshipsSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
       </section>
 
-      {entity.data.summary && (
-        <p className="font-prose text-lg text-ink-muted italic">{entity.data.summary}</p>
-      )}
-
-      <article className="prose prose-loom">
-        <WikiLinkMarkdown worldId={worldId!} entityId={entityId!}>
-          {entity.data.body}
-        </WikiLinkMarkdown>
-      </article>
+      <section data-slot="media">
+        <EntityMediaSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
+      </section>
 
       <BacklinksSection worldId={worldId!} entityId={entityId!} />
 

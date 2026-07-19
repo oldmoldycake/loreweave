@@ -83,6 +83,61 @@ describe('EntityDetailPage', () => {
     ).toBe(true)
   })
 
+  it('orders content first: Relationships, Media, then Referenced by follow the body', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      if (url.endsWith('/api/worlds/w1'))
+        return jsonResponse({
+          id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+          role: 'owner', created_at: '2026-07-12T12:00:00Z',
+          updated_at: '2026-07-12T12:00:00Z',
+        })
+      if (url.includes('/media')) return jsonResponse([])
+      if (url.includes('/fields')) return jsonResponse(FIELDS)
+      if (url.includes('/entities/types')) return jsonResponse(TYPES)
+      if (url.includes('/relationships/types')) return jsonResponse([])
+      if (url.includes('/relationships'))
+        return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
+      if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
+      if (url.includes('/backlinks'))
+        return jsonResponse([{ id: 'e-sam', name: 'Sam', slug: 'sam', entity_type_id: 't-person' }])
+      if (url.includes('/e-frodo'))
+        return jsonResponse({ ...FRODO, body: 'Frodo carried the Ring through Mordor.' })
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    const bodyText = await screen.findByText('Frodo carried the Ring through Mordor.')
+    // Wait for the async backlinks section (last in the pinned order) to land.
+    await screen.findByRole('heading', { name: /referenced by/i })
+
+    const sectionHeadings = screen
+      .getAllByRole('heading')
+      .filter((h) => /relationships|media|referenced by/i.test(h.textContent ?? ''))
+    expect(sectionHeadings.map((h) => h.textContent)).toEqual([
+      expect.stringMatching(/relationships/i),
+      expect.stringMatching(/media/i),
+      expect.stringMatching(/referenced by/i),
+    ])
+    for (const heading of sectionHeadings) {
+      expect(
+        bodyText.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  it('collapses empty Media and Relationships into a single compact add-row, no billboard', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    expect(screen.queryByText('No media yet.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/no relationships yet/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /add image/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add relationship/i })).toBeInTheDocument()
+  })
+
   it('deletes through the confirm dialog', async () => {
     let failDelete!: () => void
     const held = new Promise<Response>((resolve) => {

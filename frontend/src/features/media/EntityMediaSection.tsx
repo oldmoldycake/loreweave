@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconArrowDown, IconArrowUp, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { IconArrowDown, IconArrowUp, IconTrash } from '@tabler/icons-react'
 import {
   deleteMediaMutation,
   listEntityMediaOptions,
@@ -11,6 +11,7 @@ import {
 import type { MediaOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
+  Button,
   ConfirmDialog,
   ErrorText,
   FileInput,
@@ -51,6 +52,7 @@ export default function EntityMediaSection({
   const toast = useToast()
   const [role, setRole] = useState<UploadRole>('gallery')
   const [deleting, setDeleting] = useState<MediaOut | null>(null)
+  const [showUpload, setShowUpload] = useState(false)
 
   const media = useQuery({
     ...listEntityMediaOptions({
@@ -119,14 +121,18 @@ export default function EntityMediaSection({
 
   return (
     <div className="space-y-3">
-      <SectionRule>Media</SectionRule>
+      <SectionRule
+        action={
+          canEdit && !showUpload ? (
+            <Button variant="ghost" onClick={() => setShowUpload(true)}>
+              Add image
+            </Button>
+          ) : undefined
+        }
+      >
+        Media
+      </SectionRule>
       {media.isPending && <SkeletonRows count={2} />}
-      {media.isSuccess && items.length === 0 && (
-        <div className="rounded border border-dashed border-hairline px-4 py-6 text-center">
-          <IconPhoto size={22} aria-hidden className="mx-auto mb-1.5 text-ink-faint" />
-          <p className="text-sm text-ink-muted">No media yet.</p>
-        </div>
-      )}
       {maps.map((m) => (
         <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
           <img
@@ -202,7 +208,7 @@ export default function EntityMediaSection({
           </figure>
         ))}
       </div>
-      {canEdit && (
+      {canEdit && showUpload && (
         <div className="flex flex-wrap items-end gap-2 rounded bg-ink/5 p-3">
           <div>
             <Label htmlFor="media-role">Upload as</Label>
