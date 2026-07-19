@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode } from '../../api/generated/types.gen'
+import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
 
 export type GraphLike = { truncated: boolean; nodes: GraphNode[]; edges: GraphEdge[] }
 
@@ -24,6 +25,36 @@ export type RenderEdge = {
   color: string
 }
 export type RenderModel = { nodes: RenderNode[]; edges: RenderEdge[] }
+
+/** Shared guard for GraphCanvas/GraphInspector's media-url fallback:
+ * `buildMediaUrl` (public composition) always wins when given. Otherwise
+ * the private streamed-media route needs a real `worldId` — with neither,
+ * there is no way to construct a valid media URL, so this returns `null`
+ * (safe no-image render) rather than embed "undefined" in a `src`. */
+export function resolvePortraitUrl(
+  worldId: string | undefined,
+  buildMediaUrl: ((mediaId: string, thumbReady: boolean) => string) | undefined,
+  mediaId: string,
+  thumbReady: boolean,
+): string | null {
+  if (buildMediaUrl) return buildMediaUrl(mediaId, thumbReady)
+  if (!worldId) return null
+  return thumbReady ? mediaThumbUrl(worldId, mediaId) : mediaFileUrl(worldId, mediaId)
+}
+
+/** Shared guard for GraphInspector's "Open entity" href fallback — same
+ * shape as resolvePortraitUrl: `buildEntityHref` wins when given,
+ * otherwise a real `worldId` is required to build the private route, else
+ * `null` (safe no-link render) rather than `/worlds/undefined/entities/...`. */
+export function resolveEntityHref(
+  worldId: string | undefined,
+  buildEntityHref: ((node: RenderNode) => string) | undefined,
+  node: RenderNode,
+): string | null {
+  if (buildEntityHref) return buildEntityHref(node)
+  if (!worldId) return null
+  return `/worlds/${worldId}/entities/${node.id}`
+}
 
 export function mergeGraphs<T extends GraphLike>(base: T, extra: GraphLike): T {
   const nodes = new Map(base.nodes.map((n) => [n.id, n]))

@@ -2,12 +2,15 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import 'd3-transition' // side effect: patches Selection.prototype.transition
-import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
+import { resolvePortraitUrl } from './graphData'
 import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, motionSafe, nodeRadius } from './graphStyles'
 import type { PositionedEdge, SimNode } from './useSimulation'
 
 export type GraphCanvasProps = {
-  worldId: string
+  /** Only required by the private worldId-keyed buildMediaUrl fallback —
+   * omit when buildMediaUrl is supplied (public composition has no
+   * :worldId route param at all). */
+  worldId?: string
   nodes: SimNode[]
   edges: PositionedEdge[]
   drag: { start(id: string): void; move(id: string, x: number, y: number): void; end(id: string): void }
@@ -18,7 +21,8 @@ export type GraphCanvasProps = {
    * `/api/public/{worldSlug}/media/...` instead of the private
    * `/api/worlds/{worldId}/media/...` route. Defaults to the private
    * mediaFileUrl/mediaThumbUrl pair keyed by `worldId` when omitted, so
-   * existing private call sites are unaffected. */
+   * existing private call sites are unaffected — and to no portrait image
+   * at all if `worldId` is also absent (see resolvePortraitUrl). */
   buildMediaUrl?: (mediaId: string, thumbReady: boolean) => string
 }
 
@@ -374,11 +378,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const entry = enteredRef.current.get(n.id) ?? { at: now, delay: 0 }
           const isNew = isEntering(entry, ENTER_NODE_MS, now)
           const portraitUrl = n.portraitMediaId
-            ? (buildMediaUrl
-                ? buildMediaUrl(n.portraitMediaId, n.portraitThumbReady)
-                : n.portraitThumbReady
-                  ? mediaThumbUrl(worldId, n.portraitMediaId)
-                  : mediaFileUrl(worldId, n.portraitMediaId))
+            ? resolvePortraitUrl(worldId, buildMediaUrl, n.portraitMediaId, n.portraitThumbReady)
             : null
           // Far mode ("dot mode"): plain filled circles, and labels reserved
           // for the root, the current selection/hover, and the highest-degree

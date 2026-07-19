@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mergeGraphs, toRenderModel } from './graphData'
+import { mergeGraphs, resolveEntityHref, resolvePortraitUrl, toRenderModel } from './graphData'
 import type { GraphNode, GraphEdge } from '../../api/generated/types.gen'
+import type { RenderNode } from './graphData'
 
 const NODE = (id: string, typeId = 't-person', extra: Partial<GraphNode> = {}): GraphNode => ({
   id, name: `n-${id}`, slug: `n-${id}`, entity_type_id: typeId, has_more: false,
@@ -75,5 +76,41 @@ describe('toRenderModel', () => {
       { rootId: null, hiddenEntityTypeIds: new Set(), colorFor },
     )
     expect(model.edges[0]).toMatchObject({ color: '#b4423a', directional: false })
+  })
+})
+
+describe('resolvePortraitUrl', () => {
+  it('prefers buildMediaUrl when given, even with a worldId present', () => {
+    const url = resolvePortraitUrl('w1', () => 'https://cdn.example/x', 'm1', true)
+    expect(url).toBe('https://cdn.example/x')
+  })
+
+  it('falls back to the private streamed-media route when worldId is present', () => {
+    expect(resolvePortraitUrl('w1', undefined, 'm1', true)).toBe('/api/worlds/w1/media/m1/thumb')
+    expect(resolvePortraitUrl('w1', undefined, 'm1', false)).toBe('/api/worlds/w1/media/m1/file')
+  })
+
+  it('regression: no worldId and no buildMediaUrl returns null, never "undefined" in a URL', () => {
+    expect(resolvePortraitUrl(undefined, undefined, 'm1', true)).toBeNull()
+  })
+})
+
+describe('resolveEntityHref', () => {
+  const NODE_REF: RenderNode = {
+    id: 'a', name: 'Mira', slug: 'mira', entityTypeId: 't1', color: '#3e5ba9',
+    degree: 1, summary: '', portraitMediaId: null, portraitThumbReady: false,
+    hasMore: false, isRoot: false,
+  }
+
+  it('prefers buildEntityHref when given, even with a worldId present', () => {
+    expect(resolveEntityHref('w1', (n) => `/p/aria/e/${n.slug}`, NODE_REF)).toBe('/p/aria/e/mira')
+  })
+
+  it('falls back to the private entity route when worldId is present', () => {
+    expect(resolveEntityHref('w1', undefined, NODE_REF)).toBe('/worlds/w1/entities/a')
+  })
+
+  it('regression: no worldId and no buildEntityHref returns null, never "undefined" in a URL', () => {
+    expect(resolveEntityHref(undefined, undefined, NODE_REF)).toBeNull()
   })
 })

@@ -1,7 +1,6 @@
 import { Badge, Button, Card, IconButton, LinkButton } from '../../components/ui'
 import { IconX } from '@tabler/icons-react'
-import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
-import type { RenderNode } from './graphData'
+import { resolveEntityHref, resolvePortraitUrl, type RenderNode } from './graphData'
 
 export function GraphInspector({
   node,
@@ -14,7 +13,10 @@ export function GraphInspector({
   buildMediaUrl,
 }: {
   node: RenderNode | null
-  worldId: string
+  /** Only required by the private worldId-keyed fallbacks below — omit
+   * when both buildEntityHref and buildMediaUrl are supplied (public
+   * composition has no :worldId route param at all). */
+  worldId?: string
   typeName: (entityTypeId: string) => string
   onClose(): void
   onExpand(id: string): void
@@ -22,7 +24,8 @@ export function GraphInspector({
   /** "Open entity" href override — public callers route to
    * `/p/{worldSlug}/e/{entitySlug}` instead of the private
    * `/worlds/{worldId}/entities/{entityId}` route. Defaults to the private
-   * route (keyed by `worldId`/`node.id`) when omitted. */
+   * route (keyed by `worldId`/`node.id`) when omitted — and to no link at
+   * all if `worldId` is also absent (see resolveEntityHref). */
   buildEntityHref?: (node: RenderNode) => string
   /** Portrait URL override — see GraphCanvas's identical prop. */
   buildMediaUrl?: (mediaId: string, thumbReady: boolean) => string
@@ -30,15 +33,9 @@ export function GraphInspector({
   if (!node) return null
 
   const portraitUrl = node.portraitMediaId
-    ? (buildMediaUrl
-        ? buildMediaUrl(node.portraitMediaId, node.portraitThumbReady)
-        : node.portraitThumbReady
-          ? mediaThumbUrl(worldId, node.portraitMediaId)
-          : mediaFileUrl(worldId, node.portraitMediaId))
+    ? resolvePortraitUrl(worldId, buildMediaUrl, node.portraitMediaId, node.portraitThumbReady)
     : null
-  const entityHref = buildEntityHref
-    ? buildEntityHref(node)
-    : `/worlds/${worldId}/entities/${node.id}`
+  const entityHref = resolveEntityHref(worldId, buildEntityHref, node)
 
   const tieCount = node.degree
   const tieLabel = tieCount === 1 ? '1 tie' : `${tieCount} ties`
@@ -84,12 +81,14 @@ export function GraphInspector({
 
         {/* Actions */}
         <div className="flex flex-col gap-2">
-          <LinkButton
-            to={entityHref}
-            size="sm"
-          >
-            Open entity
-          </LinkButton>
+          {entityHref && (
+            <LinkButton
+              to={entityHref}
+              size="sm"
+            >
+              Open entity
+            </LinkButton>
+          )}
           {node.hasMore ? (
             <Button variant="ghost" size="sm" onClick={() => onExpand(node.id)}>
               Expand ties

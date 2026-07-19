@@ -3,7 +3,6 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { ErrorText, SkeletonRows } from '../../components/ui'
 import { errorDetail } from '../../api/errors'
 import { IconTopologyStar3 } from '@tabler/icons-react'
-import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
 import { toRenderModel, type RenderNode } from './graphData'
 import { useGraphData, type GraphSource } from './useGraphData'
 import { useSimulation } from './useSimulation'
@@ -30,12 +29,14 @@ export default function GraphPage({ source, buildEntityHref, buildMediaUrl, enti
   const { worldId } = useParams()
   const [, setSearchParams] = useSearchParams()
   const data = useGraphData(source ?? worldId!)
-  const resolvedEntityHref = buildEntityHref ?? ((node: RenderNode) => `/worlds/${worldId}/entities/${node.id}`)
-  const resolvedMediaUrl =
-    buildMediaUrl ??
-    ((mediaId: string, thumbReady: boolean) =>
-      thumbReady ? mediaThumbUrl(worldId!, mediaId) : mediaFileUrl(worldId!, mediaId))
-  const resolvedEntitiesHref = entitiesHref ?? `/worlds/${worldId}/entities`
+  // GraphCanvas/GraphInspector own the worldId-vs-override fallback guard
+  // themselves (resolvePortraitUrl/resolveEntityHref in graphData.ts) — pass
+  // worldId/buildEntityHref/buildMediaUrl straight through rather than
+  // duplicating that fallback logic here. Only the empty-state "Entities"
+  // link is GraphPage's own concern, guarded the same way: no safe route
+  // without a real worldId, so omit the link entirely rather than render
+  // "/worlds/undefined/entities".
+  const resolvedEntitiesHref = entitiesHref ?? (worldId ? `/worlds/${worldId}/entities` : null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const canvasRef = useRef<GraphCanvasHandle>(null)
 
@@ -78,14 +79,14 @@ export default function GraphPage({ source, buildEntityHref, buildMediaUrl, enti
     <div className="relative h-full overflow-hidden">
       <GraphCanvas
         ref={canvasRef}
-        worldId={worldId!}
+        worldId={worldId}
         nodes={sim.nodes}
         edges={sim.edges}
         drag={sim.drag}
         selectedId={selectedId}
         onSelect={setSelectedId}
         onExpand={(id) => void data.expand(id)}
-        buildMediaUrl={resolvedMediaUrl}
+        buildMediaUrl={buildMediaUrl}
       />
       <FindInGraph
         nodes={model.nodes}
@@ -107,13 +108,13 @@ export default function GraphPage({ source, buildEntityHref, buildMediaUrl, enti
       />
       <GraphInspector
         node={selected}
-        worldId={worldId!}
+        worldId={worldId}
         typeName={typeName}
         onClose={() => setSelectedId(null)}
         onExpand={(id) => void data.expand(id)}
         onFocusHere={(id) => setSearchParams({ root: id })}
-        buildEntityHref={resolvedEntityHref}
-        buildMediaUrl={resolvedMediaUrl}
+        buildEntityHref={buildEntityHref}
+        buildMediaUrl={buildMediaUrl}
       />
       <ZoomControls
         onZoomIn={() => canvasRef.current?.zoomIn()}
@@ -164,12 +165,14 @@ export default function GraphPage({ source, buildEntityHref, buildMediaUrl, enti
           <p className="text-sm text-ink-muted">
             Nothing to weave yet — create entities and relationships to see the web.
           </p>
-          <Link
-            className="mt-2 inline-block text-sm text-primary hover:underline"
-            to={resolvedEntitiesHref}
-          >
-            Entities
-          </Link>
+          {resolvedEntitiesHref && (
+            <Link
+              className="mt-2 inline-block text-sm text-primary hover:underline"
+              to={resolvedEntitiesHref}
+            >
+              Entities
+            </Link>
+          )}
         </div>
       )}
     </div>
