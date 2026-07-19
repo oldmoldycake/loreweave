@@ -161,4 +161,30 @@ describe('EntityDetailPage', () => {
     expect(await screen.findByText('Could not delete this entity')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Delete' })).not.toBeDisabled()
   })
+
+  it('disables the "Hidden from public" chip while the toggle PATCH is in flight', async () => {
+    let resolveToggle!: (r: Response) => void
+    const held = new Promise<Response>((resolve) => {
+      resolveToggle = resolve
+    })
+    const baseImpl = stubApi().getMockImplementation()!
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      if (req?.method === 'PATCH' && url.includes('/e-frodo')) return held
+      return baseImpl(input)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+
+    const chip = screen.getByRole('button', { name: 'Hidden from public' })
+    expect(chip).not.toBeDisabled()
+
+    await userEvent.click(chip)
+    expect(chip).toBeDisabled()
+
+    resolveToggle(jsonResponse({ ...FRODO, hidden_from_public: true }))
+    await waitFor(() => expect(chip).not.toBeDisabled())
+  })
 })

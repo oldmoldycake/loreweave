@@ -4,20 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import PublicSharingCard from './PublicSharingCard'
 
-const ENTITY = (id: string, hidden: boolean) => ({
-  id, entity_type_id: 't-person', name: id, slug: id, summary: '', body: '',
-  dev_notes: '', tags: [], custom_fields: {}, hidden_from_public: hidden,
-  start_year: null, start_month: null, start_day: null,
-  end_year: null, end_month: null, end_day: null,
-  start_era_id: null, end_era_id: null,
-  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
-})
-
-function stubApi({ published = false } = {}) {
+function stubApi({ published = false, hiddenEntityCount = 2 } = {}) {
   const world = {
     id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
-    published, role: 'owner', created_at: '2026-07-12T12:00:00Z',
-    updated_at: '2026-07-12T12:00:00Z',
+    published, role: 'owner', hidden_entity_count: hiddenEntityCount,
+    created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
   }
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
@@ -27,11 +18,6 @@ function stubApi({ published = false } = {}) {
       return jsonResponse({ ...world, ...body })
     }
     if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
-    if (url.includes('/entities'))
-      return jsonResponse({
-        items: [ENTITY('e1', true), ENTITY('e2', false), ENTITY('e3', true)],
-        total: 3, limit: 200, offset: 0,
-      })
     return jsonResponse([])
   })
 }
@@ -65,8 +51,9 @@ describe('PublicSharingCard', () => {
     expect(await patch!.clone().json()).toEqual({ published: true })
   })
 
-  it('shows the public URL, a working copy-link button, and the hidden-entity count when published', async () => {
-    vi.stubGlobal('fetch', stubApi({ published: true }))
+  it('shows the public URL, a working copy-link button, and the exact hidden-entity count when published', async () => {
+    const fetchMock = stubApi({ published: true, hiddenEntityCount: 2 })
+    vi.stubGlobal('fetch', fetchMock)
     renderWithProviders(<PublicSharingCard worldId="w1" />)
 
     const toggle = await screen.findByRole('checkbox', { name: /published/i })
@@ -76,11 +63,27 @@ describe('PublicSharingCard', () => {
     ).toBeInTheDocument()
     expect(await screen.findByText('2 entities hidden from public')).toBeInTheDocument()
 
+    // The count comes from WorldOut.hidden_entity_count, not a client-side
+    // filter over a fetched entities page — no such request is made.
+    expect(
+      fetchMock.mock.calls.some((c) =>
+        String(c[0] instanceof Request ? c[0].url : c[0]).includes('/entities?limit=200'),
+      ),
+    ).toBe(false)
+
     await userEvent.click(screen.getByRole('button', { name: /copy link/i }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       `${window.location.origin}/p/aria`,
     )
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+  })
+
+  it('uses the singular "entity" when exactly one entity is hidden', async () => {
+    vi.stubGlobal('fetch', stubApi({ published: true, hiddenEntityCount: 1 }))
+    renderWithProviders(<PublicSharingCard worldId="w1" />)
+
+    expect(await screen.findByText('1 entity hidden from public')).toBeInTheDocument()
+    expect(screen.queryByText(/^1 entities hidden from public$/)).not.toBeInTheDocument()
   })
 
   it('hides the URL, copy button, and hidden-entity count while unpublished', async () => {

@@ -202,6 +202,7 @@ export default function EntityDetailPage() {
         {canEdit && (
           <Chip
             selected={entity.data.hidden_from_public}
+            disabled={toggleHiddenFromPublic.isPending}
             onClick={() =>
               toggleHiddenFromPublic.mutate({
                 path,

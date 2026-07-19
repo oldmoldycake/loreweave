@@ -22,4 +22,24 @@ describe('Chip', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByText('ancient')).toBeInTheDocument()
   })
+
+  it('disabled button-variant chip gets the disabled attr and dimmed styling', () => {
+    render(
+      <Chip onClick={vi.fn()} disabled>
+        Hidden from public
+      </Chip>,
+    )
+    const chip = screen.getByRole('button', { name: 'Hidden from public' })
+    expect(chip).toBeDisabled()
+    expect(chip.className).toContain('disabled:opacity-50')
+    expect(chip.className).toContain('disabled:pointer-events-none')
+  })
+
+  it('span-variant chip ignores the disabled prop entirely', () => {
+    render(<Chip disabled>ancient</Chip>)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    const chip = screen.getByText('ancient')
+    expect(chip.tagName).toBe('SPAN')
+    expect(chip).not.toHaveAttribute('disabled')
+  })
 })
