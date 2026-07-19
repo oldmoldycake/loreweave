@@ -30,6 +30,34 @@ async def _publish(client, world) -> None:
     assert resp.status_code == 200
 
 
+async def _type_id(client: httpx.AsyncClient, world: dict, key: str = "person") -> str:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    return next(t["id"] for t in types if t["key"] == key)
+
+
+async def _reference_definition(client: httpx.AsyncClient, world: dict, *, label: str) -> dict:
+    """Create a reference-type field definition on the "person" type (the
+    type `_entity` above always uses). No `target_entity_type_id` in config
+    — any entity in the world is a valid reference target."""
+    person = await _type_id(client, world)
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities/types/{person}/fields",
+        json={"label": label, "field_type": "reference", "config": {}},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+async def _set_custom_field(
+    client: httpx.AsyncClient, world: dict, entity_id: str, field_id: str, value: str
+) -> None:
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{entity_id}",
+        json={"custom_fields": {field_id: value}},
+    )
+    assert resp.status_code == 200, resp.text
+
+
 async def test_public_world_404_until_published(client, world, anon) -> None:
     resp = await anon.get(f"/api/public/{world['slug']}")
     assert resp.status_code == 404
@@ -60,6 +88,31 @@ async def test_public_entities_and_detail(client, world, anon) -> None:
     assert {"name": "Sam", "slug": "sam"} in [
         {"name": link["name"], "slug": link["slug"]} for link in detail["links"]
     ]
+
+
+async def test_public_reference_field_resolves_visible_name(client, world, anon) -> None:
+    await _publish(client, world)
+    target = await _entity(client, world, "Referenced Ally")
+    holder = await _entity(client, world, "Holder")
+    d = await _reference_definition(client, world, label="Patron")
+    await _set_custom_field(client, world, holder["id"], d["id"], target["id"])
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{holder['slug']}")).json()
+    assert {"label": "Patron", "value": "Referenced Ally"} in detail["custom_fields"]
+
+
+async def test_public_reference_field_to_hidden_drops_row(client, world, anon) -> None:
+    await _publish(client, world)
+    target = await _entity(client, world, "Secret Patron")
+    holder = await _entity(client, world, "Holder Two")
+    d = await _reference_definition(client, world, label="Patron")
+    await _set_custom_field(client, world, holder["id"], d["id"], target["id"])
+    await client.patch(
+        f"/api/worlds/{world['id']}/entities/{target['id']}",
+        json={"hidden_from_public": True},
+    )
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{holder['slug']}")).json()
+    assert all(f["label"] != "Patron" for f in detail["custom_fields"])
+    assert "Secret Patron" not in detail
 
 
 async def test_public_search_filters_hidden(client, world, anon) -> None:
