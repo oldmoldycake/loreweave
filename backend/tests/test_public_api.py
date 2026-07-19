@@ -364,6 +364,81 @@ async def test_public_graph_missing_root_404(client, world, anon) -> None:
     assert resp.status_code == 404
 
 
+async def test_public_graph_types_filter_restricts_traversal(client, world, anon) -> None:
+    """Mirrors tests/test_graph.py::test_types_filter_restricts_traversal —
+    `types` on the public graph route filters by RELATIONSHIP type key (not
+    entity type), restricting traversal so a neighbor reachable only via an
+    excluded relationship type never enters the induced subgraph."""
+    await _publish(client, world)
+    frodo = await _entity(client, world, "Frodo")
+    shire = await _entity(client, world, "The Shire")
+    sam = await _entity(client, world, "Sam")
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    born_in = next(t["id"] for t in rtypes if t["key"] == "born-in")
+    ally_of = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": born_in,
+            "source_entity_id": frodo["id"],
+            "target_entity_id": shire["id"],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": ally_of,
+            "source_entity_id": frodo["id"],
+            "target_entity_id": sam["id"],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+    resp = await anon.get(
+        f"/api/public/{world['slug']}/graph",
+        params={"root": frodo["id"], "depth": 1, "types": "born-in"},
+    )
+    assert resp.status_code == 200, resp.text
+    g = resp.json()
+    assert {n["id"] for n in g["nodes"]} == {frodo["id"], shire["id"]}
+    assert sam["id"] not in {n["id"] for n in g["nodes"]}
+    assert all(e["type_key"] == "born-in" for e in g["edges"])
+
+
+async def test_public_timeline_types_filter(client, world, anon, active_eras) -> None:
+    """Mirrors tests/test_timeline.py::test_timeline_type_filter — `types`
+    on the public timeline route filters by ENTITY type key, excluding
+    dated entities of other types entirely."""
+    await _publish(client, world)
+    ce = (await active_eras(world["id"]))["CE"]
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    event_id = next(t["id"] for t in types if t["key"] == "event")
+    person_id = next(t["id"] for t in types if t["key"] == "person")
+    await _entity(
+        client,
+        world,
+        "The Sundering",
+        entity_type_id=event_id,
+        start_era_id=ce,
+        start_year=1,
+    )
+    await _entity(
+        client,
+        world,
+        "Queen Maravel",
+        entity_type_id=person_id,
+        start_era_id=ce,
+        start_year=498,
+    )
+
+    resp = await anon.get(f"/api/public/{world['slug']}/timeline", params={"types": ["event"]})
+    assert resp.status_code == 200, resp.text
+    names = [e["name"] for e in resp.json()["entities"]]
+    assert "The Sundering" in names
+    assert "Queen Maravel" not in names
+
+
 async def test_public_timeline_relationships_overlay(client, world, anon, active_eras) -> None:
     await _publish(client, world)
     ce = (await active_eras(world["id"]))["CE"]
