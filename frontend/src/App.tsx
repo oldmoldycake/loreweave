@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router'
 import AppLayout from './AppLayout'
+import ErrorBoundary from './components/ErrorBoundary'
 import NotFoundPage from './components/NotFoundPage'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
@@ -40,67 +41,69 @@ function MembersRedirect() {
 
 export default function App() {
   return (
-    <Suspense fallback={<SkeletonShell />}>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/join/:token" element={<JoinPage />} />
-        {/* No auth gate: mounts outside the authenticated layout so an
-            `/api/auth/me` failure never redirects a public visitor to
-            /login. World-not-found / not-published both 404 inside
-            PublicLayout itself; the trailing `*` below 404s a typo'd
-            sub-path (e.g. /p/aria/bogus-tab) the same way, still inside
-            PublicLayout's chrome — it outranks the bare catch-all further
-            down by path specificity, not by JSX order, so this holds
-            regardless of where routes get reordered later. */}
-        <Route path="/p/:worldSlug" element={<PublicLayout />}>
-          <Route index element={<PublicEntitiesPage />} />
-          <Route path="e/:entitySlug" element={<PublicEntityPage />} />
-          <Route path="graph" element={<PublicGraphPage />} />
-          <Route path="timeline" element={<PublicTimelinePage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-        {/* Bare fallback for anything that isn't under /login, /p, or the
-            authed tree's /worlds/:worldId subtree below (e.g. pure typos
-            with no recognizable prefix). Also the guaranteed backstop for
-            /p/* typos even if the nested one above were ever removed —
-            but it never has to win that case in practice since the nested
-            route out-scores it. */}
-        <Route path="*" element={<NotFoundPage />} />
-        <Route
-          element={
-            <RequireAuth>
-              <AppLayout />
-            </RequireAuth>
-          }
-        >
-          <Route path="/" element={<WorldListPage />} />
-          {/* Nested (not flat absolute paths) so a typo'd sub-path — e.g.
-              /worlds/abc/bogus-tab — resolves to the trailing `*` here
-              rather than the bare top-level one above: this branch has
-              more matched segments, so it wins by specificity regardless
-              of JSX order. That keeps it inside RequireAuth/AppLayout, so
-              a logged-in typo gets the chrome'd 404 (the same auth gate
-              that already applies to every real /worlds/:worldId path
-              applies here too — an anonymous visitor still lands on
-              /login, matching how any other /worlds/* URL behaves today).
-              No element on this parent: React Router renders an implicit
-              <Outlet/> for it. */}
-          <Route path="/worlds/:worldId">
-            <Route index element={<WorldDashboardPage />} />
-            <Route path="settings" element={<WorldSettingsPage />} />
-            <Route path="members" element={<MembersRedirect />} />
-            <Route path="graph" element={<GraphPage />} />
-            <Route path="timeline" element={<TimelinePage />} />
-            <Route path="types" element={<TypeManagerPage />} />
-            <Route path="entities" element={<EntityBrowserPage />} />
-            <Route path="entities/new" element={<EntityFormPage mode="create" />} />
-            <Route path="entities/:entityId" element={<EntityDetailPage />} />
-            <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+    <ErrorBoundary>
+      <Suspense fallback={<SkeletonShell />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/join/:token" element={<JoinPage />} />
+          {/* No auth gate: mounts outside the authenticated layout so an
+              `/api/auth/me` failure never redirects a public visitor to
+              /login. World-not-found / not-published both 404 inside
+              PublicLayout itself; the trailing `*` below 404s a typo'd
+              sub-path (e.g. /p/aria/bogus-tab) the same way, still inside
+              PublicLayout's chrome — it outranks the bare catch-all further
+              down by path specificity, not by JSX order, so this holds
+              regardless of where routes get reordered later. */}
+          <Route path="/p/:worldSlug" element={<PublicLayout />}>
+            <Route index element={<PublicEntitiesPage />} />
+            <Route path="e/:entitySlug" element={<PublicEntityPage />} />
+            <Route path="graph" element={<PublicGraphPage />} />
+            <Route path="timeline" element={<PublicTimelinePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
-        </Route>
-      </Routes>
-    </Suspense>
+          {/* Bare fallback for anything that isn't under /login, /p, or the
+              authed tree's /worlds/:worldId subtree below (e.g. pure typos
+              with no recognizable prefix). Also the guaranteed backstop for
+              /p/* typos even if the nested one above were ever removed —
+              but it never has to win that case in practice since the nested
+              route out-scores it. */}
+          <Route path="*" element={<NotFoundPage />} />
+          <Route
+            element={
+              <RequireAuth>
+                <AppLayout />
+              </RequireAuth>
+            }
+          >
+            <Route path="/" element={<WorldListPage />} />
+            {/* Nested (not flat absolute paths) so a typo'd sub-path — e.g.
+                /worlds/abc/bogus-tab — resolves to the trailing `*` here
+                rather than the bare top-level one above: this branch has
+                more matched segments, so it wins by specificity regardless
+                of JSX order. That keeps it inside RequireAuth/AppLayout, so
+                a logged-in typo gets the chrome'd 404 (the same auth gate
+                that already applies to every real /worlds/:worldId path
+                applies here too — an anonymous visitor still lands on
+                /login, matching how any other /worlds/* URL behaves today).
+                No element on this parent: React Router renders an implicit
+                <Outlet/> for it. */}
+            <Route path="/worlds/:worldId">
+              <Route index element={<WorldDashboardPage />} />
+              <Route path="settings" element={<WorldSettingsPage />} />
+              <Route path="members" element={<MembersRedirect />} />
+              <Route path="graph" element={<GraphPage />} />
+              <Route path="timeline" element={<TimelinePage />} />
+              <Route path="types" element={<TypeManagerPage />} />
+              <Route path="entities" element={<EntityBrowserPage />} />
+              <Route path="entities/new" element={<EntityFormPage mode="create" />} />
+              <Route path="entities/:entityId" element={<EntityDetailPage />} />
+              <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Route>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   )
 }
