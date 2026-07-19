@@ -34,5 +34,10 @@ class WorldOut(BaseModel):
     # The CALLER's role in this world (not an attribute of the world row) —
     # populated by app/api/worlds.py::world_out.
     role: str
+    # Neither is a World column — both come from app/services/worlds.py's
+    # entity-count/last-edit queries via world_out, same non-attribute
+    # pattern as `role` above.
+    entity_count: int
+    last_entity_edit: datetime | None
     created_at: datetime
     updated_at: datetime

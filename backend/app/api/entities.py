@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -17,11 +17,19 @@ Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
-def entity_out(entity: Entity, role: str, allowed_field_ids: set[str]) -> EntityOut:
+def entity_out(
+    entity: Entity,
+    role: str,
+    allowed_field_ids: set[str],
+    portrait_media_id: uuid.UUID | None = None,
+) -> EntityOut:
     """Shared response shaping (also used by Task 2's duplicate endpoint):
-    viewers never see dev notes; orphaned custom-field keys are stripped."""
+    viewers never see dev notes; orphaned custom-field keys are stripped.
+    `portrait_media_id` defaults to None — correct as-is for a just-created
+    entity, which cannot have media yet."""
     out = EntityOut.model_validate(entity)
     out.custom_fields = fields_svc.strip_orphans(out.custom_fields, allowed_field_ids)
+    out.portrait_media_id = portrait_media_id
     if role == "viewer":  # dev notes are editors-only (non-canon, private)
         out.dev_notes = ""
     return out
@@ -79,17 +87,27 @@ async def list_entities(
     tag: Annotated[list[str] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    sort: Annotated[Literal["name", "updated"], Query()] = "name",
 ) -> EntityListPage:
     try:
         tag_names = normalize_tag_filters(tag or [])
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
-    items, total = await svc.list_entities(
-        db, ctx.world.id, type_key=type_key, tag_names=tag_names, limit=limit, offset=offset
+    pairs, total = await svc.list_entities(
+        db,
+        ctx.world.id,
+        type_key=type_key,
+        tag_names=tag_names,
+        limit=limit,
+        offset=offset,
+        sort=sort,
     )
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     return EntityListPage(
-        items=[entity_out(e, ctx.role, by_type.get(e.entity_type_id, set())) for e in items],
+        items=[
+            entity_out(e, ctx.role, by_type.get(e.entity_type_id, set()), portrait_id)
+            for e, portrait_id in pairs
+        ],
         total=total,
         limit=limit,
         offset=offset,
@@ -102,7 +120,8 @@ async def get_entity(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> Entity
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
-    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()))
+    portrait_id = await svc.get_portrait_media_id(db, entity.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()), portrait_id)
 
 
 @router.patch("/{entity_id}")
@@ -149,7 +168,8 @@ async def update_entity(
     await db.commit()
     await db.refresh(entity)
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
-    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()))
+    portrait_id = await svc.get_portrait_media_id(db, entity.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()), portrait_id)
 
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)

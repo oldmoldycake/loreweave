@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,9 +11,12 @@ from app.services import worlds as worlds_service
 router = APIRouter(prefix="/worlds", tags=["worlds"])
 
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
+Viewer = Annotated[WorldContext, Depends(require_world_access())]
 
 
-def world_out(world: World, role: str) -> WorldOut:
+def world_out(
+    world: World, role: str, entity_count: int, last_entity_edit: datetime | None
+) -> WorldOut:
     """`role` is the caller's, not the world's — so no from_attributes here."""
     return WorldOut(
         id=world.id,
@@ -22,6 +26,8 @@ def world_out(world: World, role: str) -> WorldOut:
         owner_id=world.owner_id,
         published=world.published,
         role=role,
+        entity_count=entity_count,
+        last_entity_edit=last_entity_edit,
         created_at=world.created_at,
         updated_at=world.updated_at,
     )
@@ -32,18 +38,20 @@ async def create_world(payload: WorldCreate, user: CurrentUser, db: DbSession) -
     world = await worlds_service.create_world(
         db, user, name=payload.name, description=payload.description
     )
-    return world_out(world, "owner")
+    # A brand-new world cannot have entities yet — no query needed.
+    return world_out(world, "owner", 0, None)
 
 
 @router.get("")
 async def list_worlds(user: CurrentUser, db: DbSession) -> list[WorldOut]:
-    pairs = await worlds_service.list_worlds_for_user(db, user)
-    return [world_out(world, role) for world, role in pairs]
+    rows = await worlds_service.list_worlds_for_user(db, user)
+    return [world_out(world, role, ec, led) for world, role, ec, led in rows]
 
 
 @router.get("/{world_id}")
-async def get_world(ctx: Annotated[WorldContext, Depends(require_world_access())]) -> WorldOut:
-    return world_out(ctx.world, ctx.role)
+async def get_world(ctx: Viewer, db: DbSession) -> WorldOut:
+    ec, led = await worlds_service.world_stats(db, ctx.world.id)
+    return world_out(ctx.world, ctx.role, ec, led)
 
 
 @router.patch("/{world_id}")
@@ -54,4 +62,5 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
         ctx.world.published = payload.published
     await db.commit()
     await db.refresh(ctx.world)
-    return world_out(ctx.world, ctx.role)
+    ec, led = await worlds_service.world_stats(db, ctx.world.id)
+    return world_out(ctx.world, ctx.role, ec, led)

@@ -89,6 +89,10 @@ class EntityOut(BaseModel):
     body: str
     dev_notes: str
     hidden_from_public: bool
+    # Not an Entity column — set by app/api/entities.py::entity_out from a
+    # portrait join/lookup after model_validate (same pattern as dev_notes
+    # redaction below and custom_fields orphan-stripping above it).
+    portrait_media_id: uuid.UUID | None = None
     custom_fields: dict[str, Any]
     start_era_id: uuid.UUID | None
     start_year: int | None

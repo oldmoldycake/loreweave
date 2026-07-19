@@ -74,7 +74,7 @@ async def _portrait_map(db: DbSession, entity_ids: list[uuid.UUID]) -> dict[uuid
     return dict(rows.all())
 
 
-def _entity_card(entity: Entity, portraits: dict[uuid.UUID, uuid.UUID]) -> PublicEntityCard:
+def _entity_card(entity: Entity, portrait_media_id: uuid.UUID | None) -> PublicEntityCard:
     return PublicEntityCard(
         id=entity.id,
         slug=entity.slug,
@@ -82,7 +82,7 @@ def _entity_card(entity: Entity, portraits: dict[uuid.UUID, uuid.UUID]) -> Publi
         summary=entity.summary,
         entity_type_id=entity.entity_type_id,
         tags=[t.name for t in entity.tags],
-        portrait_media_id=portraits.get(entity.id),
+        portrait_media_id=portrait_media_id,
     )
 
 
@@ -196,7 +196,9 @@ async def public_list_entities(
         tag_names = normalize_tag_filters(tag or [])
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
-    items, total = await entities_svc.list_entities(
+    # Same portrait OUTER JOIN as the private list route (Task 12) — no
+    # separate _portrait_map query needed here.
+    pairs, total = await entities_svc.list_entities(
         db,
         world.id,
         type_key=type_key,
@@ -205,9 +207,8 @@ async def public_list_entities(
         offset=offset,
         public_only=True,
     )
-    portraits = await _portrait_map(db, [e.id for e in items])
     return PublicEntityListPage(
-        items=[_entity_card(e, portraits) for e in items],
+        items=[_entity_card(e, portrait_id) for e, portrait_id in pairs],
         total=total,
         limit=limit,
         offset=offset,
@@ -272,7 +273,7 @@ async def public_get_entity(
         PublicRelationshipOut(
             label=label,
             direction=direction,
-            other=_entity_card(other, portraits),
+            other=_entity_card(other, portraits.get(other.id)),
             start_era_id=rel.start_era_id,
             start_year=rel.start_year,
             start_month=rel.start_month,
@@ -286,7 +287,7 @@ async def public_get_entity(
         )
         for rel, other, direction, label in visible_rels
     ]
-    backlinks = [_entity_card(e, portraits) for e in backlink_entities]
+    backlinks = [_entity_card(e, portraits.get(e.id)) for e in backlink_entities]
 
     resolved, unresolved = await wikilinks.list_links(db, entity.id)
     links = [

@@ -1,10 +1,13 @@
 import uuid
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Entity, EntityTag, EntityType, Tag
+from app.models import Entity, EntityTag, EntityType, Media, Tag
 from app.services.slugs import slugify_key
+
+EntitySort = Literal["name", "updated"]
 
 
 async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
@@ -52,6 +55,14 @@ async def get_entity_by_slug(
     return await db.scalar(query)
 
 
+async def get_portrait_media_id(db: AsyncSession, entity_id: uuid.UUID) -> uuid.UUID | None:
+    """Single-entity portrait lookup for callers outside `list_entities`
+    (get/update) where a bulk OUTER JOIN would be overkill."""
+    return await db.scalar(
+        select(Media.id).where(Media.entity_id == entity_id, Media.media_role == "portrait")
+    )
+
+
 async def list_entities(
     db: AsyncSession,
     world_id: uuid.UUID,
@@ -60,9 +71,17 @@ async def list_entities(
     tag_names: list[str],
     limit: int,
     offset: int,
+    sort: EntitySort = "name",
     public_only: bool = False,
-) -> tuple[list[Entity], int]:
-    query = select(Entity).where(Entity.world_id == world_id)
+) -> tuple[list[tuple[Entity, uuid.UUID | None]], int]:
+    query = (
+        select(Entity, Media.id)
+        # The partial-unique index `uq_media_entity_portrait` (entity_id
+        # WHERE media_role = 'portrait') guarantees at most one matching
+        # Media row per entity, so this OUTER JOIN can't fan out rows.
+        .outerjoin(Media, (Media.entity_id == Entity.id) & (Media.media_role == "portrait"))
+        .where(Entity.world_id == world_id)
+    )
     if public_only:
         query = query.where(Entity.hidden_from_public.is_(False))
     if type_key:
@@ -78,5 +97,6 @@ async def list_entities(
         query = query.where(Entity.id.in_(sub))
 
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = await db.scalars(query.order_by(Entity.name).limit(limit).offset(offset))
-    return list(rows.all()), total
+    order_by = Entity.updated_at.desc() if sort == "updated" else Entity.name
+    rows = await db.execute(query.order_by(order_by).limit(limit).offset(offset))
+    return [(entity, portrait_id) for entity, portrait_id in rows.all()], total
