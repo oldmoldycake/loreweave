@@ -16,6 +16,18 @@ const WORLD = {
 
 afterEach(() => vi.unstubAllGlobals())
 
+// URL-aware so the layout's PublicLayout-mounted MemberBanner's own
+// `/api/worlds` fetch (member-of-this-world check) doesn't get handed the
+// public-world body — an empty list is a harmless "not a member" result
+// none of these tests assert on.
+function stubApi() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/api/worlds')) return jsonResponse([])
+    return jsonResponse(WORLD)
+  })
+}
+
 function renderLayout(route: string) {
   return renderWithProviders(
     <Routes>
@@ -29,7 +41,7 @@ function renderLayout(route: string) {
 
 describe('PublicLayout', () => {
   it('renders the world name, three tabs, and the footer, with no log-out control', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')
 
     expect(await screen.findByText('Emberfall')).toBeInTheDocument()
@@ -50,7 +62,7 @@ describe('PublicLayout', () => {
   })
 
   it('sets the document title and meta description from the world', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')
 
     await screen.findByText('Emberfall')
@@ -69,7 +81,7 @@ describe('PublicLayout', () => {
     priorMeta.setAttribute('content', 'prior description')
     document.head.appendChild(priorMeta)
 
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    vi.stubGlobal('fetch', stubApi())
     const view = renderLayout('/p/emberfall')
     await screen.findByText('Emberfall')
     expect(document.title).toBe('Emberfall · Loreweave')
@@ -88,7 +100,7 @@ describe('PublicLayout', () => {
     document.title = 'Loreweave'
     document.querySelector('meta[name="description"]')?.remove()
 
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    vi.stubGlobal('fetch', stubApi())
     const view = renderLayout('/p/emberfall')
     await screen.findByText('Emberfall')
     expect(document.querySelector('meta[name="description"]')).not.toBeNull()

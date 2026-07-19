@@ -6,10 +6,12 @@ import {
   deleteEntityMutation,
   duplicateEntityMutation,
   getEntityOptions,
+  getEntityQueryKey,
   listEntitiesQueryKey,
   listEntityMediaOptions,
   listEntityTypesOptions,
   listFieldDefinitionsOptions,
+  updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
 import { errorDetail } from '../../api/errors'
@@ -77,6 +79,16 @@ export default function EntityDetailPage() {
       })
       toast.success('Entity duplicated')
       navigate(`/worlds/${worldId}/entities/${copy.id}`)
+    },
+  })
+
+  const toggleHiddenFromPublic = useMutation({
+    ...updateEntityMutation(),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(getEntityQueryKey({ path }), updated)
+      await queryClient.invalidateQueries({
+        queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
+      })
     },
   })
 
@@ -171,10 +183,13 @@ export default function EntityDetailPage() {
         {(remove.isError ? errorDetail(remove.error, 'Could not delete this entity') : null) ??
           (duplicate.isError
             ? errorDetail(duplicate.error, 'Could not duplicate this entity')
+            : null) ??
+          (toggleHiddenFromPublic.isError
+            ? errorDetail(toggleHiddenFromPublic.error, 'Could not update visibility')
             : null)}
       </ErrorText>
 
-      <section data-slot="tags">
+      <section data-slot="tags" className="flex flex-wrap items-center gap-2">
         {canEdit ? (
           <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
         ) : (
@@ -183,6 +198,19 @@ export default function EntityDetailPage() {
               <Chip key={t.id}>#{t.name}</Chip>
             ))}
           </div>
+        )}
+        {canEdit && (
+          <Chip
+            selected={entity.data.hidden_from_public}
+            onClick={() =>
+              toggleHiddenFromPublic.mutate({
+                path,
+                body: { hidden_from_public: !entity.data.hidden_from_public },
+              })
+            }
+          >
+            Hidden from public
+          </Chip>
         )}
       </section>
 

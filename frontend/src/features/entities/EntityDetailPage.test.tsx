@@ -17,7 +17,7 @@ const FIELDS = [
 const FRODO = {
   id: 'e-frodo', entity_type_id: 't-person', name: 'Frodo', slug: 'frodo',
   summary: '', body: '', dev_notes: '', tags: [],
-  custom_fields: { 'f-age': 50 },
+  custom_fields: { 'f-age': 50 }, hidden_from_public: false,
   created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
 }
 

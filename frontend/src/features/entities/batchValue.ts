@@ -34,3 +34,14 @@ export function coerceBatchValue(
   }
   return trimmed
 }
+
+/** The BatchBar's two hide/show public-visibility menu entries — unlike
+ * add_tags/set_field/add_relationship, neither needs further input, so
+ * there's no draft state for them beyond the chosen operation itself. */
+export type HiddenFromPublicOperation = 'hide_from_public' | 'show_to_public'
+
+/** Maps a BatchBar hide/show menu choice to the boolean the API's
+ * `set_hidden_from_public` batch op expects. */
+export function hiddenFromPublicValue(operation: HiddenFromPublicOperation): boolean {
+  return operation === 'hide_from_public'
+}

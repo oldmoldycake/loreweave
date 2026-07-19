@@ -20,9 +20,20 @@ import {
   Select,
   useToast,
 } from '../../components/ui'
-import { batchValueIsValid, coerceBatchValue, NUMBER_VALUE_ERROR } from './batchValue'
+import {
+  batchValueIsValid,
+  coerceBatchValue,
+  hiddenFromPublicValue,
+  NUMBER_VALUE_ERROR,
+  type HiddenFromPublicOperation,
+} from './batchValue'
 
-type Operation = 'add_tags' | 'remove_tags' | 'set_field' | 'add_relationship'
+type Operation =
+  | 'add_tags'
+  | 'remove_tags'
+  | 'set_field'
+  | 'add_relationship'
+  | HiddenFromPublicOperation
 
 export default function BatchBar({
   worldId,
@@ -93,7 +104,9 @@ export default function BatchBar({
       ? tagList.length > 0
       : operation === 'set_field'
         ? selectedDef !== undefined && valueValid
-        : relTypeId !== '' && target !== null)
+        : operation === 'add_relationship'
+          ? relTypeId !== '' && target !== null
+          : true) // hide_from_public / show_to_public need only a selection
 
   const apply = () => {
     setResult(null)
@@ -122,6 +135,15 @@ export default function BatchBar({
           target_entity_id: target.id,
         },
       })
+    } else if (operation === 'hide_from_public' || operation === 'show_to_public') {
+      batch.mutate({
+        path: { world_id: worldId },
+        body: {
+          operation: 'set_hidden_from_public',
+          entity_ids: entityIds,
+          value: hiddenFromPublicValue(operation),
+        },
+      })
     }
   }
 
@@ -139,6 +161,8 @@ export default function BatchBar({
               { value: 'remove_tags', label: 'Remove tags' },
               { value: 'set_field', label: 'Set field' },
               { value: 'add_relationship', label: 'Add relationship' },
+              { value: 'hide_from_public', label: 'Hide from public' },
+              { value: 'show_to_public', label: 'Show to public' },
             ]}
             value={operation}
             onValueChange={(v) => {
