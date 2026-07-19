@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
-import { Route, Routes } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { render, screen } from '@testing-library/react'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { publicGetEntityOptions, publicGetWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
+import PublicEntityPage from './PublicEntityPage'
 import PublicLayout from './PublicLayout'
 
 const WORLD = {
@@ -57,7 +60,10 @@ describe('PublicLayout', () => {
       'href',
       '/p/emberfall/timeline',
     )
-    expect(screen.getByText('Powered by Loreweave')).toBeInTheDocument()
+    const footerLink = screen.getByRole('link', { name: 'Powered by Loreweave' })
+    expect(footerLink).toHaveAttribute('href', 'https://github.com/OldMoldyCake/loreweave')
+    expect(footerLink).toHaveAttribute('target', '_blank')
+    expect(footerLink).toHaveAttribute('rel', 'noreferrer')
     expect(screen.queryByText('Log out')).not.toBeInTheDocument()
   })
 
@@ -123,5 +129,88 @@ describe('PublicLayout', () => {
         name: "This page doesn't exist — or you don't have access.",
       }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('PublicLayout + PublicEntityPage integration', () => {
+  const FRODO = {
+    id: 'e-frodo',
+    slug: 'frodo',
+    name: 'Frodo',
+    summary: 'A hobbit far from home.',
+    body: '',
+    entity_type_id: 't-person',
+    tags: [],
+    start_era_id: null,
+    start_year: null,
+    start_month: null,
+    start_day: null,
+    end_era_id: null,
+    end_year: null,
+    end_month: null,
+    end_day: null,
+    custom_fields: [],
+    relationships: [],
+    backlinks: [],
+    links: [],
+    media: [],
+  }
+
+  // Regression test for a mount-order bug: PublicLayout and PublicEntityPage
+  // each used to run their OWN effect against document.title/the meta tag.
+  // React fires a child's effect before its parent's, so whenever both
+  // mount in the SAME commit with data already available — e.g. ordinary
+  // browser back/forward navigation with a warm TanStack Query cache, no
+  // loading state in between — PublicLayout's effect, running second,
+  // always clobbered the more specific entity title/description with its
+  // own world-level ones. Fixed by funneling both through PublicLayout's
+  // single effect (see publicHead.ts); this test seeds BOTH queries into
+  // the cache up front (via queryClient.setQueryData, matching what a warm
+  // cache looks like) and mounts the pair fresh, in one shot, with a
+  // fetch mock that fails the test if a network request is even attempted
+  // — reproducing the exact precondition for the race.
+  it('shows the entity title/description, not the world\'s, when both mount together with a warm cache', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    queryClient.setQueryData(
+      publicGetWorldOptions({ path: { world_slug: 'emberfall' } }).queryKey,
+      WORLD,
+    )
+    queryClient.setQueryData(
+      publicGetEntityOptions({ path: { world_slug: 'emberfall', entity_slug: 'frodo' } }).queryKey,
+      FRODO,
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input)
+        // MemberBanner's incidental membership check is unrelated to this
+        // race and fine to no-op; anything else means the "warm cache, no
+        // network needed" precondition wasn't actually met.
+        if (url.includes('/api/worlds')) return Promise.resolve(jsonResponse([]))
+        throw new Error(`unexpected fetch in a warm-cache test: ${url}`)
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/p/emberfall/e/frodo']}>
+          <Routes>
+            <Route path="/p/:worldSlug" element={<PublicLayout />}>
+              <Route path="e/:entitySlug" element={<PublicEntityPage />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('A hobbit far from home.')
+
+    expect(document.title).toBe('Frodo · Emberfall · Loreweave')
+    expect(document.querySelector('meta[name="description"]')).toHaveAttribute(
+      'content',
+      'A hobbit far from home.',
+    )
   })
 })

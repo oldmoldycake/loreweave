@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { render, screen, within } from '@testing-library/react'
 import { jsonResponse } from '../../test/helpers'
 import type { PublicWorldOut } from '../../api/generated/types.gen'
+import { PublicHeadContext, type PublicHeadOverride } from './publicHead'
 import { PublicWorldContext } from './publicWorld'
 import PublicEntityPage from './PublicEntityPage'
 
@@ -93,17 +94,29 @@ function stubApi(entity: unknown = FRODO, status = 200) {
   })
 }
 
-function renderPage(route = '/p/aria/e/frodo') {
+function renderPage(
+  route = '/p/aria/e/frodo',
+  world: PublicWorldOut = WORLD,
+  // PublicLayout is the sole owner of document.title/meta mutation (see
+  // publicHead.ts) — PublicEntityPage's only job is to *report* its desired
+  // override through this context. Isolated tests here supply a spy in
+  // place of the real provider to assert on that report directly; the
+  // integration test in PublicLayout.test.tsx exercises the real provider
+  // end to end, including the warm-cache race this split fixed.
+  onHeadOverride: (override: PublicHeadOverride) => void = () => {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
-        <PublicWorldContext.Provider value={WORLD}>
-          <Routes>
-            <Route path="/p/:worldSlug/e/:entitySlug" element={<PublicEntityPage />} />
-          </Routes>
+        <PublicWorldContext.Provider value={world}>
+          <PublicHeadContext.Provider value={onHeadOverride}>
+            <Routes>
+              <Route path="/p/:worldSlug/e/:entitySlug" element={<PublicEntityPage />} />
+            </Routes>
+          </PublicHeadContext.Provider>
         </PublicWorldContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -181,5 +194,40 @@ describe('PublicEntityPage', () => {
         name: "This page doesn't exist — or you don't have access.",
       }),
     ).toBeInTheDocument()
+  })
+
+  it('reports the entity as the head override, and clears it (reports null) on unmount', async () => {
+    const onHeadOverride = vi.fn()
+    vi.stubGlobal('fetch', stubApi())
+    const view = renderPage('/p/aria/e/frodo', WORLD, onHeadOverride)
+    await screen.findByText('A hobbit far from home.')
+
+    expect(onHeadOverride).toHaveBeenLastCalledWith({
+      title: 'Frodo · Aria · Loreweave',
+      description: 'A hobbit far from home.',
+    })
+
+    view.unmount()
+
+    // Clears its override (reports null) rather than touching document.title
+    // or the meta tag itself — PublicLayout (the sole owner, see
+    // publicHead.ts) is the one that reacts to this and restores the
+    // world-level title. See PublicLayout.test.tsx for that end of the
+    // contract, and its warm-cache-race integration test for why this split
+    // exists at all.
+    expect(onHeadOverride).toHaveBeenLastCalledWith(null)
+  })
+
+  it('falls back to the world description in the reported override when the entity summary is empty', async () => {
+    const onHeadOverride = vi.fn()
+    const worldWithDescription = { ...WORLD, description: 'A world of testing.' }
+    vi.stubGlobal('fetch', stubApi({ ...FRODO, summary: '' }))
+    renderPage('/p/aria/e/frodo', worldWithDescription, onHeadOverride)
+    await screen.findByRole('heading', { name: 'Frodo' })
+
+    expect(onHeadOverride).toHaveBeenLastCalledWith({
+      title: 'Frodo · Aria · Loreweave',
+      description: 'A world of testing.',
+    })
   })
 })

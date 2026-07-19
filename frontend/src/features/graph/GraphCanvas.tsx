@@ -149,10 +149,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return ids
   }, [nodes, selectedId, hoveredId])
   // Collision-aware refinement within the tier-eligible candidate pool:
-  // greedily hides whichever labels would overlap a higher-priority
-  // neighbor's label (forced reservations first, then highest-degree first)
-  // at the current zoom, so dense clusters don't turn into unreadable noise.
-  const visibleLabelIds = useMemo(() => {
+  // greedily places each label below its node, falling back to above when
+  // below collides with a higher-priority neighbor (forced reservations
+  // first, then highest-degree first), and hides it only when both
+  // placements collide — so dense clusters thin out gracefully instead of
+  // turning into unreadable noise. Maps a visible node id to which side of
+  // the node its label renders on; an id absent from the map has no label.
+  const labelPlacements = useMemo(() => {
     const candidates = nodes
       .filter(tierEligible)
       .map((n) => ({ id: n.id, x: n.x, y: n.y, degree: n.degree, labelWidth: estimateLabelWidth(n.name) }))
@@ -423,10 +426,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           // Far mode ("dot mode"): plain filled circles, and labels reserved
           // for the root, the current selection/hover, and the highest-degree
           // nodes — otherwise every name would overlap into noise when zoomed out.
-          // `visibleLabelIds` already guarantees every `forcedLabelIds` member is
+          // `labelPlacements` already guarantees every `forcedLabelIds` member is
           // visible (computeVisibleLabels reserves their box before the greedy
           // pass), so no separate force-override is needed here.
-          const labelHidden = !visibleLabelIds.has(n.id)
+          const labelPlacement = labelPlacements.get(n.id)
+          const labelHidden = labelPlacement === undefined
           return (
             <g
               key={n.id}
@@ -507,7 +511,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               {selected && <circle className="graph-pulse" r={radius} fill="none" stroke="var(--color-primary)" strokeWidth={2} />}
               <text
                 className={['graph-node-label', labelHidden ? 'label-hidden' : ''].filter(Boolean).join(' ')}
-                y={radius + 12}
+                y={labelPlacement === 'above' ? -(radius + 4) : radius + 12}
                 textAnchor="middle"
                 fill="var(--color-ink)"
                 fontSize={10}

@@ -9,6 +9,7 @@ import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 import { foldName } from '../wikilinks/wikilinkText'
 import { fmtRange } from '../dates/dates'
 import { publicEngineDefFrom } from './publicCalendar'
+import { usePublicHeadOverride } from './publicHead'
 import { publicMediaFileUrl, publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
@@ -51,6 +52,20 @@ export default function PublicEntityPage() {
     }
     return [...map.entries()]
   }, [entity.data])
+
+  // Reports this entity's title/description to PublicLayout, which is the
+  // sole owner of the actual document.title/meta mutation (see
+  // usePublicHeadOverride for why: a per-page effect racing PublicLayout's
+  // own would have an ordering bug on a simultaneous mount). Falls back to
+  // the world's description when the entity has none of its own.
+  usePublicHeadOverride(
+    entity.data
+      ? {
+          title: `${entity.data.name} · ${world.name} · Loreweave`,
+          description: entity.data.summary || world.description,
+        }
+      : null,
+  )
 
   if (entity.isPending) return <SkeletonDetail />
   if (entity.isError) return <NotFoundPage />
