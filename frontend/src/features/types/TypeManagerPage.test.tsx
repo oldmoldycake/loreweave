@@ -130,6 +130,17 @@ describe('TypeManagerPage', () => {
     ).toBe(false)
   })
 
+  it('clears the inline error once the new-type name field is edited', async () => {
+    const fetchMock = stubApi({ types: [] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByLabelText(/new type/i)
+    await userEvent.click(screen.getByRole('button', { name: /create type/i }))
+    expect(await screen.findByText('New type is required.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/new type/i), 'S')
+    expect(screen.queryByText('New type is required.')).not.toBeInTheDocument()
+  })
+
   it('renames a builtin type (name is editable; key is not shown as editable)', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

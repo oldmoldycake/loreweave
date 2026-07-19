@@ -216,7 +216,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
               required
               maxLength={200}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value)
+                setNameError(null)
+              }}
               error={!!nameError}
               aria-describedby={nameError ? 'name-error' : undefined}
             />

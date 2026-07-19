@@ -120,11 +120,40 @@ describe('RegisterPage', () => {
 
     const errors = await screen.findAllByText('At least 8 characters.')
     expect(errors.length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByLabelText(/password/i)).toHaveAttribute(
+      'aria-describedby',
+      'password-hint password-error',
+    )
     expect(
       fetchMock.mock.calls.some(
         (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/register'),
       ),
     ).toBe(false)
+  })
+
+  it('clears a field error once that field is edited, leaving other errors intact', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderRegister()
+
+    await screen.findByLabelText(/display name/i)
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText('Display name is required.')).toBeInTheDocument()
+    expect(screen.getByText('Email is required.')).toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText(/display name/i), 'B')
+
+    expect(screen.queryByText('Display name is required.')).not.toBeInTheDocument()
+    expect(screen.getByText('Email is required.')).toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+  })
+
+  it('links the password input to the static hint via aria-describedby before any submission', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderRegister()
+
+    const password = await screen.findByLabelText(/password/i)
+    expect(password).toHaveAttribute('aria-describedby', 'password-hint')
   })
 
   it('still surfaces a server 409 (email already registered) once client-side fields are valid', async () => {

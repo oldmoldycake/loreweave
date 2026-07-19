@@ -104,6 +104,15 @@ describe('WorldListPage', () => {
     ).toBe(false)
   })
 
+  it('clears the inline error once the name field is edited', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
+    renderWithProviders(<WorldListPage />)
+    await userEvent.click(screen.getByRole('button', { name: /create world/i }))
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'A')
+    expect(screen.queryByText('Name is required.')).not.toBeInTheDocument()
+  })
+
   it('creates a world once the name is filled in', async () => {
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = input instanceof Request ? input : null

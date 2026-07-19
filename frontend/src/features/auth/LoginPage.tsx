@@ -84,7 +84,10 @@ export default function LoginPage() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setFieldErrors((p) => ({ ...p, email: null }))
+                }}
                 error={!!fieldErrors.email}
                 aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               />
@@ -99,7 +102,10 @@ export default function LoginPage() {
                 autoComplete="current-password"
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setFieldErrors((p) => ({ ...p, password: null }))
+                }}
                 error={!!fieldErrors.password}
                 aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               />

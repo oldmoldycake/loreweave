@@ -89,6 +89,22 @@ describe('LoginPage', () => {
     ).toBe(false)
   })
 
+  it('clears a field error once that field is edited, leaving other errors intact', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(USER))
+    vi.stubGlobal('fetch', fetchMock)
+    renderLogin()
+
+    await screen.findByLabelText(/email/i)
+    await userEvent.click(screen.getByRole('button', { name: /log in/i }))
+    expect(await screen.findByText('Email is required.')).toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText(/email/i), 'a')
+
+    expect(screen.queryByText('Email is required.')).not.toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+  })
+
   it('flags a malformed email address without submitting', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(USER))
     vi.stubGlobal('fetch', fetchMock)
