@@ -13,27 +13,46 @@ const TABS = [
   { to: 'timeline', label: 'Timeline', end: false },
 ] as const
 
-function setMetaDescription(content: string) {
-  let meta = document.querySelector('meta[name="description"]')
-  if (!meta) {
-    meta = document.createElement('meta')
-    meta.setAttribute('name', 'description')
-    document.head.appendChild(meta)
+function upsertMetaDescription(content: string): {
+  el: HTMLMetaElement
+  created: boolean
+  previousContent: string | null
+} {
+  let el = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+  const created = !el
+  const previousContent = el?.getAttribute('content') ?? null
+  if (!el) {
+    el = document.createElement('meta')
+    el.setAttribute('name', 'description')
+    document.head.appendChild(el)
   }
-  meta.setAttribute('content', content)
+  el.setAttribute('content', content)
+  return { el, created, previousContent }
 }
 
 export default function PublicLayout() {
   const { worldSlug } = useParams()
   const world = useQuery({
     ...publicGetWorldOptions({ path: { world_slug: worldSlug! } }),
+    // A 404 here (unpublished/nonexistent world) is terminal — retrying
+    // can't succeed, it only delays falling back to NotFoundPage. Same
+    // reasoning as useMe() and JoinPage's invitation-preview query.
     retry: false,
   })
 
   useEffect(() => {
     if (!world.data) return
+    const previousTitle = document.title
+    const { el, created, previousContent } = upsertMetaDescription(world.data.description)
     document.title = `${world.data.name} · Loreweave`
-    setMetaDescription(world.data.description)
+
+    // Restore whatever was here before this world's tab was open — this
+    // component doesn't own the document outside its own lifetime.
+    return () => {
+      document.title = previousTitle
+      if (created) el.remove()
+      else if (previousContent !== null) el.setAttribute('content', previousContent)
+    }
   }, [world.data])
 
   if (world.isPending) return <SkeletonShell />

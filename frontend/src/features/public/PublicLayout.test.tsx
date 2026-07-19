@@ -61,6 +61,44 @@ describe('PublicLayout', () => {
     )
   })
 
+  it('restores a pre-existing document title and meta description on unmount', async () => {
+    document.title = 'Loreweave'
+    document.querySelector('meta[name="description"]')?.remove()
+    const priorMeta = document.createElement('meta')
+    priorMeta.setAttribute('name', 'description')
+    priorMeta.setAttribute('content', 'prior description')
+    document.head.appendChild(priorMeta)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    const view = renderLayout('/p/emberfall')
+    await screen.findByText('Emberfall')
+    expect(document.title).toBe('Emberfall · Loreweave')
+
+    view.unmount()
+
+    expect(document.title).toBe('Loreweave')
+    expect(document.querySelector('meta[name="description"]')).toHaveAttribute(
+      'content',
+      'prior description',
+    )
+    priorMeta.remove()
+  })
+
+  it('removes a meta description it created itself on unmount (none existed before)', async () => {
+    document.title = 'Loreweave'
+    document.querySelector('meta[name="description"]')?.remove()
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(WORLD)))
+    const view = renderLayout('/p/emberfall')
+    await screen.findByText('Emberfall')
+    expect(document.querySelector('meta[name="description"]')).not.toBeNull()
+
+    view.unmount()
+
+    expect(document.querySelector('meta[name="description"]')).toBeNull()
+    expect(document.title).toBe('Loreweave')
+  })
+
   it('renders NotFoundPage when the world does not exist or is not published', async () => {
     vi.stubGlobal(
       'fetch',
