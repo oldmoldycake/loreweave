@@ -97,6 +97,12 @@ async def list_entities(
         query = query.where(Entity.id.in_(sub))
 
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    order_by = Entity.updated_at.desc() if sort == "updated" else Entity.name
-    rows = await db.execute(query.order_by(order_by).limit(limit).offset(offset))
+    # A batch operation (app/api/batch.py) commits once for many entities,
+    # and Postgres's now() is transaction-start time — every entity touched
+    # in one batch gets an IDENTICAL updated_at (same story for duplicate
+    # names). Without `Entity.id` as a stable secondary key, tied rows have
+    # unspecified relative order across separate limit/offset page fetches,
+    # which would duplicate or drop rows across Task 13's "load more".
+    primary = Entity.updated_at.desc() if sort == "updated" else Entity.name
+    rows = await db.execute(query.order_by(primary, Entity.id).limit(limit).offset(offset))
     return [(entity, portrait_id) for entity, portrait_id in rows.all()], total
