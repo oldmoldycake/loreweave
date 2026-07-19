@@ -10,20 +10,14 @@ from app.models import Entity, Media, Relationship, RelationshipType
 NODE_CAP = 100
 
 
-async def _node_payloads(
-    db: AsyncSession,
-    world_id: uuid.UUID,
-    included: set[uuid.UUID],
-    has_more: dict[uuid.UUID, bool],
-    *,
-    public_only: bool = False,
-) -> list[dict]:
-    """Node dicts for `included`, name-ordered, enriched with total degree
-    and portrait info. Degree counts EVERY in-world relationship touching the
-    entity — identity info, deliberately independent of the relationship-TYPE
-    filter — but it IS filtered by the public/private privacy boundary: a
-    hidden entity is invisible everywhere, so a relationship to one must not
-    inflate a visible neighbor's public-facing degree either."""
+def _endpoints_subquery(world_id: uuid.UUID, *, public_only: bool):
+    """Relationship endpoints (one row per side) for `world_id`, as a
+    `(eid)`-shaped subquery. Shared by every degree computation — ranking
+    AND display — so both agree on what counts: in public mode, a
+    relationship only contributes an endpoint if BOTH sides are visible;
+    a hidden entity is invisible everywhere, so a tie to one must not
+    inflate a visible neighbor's degree, whether that degree is used to
+    rank/select nodes or just to display a count."""
     if public_only:
         src_entity = aliased(Entity)
         tgt_entity = aliased(Entity)
@@ -46,7 +40,24 @@ async def _node_payloads(
         tgt = select(Relationship.target_entity_id.label("eid")).where(
             Relationship.world_id == world_id
         )
-    endpoints = union_all(src, tgt).subquery()
+    return union_all(src, tgt).subquery()
+
+
+async def _node_payloads(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    included: set[uuid.UUID],
+    has_more: dict[uuid.UUID, bool],
+    *,
+    public_only: bool = False,
+) -> list[dict]:
+    """Node dicts for `included`, name-ordered, enriched with total degree
+    and portrait info. Degree counts EVERY in-world relationship touching the
+    entity — identity info, deliberately independent of the relationship-TYPE
+    filter — but it IS filtered by the public/private privacy boundary: a
+    hidden entity is invisible everywhere, so a relationship to one must not
+    inflate a visible neighbor's public-facing degree either."""
+    endpoints = _endpoints_subquery(world_id, public_only=public_only)
     degree_rows = await db.execute(
         select(endpoints.c.eid, func.count())
         .where(endpoints.c.eid.in_(included))
@@ -183,14 +194,12 @@ async def build_overview(
     induced edges among them. Zero-degree entities rank last but still fill
     quiet worlds. When `public_only`, hidden entities never enter the ranked
     set, so they're excluded from nodes and any edge touching them is
-    dropped for free by `_induced_edges`' inside-`included` check."""
-    src = select(Relationship.source_entity_id.label("eid")).where(
-        Relationship.world_id == world_id
-    )
-    tgt = select(Relationship.target_entity_id.label("eid")).where(
-        Relationship.world_id == world_id
-    )
-    endpoints = union_all(src, tgt).subquery()
+    dropped for free by `_induced_edges`' inside-`included` check. The
+    ranking degree comes from the same both-endpoints-visible subquery
+    `_node_payloads` uses for the DISPLAYED degree, so a hidden tie can't
+    inflate a visible entity's rank even though it's excluded from its
+    shown count."""
+    endpoints = _endpoints_subquery(world_id, public_only=public_only)
     deg = select(endpoints.c.eid, func.count().label("d")).group_by(endpoints.c.eid).subquery()
     rank_query = (
         select(Entity.id).outerjoin(deg, deg.c.eid == Entity.id).where(Entity.world_id == world_id)

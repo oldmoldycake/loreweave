@@ -146,3 +146,45 @@ async def test_overview_degree_and_has_more_ignore_hidden_ties(
     assert node["degree"] == 1  # the visible-hidden tie from _setup must not count
     assert node["has_more"] is False  # nor announce that a hidden tie exists
     assert len(g["edges"]) == 1
+
+
+async def test_overview_ranking_ignores_hidden_ties(client, world, anon) -> None:
+    """Pins Finding 1: `/graph/overview`'s top-N SELECTION/ORDER must be
+    driven by the same both-endpoints-visible degree as the DISPLAYED
+    degree (already fixed for `_node_payloads` above) — not a raw
+    relationship count that includes ties to hidden entities. A(visible)
+    has only hidden ties (real public degree 0) while B/C(visible) each
+    have one real visible tie to each other (public degree 1); A must not
+    outrank B or C for a slot in a small-limit overview."""
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+
+    async def _entity(name: str) -> str:
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": name},
+        )
+        assert resp.status_code == 201, resp.text
+        return resp.json()["id"]
+
+    a = await _entity("A Hoarder")
+    b = await _entity("B Friend")
+    c = await _entity("C Friend")
+    await _entity("D Loner")
+    h1 = await _entity("Hidden One")
+    h2 = await _entity("Hidden Two")
+
+    await _relate(client, world, a, h1)
+    await _relate(client, world, a, h2)
+    await _relate(client, world, b, c)
+    for hidden_id in (h1, h2):
+        await client.patch(
+            f"/api/worlds/{world['id']}/entities/{hidden_id}",
+            json={"hidden_from_public": True},
+        )
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+
+    g = (await anon.get(f"/api/public/{world['slug']}/graph/overview?limit=2")).json()
+    ids = {n["id"] for n in g["nodes"]}
+    assert ids == {b, c}, ids
+    assert a not in ids  # A's only ties are hidden; must not outrank B/C for a slot
