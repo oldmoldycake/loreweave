@@ -1,9 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { resolvePortraitUrl } from './graphData'
-import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, motionSafe, nodeRadius } from './graphStyles'
+import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, edgeLabelStyle, motionSafe, nodeRadius } from './graphStyles'
+import { computeVisibleLabels } from './labelLayout'
 import type { PositionedEdge, SimNode } from './useSimulation'
 
 export type GraphCanvasProps = {
@@ -73,6 +74,14 @@ function truncateSummary(text: string, max = SUMMARY_MAX): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
+/** Rough average glyph width (px) at the node label's 10px font-size — good
+ * enough for a collision estimate without measuring real text metrics. */
+const LABEL_AVG_GLYPH_PX = 6
+
+function estimateLabelWidth(name: string): number {
+  return name.length * LABEL_AVG_GLYPH_PX
+}
+
 /** Arrowhead placement for a directional edge: tip offset back from the
  * target's center by its radius, rotated to the source→target angle. */
 function arrowTransform(
@@ -118,6 +127,24 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     () => new Set([...nodes].sort((a, b) => b.degree - a.degree).slice(0, LABELED_DOT_COUNT).map((n) => n.id)),
     [nodes],
   )
+  // Which nodes are candidates for a label at all, before collision layout —
+  // same tier gate as before (everyone in portrait mode; root/selection/hover/
+  // top-degree in dot mode).
+  const tierEligible = useCallback(
+    (n: SimNode) => mode !== 'far' || n.isRoot || n.id === selectedId || n.id === hoveredId || topDegreeIds.has(n.id),
+    [mode, selectedId, hoveredId, topDegreeIds],
+  )
+  // Collision-aware refinement within that candidate pool: greedily hides
+  // whichever tier-eligible labels would overlap a higher-degree neighbor's
+  // label at the current zoom, so dense clusters don't turn into unreadable
+  // noise. Root/selection/hover always render regardless (see `labelHidden`
+  // below) — this only decides the rest.
+  const visibleLabelIds = useMemo(() => {
+    const candidates = nodes
+      .filter(tierEligible)
+      .map((n) => ({ id: n.id, x: n.x, y: n.y, degree: n.degree, labelWidth: estimateLabelWidth(n.name) }))
+    return computeVisibleLabels(candidates, transform.k)
+  }, [nodes, tierEligible, transform.k])
 
   const neighborsOfHovered = useMemo(() => {
     if (!hoveredId) return null
@@ -362,7 +389,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 className={['graph-edge', dimClass].filter(Boolean).join(' ')}
                 x={midX}
                 y={midY}
-                fill="var(--color-ink-faint)"
+                style={edgeLabelStyle}
                 fontSize={8}
                 textAnchor="middle"
               >
@@ -383,8 +410,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           // Far mode ("dot mode"): plain filled circles, and labels reserved
           // for the root, the current selection/hover, and the highest-degree
           // nodes — otherwise every name would overlap into noise when zoomed out.
-          const showLabel =
-            mode !== 'far' || n.isRoot || selected || n.id === hoveredId || topDegreeIds.has(n.id)
+          // Root/selection/hover always show their label regardless of collision
+          // layout (an important affordance shouldn't vanish because a neighbor
+          // won the greedy pass); everyone else is gated by `visibleLabelIds`,
+          // which is already scoped to tier-eligible candidates (see above).
+          const forceLabel = n.isRoot || selected || n.id === hoveredId
+          const labelHidden = !forceLabel && !visibleLabelIds.has(n.id)
           return (
             <g
               key={n.id}
@@ -463,11 +494,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               )}
               <circle className="graph-focus-ring" r={radius + 4} strokeWidth={2} />
               {selected && <circle className="graph-pulse" r={radius} fill="none" stroke="var(--color-primary)" strokeWidth={2} />}
-              {showLabel && (
-                <text y={radius + 12} textAnchor="middle" fill="var(--color-ink)" fontSize={10}>
-                  {n.name}
-                </text>
-              )}
+              <text
+                className={labelHidden ? 'label-hidden' : ''}
+                y={radius + 12}
+                textAnchor="middle"
+                fill="var(--color-ink)"
+                fontSize={10}
+              >
+                {n.name}
+              </text>
               {selected && n.summary.trim() !== '' && (
                 <text y={radius + 24} textAnchor="middle" fill="var(--color-ink-muted)" fontSize={9}>
                   {truncateSummary(n.summary)}
