@@ -31,6 +31,7 @@ export default function PublicEntitiesPage() {
   const world = usePublicWorld()
   const [searchParams, setSearchParams] = useSearchParams()
   const typeKey = searchParams.get('type')
+  const [tagName, setTagName] = useState<string | null>(null)
   const urlQuery = searchParams.get('q') ?? ''
   // Local input echoes the URL; a 250ms debounce writes it back, same
   // pattern as the private EntityBrowserPage, so typing doesn't spam
@@ -66,13 +67,14 @@ export default function PublicEntitiesPage() {
   const entities = useInfiniteQuery({
     ...publicListEntitiesInfiniteOptions({
       path: { world_slug: world.slug },
-      query: { type: typeKey ?? undefined, limit: PAGE_SIZE },
+      query: { type: typeKey ?? undefined, tag: tagName ? [tagName] : undefined, limit: PAGE_SIZE },
     }),
     enabled: trimmedSearch.length < 2,
     initialPageParam: 0,
-    // pageParam is the offset to fetch; a query-key change (type filter) is
-    // a brand-new query in TanStack Query, so it naturally restarts from
-    // page one — accumulated pages reset for free when the chip changes.
+    // pageParam is the offset to fetch; a query-key change (type or tag
+    // filter) is a brand-new query in TanStack Query, so it naturally
+    // restarts from page one — accumulated pages reset for free when a
+    // chip changes.
     getNextPageParam: (lastPage, allPages) => {
       const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
       return loaded < lastPage.total ? loaded : undefined
@@ -140,6 +142,11 @@ export default function PublicEntitiesPage() {
                 onClick={() => setTypeKey(typeKey === t.key ? null : t.key)}
               >
                 {t.name}
+              </Chip>
+            ))}
+            {world.tags.map((t) => (
+              <Chip key={t} selected={tagName === t} onClick={() => setTagName(tagName === t ? null : t)}>
+                {t}
               </Chip>
             ))}
           </section>
