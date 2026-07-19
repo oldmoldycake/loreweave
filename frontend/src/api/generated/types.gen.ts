@@ -376,6 +376,10 @@ export type EntityOut = {
      */
     hidden_from_public: boolean;
     /**
+     * Portrait Media Id
+     */
+    portrait_media_id?: string | null;
+    /**
      * Custom Fields
      */
     custom_fields: {
@@ -2522,6 +2526,14 @@ export type WorldOut = {
      */
     role: string;
     /**
+     * Entity Count
+     */
+    entity_count: number;
+    /**
+     * Last Entity Edit
+     */
+    last_entity_edit: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -3306,6 +3318,10 @@ export type ListEntitiesData = {
          * Offset
          */
         offset?: number;
+        /**
+         * Sort
+         */
+        sort?: 'name' | 'updated';
     };
     url: '/api/worlds/{world_id}/entities';
 };
