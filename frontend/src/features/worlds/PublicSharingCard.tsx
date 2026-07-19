@@ -15,9 +15,10 @@ import { Button, Card, Checkbox, ConfirmDialog, ErrorText, Input, useToast } fro
  * ConfirmDialog instead (pinned copy — see the ConfirmDialog below).
  *
  * The hidden-entity count is a client-side filter over a single entities
- * page (limit 200, the same ceiling EntityBrowserPage's "Load more" caps
- * at) rather than a dedicated stats endpoint: fine for a heads-up counter,
- * though it undercounts past the cap on a world with 200+ entities. */
+ * page (limit 200, the server's max page size — `list_entities`'s
+ * `Query(ge=1, le=200)`) rather than a dedicated stats endpoint: fine for
+ * a heads-up counter, though it undercounts past the cap on a world with
+ * 200+ entities. */
 export default function PublicSharingCard({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient()
   const toast = useToast()
