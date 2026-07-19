@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Card, ErrorText, SkeletonCards } from '../../components/ui'
+import { formatRelativeTime } from './relativeTime'
 
 export default function WorldDashboardPage() {
   const { worldId } = useParams()
@@ -22,6 +23,8 @@ export default function WorldDashboardPage() {
     )
   }
 
+  const edited = formatRelativeTime(world.data.last_entity_edit)
+
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <header>
@@ -29,6 +32,10 @@ export default function WorldDashboardPage() {
         {world.data.description && (
           <p className="mt-1 text-sm text-ink-muted">{world.data.description}</p>
         )}
+        <p className="mt-2 text-xs text-ink-faint">
+          {world.data.entity_count} {world.data.entity_count === 1 ? 'entity' : 'entities'}
+          {edited && ` · edited ${edited}`}
+        </p>
       </header>
       <section className="grid gap-3 sm:grid-cols-3">
         <Link to={`/worlds/${worldId}/entities`}>

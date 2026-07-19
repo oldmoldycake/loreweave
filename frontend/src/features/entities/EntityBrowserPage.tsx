@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useIsFetching, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useIsFetching, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { IconLoader2, IconSearch, IconSparkles } from '@tabler/icons-react'
 import {
-  listEntitiesOptions,
+  listEntitiesInfiniteOptions,
   listEntityTypesOptions,
   listTagsOptions,
   searchWorldQueryKey,
@@ -17,12 +17,32 @@ import {
   Chip,
   ErrorText,
   Input,
+  SegmentedControl,
   Selvage,
   SkeletonCards,
 } from '../../components/ui'
+import { mediaThumbUrl } from '../media/urls'
 import SearchResults from '../search/SearchResults'
 import { useWorldRole } from '../worlds/useWorldRole'
 import BatchBar from './BatchBar'
+
+type EntitySort = 'name' | 'updated'
+
+const SORT_OPTIONS: { value: EntitySort; label: string }[] = [
+  { value: 'name', label: 'A–Z' },
+  { value: 'updated', label: 'Recently edited' },
+]
+// Fixed per-page size for "Load more" — unlike the old growing `limit`, this
+// never changes, so there is no ceiling on how much can be accumulated.
+const PAGE_SIZE = 50
+
+function readStoredSort(worldId: string): EntitySort {
+  try {
+    return localStorage.getItem(`loreweave.sort.${worldId}`) === 'updated' ? 'updated' : 'name'
+  } catch {
+    return 'name' // storage blocked (private mode) — fall back to the default
+  }
+}
 
 export default function EntityBrowserPage() {
   const { worldId } = useParams()
@@ -73,21 +93,49 @@ export default function EntityBrowserPage() {
       for (const n of names) next.append('tag', n)
       return next
     })
-  const [limit, setLimit] = useState(50)
+  const [sort, setSort] = useState<EntitySort>(() => readStoredSort(worldId!))
+  // Defensive re-sync if this component instance is ever reused across a
+  // worldId change without unmounting (React Router keeps the same instance
+  // when two URLs match the same route element) — belt-and-braces alongside
+  // the lazy useState initializer above, mirroring the searchInput re-sync
+  // effect below.
+  useEffect(() => {
+    setSort(readStoredSort(worldId!))
+  }, [worldId])
+  const changeSort = (value: string) => {
+    const next: EntitySort = value === 'updated' ? 'updated' : 'name'
+    setSort(next)
+    try {
+      localStorage.setItem(`loreweave.sort.${worldId}`, next)
+    } catch {
+      // storage blocked: the choice still applies for this page's lifetime
+    }
+  }
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const tags = useQuery(listTagsOptions({ path: { world_id: worldId! } }))
-  const entities = useQuery(
-    listEntitiesOptions({
+  const entities = useInfiniteQuery({
+    ...listEntitiesInfiniteOptions({
       path: { world_id: worldId! },
       query: {
         type: typeKey ?? undefined,
         tag: tagNames.length ? tagNames : undefined,
-        limit,
+        sort,
+        limit: PAGE_SIZE,
       },
     }),
-  )
+    initialPageParam: 0,
+    // pageParam is the offset to fetch; a query-key change (filters/sort)
+    // is a brand-new query in TanStack Query, so it naturally restarts
+    // from page one — accumulated pages reset for free on sort/filter change.
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
+  })
+  const items = entities.data?.pages.flatMap((page) => page.items) ?? []
+  const total = entities.data?.pages.at(-1)?.total ?? 0
   const typeById = new Map((types.data ?? []).map((t) => [t.id, t]))
   const toggleSelected = (id: string) =>
     setSelectedIds((prev) => {
@@ -96,9 +144,7 @@ export default function EntityBrowserPage() {
       else next.add(id)
       return next
     })
-  const selectedEntities = (entities.data?.items ?? []).filter((e) =>
-    selectedIds.has(e.id),
-  )
+  const selectedEntities = items.filter((e) => selectedIds.has(e.id))
   const searchFetching =
     useIsFetching({
       queryKey: searchWorldQueryKey({
@@ -143,45 +189,53 @@ export default function EntityBrowserPage() {
         <SearchResults worldId={worldId!} query={trimmedSearch} />
       ) : (
         <>
-          <section data-slot="filters" className="flex flex-wrap items-center gap-2">
-            {(types.data ?? []).map((t) => (
-              <Chip
-                key={t.id}
-                selected={typeKey === t.key}
-                color={t.color}
-                onClick={() => setTypeKey(typeKey === t.key ? null : t.key)}
-              >
-                {t.name}
-              </Chip>
-            ))}
-            {types.isError && <ErrorText>Could not load entity types</ErrorText>}
-            {(tags.data ?? [])
-              .filter((t) => t.entity_count > 0)
-              .map((t) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <section data-slot="filters" className="flex flex-wrap items-center gap-2">
+              {(types.data ?? []).map((t) => (
                 <Chip
                   key={t.id}
-                  selected={tagNames.includes(t.name)}
-                  onClick={() =>
-                    setTagNames(
-                      tagNames.includes(t.name)
-                        ? tagNames.filter((n) => n !== t.name)
-                        : [...tagNames, t.name],
-                    )
-                  }
+                  selected={typeKey === t.key}
+                  color={t.color}
+                  onClick={() => setTypeKey(typeKey === t.key ? null : t.key)}
                 >
-                  #{t.name}
+                  {t.name}
                 </Chip>
               ))}
-            {tagNames.length > 0 && (
-              <button
-                type="button"
-                className="rounded text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                onClick={() => setTagNames([])}
-              >
-                clear tags
-              </button>
-            )}
-          </section>
+              {types.isError && <ErrorText>Could not load entity types</ErrorText>}
+              {(tags.data ?? [])
+                .filter((t) => t.entity_count > 0)
+                .map((t) => (
+                  <Chip
+                    key={t.id}
+                    selected={tagNames.includes(t.name)}
+                    onClick={() =>
+                      setTagNames(
+                        tagNames.includes(t.name)
+                          ? tagNames.filter((n) => n !== t.name)
+                          : [...tagNames, t.name],
+                      )
+                    }
+                  >
+                    #{t.name}
+                  </Chip>
+                ))}
+              {tagNames.length > 0 && (
+                <button
+                  type="button"
+                  className="rounded text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  onClick={() => setTagNames([])}
+                >
+                  clear tags
+                </button>
+              )}
+            </section>
+            <SegmentedControl
+              aria-label="sort"
+              options={SORT_OPTIONS}
+              value={sort}
+              onValueChange={changeSort}
+            />
+          </div>
 
           {canEdit && selectedIds.size > 0 && (
             <BatchBar
@@ -194,7 +248,7 @@ export default function EntityBrowserPage() {
           {entities.isPending && <SkeletonCards count={6} />}
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
-            (entities.data.items.length === 0 ? (
+            (items.length === 0 ? (
               <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
                 <IconSparkles size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
                 <p className="text-sm text-ink-muted">
@@ -204,7 +258,7 @@ export default function EntityBrowserPage() {
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">
-                  {entities.data.items.map((e) => {
+                  {items.map((e) => {
                     const type = typeById.get(e.entity_type_id)
                     return (
                       <li key={e.id} className="relative">
@@ -221,22 +275,34 @@ export default function EntityBrowserPage() {
                           className={canEdit ? 'block h-full pl-6' : 'block h-full'}
                         >
                           <Card className="h-full transition-colors hover:border-primary/50">
-                            <Selvage color={type?.color ?? 'var(--color-hairline)'}>
-                              <div className="flex items-start justify-between gap-2">
-                                <h2 className="font-display font-medium text-ink">{e.name}</h2>
-                                {type && <Badge color={type.color}>{type.name}</Badge>}
-                              </div>
-                              {e.summary && (
-                                <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
-                                  {e.summary}
-                                </p>
+                            <div className="flex gap-3">
+                              {e.portrait_media_id && (
+                                <img
+                                  src={mediaThumbUrl(worldId!, e.portrait_media_id)}
+                                  alt={`${e.name} portrait`}
+                                  className="h-12 w-12 shrink-0 rounded border border-hairline object-cover"
+                                />
                               )}
-                              {e.tags.length > 0 && (
-                                <p className="mt-2 text-xs text-ink-faint">
-                                  {e.tags.map((t) => `#${t.name}`).join('  ')}
-                                </p>
-                              )}
-                            </Selvage>
+                              <Selvage
+                                color={type?.color ?? 'var(--color-hairline)'}
+                                className="min-w-0 flex-1"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <h2 className="font-display font-medium text-ink">{e.name}</h2>
+                                  {type && <Badge color={type.color}>{type.name}</Badge>}
+                                </div>
+                                {e.summary && (
+                                  <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
+                                    {e.summary}
+                                  </p>
+                                )}
+                                {e.tags.length > 0 && (
+                                  <p className="mt-2 text-xs text-ink-faint">
+                                    {e.tags.map((t) => `#${t.name}`).join('  ')}
+                                  </p>
+                                )}
+                              </Selvage>
+                            </div>
                           </Card>
                         </Link>
                       </li>
@@ -244,16 +310,21 @@ export default function EntityBrowserPage() {
                   })}
                 </ul>
                 <p className="text-xs text-ink-faint">
-                  Showing {entities.data.items.length} of {entities.data.total}
-                  {entities.data.items.length < entities.data.total &&
-                    limit >= 200 &&
-                    ' — refine filters to browse the rest'}
+                  Showing {items.length} of {total}
                 </p>
-                {entities.data.items.length < entities.data.total && limit < 200 && (
+                {entities.hasNextPage && (
                   <Button
                     variant="ghost"
-                    onClick={() => setLimit((l) => Math.min(l + 50, 200))}
+                    onClick={() => entities.fetchNextPage()}
+                    disabled={entities.isFetchingNextPage}
                   >
+                    {entities.isFetchingNextPage && (
+                      <IconLoader2
+                        size={14}
+                        aria-hidden
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                    )}
                     Load more
                   </Button>
                 )}
