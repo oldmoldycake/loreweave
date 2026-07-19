@@ -16,6 +16,25 @@ log = structlog.get_logger()
 
 _DEV_SECRET = "dev-only-change-me"
 
+_PUBLIC_PREFIX = "/api/public/"
+
+
+def _is_public_media_path(path: str) -> bool:
+    """True for the two media-streaming routes in app/api/public.py —
+    `/{world_slug}/media/{media_id}/file` and `/{world_slug}/media/{media_id}/thumb`
+    — given a path already known to start with `_PUBLIC_PREFIX`.
+
+    World/entity/media identifiers are all single path segments (routing
+    never lets them contain '/'), so the only place "media" can legitimately
+    appear as its own segment is the fixed literal in those two routes,
+    immediately after the world_slug segment. Checking that specific
+    position (rather than a bare "/media/" substring test) avoids a false
+    positive for a world whose slug happens to BE "media" — e.g.
+    "/api/public/media/entities" (listing that world's entities) must not
+    be misclassified as a media request."""
+    _, _, remainder = path.removeprefix(_PUBLIC_PREFIX).partition("/")
+    return remainder.startswith("media/")
+
 
 def warn_if_insecure_config(settings: Settings) -> bool:
     """OIDC signs its state/nonce cookie with SECRET_KEY; the shipped dev
@@ -89,10 +108,25 @@ def create_app() -> FastAPI:
             capacity=settings.public_rate_limit_burst,
             refill_per_sec=settings.public_rate_limit_rpm / 60.0,
         )
+        # A separate, larger bucket for the media sub-surface (thumb/file
+        # streaming) — a single public browse page can fire up to PAGE_SIZE
+        # <img> requests for thumbnails, and the graph tab dozens more, which
+        # would otherwise drain the bucket above and silently 429 a
+        # legitimate visitor's images. media rpm=0 means media requests
+        # aren't limited at all; it's independent of the rpm=0 check above,
+        # which disables this whole middleware (media bucket included).
+        media_limiter = (
+            TokenBucketLimiter(
+                capacity=settings.public_media_rate_limit_burst,
+                refill_per_sec=settings.public_media_rate_limit_rpm / 60.0,
+            )
+            if settings.public_media_rate_limit_rpm > 0
+            else None
+        )
 
         @app.middleware("http")
         async def public_rate_limit(request: Request, call_next):
-            if request.url.path.startswith("/api/public/"):
+            if request.url.path.startswith(_PUBLIC_PREFIX):
                 # In compose, every request is proxied through the frontend
                 # nginx, so the first X-Forwarded-For hop is trustworthy —
                 # the backend port is loopback-published, so a spoofed XFF
@@ -108,7 +142,12 @@ def create_app() -> FastAPI:
                     if fwd
                     else (request.client.host if request.client else "unknown")
                 )
-                if not limiter.allow(key):
+                active_limiter = (
+                    media_limiter if _is_public_media_path(request.url.path) else limiter
+                )
+                # media_limiter is None when media rpm=0: media requests skip
+                # the check entirely — never counted against the main bucket.
+                if active_limiter is not None and not active_limiter.allow(key):
                     return JSONResponse(
                         {"detail": "Too many requests"},
                         status_code=status.HTTP_429_TOO_MANY_REQUESTS,

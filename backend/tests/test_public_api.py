@@ -121,9 +121,10 @@ async def test_public_reference_field_to_hidden_drops_row(client, world, anon) -
         f"/api/worlds/{world['id']}/entities/{target['id']}",
         json={"hidden_from_public": True},
     )
-    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{holder['slug']}")).json()
+    resp = await anon.get(f"/api/public/{world['slug']}/entities/{holder['slug']}")
+    detail = resp.json()
     assert all(f["label"] != "Patron" for f in detail["custom_fields"])
-    assert "Secret Patron" not in detail
+    assert "Secret Patron" not in resp.text
 
 
 async def test_public_search_filters_hidden(client, world, anon) -> None:

@@ -214,9 +214,15 @@ straight to the backend Service — the bundled frontend nginx is never in
 that request path, so its `X-Forwarded-For` handling doesn't apply here.
 Your cluster's ingress controller (nginx-ingress, Traefik, etc.) must set
 or sanitize `X-Forwarded-For` on the way in, or a caller can spoof the
-header to evade the per-IP limit (`PUBLIC_RATE_LIMIT_RPM`,
-`PUBLIC_RATE_LIMIT_BURST`). Most controllers do this by default; verify
-yours does before relying on the limiter under adversarial traffic.
+header to evade the per-IP limits. Most controllers do this by default;
+verify yours does before relying on the limiter under adversarial traffic.
+
+There are actually two independent per-IP buckets, both keyed the same way:
+the main one for `/api/public/*` (`PUBLIC_RATE_LIMIT_RPM`,
+`PUBLIC_RATE_LIMIT_BURST`), and a separate, larger one just for the media
+sub-surface — thumbnail/file streaming — so a browse page's burst of `<img>`
+requests can't 429 the rest of the public API (`PUBLIC_MEDIA_RATE_LIMIT_RPM`,
+`PUBLIC_MEDIA_RATE_LIMIT_BURST`).
 
 ## Secrets management
 
