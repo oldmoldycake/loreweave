@@ -143,7 +143,7 @@ async def test_public_only_filters_hidden(client, world, database_engine) -> Non
             offset=0,
             public_only=True,
         )
-        assert [e.name for e in items] == ["Village"] and total == 1
+        assert [e.name for e, _portrait_id in items] == ["Village"] and total == 1
         assert (
             await entities_svc.get_entity_by_slug(
                 db, uuid.UUID(world["id"]), hidden["slug"], public_only=True

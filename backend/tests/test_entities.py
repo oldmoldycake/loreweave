@@ -1,4 +1,13 @@
+import io
+
 import httpx
+from PIL import Image
+
+
+def _png() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (200, 30, 30)).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 async def _type_id(client: httpx.AsyncClient, world: dict, key: str) -> str:
@@ -141,3 +150,64 @@ async def test_tag_filter_accepts_any_spelling(client, world) -> None:
 
     resp = await client.get(f"/api/worlds/{world['id']}/entities", params={"tag": "x" * 101})
     assert resp.status_code == 422
+
+
+async def test_sort_default_is_name(client, world) -> None:
+    await _create(client, world, name="Zelda")
+    await _create(client, world, name="Anna")
+    page = (await client.get(f"/api/worlds/{world['id']}/entities")).json()
+    assert [e["name"] for e in page["items"]] == ["Anna", "Zelda"]
+
+
+async def test_sort_updated_returns_most_recently_patched_first(client, world) -> None:
+    # Alphabetical (default) order is [Aragorn, Bilbo] — patching Bilbo after
+    # creation must flip that under sort=updated, proving it's not just
+    # coincidentally matching name order.
+    await _create(client, world, name="Aragorn")
+    bilbo = await _create(client, world, name="Bilbo")
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{bilbo['id']}", json={"summary": "bumped"}
+    )
+    assert resp.status_code == 200
+
+    page = (await client.get(f"/api/worlds/{world['id']}/entities")).json()
+    assert [e["name"] for e in page["items"]] == ["Aragorn", "Bilbo"]  # default: name
+
+    page = (
+        await client.get(f"/api/worlds/{world['id']}/entities", params={"sort": "updated"})
+    ).json()
+    assert [e["name"] for e in page["items"]] == ["Bilbo", "Aragorn"]
+
+
+async def test_sort_invalid_value_rejected(client, world) -> None:
+    resp = await client.get(f"/api/worlds/{world['id']}/entities", params={"sort": "bogus"})
+    assert resp.status_code == 422
+
+
+async def test_list_entities_expose_portrait_media_id(jobs_recording_client) -> None:
+    client, _jobs = jobs_recording_client
+    resp = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
+    )
+    assert resp.status_code == 201
+    world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
+    entity = await _create(client, world, name="Frodo")
+    await _create(client, world, name="Sam")
+
+    upload = await client.post(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
+        files={"file": ("portrait.png", _png(), "image/png")},
+        data={"media_role": "portrait"},
+    )
+    assert upload.status_code == 201, upload.text
+    media_id = upload.json()["id"]
+
+    page = (await client.get(f"/api/worlds/{world['id']}/entities")).json()
+    by_name = {e["name"]: e for e in page["items"]}
+    assert by_name["Frodo"]["portrait_media_id"] == media_id
+    assert by_name["Sam"]["portrait_media_id"] is None

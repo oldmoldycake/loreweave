@@ -1,7 +1,10 @@
-from sqlalchemy import select
+import uuid
+from datetime import datetime
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User, World, WorldMember
+from app.models import Entity, User, World, WorldMember
 from app.services.calendar_store import create_default_calendar
 from app.services.entity_types import seed_builtin_types
 from app.services.relationship_types import seed_builtin_relationship_types
@@ -43,11 +46,39 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     return world
 
 
-async def list_worlds_for_user(db: AsyncSession, user: User) -> list[tuple[World, str]]:
+async def list_worlds_for_user(
+    db: AsyncSession, user: User
+) -> list[tuple[World, str, int, datetime | None]]:
+    """(world, caller's role, entity_count, last_entity_edit) per world —
+    the latter two via correlated subqueries so an N-world list stays a
+    single query instead of N+1 per-world lookups."""
+    entity_count = (
+        select(func.count()).where(Entity.world_id == World.id).correlate(World).scalar_subquery()
+    )
+    last_entity_edit = (
+        select(func.max(Entity.updated_at))
+        .where(Entity.world_id == World.id)
+        .correlate(World)
+        .scalar_subquery()
+    )
     result = await db.execute(
-        select(World, WorldMember.role)
+        select(World, WorldMember.role, entity_count, last_entity_edit)
         .join(WorldMember, WorldMember.world_id == World.id)
         .where(WorldMember.user_id == user.id)
         .order_by(World.created_at)
     )
-    return [(world, role) for world, role in result.all()]
+    return [(world, role, ec or 0, led) for world, role, ec, led in result.all()]
+
+
+async def world_stats(db: AsyncSession, world_id: uuid.UUID) -> tuple[int, datetime | None]:
+    """(entity_count, last_entity_edit) for a single world — the create/get/
+    update routes' equivalent of the LIST endpoint's correlated subqueries,
+    just as a direct query since there's only one world in play."""
+    count, last_edit = (
+        await db.execute(
+            select(func.count(Entity.id), func.max(Entity.updated_at)).where(
+                Entity.world_id == world_id
+            )
+        )
+    ).one()
+    return count or 0, last_edit
