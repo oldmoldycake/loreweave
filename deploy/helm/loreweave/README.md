@@ -65,6 +65,10 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
 | `config.invitationTtlDays` | `"7"` | World invitation link lifetime, in days. |
 | `config.mediaMaxBytes` | `"20971520"` | Max upload size the backend accepts (bytes; 20 MiB default). |
+| `config.publicRateLimitRpm` | `"240"` | Sustained rate for the main public-API rate limit (requests/min per IP); `"0"` disables the whole limiter. |
+| `config.publicRateLimitBurst` | `"40"` | Bucket capacity (burst size) for the main public-API rate limit. |
+| `config.publicMediaRateLimitRpm` | `"1200"` | Sustained rate for the separate public-media (thumb/file) rate limit; `"0"` leaves media unlimited. |
+| `config.publicMediaRateLimitBurst` | `"200"` | Bucket capacity (burst size) for the public-media rate limit. |
 | `config.smtp.host` | `""` | SMTP host for outbound mail (empty disables email). |
 | `config.smtp.port` | `"587"` | SMTP port. |
 | `config.smtp.user` | `""` | SMTP username. |

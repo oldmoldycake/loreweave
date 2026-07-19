@@ -48,6 +48,10 @@ config:
   cookieSecure: "true"
   invitationTtlDays: "7"
   mediaMaxBytes: "20971520"
+  publicRateLimitRpm: "240"
+  publicRateLimitBurst: "40"
+  publicMediaRateLimitRpm: "1200"
+  publicMediaRateLimitBurst: "200"
   smtp:
     host: ""
     port: "587"
