@@ -27,6 +27,7 @@ import {
 import { useWorldRole } from '../worlds/useWorldRole'
 import { requiredError } from '../forms/validation'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
+import { IconPicker } from './IconPicker'
 import RelationshipTypesSection from './RelationshipTypesSection'
 
 export default function TypeManagerPage() {
@@ -124,14 +125,8 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
           />
         </div>
         <div>
-          <Label htmlFor={`type-icon-${type.id}`}>Icon</Label>
-          <Input
-            id={`type-icon-${type.id}`}
-            className="w-32"
-            maxLength={50}
-            value={icon}
-            onChange={(e) => setIcon(e.target.value)}
-          />
+          <Label>Icon</Label>
+          <IconPicker value={icon} onChange={setIcon} />
         </div>
         <div>
           <Label htmlFor={`type-color-${type.id}`}>Color</Label>
@@ -218,6 +213,7 @@ function NewTypeForm({
   const toast = useToast()
   const [name, setName] = useState('')
   const [color, setColor] = useState('')
+  const [icon, setIcon] = useState('box')
   const [nameError, setNameError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const effectiveColor = color || nextDefaultColor(existingColors)
@@ -226,6 +222,7 @@ function NewTypeForm({
     onSuccess: async () => {
       setName('')
       setColor('')
+      setIcon('box')
       toast.success('Type created')
       await queryClient.invalidateQueries({
         queryKey: listEntityTypesQueryKey({ path: { world_id: worldId } }),
@@ -247,7 +244,7 @@ function NewTypeForm({
           }
           create.mutate({
             path: { world_id: worldId },
-            body: { name: name.trim(), color: effectiveColor },
+            body: { name: name.trim(), icon, color: effectiveColor },
           })
         }}
       >
@@ -265,6 +262,10 @@ function NewTypeForm({
             aria-describedby={nameError ? 'new-type-name-error' : undefined}
           />
           <ErrorText id="new-type-name-error">{nameError}</ErrorText>
+        </div>
+        <div>
+          <Label>Icon</Label>
+          <IconPicker value={icon} onChange={setIcon} />
         </div>
         <div>
           <Label htmlFor="new-type-color">Color</Label>

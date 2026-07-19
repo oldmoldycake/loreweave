@@ -87,6 +87,24 @@ describe('TypeManagerPage', () => {
     })
   })
 
+  it('creates a custom type carrying the icon picked in the new-type form', async () => {
+    const fetchMock = stubApi({ types: [] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await userEvent.type(await screen.findByLabelText(/new type/i), 'Spirit')
+    await userEvent.click(screen.getByRole('button', { name: /icon: box/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^use icon ghost$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /create type/i }))
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find(
+        (arg): arg is Request =>
+          arg instanceof Request && arg.method === 'POST' && !arg.url.includes('duplicate'),
+      )
+    expect(post).toBeDefined()
+    expect(await post!.clone().json()).toMatchObject({ name: 'Spirit', icon: 'ghost' })
+  })
+
   it('has noValidate on the new-type form so the browser never shows native bubbles', async () => {
     vi.stubGlobal('fetch', stubApi({ types: [] }))
     renderPage()
@@ -144,14 +162,30 @@ describe('TypeManagerPage', () => {
     ).toBe(false)
   })
 
-  it('refuses to save a whitespace-only icon', async () => {
+  it('replaces the raw icon text input with a searchable icon picker', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()
-    const icon = (await screen.findAllByLabelText('Icon'))[0]
-    await userEvent.clear(icon)
-    await userEvent.type(icon, '   ')
-    const save = await screen.findByRole('button', { name: /save type/i })
-    expect(save).toBeDisabled()
+    await screen.findByDisplayValue('Person')
+    expect(screen.queryByRole('textbox', { name: /icon/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /icon: user/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /icon: crown/i })).toBeInTheDocument()
+  })
+
+  it('picking a new icon marks the row dirty and saves it', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByDisplayValue('Person')
+    await userEvent.click(screen.getByRole('button', { name: /icon: user/i }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: /use icon crown/i }),
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /save type person/i }))
+    const patch = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'PATCH')
+    expect(patch).toBeDefined()
+    expect(await patch!.clone().json()).toMatchObject({ icon: 'crown' })
   })
 
   it('surfaces delete 409s through the confirm dialog', async () => {
