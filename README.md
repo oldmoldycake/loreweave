@@ -16,9 +16,10 @@ the full network of alliances around one character, and more.
 - A timeline view with era zoom for dated entities and relationships
 - Collaboration: owner/editor/viewer roles and email or link invitations
 - Optional OIDC single sign-on alongside (or instead of) password login
+- Publish a world read-only to a public link, with per-entity hiding
 - A dark/light "Loom" theme, first-class in both directions
 
-> **Status:** v1.0 — first full release.
+> **Status:** v1.8.1.
 
 ### Custom calendars (v1.5)
 
@@ -35,6 +36,22 @@ that would strand existing dates (deleting a referenced era, shrinking a
 month below a used day) are refused with a count of the affected dates.
 New worlds start on "Simple Reckoning" (12 uniform months of 31 days) —
 replace it from world settings.
+
+### Public sharing (v1.8)
+
+Worlds are private by default. Flip **Published** in world settings and
+the world gets a read-only public site at `/p/{slug}` — no account
+needed — with the entity browser, individual entity pages, the graph,
+and the timeline. Turning it back off drops the link immediately.
+
+Individual entities can be marked hidden from public, which means
+invisible everywhere: not in public lists, search, backlinks,
+relationship rows, timeline, or media, and a graph edge is only drawn
+when *both* of its endpoints are visible. The public API is a separate
+no-auth router with hand-written allowlist schemas rather than reuse of
+the private ones, so dev notes, member lists, and invitations have no
+path to a public response. Signed-in members browsing the public view
+get a banner back to the editor.
 
 ## Self-host with docker compose
 
