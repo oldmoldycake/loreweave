@@ -1,4 +1,5 @@
 import uuid
+from contextlib import suppress
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -233,11 +234,40 @@ async def public_get_entity(
             .order_by(FieldDefinition.sort_order, FieldDefinition.label)
         )
     ).all()
-    custom_fields = [
-        PublicCustomFieldOut(label=d.label, value=entity.custom_fields[str(d.id)])
-        for d in definitions
-        if str(d.id) in entity.custom_fields
-    ]
+    ref_targets: dict[uuid.UUID, str] = {}
+    ref_ids: set[uuid.UUID] = set()
+    for d in definitions:
+        if d.field_type == "reference" and str(d.id) in entity.custom_fields:
+            # Malformed stored value: treated as broken, row dropped below.
+            with suppress(ValueError):
+                ref_ids.add(uuid.UUID(str(entity.custom_fields[str(d.id)])))
+    if ref_ids:
+        rows = (
+            await db.scalars(
+                select(Entity).where(
+                    Entity.id.in_(ref_ids),
+                    Entity.world_id == world.id,
+                    Entity.hidden_from_public.is_(False),
+                )
+            )
+        ).all()
+        ref_targets = {e.id: e.name for e in rows}
+
+    custom_fields: list[PublicCustomFieldOut] = []
+    for d in definitions:
+        if str(d.id) not in entity.custom_fields:
+            continue
+        raw = entity.custom_fields[str(d.id)]
+        if d.field_type == "reference":
+            try:
+                name = ref_targets.get(uuid.UUID(str(raw)))
+            except ValueError:
+                name = None
+            if name is None:
+                continue  # hidden or broken reference: invisible publicly
+            custom_fields.append(PublicCustomFieldOut(label=d.label, value=name))
+        else:
+            custom_fields.append(PublicCustomFieldOut(label=d.label, value=raw))
 
     # Relationships from this entity's point of view. The relationships
     # service has no public/hidden filter (Task 3 didn't add one), so the
