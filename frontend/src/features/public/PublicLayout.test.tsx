@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { publicGetEntityOptions, publicGetWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import PublicEntityPage from './PublicEntityPage'
@@ -153,6 +154,61 @@ describe('PublicLayout', () => {
         name: "This page doesn't exist — or you don't have access.",
       }),
     ).toBeInTheDocument()
+  })
+
+  // A throttled visitor (429, e.g. a NAT'd IP sharing the public rate-limit
+  // bucket) or a transient 5xx is NOT the same as a nonexistent/unpublished
+  // world — telling them "this page doesn't exist" is actively misleading
+  // and un-retryable. Both must land on the retryable "temporarily
+  // unavailable" state instead, never the 404 heading.
+  it('renders a retryable unavailable state — not NotFoundPage — on a 429', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Too many requests' }, 429)),
+    )
+    renderLayout('/p/emberfall')
+
+    expect(
+      await screen.findByRole('heading', { name: 'This world is temporarily unavailable.' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Please try again in a moment.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', {
+        name: "This page doesn't exist — or you don't have access.",
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('renders the same retryable unavailable state on a 500', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Internal Server Error' }, 500)),
+    )
+    renderLayout('/p/emberfall')
+
+    expect(
+      await screen.findByRole('heading', { name: 'This world is temporarily unavailable.' }),
+    ).toBeInTheDocument()
+  })
+
+  it('clicking Retry refetches the world query and renders it once it recovers', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Too many requests' }, 429))
+      .mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input)
+        if (url.includes('/api/worlds')) return jsonResponse([])
+        return jsonResponse(WORLD)
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    renderLayout('/p/emberfall')
+
+    await screen.findByRole('heading', { name: 'This world is temporarily unavailable.' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Emberfall')).toBeInTheDocument()
   })
 })
 

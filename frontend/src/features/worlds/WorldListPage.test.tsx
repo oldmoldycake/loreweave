@@ -17,6 +17,7 @@ const WORLD = (
   role: 'owner',
   published: false,
   entity_count: 0,
+  hidden_entity_count: 0,
   last_entity_edit: null,
   created_at: '2026-07-10T12:00:00Z',
   updated_at: '2026-07-10T12:00:00Z',
@@ -120,7 +121,8 @@ describe('WorldListPage', () => {
       if (method === 'POST')
         return jsonResponse({
           id: 'w-new', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
-          role: 'owner', published: false, entity_count: 0, last_entity_edit: null,
+          role: 'owner', published: false, entity_count: 0, hidden_entity_count: 0,
+          last_entity_edit: null,
           created_at: '2026-07-10T12:00:00Z', updated_at: '2026-07-10T12:00:00Z',
         }, 201)
       return jsonResponse([])
