@@ -133,6 +133,9 @@ export default function EntityMediaSection({
         Media
       </SectionRule>
       {media.isPending && <SkeletonRows count={2} />}
+      {media.isSuccess && items.length === 0 && !canEdit && (
+        <p className="text-sm text-ink-muted">No media to show.</p>
+      )}
       {maps.map((m) => (
         <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
           <img

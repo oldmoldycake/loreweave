@@ -97,6 +97,9 @@ export default function RelationshipsSection({
         <ErrorText>{errorDetail(rels.error, 'Could not load relationships')}</ErrorText>
       )}
       {rels.isPending && <SkeletonRows count={3} />}
+      {groups.length === 0 && !rels.isPending && !canEdit && (
+        <p className="text-sm text-ink-muted">No relationships to show.</p>
+      )}
       {groups.map(([label, items]) => (
         <div key={label}>
           <h3 className="mb-1 font-display text-sm font-medium text-ink-muted">{label}</h3>
