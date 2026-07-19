@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Outlet, useParams } from 'react-router'
 import { publicGetWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
-import { SkeletonShell } from '../../components/ui'
+import { SkeletonShell, ToastProvider, TooltipProvider } from '../../components/ui'
 import NotFoundPage from '../../components/NotFoundPage'
 import ThemeToggle from '../../components/ThemeToggle'
 import MemberBanner from './MemberBanner'
@@ -74,53 +74,65 @@ export default function PublicLayout() {
   if (world.isError) return <NotFoundPage />
 
   return (
-    <PublicWorldContext.Provider value={world.data}>
-      <PublicHeadContext.Provider value={setOverride}>
-        <div className="flex min-h-screen flex-col bg-ground">
-          <MemberBanner worldSlug={worldSlug!} />
-          <header className="shrink-0 border-b border-hairline bg-surface">
-            <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-              <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
-                {world.data.name}
-              </span>
-              <ThemeToggle />
-            </div>
-          </header>
-          <nav aria-label="World sections" className="shrink-0 border-b border-hairline bg-surface">
-            <div className="mx-auto flex max-w-4xl items-center gap-5 overflow-x-auto px-4">
-              {TABS.map((tab) => (
-                <NavLink
-                  key={tab.label}
-                  to={`/p/${worldSlug}${tab.to ? `/${tab.to}` : ''}`}
-                  end={tab.end}
-                  className={({ isActive }) =>
-                    `shrink-0 border-b-2 py-2.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
-                      isActive
-                        ? 'border-dashed border-primary font-medium text-ink'
-                        : 'border-transparent text-ink-muted hover:text-ink'
-                    }`
-                  }
+    // Base UI's Toast/Tooltip primitives need these ancestor providers —
+    // AppLayout mounts the same pair once for every private page (see
+    // components/ui/Toast.tsx and Tooltip.tsx). Public leaf pages share code
+    // with their private counterparts (GraphPage's useGraphData calls
+    // useToast() unconditionally, for its node-expand error path), so this
+    // layout needs the same parity or any shared component that reaches for
+    // toast/tooltip context crashes the whole root — there's no error
+    // boundary anywhere in the app to contain it.
+    <ToastProvider>
+      <TooltipProvider delay={500}>
+        <PublicWorldContext.Provider value={world.data}>
+          <PublicHeadContext.Provider value={setOverride}>
+            <div className="flex min-h-screen flex-col bg-ground">
+              <MemberBanner worldSlug={worldSlug!} />
+              <header className="shrink-0 border-b border-hairline bg-surface">
+                <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+                  <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
+                    {world.data.name}
+                  </span>
+                  <ThemeToggle />
+                </div>
+              </header>
+              <nav aria-label="World sections" className="shrink-0 border-b border-hairline bg-surface">
+                <div className="mx-auto flex max-w-4xl items-center gap-5 overflow-x-auto px-4">
+                  {TABS.map((tab) => (
+                    <NavLink
+                      key={tab.label}
+                      to={`/p/${worldSlug}${tab.to ? `/${tab.to}` : ''}`}
+                      end={tab.end}
+                      className={({ isActive }) =>
+                        `shrink-0 border-b-2 py-2.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                          isActive
+                            ? 'border-dashed border-primary font-medium text-ink'
+                            : 'border-transparent text-ink-muted hover:text-ink'
+                        }`
+                      }
+                    >
+                      {tab.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </nav>
+              <main className="min-h-0 flex-1 overflow-y-auto">
+                <Outlet />
+              </main>
+              <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint">
+                <a
+                  href="https://github.com/OldMoldyCake/loreweave"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-ink hover:underline"
                 >
-                  {tab.label}
-                </NavLink>
-              ))}
+                  Powered by Loreweave
+                </a>
+              </footer>
             </div>
-          </nav>
-          <main className="min-h-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
-          <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint">
-            <a
-              href="https://github.com/OldMoldyCake/loreweave"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink hover:underline"
-            >
-              Powered by Loreweave
-            </a>
-          </footer>
-        </div>
-      </PublicHeadContext.Provider>
-    </PublicWorldContext.Provider>
+          </PublicHeadContext.Provider>
+        </PublicWorldContext.Provider>
+      </TooltipProvider>
+    </ToastProvider>
   )
 }

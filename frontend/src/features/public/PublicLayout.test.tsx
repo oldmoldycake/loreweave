@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { publicGetEntityOptions, publicGetWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import PublicEntityPage from './PublicEntityPage'
+import PublicGraphPage from './PublicGraphPage'
 import PublicLayout from './PublicLayout'
 
 const WORLD = {
@@ -212,5 +213,68 @@ describe('PublicLayout + PublicEntityPage integration', () => {
       'content',
       'A hobbit far from home.',
     )
+  })
+})
+
+describe('PublicLayout + PublicGraphPage integration', () => {
+  // Regression test for a real production crash (v1.8): GraphPage's shared
+  // `useGraphData` hook calls `useToast()` unconditionally (it's needed for
+  // the node-expand error path, in both private and public mode) — which
+  // calls Base UI's `Toast.useToastManager()`, which THROWS synchronously
+  // during render if there's no `<Toast.Provider>` ancestor ("Base UI error
+  // #73" in the production bundle). AppLayout mounts one for every private
+  // page; PublicLayout didn't, so anonymous visitors got an uncaught crash
+  // on the very first render of `/p/:worldSlug/graph` — before any graph
+  // data even loaded, and with no error boundary anywhere in the app, it
+  // took down the whole React root to a blank page.
+  //
+  // Deliberately NOT using `renderWithProviders` (test/helpers.tsx) or a
+  // hand-wired wrapper with its own `<ToastProvider>` — both already existed
+  // in this codebase (PublicGraphPage.test.tsx's `renderPage`, and this
+  // file's own `renderLayout`) and neither caught the bug, because they
+  // quietly supply the very provider that's missing in the real app. This
+  // test mounts PublicGraphPage through the REAL PublicLayout component with
+  // no provider added on top, so it fails exactly the way production did.
+  it('renders the graph page through the real PublicLayout without a missing-Toast.Provider crash', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    // Warm the world-query cache so PublicLayout clears its `world.isPending`
+    // SkeletonShell gate on the very FIRST render (same technique as the
+    // warm-cache test above) — this makes the crash happen synchronously
+    // inside the `render()` call below, not on a later async state update,
+    // so a plain `expect(() => render(...)).not.toThrow()` around it is a
+    // reliable, non-flaky assertion.
+    queryClient.setQueryData(
+      publicGetWorldOptions({ path: { world_slug: 'emberfall' } }).queryKey,
+      WORLD,
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input)
+        // MemberBanner's incidental membership check.
+        if (url.includes('/api/worlds')) return Promise.resolve(jsonResponse([]))
+        if (url.includes('/graph/overview'))
+          return Promise.resolve(jsonResponse({ truncated: false, nodes: [], edges: [] }))
+        throw new Error(`unexpected fetch in this test: ${url}`)
+      }),
+    )
+
+    expect(() =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/p/emberfall/graph']}>
+            <Routes>
+              <Route path="/p/:worldSlug" element={<PublicLayout />}>
+                <Route path="graph" element={<PublicGraphPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    ).not.toThrow()
+
+    expect(await screen.findByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
   })
 })
