@@ -104,4 +104,50 @@ describe('useGraphData', () => {
     const secondMode = result.current.mode
     expect(secondMode).toBe(firstMode)
   })
+
+  describe('public source', () => {
+    const PUBLIC_TYPE = { id: 't1', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9' }
+
+    it('overview mode fetches from the public graph endpoint', async () => {
+      stub({ '/public/aria/graph/overview': { truncated: false, nodes: [NODE('a')], edges: [] } })
+      const { result } = renderHook(
+        () => useGraphData({ mode: 'public', worldSlug: 'aria', entityTypes: [PUBLIC_TYPE] }),
+        { wrapper: wrapper('/p/aria/graph') },
+      )
+      expect(result.current.mode).toEqual({ kind: 'overview' })
+      await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+      // Padded from the caller-supplied PublicTypeOut — colorFor resolves it.
+      expect(result.current.colorFor('t1')).toBe('#3e5ba9')
+      // No public relationship-type listing endpoint — always empty.
+      expect(result.current.relTypes).toEqual([])
+    })
+
+    it('root mode fetches the neighborhood via the public graph endpoint', async () => {
+      stub({
+        '/public/aria/graph/overview': { truncated: false, nodes: [], edges: [] },
+        '/public/aria/graph?': { root: 'a', truncated: false, nodes: [NODE('a')], edges: [] },
+      })
+      const { result } = renderHook(
+        () => useGraphData({ mode: 'public', worldSlug: 'aria', entityTypes: [] }),
+        { wrapper: wrapper('/p/aria/graph?root=a') },
+      )
+      expect(result.current.mode).toEqual({ kind: 'root', rootId: 'a' })
+      await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+    })
+
+    it('expand merges new nodes via the public graph endpoint', async () => {
+      stub({
+        '/public/aria/graph/overview': { truncated: false, nodes: [NODE('a', true)], edges: [] },
+        'root=a': { root: 'a', truncated: false, nodes: [NODE('a'), NODE('b')], edges: [] },
+      })
+      const { result } = renderHook(
+        () => useGraphData({ mode: 'public', worldSlug: 'aria', entityTypes: [] }),
+        { wrapper: wrapper('/p/aria/graph') },
+      )
+      await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+      await act(() => result.current.expand('a'))
+      expect(result.current.graph?.nodes.map((n) => n.id).sort()).toEqual(['a', 'b'])
+      expect(result.current.expandedAt).toBe('a')
+    })
+  })
 })

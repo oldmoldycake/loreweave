@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { ErrorText, SkeletonRows } from '../../components/ui'
 import { errorDetail } from '../../api/errors'
 import { IconTopologyStar3 } from '@tabler/icons-react'
-import { toRenderModel } from './graphData'
-import { useGraphData } from './useGraphData'
+import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
+import { toRenderModel, type RenderNode } from './graphData'
+import { useGraphData, type GraphSource } from './useGraphData'
 import { useSimulation } from './useSimulation'
 import { GraphCanvas, type GraphCanvasHandle } from './GraphCanvas'
 import { FindInGraph } from './FindInGraph'
@@ -12,10 +13,29 @@ import { GraphFilters } from './GraphFilters'
 import { GraphInspector } from './GraphInspector'
 import { ZoomControls } from './ZoomControls'
 
-export default function GraphPage() {
+export type GraphPageProps = {
+  /** Which world/back-end surface to read from; omit for the default
+   * private worldId-from-route behavior (private call sites unaffected). */
+  source?: GraphSource
+  /** "Open entity" href override — see GraphInspector's identical prop. */
+  buildEntityHref?: (node: RenderNode) => string
+  /** Portrait URL override — see GraphCanvas's identical prop. */
+  buildMediaUrl?: (mediaId: string, thumbReady: boolean) => string
+  /** Where the empty-state "Entities" link points; defaults to the private
+   * entity browser at `/worlds/{worldId}/entities`. */
+  entitiesHref?: string
+}
+
+export default function GraphPage({ source, buildEntityHref, buildMediaUrl, entitiesHref }: GraphPageProps = {}) {
   const { worldId } = useParams()
   const [, setSearchParams] = useSearchParams()
-  const data = useGraphData(worldId!)
+  const data = useGraphData(source ?? worldId!)
+  const resolvedEntityHref = buildEntityHref ?? ((node: RenderNode) => `/worlds/${worldId}/entities/${node.id}`)
+  const resolvedMediaUrl =
+    buildMediaUrl ??
+    ((mediaId: string, thumbReady: boolean) =>
+      thumbReady ? mediaThumbUrl(worldId!, mediaId) : mediaFileUrl(worldId!, mediaId))
+  const resolvedEntitiesHref = entitiesHref ?? `/worlds/${worldId}/entities`
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const canvasRef = useRef<GraphCanvasHandle>(null)
 
@@ -65,6 +85,7 @@ export default function GraphPage() {
         selectedId={selectedId}
         onSelect={setSelectedId}
         onExpand={(id) => void data.expand(id)}
+        buildMediaUrl={resolvedMediaUrl}
       />
       <FindInGraph
         nodes={model.nodes}
@@ -91,6 +112,8 @@ export default function GraphPage() {
         onClose={() => setSelectedId(null)}
         onExpand={(id) => void data.expand(id)}
         onFocusHere={(id) => setSearchParams({ root: id })}
+        buildEntityHref={resolvedEntityHref}
+        buildMediaUrl={resolvedMediaUrl}
       />
       <ZoomControls
         onZoomIn={() => canvasRef.current?.zoomIn()}
@@ -143,7 +166,7 @@ export default function GraphPage() {
           </p>
           <Link
             className="mt-2 inline-block text-sm text-primary hover:underline"
-            to={`/worlds/${worldId}/entities`}
+            to={resolvedEntitiesHref}
           >
             Entities
           </Link>

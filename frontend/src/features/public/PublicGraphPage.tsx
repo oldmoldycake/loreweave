@@ -1,7 +1,20 @@
+import GraphPage from '../graph/GraphPage'
+import type { RenderNode } from '../graph/graphData'
+import { publicMediaFileUrl, publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
-// Placeholder — Task 9 fills in the public graph page.
+/** GraphPage-thin: supplies the public data source, the public "Open
+ * entity" link builder, and the public media-url builder — no fork. */
 export default function PublicGraphPage() {
   const world = usePublicWorld()
-  return <div className="mx-auto max-w-4xl px-4 py-8 text-ink">{world.name}</div>
+  return (
+    <GraphPage
+      source={{ mode: 'public', worldSlug: world.slug, entityTypes: world.types }}
+      buildEntityHref={(node: RenderNode) => `/p/${world.slug}/e/${node.slug}`}
+      buildMediaUrl={(mediaId, thumbReady) =>
+        thumbReady ? publicMediaThumbUrl(world.slug, mediaId) : publicMediaFileUrl(world.slug, mediaId)
+      }
+      entitiesHref={`/p/${world.slug}`}
+    />
+  )
 }

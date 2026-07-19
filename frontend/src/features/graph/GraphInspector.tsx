@@ -10,6 +10,8 @@ export function GraphInspector({
   onClose,
   onExpand,
   onFocusHere,
+  buildEntityHref,
+  buildMediaUrl,
 }: {
   node: RenderNode | null
   worldId: string
@@ -17,14 +19,26 @@ export function GraphInspector({
   onClose(): void
   onExpand(id: string): void
   onFocusHere(id: string): void
+  /** "Open entity" href override — public callers route to
+   * `/p/{worldSlug}/e/{entitySlug}` instead of the private
+   * `/worlds/{worldId}/entities/{entityId}` route. Defaults to the private
+   * route (keyed by `worldId`/`node.id`) when omitted. */
+  buildEntityHref?: (node: RenderNode) => string
+  /** Portrait URL override — see GraphCanvas's identical prop. */
+  buildMediaUrl?: (mediaId: string, thumbReady: boolean) => string
 }) {
   if (!node) return null
 
   const portraitUrl = node.portraitMediaId
-    ? node.portraitThumbReady
-      ? mediaThumbUrl(worldId, node.portraitMediaId)
-      : mediaFileUrl(worldId, node.portraitMediaId)
+    ? (buildMediaUrl
+        ? buildMediaUrl(node.portraitMediaId, node.portraitThumbReady)
+        : node.portraitThumbReady
+          ? mediaThumbUrl(worldId, node.portraitMediaId)
+          : mediaFileUrl(worldId, node.portraitMediaId))
     : null
+  const entityHref = buildEntityHref
+    ? buildEntityHref(node)
+    : `/worlds/${worldId}/entities/${node.id}`
 
   const tieCount = node.degree
   const tieLabel = tieCount === 1 ? '1 tie' : `${tieCount} ties`
@@ -71,7 +85,7 @@ export function GraphInspector({
         {/* Actions */}
         <div className="flex flex-col gap-2">
           <LinkButton
-            to={`/worlds/${worldId}/entities/${node.id}`}
+            to={entityHref}
             size="sm"
           >
             Open entity

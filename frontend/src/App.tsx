@@ -10,9 +10,7 @@ import EntityDetailPage from './features/entities/EntityDetailPage'
 import JoinPage from './features/invitations/JoinPage'
 import PublicEntitiesPage from './features/public/PublicEntitiesPage'
 import PublicEntityPage from './features/public/PublicEntityPage'
-import PublicGraphPage from './features/public/PublicGraphPage'
 import PublicLayout from './features/public/PublicLayout'
-import PublicTimelinePage from './features/public/PublicTimelinePage'
 import TypeManagerPage from './features/types/TypeManagerPage'
 import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
@@ -21,9 +19,15 @@ import { SkeletonShell } from './components/ui'
 
 // Route-split the two heavyweight bundles: the graph canvas (d3-force/d3-zoom)
 // and the CodeMirror editor only load when their screens are visited.
+// PublicGraphPage/PublicTimelinePage statically import GraphPage/TimelinePage
+// (GraphPage-thin composition, not a fork) — lazy-loading them here too keeps
+// the d3 bundle out of the main chunk for public visitors as well, and lets
+// the private and public graph/timeline screens share the same async chunk.
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
+const PublicGraphPage = lazy(() => import('./features/public/PublicGraphPage'))
+const PublicTimelinePage = lazy(() => import('./features/public/PublicTimelinePage'))
 
 export default function App() {
   return (
