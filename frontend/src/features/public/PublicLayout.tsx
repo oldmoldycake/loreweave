@@ -2,12 +2,30 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Outlet, useParams } from 'react-router'
 import { publicGetWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
-import { SkeletonShell, ToastProvider, TooltipProvider } from '../../components/ui'
+import { publicGetWorld } from '../../api/generated/sdk.gen'
+import { Button, Card, SkeletonShell, ToastProvider, TooltipProvider } from '../../components/ui'
 import NotFoundPage from '../../components/NotFoundPage'
 import ThemeToggle from '../../components/ThemeToggle'
 import MemberBanner from './MemberBanner'
 import { PublicHeadContext, type PublicHeadOverride } from './publicHead'
 import { PublicWorldContext } from './publicWorld'
+
+/** Thrown by the world query's custom queryFn below, carrying the HTTP
+ * status so the render path can tell a real 404 (unpublished/nonexistent —
+ * terminal) apart from a retryable failure (429, 5xx, network). The
+ * generated client's default `throwOnError: true` path (see
+ * publicGetWorldOptions) throws only the parsed response body — it
+ * discards the Response object, so status never survives onto that thrown
+ * error. Calling the un-throwing SDK function directly and inspecting
+ * `response.status` ourselves is the only way to recover it without
+ * guessing at an error shape the client doesn't provide. */
+class PublicWorldFetchError extends Error {
+  status: number | undefined
+  constructor(status: number | undefined) {
+    super(`public world fetch failed${status ? ` (${status})` : ''}`)
+    this.status = status
+  }
+}
 
 const TABS = [
   { to: '', label: 'Entities', end: true },
@@ -36,9 +54,24 @@ export default function PublicLayout() {
   const { worldSlug } = useParams()
   const world = useQuery({
     ...publicGetWorldOptions({ path: { world_slug: worldSlug! } }),
+    // Custom queryFn instead of the options helper's default: it needs the
+    // response status (see PublicWorldFetchError above), which throwOnError
+    // discards. Same queryKey as publicGetWorldOptions (spread above), so
+    // this still shares a cache entry with anything else that reads the
+    // world via that helper.
+    queryFn: async ({ signal }) => {
+      const { data, response } = await publicGetWorld({
+        path: { world_slug: worldSlug! },
+        signal,
+      })
+      if (!response || !response.ok) throw new PublicWorldFetchError(response?.status)
+      return data!
+    },
     // A 404 here (unpublished/nonexistent world) is terminal — retrying
     // can't succeed, it only delays falling back to NotFoundPage. Same
-    // reasoning as useMe() and JoinPage's invitation-preview query.
+    // reasoning as useMe() and JoinPage's invitation-preview query. Other
+    // failures (429, 5xx, network) ARE retryable, but only on explicit user
+    // action (the Retry button below) — not via automatic retries here.
     retry: false,
   })
 
@@ -71,7 +104,29 @@ export default function PublicLayout() {
   }, [world.data, override?.title, override?.description])
 
   if (world.isPending) return <SkeletonShell />
-  if (world.isError) return <NotFoundPage />
+  if (world.isError) {
+    // Privacy model: unpublished = nonexistent, so ONLY a real 404 gets the
+    // pinned NotFoundPage. Anything else (429 from the public rate limiter,
+    // 5xx, a network error) is a retryable condition, not evidence the
+    // world doesn't exist — telling a throttled visitor "this page doesn't
+    // exist" is both wrong and a dead end (Retry-After was never surfaced).
+    const status =
+      world.error instanceof PublicWorldFetchError ? world.error.status : undefined
+    if (status === 404) return <NotFoundPage />
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ground px-4">
+        <Card className="w-full max-w-md text-center">
+          <h1 className="mb-2 font-display text-xl font-semibold text-ink">
+            This world is temporarily unavailable.
+          </h1>
+          <p className="mb-4 text-sm text-ink-muted">Please try again in a moment.</p>
+          <Button type="button" onClick={() => world.refetch()}>
+            Retry
+          </Button>
+        </Card>
+      </div>
+    )
+  }
 
   return (
     // Base UI's Toast/Tooltip primitives need these ancestor providers —
