@@ -41,6 +41,16 @@ class Settings(BaseSettings):
     public_rate_limit_rpm: int = 240
     public_rate_limit_burst: int = 40
 
+    # Separate, larger bucket for the public media sub-surface (thumb/file
+    # streaming under /api/public/*/media/*). A single browse page can fire
+    # dozens of <img> requests for thumbnails, which would otherwise drain
+    # the bucket above and 429 a legitimate visitor's images. rpm=0 means
+    # media requests aren't limited at all (the bucket above still applies
+    # to everything else); it has no effect when public_rate_limit_rpm is 0
+    # — that still disables the whole middleware, media bucket included.
+    public_media_rate_limit_rpm: int = 1200
+    public_media_rate_limit_burst: int = 200
+
     # Optional SMTP for invitation emails. Unset host = disabled; the UI
     # copy-link flow is the delivery mechanism then.
     smtp_host: str | None = None

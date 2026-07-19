@@ -10,9 +10,11 @@ insertion order. Every touch of a key pops and reinserts it, which moves it
 to the end — so iteration order is recency order, oldest-touched first, like
 a manual OrderedDict/LRU. When a *brand-new* key arrives we sweep from the
 front, dropping entries idle long enough to be back at full capacity anyway
-(`_PRUNE_AFTER_SEC`). Each bucket is created once and evicted at most once
-over the limiter's lifetime, so the sweep is O(1) amortized per call — no
-periodic full-table scan required.
+(`_PRUNE_AFTER_SEC`). A key can be created, evicted, and later recreated any
+number of times over the limiter's lifetime (nothing stops a pruned IP from
+coming back) — but each eviction is paid for by the brand-new-key call that
+triggered it, so the sweep costs O(1) amortized work per `allow()` call, not
+a periodic full-table scan.
 """
 
 import threading

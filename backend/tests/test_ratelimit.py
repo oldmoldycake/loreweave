@@ -85,3 +85,89 @@ async def test_rpm_zero_disables_limiter(rpm_zero_anon) -> None:
         r = await rpm_zero_anon.get("/api/public/nope")
         assert r.status_code != 429
         assert r.status_code == 404  # limiter never installed, world still doesn't exist
+
+
+_MEDIA_ID = "00000000-0000-0000-0000-000000000000"
+_MEDIA_FILE_URL = f"/api/public/nope/media/{_MEDIA_ID}/file"
+_MEDIA_THUMB_URL = f"/api/public/nope/media/{_MEDIA_ID}/thumb"
+
+
+async def test_media_routes_have_their_own_bucket_separate_from_main(tiny_limit_anon) -> None:
+    # tiny_limit_anon sets a tiny MAIN bucket (burst=3); the media bucket is
+    # left at its (much larger) default. Hammering media routes well past
+    # what would exhaust the main bucket must never 429 — media doesn't
+    # share, or count against, the main bucket.
+    for _ in range(6):
+        r = await tiny_limit_anon.get(_MEDIA_THUMB_URL)
+        assert r.status_code == 404  # limiter passes (world doesn't exist), never 429
+        r = await tiny_limit_anon.get(_MEDIA_FILE_URL)
+        assert r.status_code == 404
+    # The main bucket, untouched by all those media calls above, still has
+    # its own tiny burst available and still enforces it for non-media
+    # public requests.
+    for _ in range(3):
+        r = await tiny_limit_anon.get("/api/public/nope")
+        assert r.status_code == 404
+    r = await tiny_limit_anon.get("/api/public/nope")
+    assert r.status_code == 429
+
+
+@pytest.fixture
+async def tiny_media_limit_anon(database_engine, monkeypatch):
+    monkeypatch.setenv("PUBLIC_MEDIA_RATE_LIMIT_RPM", "60")
+    monkeypatch.setenv("PUBLIC_MEDIA_RATE_LIMIT_BURST", "3")
+    get_settings.cache_clear()
+    from app.main import create_app
+
+    app = create_app()
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    get_settings.cache_clear()
+
+
+async def test_media_routes_429_after_media_burst(tiny_media_limit_anon) -> None:
+    for _ in range(3):
+        r = await tiny_media_limit_anon.get(_MEDIA_THUMB_URL)
+        assert r.status_code == 404
+    r = await tiny_media_limit_anon.get(_MEDIA_THUMB_URL)
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == "10"
+
+
+async def test_non_media_public_routes_unaffected_by_tiny_media_limit(
+    tiny_media_limit_anon,
+) -> None:
+    # Main bucket is left at its (much larger) default in this fixture, so
+    # exhausting the tiny media bucket above must not touch it.
+    for _ in range(10):
+        r = await tiny_media_limit_anon.get("/api/public/nope")
+        assert r.status_code != 429
+
+
+@pytest.fixture
+async def media_rpm_zero_anon(database_engine, monkeypatch):
+    monkeypatch.setenv("PUBLIC_RATE_LIMIT_RPM", "60")
+    monkeypatch.setenv("PUBLIC_RATE_LIMIT_BURST", "3")
+    monkeypatch.setenv("PUBLIC_MEDIA_RATE_LIMIT_RPM", "0")
+    get_settings.cache_clear()
+    from app.main import create_app
+
+    app = create_app()
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    get_settings.cache_clear()
+
+
+async def test_media_rpm_zero_disables_media_limit_but_not_main(media_rpm_zero_anon) -> None:
+    for _ in range(20):
+        r = await media_rpm_zero_anon.get(_MEDIA_THUMB_URL)
+        assert r.status_code == 404  # media unlimited when its rpm is 0
+    for _ in range(3):
+        r = await media_rpm_zero_anon.get("/api/public/nope")
+        assert r.status_code == 404
+    r = await media_rpm_zero_anon.get("/api/public/nope")
+    assert r.status_code == 429  # main bucket still enforced
