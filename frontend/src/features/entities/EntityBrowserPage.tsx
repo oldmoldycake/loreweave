@@ -79,20 +79,24 @@ export default function EntityBrowserPage() {
   }, [searchInput, setSearchParams])
   const trimmedSearch = urlQuery.trim()
 
-  const setTypeKey = (key: string | null) =>
+  const setTypeKey = (key: string | null) => {
+    setSelectedIds(new Set())
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       if (key) next.set('type', key)
       else next.delete('type')
       return next
     })
-  const setTagNames = (names: string[]) =>
+  }
+  const setTagNames = (names: string[]) => {
+    setSelectedIds(new Set())
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       next.delete('tag')
       for (const n of names) next.append('tag', n)
       return next
     })
+  }
   const [sort, setSort] = useState<EntitySort>(() => readStoredSort(worldId!))
   // Defensive re-sync if this component instance is ever reused across a
   // worldId change without unmounting (React Router keeps the same instance
@@ -103,6 +107,7 @@ export default function EntityBrowserPage() {
     setSort(readStoredSort(worldId!))
   }, [worldId])
   const changeSort = (value: string) => {
+    setSelectedIds(new Set())
     const next: EntitySort = value === 'updated' ? 'updated' : 'name'
     setSort(next)
     try {

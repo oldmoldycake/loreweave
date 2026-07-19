@@ -367,4 +367,47 @@ describe('EntityBrowserPage', () => {
       tags: ['reviewed'],
     })
   })
+
+  it('clears batch selection when the sort changes', async () => {
+    // Distinct updated_at so 'name' vs 'updated' sort are genuinely different
+    // orders (stubPagedApi sorts by updated_at desc for 'updated').
+    const fetchMock = stubPagedApi([
+      ENTITY('Frodo', 't-person', { updated_at: '2026-07-01T00:00:00Z' }),
+      ENTITY('Sam', 't-person', { updated_at: '2026-07-15T00:00:00Z' }),
+    ])
+    vi.stubGlobal('fetch', fetchMock)
+    renderBrowser('/worlds/w1/entities')
+
+    await screen.findByText('Frodo')
+    await userEvent.click(screen.getByRole('checkbox', { name: /select Frodo/i }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /select Sam/i }))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Recently edited' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
+      expect(urls.some((u) => u.includes('/entities?') && u.includes('sort=updated'))).toBe(true)
+    })
+    // BatchBar must be gone, not lingering as "0 selected"
+    expect(screen.queryByText(/selected/i)).toBeNull()
+  })
+
+  it('clears batch selection when the type filter changes', async () => {
+    const fetchMock = stubPagedApi([ENTITY('Frodo', 't-person'), ENTITY('Bilbo', 't-person')])
+    vi.stubGlobal('fetch', fetchMock)
+    renderBrowser('/worlds/w1/entities')
+
+    await screen.findByText('Frodo')
+    await userEvent.click(screen.getByRole('checkbox', { name: /select Frodo/i }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /select Bilbo/i }))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Person' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) => String(c[0] instanceof Request ? c[0].url : c[0]))
+      expect(urls.some((u) => u.includes('type=person'))).toBe(true)
+    })
+    // BatchBar must be gone, not lingering as "0 selected"
+    expect(screen.queryByText(/selected/i)).toBeNull()
+  })
 })
