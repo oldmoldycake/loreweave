@@ -152,13 +152,15 @@
 .graph-dim {
   opacity: 0.18;
 }
-/* Node labels: collision-hidden labels (Task 18's computeVisibleLabels) fade
-   out via opacity rather than unmounting — no relayout, and it stays motion-
-   safe the same way `.graph-edge`/`.graph-node` do below. */
-.graph-node text {
+/* Node name-labels only (not the portrait-fallback initial or the selected-
+   summary line, which also live under `.graph-node`): collision-hidden labels
+   (Task 18's computeVisibleLabels) fade out via opacity rather than
+   unmounting — no relayout, and it stays motion-safe the same way
+   `.graph-edge`/`.graph-node` do below. */
+.graph-node-label {
   transition: opacity 250ms ease;
 }
-.graph-node text.label-hidden {
+.graph-node-label.label-hidden {
   opacity: 0;
   pointer-events: none;
 }
@@ -210,7 +212,7 @@
 @media (prefers-reduced-motion: reduce) {
   .graph-edge,
   .graph-node,
-  .graph-node text {
+  .graph-node-label {
     transition: none;
   }
 }

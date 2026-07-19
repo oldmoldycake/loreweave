@@ -134,17 +134,30 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     (n: SimNode) => mode !== 'far' || n.isRoot || n.id === selectedId || n.id === hoveredId || topDegreeIds.has(n.id),
     [mode, selectedId, hoveredId, topDegreeIds],
   )
-  // Collision-aware refinement within that candidate pool: greedily hides
-  // whichever tier-eligible labels would overlap a higher-degree neighbor's
-  // label at the current zoom, so dense clusters don't turn into unreadable
-  // noise. Root/selection/hover always render regardless (see `labelHidden`
-  // below) — this only decides the rest.
+  // Root/selection/hover always render their label (an important affordance
+  // shouldn't vanish because a neighbor won the greedy pass) — passed to
+  // computeVisibleLabels as reservations so their box is staked out BEFORE
+  // the greedy pass runs, not just exempted from it at render time. Without
+  // this, a lower-priority neighbor could still get accepted into the exact
+  // space a forced label renders in, producing overlapping text right where
+  // it's most visible.
+  const forcedLabelIds = useMemo(() => {
+    const ids = new Set<string>()
+    if (selectedId) ids.add(selectedId)
+    if (hoveredId) ids.add(hoveredId)
+    for (const n of nodes) if (n.isRoot) ids.add(n.id)
+    return ids
+  }, [nodes, selectedId, hoveredId])
+  // Collision-aware refinement within the tier-eligible candidate pool:
+  // greedily hides whichever labels would overlap a higher-priority
+  // neighbor's label (forced reservations first, then highest-degree first)
+  // at the current zoom, so dense clusters don't turn into unreadable noise.
   const visibleLabelIds = useMemo(() => {
     const candidates = nodes
       .filter(tierEligible)
       .map((n) => ({ id: n.id, x: n.x, y: n.y, degree: n.degree, labelWidth: estimateLabelWidth(n.name) }))
-    return computeVisibleLabels(candidates, transform.k)
-  }, [nodes, tierEligible, transform.k])
+    return computeVisibleLabels(candidates, transform.k, forcedLabelIds)
+  }, [nodes, tierEligible, transform.k, forcedLabelIds])
 
   const neighborsOfHovered = useMemo(() => {
     if (!hoveredId) return null
@@ -410,12 +423,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           // Far mode ("dot mode"): plain filled circles, and labels reserved
           // for the root, the current selection/hover, and the highest-degree
           // nodes — otherwise every name would overlap into noise when zoomed out.
-          // Root/selection/hover always show their label regardless of collision
-          // layout (an important affordance shouldn't vanish because a neighbor
-          // won the greedy pass); everyone else is gated by `visibleLabelIds`,
-          // which is already scoped to tier-eligible candidates (see above).
-          const forceLabel = n.isRoot || selected || n.id === hoveredId
-          const labelHidden = !forceLabel && !visibleLabelIds.has(n.id)
+          // `visibleLabelIds` already guarantees every `forcedLabelIds` member is
+          // visible (computeVisibleLabels reserves their box before the greedy
+          // pass), so no separate force-override is needed here.
+          const labelHidden = !visibleLabelIds.has(n.id)
           return (
             <g
               key={n.id}
@@ -495,7 +506,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               <circle className="graph-focus-ring" r={radius + 4} strokeWidth={2} />
               {selected && <circle className="graph-pulse" r={radius} fill="none" stroke="var(--color-primary)" strokeWidth={2} />}
               <text
-                className={labelHidden ? 'label-hidden' : ''}
+                className={['graph-node-label', labelHidden ? 'label-hidden' : ''].filter(Boolean).join(' ')}
                 y={radius + 12}
                 textAnchor="middle"
                 fill="var(--color-ink)"
