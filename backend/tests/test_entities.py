@@ -1,7 +1,12 @@
 import io
+import uuid
 
 import httpx
+import sqlalchemy as sa
 from PIL import Image
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+from app.services import entities as entities_svc
 
 
 def _png() -> bytes:
@@ -184,6 +189,81 @@ async def test_sort_invalid_value_rejected(client, world) -> None:
     assert resp.status_code == 422
 
 
+async def _page_all_ids(client, world, *, sort: str, limit: int) -> list[str]:
+    seen: list[str] = []
+    offset = 0
+    while True:
+        page = (
+            await client.get(
+                f"/api/worlds/{world['id']}/entities",
+                params={"sort": sort, "limit": limit, "offset": offset},
+            )
+        ).json()
+        seen.extend(e["id"] for e in page["items"])
+        offset += limit
+        if offset >= page["total"]:
+            break
+    return seen
+
+
+async def test_sort_updated_query_has_id_tie_break(
+    client, world, database_engine: AsyncEngine
+) -> None:
+    """Direct check on the emitted SQL: `Entity.id` must be a secondary
+    ORDER BY key. The pagination test below can't reliably RED this alone —
+    Postgres tends to return tied rows in the same physical order across
+    repeated identical queries against unchanged data, so a missing
+    tie-break doesn't reproduce as a flip-flopping result in one test run."""
+    await _create(client, world, name="Frodo")
+
+    captured: list[str] = []
+
+    def _capture(conn, cursor, statement, parameters, context, executemany) -> None:
+        captured.append(statement)
+
+    sync_engine = database_engine.sync_engine
+    sa.event.listen(sync_engine, "before_cursor_execute", _capture)
+    try:
+        maker = async_sessionmaker(database_engine, expire_on_commit=False)
+        async with maker() as db:
+            await entities_svc.list_entities(
+                db,
+                uuid.UUID(world["id"]),
+                type_key=None,
+                tag_names=[],
+                limit=50,
+                offset=0,
+                sort="updated",
+            )
+    finally:
+        sa.event.remove(sync_engine, "before_cursor_execute", _capture)
+
+    [select_stmt] = [s for s in captured if "ORDER BY entities." in s]
+    order_by_clause = select_stmt.split("ORDER BY", 1)[1]
+    assert "entities.updated_at DESC" in order_by_clause
+    assert "entities.id" in order_by_clause
+
+
+async def test_sort_updated_pagination_stable_across_tied_updated_at(client, world) -> None:
+    # A batch commits once for every selected entity — Postgres's now() is
+    # transaction-start time, so all three get an IDENTICAL updated_at.
+    # Without a stable secondary key (Entity.id), paging with limit/offset
+    # over a tie has unspecified relative order and can duplicate or drop
+    # rows across separate page fetches (Task 13's "load more").
+    ids = [(await _create(client, world, name=n))["id"] for n in ("Aragorn", "Bilbo", "Celeborn")]
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities/batch",
+        json={"operation": "set_hidden_from_public", "entity_ids": ids, "value": True},
+    )
+    assert resp.status_code == 200, resp.text
+
+    first_pass = await _page_all_ids(client, world, sort="updated", limit=2)
+    second_pass = await _page_all_ids(client, world, sort="updated", limit=2)
+    assert sorted(first_pass) == sorted(ids)  # full set, no drops
+    assert len(first_pass) == len(set(first_pass))  # no duplicates within a pass
+    assert first_pass == second_pass  # identical order across repeated pagination runs
+
+
 async def test_list_entities_expose_portrait_media_id(jobs_recording_client) -> None:
     client, _jobs = jobs_recording_client
     resp = await client.post(
@@ -211,3 +291,33 @@ async def test_list_entities_expose_portrait_media_id(jobs_recording_client) -> 
     by_name = {e["name"]: e for e in page["items"]}
     assert by_name["Frodo"]["portrait_media_id"] == media_id
     assert by_name["Sam"]["portrait_media_id"] is None
+
+
+async def test_get_entity_returns_real_portrait_media_id(jobs_recording_client) -> None:
+    """The single-entity GET route (unlike the list route) does its own
+    lookup rather than a join — verify it isn't silently defaulting to None
+    for an entity that actually has a portrait."""
+    client, _jobs = jobs_recording_client
+    resp = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "ana@example.com",
+            "password": "correct horse battery",
+            "display_name": "Ana",
+        },
+    )
+    assert resp.status_code == 201
+    world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
+    entity = await _create(client, world, name="Frodo")
+    assert entity["portrait_media_id"] is None  # freshly created: no media yet
+
+    upload = await client.post(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
+        files={"file": ("portrait.png", _png(), "image/png")},
+        data={"media_role": "portrait"},
+    )
+    assert upload.status_code == 201, upload.text
+    media_id = upload.json()["id"]
+
+    fetched = (await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}")).json()
+    assert fetched["portrait_media_id"] == media_id

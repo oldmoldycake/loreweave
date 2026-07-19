@@ -82,6 +82,24 @@ async def test_world_list_carries_entity_stats(client: httpx.AsyncClient, world)
     assert listed["last_entity_edit"] is not None
 
 
+async def test_get_world_returns_real_entity_stats(client: httpx.AsyncClient, world) -> None:
+    """The single-world GET route computes its own stats (world_stats)
+    rather than the LIST route's correlated subqueries — verify it isn't
+    silently defaulting to 0/None for a world that actually has entities."""
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    person = next(t["id"] for t in types if t["key"] == "person")
+    for name in ("Frodo", "Sam"):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities",
+            json={"entity_type_id": person, "name": name},
+        )
+        assert resp.status_code == 201
+
+    fetched = (await client.get(f"/api/worlds/{world['id']}")).json()
+    assert fetched["entity_count"] == 2
+    assert fetched["last_entity_edit"] is not None
+
+
 async def test_world_responses_expose_caller_role(client, world, bob, grant_role) -> None:
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "editor")

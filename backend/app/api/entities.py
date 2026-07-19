@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -87,7 +87,7 @@ async def list_entities(
     tag: Annotated[list[str] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-    sort: Annotated[Literal["name", "updated"], Query()] = "name",
+    sort: Annotated[svc.EntitySort, Query()] = "name",
 ) -> EntityListPage:
     try:
         tag_names = normalize_tag_filters(tag or [])
