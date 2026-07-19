@@ -324,8 +324,12 @@ async def test_public_timeline_relationships_overlay(client, world, anon, active
     ).json()
     rels = tl["relationships"]
     assert len(rels) == 1
-    assert rels[0]["source"]["name"] == "Rel Alice"
-    assert rels[0]["target"]["name"] == "Rel Bob"
+    # "ally-of" is symmetric (is_symmetric = not is_directional): creation
+    # canonicalizes the stored source/target pair by UUID ordering
+    # (svc.canonical_pair in app/api/relationships.py), so which of the two
+    # entities lands in source vs target is nondeterministic across runs —
+    # assert the unordered pair instead of pinning a side.
+    assert {rels[0]["source"]["name"], rels[0]["target"]["name"]} == {"Rel Alice", "Rel Bob"}
     assert rels[0]["label"] == "ally of"
     assert rels[0]["type_key"] == "ally-of"
     assert rels[0]["start_year"] == 100
