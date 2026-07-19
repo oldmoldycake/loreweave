@@ -56,4 +56,14 @@ describe('GraphInspector', () => {
     draw({ degree: 1 })
     expect(screen.getByText('1 tie')).toBeInTheDocument()
   })
+
+  it('regression: with no worldId and no href/media overrides, renders no broken link or image', () => {
+    // Simulates a misconfigured public composition (no :worldId route param,
+    // an override dropped) — must degrade to a safe no-link/no-image render
+    // rather than interpolate "undefined" into an href/src.
+    draw({ portraitMediaId: 'm1', portraitThumbReady: true }, { worldId: undefined })
+    expect(screen.queryByRole('link', { name: 'Open entity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('undefined')
+  })
 })
