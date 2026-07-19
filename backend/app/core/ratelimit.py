@@ -1,0 +1,55 @@
+"""Per-key token bucket for the unauthenticated public API surface.
+
+Single-process, in-memory: correct for the compose/Helm single-backend
+deployments this protects. If the backend ever scales horizontally, each
+replica enforces its own bucket — still a meaningful cap, documented here
+rather than reaching for Redis prematurely (YAGNI).
+
+Bucket eviction: `_buckets` is a plain dict, and Python dicts preserve
+insertion order. Every touch of a key pops and reinserts it, which moves it
+to the end — so iteration order is recency order, oldest-touched first, like
+a manual OrderedDict/LRU. When a *brand-new* key arrives we sweep from the
+front, dropping entries idle long enough to be back at full capacity anyway
+(`_PRUNE_AFTER_SEC`). Each bucket is created once and evicted at most once
+over the limiter's lifetime, so the sweep is O(1) amortized per call — no
+periodic full-table scan required.
+"""
+
+import threading
+import time
+
+_PRUNE_AFTER_SEC = 600.0  # forget keys idle long enough to be full again
+
+
+class TokenBucketLimiter:
+    def __init__(self, capacity: int, refill_per_sec: float) -> None:
+        self.capacity = capacity
+        self.refill_per_sec = refill_per_sec
+        self._buckets: dict[str, tuple[float, float]] = {}  # key -> (tokens, stamp)
+        self._lock = threading.Lock()
+
+    def allow(self, key: str, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            bucket = self._buckets.pop(key, None)
+            if bucket is None:
+                # Brand-new key: piggyback the stale-entry sweep here so
+                # the table stays bounded without ever scanning it whole.
+                self._evict_stale(now)
+                tokens, stamp = float(self.capacity), now
+            else:
+                tokens, stamp = bucket
+            tokens = min(self.capacity, tokens + (now - stamp) * self.refill_per_sec)
+            allowed = tokens >= 1.0
+            if allowed:
+                tokens -= 1.0
+            self._buckets[key] = (tokens, now)  # (re)insert at the end
+            return allowed
+
+    def _evict_stale(self, now: float) -> None:
+        while self._buckets:
+            oldest_key = next(iter(self._buckets))
+            _, stamp = self._buckets[oldest_key]
+            if now - stamp <= _PRUNE_AFTER_SEC:
+                break
+            del self._buckets[oldest_key]
