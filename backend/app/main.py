@@ -93,10 +93,15 @@ def create_app() -> FastAPI:
         @app.middleware("http")
         async def public_rate_limit(request: Request, call_next):
             if request.url.path.startswith("/api/public/"):
-                # Behind the compose/Helm nginx proxy every request shares
-                # nginx's IP — the first X-Forwarded-For hop is the real
-                # client. The backend port is loopback-published, so a
-                # spoofed XFF only lets a caller throttle themselves harder.
+                # In compose, every request is proxied through the frontend
+                # nginx, so the first X-Forwarded-For hop is trustworthy —
+                # the backend port is loopback-published, so a spoofed XFF
+                # only lets a caller throttle themselves harder. In Helm,
+                # the Ingress routes /api directly to the backend Service
+                # (frontend nginx is never in that path — see
+                # deploy/helm/loreweave/templates/ingress.yaml); there, XFF
+                # trust depends on the cluster's ingress controller
+                # setting/sanitizing the header (see the chart README).
                 fwd = request.headers.get("x-forwarded-for")
                 key = (
                     fwd.split(",")[0].strip()

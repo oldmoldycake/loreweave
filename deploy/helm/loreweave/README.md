@@ -206,6 +206,18 @@ spec:
             class: nginx   # match ingress.className
 ```
 
+## Rate limiting
+
+The backend's `/api/public/*` rate limiter keys off the first hop of the
+`X-Forwarded-For` header. The chart's Ingress (`ingress.yaml`) routes `/api`
+straight to the backend Service — the bundled frontend nginx is never in
+that request path, so its `X-Forwarded-For` handling doesn't apply here.
+Your cluster's ingress controller (nginx-ingress, Traefik, etc.) must set
+or sanitize `X-Forwarded-For` on the way in, or a caller can spoof the
+header to evade the per-IP limit (`PUBLIC_RATE_LIMIT_RPM`,
+`PUBLIC_RATE_LIMIT_BURST`). Most controllers do this by default; verify
+yours does before relying on the limiter under adversarial traffic.
+
 ## Secrets management
 
 By default the chart renders its own Secret from `secrets.*` /
