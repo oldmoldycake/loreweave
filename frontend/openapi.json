@@ -1296,6 +1296,20 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name",
+                "updated"
+              ],
+              "type": "string",
+              "default": "name",
+              "title": "Sort"
+            }
           }
         ],
         "responses": {
@@ -4633,6 +4647,18 @@
           "hidden_from_public": {
             "type": "boolean",
             "title": "Hidden From Public"
+          },
+          "portrait_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Media Id"
           },
           "custom_fields": {
             "additionalProperties": true,
@@ -8431,6 +8457,22 @@
             "type": "string",
             "title": "Role"
           },
+          "entity_count": {
+            "type": "integer",
+            "title": "Entity Count"
+          },
+          "last_entity_edit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Entity Edit"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8451,6 +8493,8 @@
           "owner_id",
           "published",
           "role",
+          "entity_count",
+          "last_entity_edit",
           "created_at",
           "updated_at"
         ],
