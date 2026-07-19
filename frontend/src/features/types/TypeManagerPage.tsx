@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { IconCopy, IconDeviceFloppy, IconListDetails, IconTrash } from '@tabler/icons-react'
@@ -25,6 +25,7 @@ import {
   useToast,
 } from '../../components/ui'
 import { useWorldRole } from '../worlds/useWorldRole'
+import { requiredError } from '../forms/validation'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
 import RelationshipTypesSection from './RelationshipTypesSection'
 
@@ -217,6 +218,8 @@ function NewTypeForm({
   const toast = useToast()
   const [name, setName] = useState('')
   const [color, setColor] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
   const effectiveColor = color || nextDefaultColor(existingColors)
   const create = useMutation({
     ...createEntityTypeMutation(),
@@ -233,30 +236,41 @@ function NewTypeForm({
     <Card>
       <form
         className="flex flex-wrap items-end gap-2"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim())
-            create.mutate({
-              path: { world_id: worldId },
-              body: { name: name.trim(), color: effectiveColor },
-            })
+          const error = requiredError('New type', name)
+          setNameError(error)
+          if (error) {
+            nameRef.current?.focus()
+            return
+          }
+          create.mutate({
+            path: { world_id: worldId },
+            body: { name: name.trim(), color: effectiveColor },
+          })
         }}
       >
         <div className="grow">
           <Label htmlFor="new-type-name">New type</Label>
           <Input
             id="new-type-name"
+            ref={nameRef}
+            required
             placeholder="e.g. Deity"
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
+            error={!!nameError}
+            aria-describedby={nameError ? 'new-type-name-error' : undefined}
           />
+          <ErrorText id="new-type-name-error">{nameError}</ErrorText>
         </div>
         <div>
           <Label htmlFor="new-type-color">Color</Label>
           <ColorSwatchPicker id="new-type-color" value={effectiveColor} onChange={setColor} />
         </div>
-        <Button type="submit" disabled={create.isPending || !name.trim()}>
+        <Button type="submit" disabled={create.isPending}>
           Create type
         </Button>
       </form>

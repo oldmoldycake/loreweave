@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -8,6 +8,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
 import { safeNext } from './nextParam'
+import { emailError, requiredError } from '../forms/validation'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -16,6 +17,12 @@ export default function LoginPage() {
   const next = safeNext(searchParams.get('next'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string | null
+    password?: string | null
+  }>({})
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
 
   const config = useQuery(getAuthConfigOptions())
   const showPasswordForm = config.data?.password_auth !== false
@@ -49,8 +56,22 @@ export default function LoginPage() {
         {showPasswordForm && (
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault()
+              const errors = {
+                email: emailError('Email', email),
+                password: requiredError('Password', password),
+              }
+              setFieldErrors(errors)
+              if (errors.email) {
+                emailRef.current?.focus()
+                return
+              }
+              if (errors.password) {
+                passwordRef.current?.focus()
+                return
+              }
               login.mutate({ body: { email, password } })
             }}
           >
@@ -58,23 +79,31 @@ export default function LoginPage() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
+                ref={emailRef}
                 type="email"
                 autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                error={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               />
+              <ErrorText id="email-error">{fieldErrors.email}</ErrorText>
             </div>
             <div>
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                ref={passwordRef}
                 type="password"
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                error={!!fieldErrors.password}
+                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               />
+              <ErrorText id="password-error">{fieldErrors.password}</ErrorText>
             </div>
             <ErrorText>{login.isError ? errorDetail(login.error) : null}</ErrorText>
             <Button type="submit" className="w-full" disabled={login.isPending}>

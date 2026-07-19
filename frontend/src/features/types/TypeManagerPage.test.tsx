@@ -87,6 +87,31 @@ describe('TypeManagerPage', () => {
     })
   })
 
+  it('has noValidate on the new-type form so the browser never shows native bubbles', async () => {
+    vi.stubGlobal('fetch', stubApi({ types: [] }))
+    renderPage()
+    const newType = await screen.findByLabelText(/new type/i)
+    expect(newType.closest('form')).toHaveAttribute('novalidate')
+  })
+
+  it('renders an inline error and focuses the name field when creating a type with an empty name', async () => {
+    const fetchMock = stubApi({ types: [] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByLabelText(/new type/i)
+    await userEvent.click(screen.getByRole('button', { name: /create type/i }))
+
+    expect(await screen.findByText('New type is required.')).toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByLabelText(/new type/i))
+    expect(screen.getByLabelText(/new type/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(
+      fetchMock.mock.calls.some(
+        (c) =>
+          c[0] instanceof Request && c[0].method === 'POST' && !c[0].url.includes('duplicate'),
+      ),
+    ).toBe(false)
+  })
+
   it('renames a builtin type (name is editable; key is not shown as editable)', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

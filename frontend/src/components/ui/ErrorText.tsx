@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 
-export function ErrorText({ children }: { children: ReactNode }) {
+export function ErrorText({ id, children }: { id?: string; children: ReactNode }) {
   if (!children) return null
-  return <p className="text-sm text-danger">{children}</p>
+  return (
+    <p id={id} className="text-sm text-danger">
+      {children}
+    </p>
+  )
 }

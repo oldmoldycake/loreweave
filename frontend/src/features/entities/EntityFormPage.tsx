@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { searchWorld } from '../../api/generated/sdk.gen'
@@ -43,6 +43,7 @@ import {
   EMPTY_DATES,
 } from '../dates/dates'
 import { useActiveCalendar } from '../calendars/useCalendars'
+import { requiredError } from '../forms/validation'
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
@@ -68,6 +69,8 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const [fieldDraft, setFieldDraft] = useState<FieldDraft>({})
   const [dates, setDates] = useState(EMPTY_DATES)
   const [formError, setFormError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const definitions = useQuery({
     ...listFieldDefinitionsOptions({
@@ -148,8 +151,15 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
       <Card>
         <form
           className="space-y-4"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault()
+            const nameErr = requiredError('Name', name)
+            setNameError(nameErr)
+            if (nameErr) {
+              nameRef.current?.focus()
+              return
+            }
             // Non-finite parses (e.g. 1e400 → Infinity) JSON-serialize to null —
             // the clear-sentinel — so they must never reach a payload.
             if (!numberFieldsAreValid(definitions.data ?? [], fieldDraft)) {
@@ -200,7 +210,17 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
           </div>
           <div>
             <Label htmlFor="name">Name</Label>
-            <Input id="name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="name"
+              ref={nameRef}
+              required
+              maxLength={200}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              error={!!nameError}
+              aria-describedby={nameError ? 'name-error' : undefined}
+            />
+            <ErrorText id="name-error">{nameError}</ErrorText>
           </div>
           <div>
             <Label htmlFor="summary">Summary</Label>

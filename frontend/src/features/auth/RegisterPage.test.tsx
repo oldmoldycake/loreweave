@@ -73,4 +73,70 @@ describe('RegisterPage', () => {
     expect(screen.queryByLabelText(/display name/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /create account/i })).not.toBeInTheDocument()
   })
+
+  it('shows the static password hint before any submission attempt', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderRegister()
+    expect(await screen.findByText('At least 8 characters.')).toBeInTheDocument()
+  })
+
+  it('has noValidate on the form so the browser never shows native bubbles', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderRegister()
+    const nameInput = await screen.findByLabelText(/display name/i)
+    expect(nameInput.closest('form')).toHaveAttribute('novalidate')
+  })
+
+  it('renders per-field errors and focuses the first invalid field on an empty submit, firing no request', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderRegister()
+
+    await screen.findByLabelText(/display name/i)
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText('Display name is required.')).toBeInTheDocument()
+    expect(screen.getByText('Email is required.')).toBeInTheDocument()
+    expect(screen.getByText('Password is required.')).toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByLabelText(/display name/i))
+    expect(screen.getByLabelText(/display name/i)).toHaveAttribute('aria-invalid', 'true')
+
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/register'),
+      ),
+    ).toBe(false)
+  })
+
+  it('flags a too-short password with the same copy as the static hint', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderRegister()
+
+    await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
+    await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
+    await userEvent.type(screen.getByLabelText(/password/i), '123')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    const errors = await screen.findAllByText('At least 8 characters.')
+    expect(errors.length).toBeGreaterThanOrEqual(1)
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/register'),
+      ),
+    ).toBe(false)
+  })
+
+  it('still surfaces a server 409 (email already registered) once client-side fields are valid', async () => {
+    const fetchMock = stubApi({ registerStatus: 409 })
+    vi.stubGlobal('fetch', fetchMock)
+    renderRegister()
+
+    await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
+    await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
+    await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText(/email already registered/i)).toBeInTheDocument()
+  })
 })
