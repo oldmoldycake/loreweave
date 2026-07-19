@@ -36,6 +36,11 @@ class Settings(BaseSettings):
 
     media_max_bytes: int = 20 * 1024 * 1024  # 20 MiB
 
+    # Rate limit for the unauthenticated /api/public/* surface (token bucket
+    # per client IP). rpm=0 disables. Burst = bucket capacity.
+    public_rate_limit_rpm: int = 240
+    public_rate_limit_burst: int = 40
+
     # Optional SMTP for invitation emails. Unset host = disabled; the UI
     # copy-link flow is the delivery mechanism then.
     smtp_host: str | None = None

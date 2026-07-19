@@ -10,6 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.ratelimit import TokenBucketLimiter
 
 log = structlog.get_logger()
 
@@ -82,6 +83,33 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_403_FORBIDDEN,
             )
         return await call_next(request)
+
+    if settings.public_rate_limit_rpm > 0:
+        limiter = TokenBucketLimiter(
+            capacity=settings.public_rate_limit_burst,
+            refill_per_sec=settings.public_rate_limit_rpm / 60.0,
+        )
+
+        @app.middleware("http")
+        async def public_rate_limit(request: Request, call_next):
+            if request.url.path.startswith("/api/public/"):
+                # Behind the compose/Helm nginx proxy every request shares
+                # nginx's IP — the first X-Forwarded-For hop is the real
+                # client. The backend port is loopback-published, so a
+                # spoofed XFF only lets a caller throttle themselves harder.
+                fwd = request.headers.get("x-forwarded-for")
+                key = (
+                    fwd.split(",")[0].strip()
+                    if fwd
+                    else (request.client.host if request.client else "unknown")
+                )
+                if not limiter.allow(key):
+                    return JSONResponse(
+                        {"detail": "Too many requests"},
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        headers={"Retry-After": "10"},
+                    )
+            return await call_next(request)
 
     app.include_router(api_router, prefix="/api")
     return app
