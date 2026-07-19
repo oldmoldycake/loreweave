@@ -198,6 +198,30 @@ describe('RelationshipsSection', () => {
     expect(screen.queryByText(/no relationships to show/i)).not.toBeInTheDocument()
   })
 
+  it('renders the relationship row weight chip demystified as "weight N"', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      rels: [{ ...REL('r1', 'rt-born', FRODO, SHIRE), weight: 5 }],
+    }))
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    expect(screen.getByText('weight 5')).toBeInTheDocument()
+    expect(screen.queryByText('w5')).not.toBeInTheDocument()
+  })
+
+  it('labels the weight input visibly and pins the tie-strength hint copy', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
+    await userEvent.click(screen.getByRole('button', { name: /dates, note, weight, tags/i }))
+
+    const weightInput = screen.getByLabelText('weight')
+    expect(document.querySelector(`label[for="${weightInput.id}"]`)).toHaveTextContent('Weight')
+    expect(
+      screen.getByText('Tie strength — heavier ties pull nodes closer in the graph.'),
+    ).toBeInTheDocument()
+  })
+
   it('notes when more relationships exist than are listed', async () => {
     vi.stubGlobal('fetch', stubApi({
       rels: [
