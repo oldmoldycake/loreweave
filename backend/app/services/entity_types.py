@@ -6,16 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import EntityType
 from app.services.slugs import slugify_key
 
-# (key, display name, lucide icon name, hex color)
+# (key, display name, tabler icon name, hex color)
 BUILTIN_ENTITY_TYPES: list[tuple[str, str, str, str]] = [
     ("person", "Person", "user", "#6366f1"),
     ("place", "Place", "map-pin", "#10b981"),
     ("event", "Event", "calendar", "#f59e0b"),
-    ("organization", "Organization", "landmark", "#8b5cf6"),
+    ("organization", "Organization", "building-monument", "#8b5cf6"),
     ("magic_system", "Magic System", "sparkles", "#d946ef"),
-    ("item", "Item", "gem", "#f43f5e"),
-    ("creature", "Creature", "paw-print", "#84cc16"),
-    ("culture", "Culture", "scroll", "#06b6d4"),
+    ("item", "Item", "diamond", "#f43f5e"),
+    ("creature", "Creature", "paw", "#84cc16"),
+    ("culture", "Culture", "book", "#06b6d4"),
 ]
 
 
