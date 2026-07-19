@@ -257,7 +257,10 @@ function NewTypeForm({
             placeholder="e.g. Deity"
             maxLength={100}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value)
+              setNameError(null)
+            }}
             error={!!nameError}
             aria-describedby={nameError ? 'new-type-name-error' : undefined}
           />

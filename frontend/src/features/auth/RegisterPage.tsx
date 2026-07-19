@@ -82,7 +82,10 @@ export default function RegisterPage() {
                 required
                 maxLength={120}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setDisplayName(e.target.value)
+                  setFieldErrors((p) => ({ ...p, displayName: null }))
+                }}
                 error={!!fieldErrors.displayName}
                 aria-describedby={fieldErrors.displayName ? 'display_name-error' : undefined}
               />
@@ -97,7 +100,10 @@ export default function RegisterPage() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setFieldErrors((p) => ({ ...p, email: null }))
+                }}
                 error={!!fieldErrors.email}
                 aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               />
@@ -105,7 +111,9 @@ export default function RegisterPage() {
             </div>
             <div>
               <Label htmlFor="password">Password</Label>
-              <p className="mb-1 text-xs text-ink-faint">{PASSWORD_HINT}</p>
+              <p id="password-hint" className="mb-1 text-xs text-ink-faint">
+                {PASSWORD_HINT}
+              </p>
               <Input
                 id="password"
                 ref={passwordRef}
@@ -114,9 +122,14 @@ export default function RegisterPage() {
                 required
                 minLength={8}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setFieldErrors((p) => ({ ...p, password: null }))
+                }}
                 error={!!fieldErrors.password}
-                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+                aria-describedby={
+                  fieldErrors.password ? 'password-hint password-error' : 'password-hint'
+                }
               />
               <ErrorText id="password-error">{fieldErrors.password}</ErrorText>
             </div>

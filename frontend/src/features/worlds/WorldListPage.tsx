@@ -96,7 +96,10 @@ export default function WorldListPage() {
                 maxLength={200}
                 placeholder="Middle Earth"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setNameError(null)
+                }}
                 error={!!nameError}
                 aria-describedby={nameError ? 'world-name-error' : undefined}
               />
