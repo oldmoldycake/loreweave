@@ -1,10 +1,31 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import App from '../App'
-import { renderWithProviders } from '../test/helpers'
+import { jsonResponse, renderWithProviders } from '../test/helpers'
 import NotFoundPage from './NotFoundPage'
 
 const HEADING = "This page doesn't exist — or you don't have access."
+const LOGIN_MARKER = 'Log in to your worlds'
+
+const PUBLIC_WORLD = {
+  name: 'Aria',
+  slug: 'aria',
+  description: 'A world of paper and ink.',
+  entity_count: 0,
+  types: [],
+  tags: [],
+  calendar: null,
+}
+
+const AUTHED_WORLD = {
+  id: 'w1',
+  name: 'Aria',
+  slug: 'aria',
+  description: '',
+  owner_id: 'u1',
+  created_at: '2026-07-10T12:00:00Z',
+  updated_at: '2026-07-10T12:00:00Z',
+}
 
 describe('NotFoundPage', () => {
   it('renders the not-found heading and a link back to worlds', () => {
@@ -14,9 +35,47 @@ describe('NotFoundPage', () => {
   })
 })
 
-describe('catch-all routing', () => {
-  it('renders NotFoundPage for an unknown path reached through the private app tree', () => {
-    renderWithProviders(<App />, { route: '/worlds/does-not-exist/bogus-tab' })
-    expect(screen.getByRole('heading', { name: HEADING })).toBeInTheDocument()
+describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('anonymous visitor on a typo\'d /p/*/bogus path gets NotFoundPage, never a login redirect', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(PUBLIC_WORLD)))
+    renderWithProviders(<App />, { route: '/p/aria/bogus-tab' })
+
+    expect(await screen.findByRole('heading', { name: HEADING })).toBeInTheDocument()
+    expect(screen.queryByText(LOGIN_MARKER)).not.toBeInTheDocument()
+  })
+
+  it('authenticated user on a typo\'d /worlds/:worldId/bogus path gets NotFoundPage inside the app chrome', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const req = input instanceof Request ? input : null
+        const url = String(req ? req.url : input)
+        if (url.endsWith('/api/auth/me'))
+          return jsonResponse({ id: 'u1', email: 'ana@example.com', display_name: 'Ana' })
+        if (url.endsWith('/api/worlds')) return jsonResponse([AUTHED_WORLD])
+        if (url.includes('/api/worlds/')) return jsonResponse(AUTHED_WORLD)
+        return jsonResponse(null, 404)
+      }),
+    )
+    renderWithProviders(<App />, { route: '/worlds/w1/bogus-tab' })
+
+    expect(await screen.findByRole('heading', { name: HEADING })).toBeInTheDocument()
+    // Chrome landmark: WorldTabBar only renders inside AppLayout, proving
+    // this 404 stayed inside the authenticated shell instead of falling
+    // through to the bare top-level catch-all.
+    expect(screen.getByRole('navigation', { name: 'World sections' })).toBeInTheDocument()
+  })
+
+  it('anonymous visitor on a total-garbage path gets NotFoundPage, never a login redirect', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Not authenticated' }, 401)),
+    )
+    renderWithProviders(<App />, { route: '/total-garbage' })
+
+    expect(await screen.findByRole('heading', { name: HEADING })).toBeInTheDocument()
+    expect(screen.queryByText(LOGIN_MARKER)).not.toBeInTheDocument()
   })
 })

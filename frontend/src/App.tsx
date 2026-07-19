@@ -35,17 +35,24 @@ export default function App() {
         {/* No auth gate: mounts outside the authenticated layout so an
             `/api/auth/me` failure never redirects a public visitor to
             /login. World-not-found / not-published both 404 inside
-            PublicLayout itself. */}
+            PublicLayout itself; the trailing `*` below 404s a typo'd
+            sub-path (e.g. /p/aria/bogus-tab) the same way, still inside
+            PublicLayout's chrome — it outranks the bare catch-all further
+            down by path specificity, not by JSX order, so this holds
+            regardless of where routes get reordered later. */}
         <Route path="/p/:worldSlug" element={<PublicLayout />}>
           <Route index element={<PublicEntitiesPage />} />
           <Route path="e/:entitySlug" element={<PublicEntityPage />} />
           <Route path="graph" element={<PublicGraphPage />} />
           <Route path="timeline" element={<PublicTimelinePage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
-        {/* Sits beside /login and /p (i.e. before the authed tree below) so
-            it wins path-matching ties for any otherwise-unmatched route —
-            including a typo'd /p/* path — without ever passing through
-            RequireAuth. */}
+        {/* Bare fallback for anything that isn't under /login, /p, or the
+            authed tree's /worlds/:worldId subtree below (e.g. pure typos
+            with no recognizable prefix). Also the guaranteed backstop for
+            /p/* typos even if the nested one above were ever removed —
+            but it never has to win that case in practice since the nested
+            route out-scores it. */}
         <Route path="*" element={<NotFoundPage />} />
         <Route
           element={
@@ -55,25 +62,29 @@ export default function App() {
           }
         >
           <Route path="/" element={<WorldListPage />} />
-          <Route path="/worlds/:worldId" element={<WorldDashboardPage />} />
-          <Route path="/worlds/:worldId/settings" element={<WorldSettingsPage />} />
-          <Route path="/worlds/:worldId/graph" element={<GraphPage />} />
-          <Route path="/worlds/:worldId/timeline" element={<TimelinePage />} />
-          <Route path="/worlds/:worldId/types" element={<TypeManagerPage />} />
-          <Route path="/worlds/:worldId/entities" element={<EntityBrowserPage />} />
-          <Route
-            path="/worlds/:worldId/entities/new"
-            element={<EntityFormPage mode="create" />}
-          />
-          <Route path="/worlds/:worldId/entities/:entityId" element={<EntityDetailPage />} />
-          <Route
-            path="/worlds/:worldId/entities/:entityId/edit"
-            element={<EntityFormPage mode="edit" />}
-          />
-          {/* Kept for logged-in typos even though the sibling catch-all
-              above wins the match today (see comment there) — this stays
-              live/self-documenting if that ordering ever changes. */}
-          <Route path="*" element={<NotFoundPage />} />
+          {/* Nested (not flat absolute paths) so a typo'd sub-path — e.g.
+              /worlds/abc/bogus-tab — resolves to the trailing `*` here
+              rather than the bare top-level one above: this branch has
+              more matched segments, so it wins by specificity regardless
+              of JSX order. That keeps it inside RequireAuth/AppLayout, so
+              a logged-in typo gets the chrome'd 404 (the same auth gate
+              that already applies to every real /worlds/:worldId path
+              applies here too — an anonymous visitor still lands on
+              /login, matching how any other /worlds/* URL behaves today).
+              No element on this parent: React Router renders an implicit
+              <Outlet/> for it. */}
+          <Route path="/worlds/:worldId">
+            <Route index element={<WorldDashboardPage />} />
+            <Route path="settings" element={<WorldSettingsPage />} />
+            <Route path="graph" element={<GraphPage />} />
+            <Route path="timeline" element={<TimelinePage />} />
+            <Route path="types" element={<TypeManagerPage />} />
+            <Route path="entities" element={<EntityBrowserPage />} />
+            <Route path="entities/new" element={<EntityFormPage mode="create" />} />
+            <Route path="entities/:entityId" element={<EntityDetailPage />} />
+            <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
       </Routes>
     </Suspense>
