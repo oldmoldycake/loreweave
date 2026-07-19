@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getWorldOptions,
   getWorldQueryKey,
-  listEntitiesOptions,
   updateWorldMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
@@ -14,11 +13,9 @@ import { Button, Card, Checkbox, ConfirmDialog, ErrorText, Input, useToast } fro
  * OFF drops the public link immediately, so it's gated behind a
  * ConfirmDialog instead (pinned copy — see the ConfirmDialog below).
  *
- * The hidden-entity count is a client-side filter over a single entities
- * page (limit 200, the server's max page size — `list_entities`'s
- * `Query(ge=1, le=200)`) rather than a dedicated stats endpoint: fine for
- * a heads-up counter, though it undercounts past the cap on a world with
- * 200+ entities. */
+ * The hidden-entity count comes straight from `WorldOut.hidden_entity_count`
+ * — a server-computed, exact count — so it's just as accurate on a
+ * 200+-entity world as a five-entity one. */
 export default function PublicSharingCard({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -32,9 +29,6 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
   }, [copied])
 
   const world = useQuery(getWorldOptions({ path: { world_id: worldId } }))
-  const entities = useQuery(
-    listEntitiesOptions({ path: { world_id: worldId }, query: { limit: 200 } }),
-  )
 
   const update = useMutation({
     ...updateWorldMutation(),
@@ -48,7 +42,7 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
   if (!world.data) return null
 
   const publicUrl = `${window.location.origin}/p/${world.data.slug}`
-  const hiddenCount = (entities.data?.items ?? []).filter((e) => e.hidden_from_public).length
+  const hiddenCount = world.data.hidden_entity_count
 
   return (
     <Card>
@@ -89,7 +83,9 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
               {copied ? 'Copied' : 'Copy link'}
             </Button>
           </div>
-          <p className="text-sm text-ink-muted">{hiddenCount} entities hidden from public</p>
+          <p className="text-sm text-ink-muted">
+            {hiddenCount} {hiddenCount === 1 ? 'entity' : 'entities'} hidden from public
+          </p>
         </div>
       )}
       <ErrorText>
