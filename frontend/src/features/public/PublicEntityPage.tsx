@@ -134,7 +134,7 @@ export default function PublicEntityPage() {
                       </Link>
                       {range && <span className="text-xs text-ink-faint">{range}</span>}
                       {rel.weight != null && (
-                        <span className="text-xs text-ink-faint">w{rel.weight}</span>
+                        <span className="text-xs text-ink-faint">weight {rel.weight}</span>
                       )}
                       {rel.note && (
                         <span className="text-xs text-ink-faint italic" title={rel.note}>

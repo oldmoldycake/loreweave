@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Input, Textarea } from '../../components/ui'
 import type { CalendarDef } from '../calendars/engine'
 import DateRangeFields from '../dates/DateRangeFields'
@@ -33,6 +34,7 @@ export default function RelationshipDetailFields({
   onTagsChange: (tags: string) => void
   calendar: CalendarDef | null
 }) {
+  const weightId = useId()
   return (
     <>
       <DateRangeFields dates={dates} onChange={onDatesChange} calendar={calendar} />
@@ -45,7 +47,11 @@ export default function RelationshipDetailFields({
       />
       <div className="flex gap-2">
         <div className="w-20">
+          <label htmlFor={weightId} className="block text-xs text-ink-muted">
+            Weight
+          </label>
           <Input
+            id={weightId}
             aria-label="weight"
             inputMode="numeric"
             placeholder="weight"
@@ -62,6 +68,9 @@ export default function RelationshipDetailFields({
           />
         </div>
       </div>
+      <p className="text-xs text-ink-faint">
+        Tie strength — heavier ties pull nodes closer in the graph.
+      </p>
     </>
   )
 }

@@ -59,7 +59,7 @@ const FRODO = {
       end_month: null,
       end_day: null,
       note: '',
-      weight: null,
+      weight: 5,
     },
   ],
   backlinks: [OTHER_CARD({ id: 'e-bilbo', slug: 'bilbo', name: 'Bilbo' })],
@@ -154,6 +154,14 @@ describe('PublicEntityPage', () => {
     expect(screen.getAllByText('Sam').length).toBeGreaterThan(0)
     expect(screen.getByText(/referenced by/i)).toBeInTheDocument()
     expect(screen.getByText('Bilbo')).toBeInTheDocument()
+  })
+
+  it('renders the relationship weight chip demystified as "weight N"', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await screen.findByText('A hobbit far from home.')
+    expect(screen.getByText('weight 5')).toBeInTheDocument()
+    expect(screen.queryByText('w5')).not.toBeInTheDocument()
   })
 
   it('renders no edit, delete, duplicate, or upload affordances anywhere', async () => {
