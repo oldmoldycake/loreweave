@@ -140,6 +140,29 @@ async def test_type_isolated_between_worlds(client, world) -> None:
     assert resp.status_code == 404
 
 
+BUILTIN_ICON_NAMES = {
+    "person": "user",
+    "place": "map-pin",
+    "event": "calendar",
+    "organization": "building-monument",
+    "magic_system": "sparkles",
+    "item": "diamond",
+    "creature": "paw",
+    "culture": "book",
+}
+
+# The four Lucide-only names that render as nothing in Tabler (see
+# fix(api): valid Tabler icon names for builtin entity types).
+STALE_ICON_NAMES = {"landmark", "gem", "paw-print", "scroll"}
+
+
+async def test_builtin_type_icons_are_valid_tabler_names(client, world) -> None:
+    types = await _types(client, world)
+    icons_by_key = {t["key"]: t["icon"] for t in types if t["is_builtin"]}
+    assert icons_by_key == BUILTIN_ICON_NAMES
+    assert not (set(icons_by_key.values()) & STALE_ICON_NAMES)
+
+
 async def test_non_member_gets_404(client, world) -> None:
     await client.post("/api/auth/logout")
     await client.post(
