@@ -70,10 +70,25 @@ const FRODO = {
   media: [],
 }
 
+const CASEFOLD_ENTITY = {
+  ...FRODO,
+  slug: 'casefold',
+  // Prose spells the targets in a different case than the canonical `name`
+  // the backend reports in `links` — this must still resolve/reject exactly
+  // like the private matcher's case-insensitive lookup does.
+  body: 'Knows [[sam]]; haunted by [[GHOST]].',
+  links: [
+    { name: 'Sam', slug: 'sam' },
+    { name: 'Ghost', slug: null },
+  ],
+}
+
 function stubApi(entity: unknown = FRODO, status = 200) {
   return vi.fn().mockImplementation((input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.includes('/entities/frodo')) return Promise.resolve(jsonResponse(entity, status))
+    if (url.includes('/entities/casefold'))
+      return Promise.resolve(jsonResponse(CASEFOLD_ENTITY, status))
     return Promise.resolve(jsonResponse({}))
   })
 }
@@ -112,6 +127,23 @@ describe('PublicEntityPage', () => {
     // Ghost has a null slug (hidden/missing target) — plain text, no link.
     expect(within(article).queryByRole('link', { name: 'Ghost' })).not.toBeInTheDocument()
     expect(within(article).getByText('Ghost', { exact: false })).toBeInTheDocument()
+  })
+
+  it('resolves wikilinks case-insensitively against the links payload (matching the private matcher)', async () => {
+    vi.stubGlobal('fetch', stubApi(CASEFOLD_ENTITY))
+    renderPage('/p/aria/e/casefold')
+    await screen.findByText('A hobbit far from home.')
+    const article = screen.getByRole('article')
+
+    // "[[sam]]" (lowercase prose) must still resolve against the payload's
+    // canonical "Sam" — case-folded on both sides of the lookup.
+    const samLink = within(article).getByRole('link', { name: 'sam' })
+    expect(samLink).toHaveAttribute('href', '/p/aria/e/sam')
+
+    // "[[GHOST]]" (uppercase prose) has a null-slug canonical entry — folding
+    // must not accidentally resurrect it into a live link.
+    expect(within(article).queryByRole('link', { name: 'GHOST' })).not.toBeInTheDocument()
+    expect(within(article).getByText('GHOST', { exact: false })).toBeInTheDocument()
   })
 
   it('renders relationships and backlinks sections', async () => {

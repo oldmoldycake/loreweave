@@ -31,3 +31,15 @@ export function wikilinkName(href: string): string | null {
     return null
   }
 }
+
+/** Case/composition-insensitive key for matching a wikilink's as-typed
+ * target against a server-resolved name (the server resolves case-
+ * insensitively and reports the target's current canonical name, which can
+ * drift from how it was typed in prose). NFC-normalize first so
+ * visually-identical names typed with different Unicode composition (e.g.
+ * NFC vs. NFD accents from different input sources) still compare equal.
+ * Shared by WikiLinkMarkdown's private-query matcher and the public page's
+ * resolveLink — fold BOTH sides of any lookup with this. */
+export function foldName(name: string): string {
+  return name.normalize('NFC').toLowerCase()
+}
