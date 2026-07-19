@@ -68,6 +68,29 @@ describe('PublicLayout', () => {
     expect(screen.queryByText('Log out')).not.toBeInTheDocument()
   })
 
+  // Structural pin for the task-19 Item 11 layout bug: the root shell used
+  // `min-h-screen`, which only sets a *minimum* height and doesn't establish
+  // a definite height for percentage-height resolution down the tree — so
+  // GraphPage's `h-full` wrapper and GraphCanvas's `<svg className="h-full
+  // w-full">` collapsed to the browser's replaced-element default (300x150)
+  // instead of filling the viewport. AppLayout.tsx (the private shell) uses
+  // `h-screen` + `<main className="min-h-0 flex-1 overflow-y-auto">` as THE
+  // scroll container; this mirrors that exact convention so it can't regress
+  // silently back to `min-h-screen`.
+  it('uses a fixed-height flex column with <main> as the sole scroll container (mirrors AppLayout)', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderLayout('/p/emberfall')
+
+    await screen.findByText('Emberfall')
+
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto')
+
+    const shellRoot = main.parentElement
+    expect(shellRoot).toHaveClass('flex', 'h-screen', 'flex-col')
+    expect(shellRoot).not.toHaveClass('min-h-screen')
+  })
+
   it('sets the document title and meta description from the world', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')

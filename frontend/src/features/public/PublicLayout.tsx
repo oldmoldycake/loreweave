@@ -86,7 +86,7 @@ export default function PublicLayout() {
       <TooltipProvider delay={500}>
         <PublicWorldContext.Provider value={world.data}>
           <PublicHeadContext.Provider value={setOverride}>
-            <div className="flex min-h-screen flex-col bg-ground">
+            <div className="flex h-screen flex-col bg-ground">
               <MemberBanner worldSlug={worldSlug!} />
               <header className="shrink-0 border-b border-hairline bg-surface">
                 <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
