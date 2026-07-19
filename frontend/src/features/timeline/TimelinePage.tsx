@@ -5,6 +5,7 @@ import { IconCalendarTime } from '@tabler/icons-react'
 import {
   getTimelineOptions,
   listEntityTypesOptions,
+  publicTimelineOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Badge, Checkbox, ErrorText, SectionRule, SegmentedControl, SkeletonRows } from '../../components/ui'
@@ -20,21 +21,65 @@ import {
 
 const ZOOMS: Zoom[] = ['era', 'century', 'decade', 'year']
 
-export default function TimelinePage() {
-  const { worldId } = useParams()
+/** Which world/back-end surface to read from. A bare worldId string
+ * (the implicit default below) is private, so every existing call site
+ * (`<TimelinePage />`) keeps behaving unchanged. */
+export type TimelineSource =
+  | { mode: 'private'; worldId: string }
+  | { mode: 'public'; worldSlug: string }
+
+export type TimelinePageProps = {
+  source?: TimelineSource
+  /** Public worlds have no standalone entity-type-list endpoint — the
+   * caller (PublicTimelinePage) supplies its already-fetched
+   * PublicWorldOut.types here instead of TimelinePage re-querying one. */
+  entityTypes?: { id: string; color: string; name: string }[]
+  /** Public worlds expose their calendar on PublicWorldOut, already
+   * converted to engine form by the caller (publicEngineDefFrom) —
+   * overrides the private useActiveCalendar query when provided. */
+  calendar?: CalendarDef | null
+  /** Entity-link href override — public callers route to
+   * `/p/{worldSlug}/e/{entitySlug}`. Defaults to the private
+   * `/worlds/{worldId}/entities/{entityId}` route keyed by id. */
+  buildEntityHref?: (ref: { id: string; slug: string }) => string
+}
+
+export default function TimelinePage({
+  source,
+  entityTypes: entityTypesOverride,
+  calendar: calendarOverride,
+  buildEntityHref,
+}: TimelinePageProps = {}) {
+  const { worldId: routeWorldId } = useParams()
+  const resolved: TimelineSource = source ?? { mode: 'private', worldId: routeWorldId! }
+  const isPublic = resolved.mode === 'public'
+  const worldId = resolved.mode === 'private' ? resolved.worldId : ''
+  const worldSlug = resolved.mode === 'public' ? resolved.worldSlug : ''
+
   const [zoom, setZoom] = useState<Zoom>('era')
   const [showRels, setShowRels] = useState(false)
 
-  const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
-  const timeline = useQuery(
-    getTimelineOptions({
-      path: { world_id: worldId! },
-      query: { relationships: showRels },
-    }),
-  )
-  const { calendar } = useActiveCalendar(worldId)
+  const privateTypes = useQuery({
+    ...listEntityTypesOptions({ path: { world_id: worldId } }),
+    enabled: !isPublic,
+  })
+  const privateTimeline = useQuery({
+    ...getTimelineOptions({ path: { world_id: worldId }, query: { relationships: showRels } }),
+    enabled: !isPublic,
+  })
+  const publicTimelineQuery = useQuery({
+    ...publicTimelineOptions({ path: { world_slug: worldSlug }, query: { relationships: showRels } }),
+    enabled: isPublic,
+  })
+  const { calendar: privateCalendar } = useActiveCalendar(isPublic ? undefined : worldId)
 
-  const typeById = new Map((types.data ?? []).map((t) => [t.id, t]))
+  const timeline = isPublic ? publicTimelineQuery : privateTimeline
+  const calendar = isPublic ? (calendarOverride ?? null) : privateCalendar
+  const entityHref = buildEntityHref ?? ((ref: { id: string }) => `/worlds/${worldId}/entities/${ref.id}`)
+
+  const typeById = new Map(
+    (isPublic ? (entityTypesOverride ?? []) : (privateTypes.data ?? [])).map((t) => [t.id, t]),
+  )
   const items = timeline.data && calendar
     ? mergeItems(
         timeline.data.entities,
@@ -82,7 +127,7 @@ export default function TimelinePage() {
           <SectionRule>{group.label}</SectionRule>
           <ul className="mt-3 ml-2 space-y-3 border-l border-dashed border-hairline pl-5">
             {group.items.map((item) => (
-              <TimelineRow key={itemKey(item)} item={item} worldId={worldId!} typeById={typeById} calendar={calendar!} />
+              <TimelineRow key={itemKey(item)} item={item} entityHref={entityHref} typeById={typeById} calendar={calendar!} />
             ))}
           </ul>
         </section>
@@ -103,12 +148,12 @@ function itemKey(item: TimelineItem): string {
 
 function TimelineRow({
   item,
-  worldId,
+  entityHref,
   typeById,
   calendar,
 }: {
   item: TimelineItem
-  worldId: string
+  entityHref: (ref: { id: string; slug: string }) => string
   typeById: Map<string, { color: string; name: string }>
   calendar: CalendarDef
 }) {
@@ -129,7 +174,7 @@ function TimelineRow({
             {fmtRange(item.entity, calendar)}
           </span>
           <Link
-            to={`/worlds/${worldId}/entities/${item.entity.id}`}
+            to={entityHref(item.entity)}
             className="font-display font-medium text-primary hover:underline"
           >
             {item.entity.name}
@@ -153,14 +198,14 @@ function TimelineRow({
           {fmtRange(item.rel, calendar)}
         </span>
         <Link
-          to={`/worlds/${worldId}/entities/${item.rel.source.id}`}
+          to={entityHref(item.rel.source)}
           className="text-primary hover:underline"
         >
           {item.rel.source.name}
         </Link>
         <span className="text-ink-muted">{item.rel.label}</span>
         <Link
-          to={`/worlds/${worldId}/entities/${item.rel.target.id}`}
+          to={entityHref(item.rel.target)}
           className="text-primary hover:underline"
         >
           {item.rel.target.name}

@@ -14,6 +14,12 @@ export type GraphCanvasProps = {
   selectedId: string | null
   onSelect: (id: string | null) => void
   onExpand: (id: string) => void
+  /** Portrait URL override — public callers stream media from
+   * `/api/public/{worldSlug}/media/...` instead of the private
+   * `/api/worlds/{worldId}/media/...` route. Defaults to the private
+   * mediaFileUrl/mediaThumbUrl pair keyed by `worldId` when omitted, so
+   * existing private call sites are unaffected. */
+  buildMediaUrl?: (mediaId: string, thumbReady: boolean) => string
 }
 
 export type GraphCanvasHandle = {
@@ -81,7 +87,7 @@ function arrowTransform(
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
-  { worldId, nodes, edges, drag, selectedId, onSelect, onExpand },
+  { worldId, nodes, edges, drag, selectedId, onSelect, onExpand, buildMediaUrl },
   ref,
 ) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -368,9 +374,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const entry = enteredRef.current.get(n.id) ?? { at: now, delay: 0 }
           const isNew = isEntering(entry, ENTER_NODE_MS, now)
           const portraitUrl = n.portraitMediaId
-            ? n.portraitThumbReady
-              ? mediaThumbUrl(worldId, n.portraitMediaId)
-              : mediaFileUrl(worldId, n.portraitMediaId)
+            ? (buildMediaUrl
+                ? buildMediaUrl(n.portraitMediaId, n.portraitThumbReady)
+                : n.portraitThumbReady
+                  ? mediaThumbUrl(worldId, n.portraitMediaId)
+                  : mediaFileUrl(worldId, n.portraitMediaId))
             : null
           // Far mode ("dot mode"): plain filled circles, and labels reserved
           // for the root, the current selection/hover, and the highest-degree

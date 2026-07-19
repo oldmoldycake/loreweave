@@ -1,7 +1,19 @@
+import TimelinePage from '../timeline/TimelinePage'
+import { publicEngineDefFrom } from './publicCalendar'
 import { usePublicWorld } from './publicWorld'
 
-// Placeholder — Task 9 fills in the public timeline page.
+/** TimelinePage-thin: supplies the public data source, the world's
+ * already-fetched entity types/calendar, and the public entity-link
+ * builder — no fork. */
 export default function PublicTimelinePage() {
   const world = usePublicWorld()
-  return <div className="mx-auto max-w-4xl px-4 py-8 text-ink">{world.name}</div>
+  const calendar = world.calendar ? publicEngineDefFrom(world.calendar) : null
+  return (
+    <TimelinePage
+      source={{ mode: 'public', worldSlug: world.slug }}
+      entityTypes={world.types}
+      calendar={calendar}
+      buildEntityHref={(ref) => `/p/${world.slug}/e/${ref.slug}`}
+    />
+  )
 }
