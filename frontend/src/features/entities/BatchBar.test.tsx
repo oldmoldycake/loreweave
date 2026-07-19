@@ -187,4 +187,52 @@ describe('BatchBar', () => {
       await screen.findByText(/updated 1 · skipped 1/i, { selector: 'p' }),
     ).toBeInTheDocument()
   })
+
+  it('bulk-hides the selection from public', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <BatchBar
+        worldId="w1"
+        selected={[ENTITY('e1', 'Frodo'), ENTITY('e2', 'Sam')]}
+        onClear={vi.fn()}
+      />,
+    )
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Hide from public' }))
+    await userEvent.click(screen.getByRole('button', { name: /apply/i }))
+
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'POST')
+    expect(await post!.clone().json()).toEqual({
+      operation: 'set_hidden_from_public',
+      entity_ids: ['e1', 'e2'],
+      value: true,
+    })
+  })
+
+  it('bulk-restores the selection to public', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <BatchBar
+        worldId="w1"
+        selected={[ENTITY('e1', 'Frodo'), ENTITY('e2', 'Sam')]}
+        onClear={vi.fn()}
+      />,
+    )
+    await userEvent.click(screen.getByLabelText(/operation/i))
+    await userEvent.click(await screen.findByRole('option', { name: 'Show to public' }))
+    await userEvent.click(screen.getByRole('button', { name: /apply/i }))
+
+    const post = fetchMock.mock.calls
+      .map((c) => c[0])
+      .find((arg): arg is Request => arg instanceof Request && arg.method === 'POST')
+    expect(await post!.clone().json()).toEqual({
+      operation: 'set_hidden_from_public',
+      entity_ids: ['e1', 'e2'],
+      value: false,
+    })
+  })
 })

@@ -24,16 +24,20 @@ const INVITATIONS = [
     expires_at: '2020-01-01T00:00:00Z', created_at: '2019-12-25T12:00:00Z' },
 ]
 
-function stubApi({ role = 'owner', meId = 'u1' } = {}) {
+function stubApi({ role = 'owner', meId = 'u1', published = false } = {}) {
   const world = {
     id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
-    role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+    published, role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
   }
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (url.endsWith('/api/auth/me'))
       return jsonResponse({ id: meId, email: 'x@example.com', display_name: 'Me' })
+    if (req?.method === 'PATCH' && url.endsWith('/api/worlds/w1')) {
+      const body = await req.clone().json()
+      return jsonResponse({ ...world, ...body })
+    }
     if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
     if (req?.method === 'POST' && url.endsWith('/invitations'))
       return jsonResponse(CREATED, 201)
@@ -42,6 +46,8 @@ function stubApi({ role = 'owner', meId = 'u1' } = {}) {
       return jsonResponse({ ...MEMBERS[1], role: 'editor' })
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
     if (url.includes('/members')) return jsonResponse(MEMBERS)
+    if (url.includes('/entities'))
+      return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
     return jsonResponse([])
   })
 }
@@ -101,6 +107,20 @@ describe('WorldSettingsPage', () => {
     expect(await screen.findByText('home')).toBeInTheDocument()
     // No invitations section for non-owners.
     expect(screen.queryByText('Invitations')).not.toBeInTheDocument()
+  })
+
+  it('mounts the public sharing card for an owner, reflecting the unpublished state', async () => {
+    vi.stubGlobal('fetch', stubApi({ published: false }))
+    renderPage()
+    expect(await screen.findByText('Public sharing')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /published/i })).not.toBeChecked()
+  })
+
+  it('does not mount the public sharing card for a non-owner', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
+    renderPage()
+    await screen.findByText('Aria — settings')
+    expect(screen.queryByText('Public sharing')).not.toBeInTheDocument()
   })
 
   it('dims expired invitations and labels them expired', async () => {

@@ -6,6 +6,7 @@ import { ErrorText } from '../../components/ui'
 import CalendarsSection from '../calendars/CalendarsSection'
 import InvitationsSection from './InvitationsSection'
 import MembersSection from './MembersSection'
+import PublicSharingCard from './PublicSharingCard'
 import { useWorldRole } from './useWorldRole'
 
 export default function WorldSettingsPage() {
@@ -27,6 +28,7 @@ export default function WorldSettingsPage() {
       </h1>
       <MembersSection worldId={worldId!} isOwner={isOwner} />
       {isOwner && <InvitationsSection worldId={worldId!} />}
+      {isOwner && <PublicSharingCard worldId={worldId!} />}
       <CalendarsSection worldId={worldId!} isOwner={isOwner} />
     </div>
   )

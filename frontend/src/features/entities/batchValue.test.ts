@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
-import { batchValueIsValid, coerceBatchValue } from './batchValue'
+import { batchValueIsValid, coerceBatchValue, hiddenFromPublicValue } from './batchValue'
 
 const DEF = (field_type: FieldDefinitionOut['field_type']): FieldDefinitionOut => ({
   id: 'f-x', entity_type_id: 't-person', key: 'x', label: 'X', field_type,
@@ -38,5 +38,12 @@ describe('batchValueIsValid', () => {
     expect(batchValueIsValid(DEF('number'), '')).toBe(true)
     expect(batchValueIsValid(DEF('number'), '  ')).toBe(true)
     expect(batchValueIsValid(DEF('text'), 'abc')).toBe(true)
+  })
+})
+
+describe('hiddenFromPublicValue', () => {
+  it('maps the BatchBar hide/show menu choice to the set_hidden_from_public value', () => {
+    expect(hiddenFromPublicValue('hide_from_public')).toBe(true)
+    expect(hiddenFromPublicValue('show_to_public')).toBe(false)
   })
 })

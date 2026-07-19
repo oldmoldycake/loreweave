@@ -5,6 +5,7 @@ import { publicGetWorldOptions } from '../../api/generated/@tanstack/react-query
 import { SkeletonShell } from '../../components/ui'
 import NotFoundPage from '../../components/NotFoundPage'
 import ThemeToggle from '../../components/ThemeToggle'
+import MemberBanner from './MemberBanner'
 import { PublicWorldContext } from './publicWorld'
 
 const TABS = [
@@ -61,6 +62,7 @@ export default function PublicLayout() {
   return (
     <PublicWorldContext.Provider value={world.data}>
       <div className="flex min-h-screen flex-col bg-ground">
+        <MemberBanner worldSlug={worldSlug!} />
         <header className="shrink-0 border-b border-hairline bg-surface">
           <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
             <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
