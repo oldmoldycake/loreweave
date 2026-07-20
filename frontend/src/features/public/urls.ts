@@ -6,3 +6,9 @@ export const publicMediaFileUrl = (worldSlug: string, mediaId: string) =>
 
 export const publicMediaThumbUrl = (worldSlug: string, mediaId: string) =>
   `/api/public/${worldSlug}/media/${mediaId}/thumb`
+
+export const publicMapRenderUrl = (worldSlug: string, mapId: string) =>
+  `/api/public/${worldSlug}/maps/${mapId}/render`
+
+export const publicMapThumbUrl = (worldSlug: string, mapId: string) =>
+  `/api/public/${worldSlug}/maps/${mapId}/thumb`

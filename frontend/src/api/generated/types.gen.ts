@@ -139,6 +139,30 @@ export type BatchSetHiddenFromPublic = {
 };
 
 /**
+ * Body_create_world_map
+ */
+export type BodyCreateWorldMap = {
+    /**
+     * File
+     */
+    file: Blob | File;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * Body_replace_world_map_image
+ */
+export type BodyReplaceWorldMapImage = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_upload_entity_media
  */
 export type BodyUploadEntityMedia = {
@@ -337,6 +361,31 @@ export type EntityListPage = {
      * Offset
      */
     offset: number;
+};
+
+/**
+ * EntityMapPinOut
+ *
+ * Reverse lookup row for the entity page's 'On maps' section.
+ */
+export type EntityMapPinOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+    /**
+     * Label
+     */
+    label: string | null;
+    map: PinMapRef;
 };
 
 /**
@@ -1026,6 +1075,102 @@ export type LoginRequest = {
 };
 
 /**
+ * MapPinCreate
+ */
+export type MapPinCreate = {
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+    /**
+     * Entity Id
+     */
+    entity_id?: string | null;
+    /**
+     * Target Map Id
+     */
+    target_map_id?: string | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean;
+};
+
+/**
+ * MapPinOut
+ */
+export type MapPinOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Map Id
+     */
+    map_id: string;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public: boolean;
+    entity: PinEntityOut | null;
+    target_map: PinMapRef | null;
+};
+
+/**
+ * MapPinUpdate
+ *
+ * Partial update. x/y/hidden_from_public reject explicit null; the three
+ * anchor fields ACCEPT explicit null (clearing a link) — the route re-checks
+ * that at least one anchor remains after merging.
+ */
+export type MapPinUpdate = {
+    /**
+     * X
+     */
+    x?: number | null;
+    /**
+     * Y
+     */
+    y?: number | null;
+    /**
+     * Entity Id
+     */
+    entity_id?: string | null;
+    /**
+     * Target Map Id
+     */
+    target_map_id?: string | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean | null;
+};
+
+/**
  * MediaOut
  */
 export type MediaOut = {
@@ -1173,6 +1318,56 @@ export type OidcConfigOut = {
      * Provider Name
      */
     provider_name: string;
+};
+
+/**
+ * PinEntityOut
+ *
+ * Entity preview embedded in a pin — same fields the graph node carries.
+ */
+export type PinEntityOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Portrait Media Id
+     */
+    portrait_media_id: string | null;
+    /**
+     * Portrait Thumb Ready
+     */
+    portrait_thumb_ready: boolean;
+};
+
+/**
+ * PinMapRef
+ */
+export type PinMapRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -1555,6 +1750,72 @@ export type PublicLinkOut = {
      * Slug
      */
     slug?: string | null;
+};
+
+/**
+ * PublicMapOut
+ *
+ * Hand-written allowlist — no uploader, no storage keys, no filename.
+ */
+export type PublicMapOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Image Status
+     */
+    image_status: string;
+    /**
+     * Width
+     */
+    width: number;
+    /**
+     * Height
+     */
+    height: number;
+    /**
+     * Pin Count
+     */
+    pin_count: number;
+};
+
+/**
+ * PublicMapPinOut
+ *
+ * Pins surviving the visibility filter only. target_map_id stays an id —
+ * the public viewer navigates by id and the map list already names it.
+ */
+export type PublicMapPinOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
+    /**
+     * Label
+     */
+    label: string | null;
+    entity: PublicEntityCard | null;
+    /**
+     * Target Map Id
+     */
+    target_map_id: string | null;
 };
 
 /**
@@ -2491,6 +2752,124 @@ export type WorldCreate = {
      * Description
      */
     description?: string;
+};
+
+/**
+ * WorldMapListItem
+ */
+export type WorldMapListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Width
+     */
+    width: number;
+    /**
+     * Height
+     */
+    height: number;
+    /**
+     * Image Status
+     */
+    image_status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Pin Count
+     */
+    pin_count: number;
+};
+
+/**
+ * WorldMapOut
+ */
+export type WorldMapOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes: number;
+    /**
+     * Width
+     */
+    width: number;
+    /**
+     * Height
+     */
+    height: number;
+    /**
+     * Image Status
+     */
+    image_status: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * WorldMapUpdate
+ */
+export type WorldMapUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Sort Order
+     */
+    sort_order?: number | null;
 };
 
 /**
@@ -4499,6 +4878,482 @@ export type AcceptInvitationRouteResponses = {
 
 export type AcceptInvitationRouteResponse = AcceptInvitationRouteResponses[keyof AcceptInvitationRouteResponses];
 
+export type ListWorldMapsData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps';
+};
+
+export type ListWorldMapsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListWorldMapsError = ListWorldMapsErrors[keyof ListWorldMapsErrors];
+
+export type ListWorldMapsResponses = {
+    /**
+     * Response List World Maps
+     *
+     * Successful Response
+     */
+    200: Array<WorldMapListItem>;
+};
+
+export type ListWorldMapsResponse = ListWorldMapsResponses[keyof ListWorldMapsResponses];
+
+export type CreateWorldMapData = {
+    body: BodyCreateWorldMap;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps';
+};
+
+export type CreateWorldMapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateWorldMapError = CreateWorldMapErrors[keyof CreateWorldMapErrors];
+
+export type CreateWorldMapResponses = {
+    /**
+     * Successful Response
+     */
+    201: WorldMapOut;
+};
+
+export type CreateWorldMapResponse = CreateWorldMapResponses[keyof CreateWorldMapResponses];
+
+export type DeleteWorldMapData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}';
+};
+
+export type DeleteWorldMapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteWorldMapError = DeleteWorldMapErrors[keyof DeleteWorldMapErrors];
+
+export type DeleteWorldMapResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWorldMapResponse = DeleteWorldMapResponses[keyof DeleteWorldMapResponses];
+
+export type GetWorldMapData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}';
+};
+
+export type GetWorldMapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetWorldMapError = GetWorldMapErrors[keyof GetWorldMapErrors];
+
+export type GetWorldMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldMapOut;
+};
+
+export type GetWorldMapResponse = GetWorldMapResponses[keyof GetWorldMapResponses];
+
+export type UpdateWorldMapData = {
+    body: WorldMapUpdate;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}';
+};
+
+export type UpdateWorldMapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateWorldMapError = UpdateWorldMapErrors[keyof UpdateWorldMapErrors];
+
+export type UpdateWorldMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldMapOut;
+};
+
+export type UpdateWorldMapResponse = UpdateWorldMapResponses[keyof UpdateWorldMapResponses];
+
+export type ReplaceWorldMapImageData = {
+    body: BodyReplaceWorldMapImage;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/image';
+};
+
+export type ReplaceWorldMapImageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReplaceWorldMapImageError = ReplaceWorldMapImageErrors[keyof ReplaceWorldMapImageErrors];
+
+export type ReplaceWorldMapImageResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldMapOut;
+};
+
+export type ReplaceWorldMapImageResponse = ReplaceWorldMapImageResponses[keyof ReplaceWorldMapImageResponses];
+
+export type GetMapRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/render';
+};
+
+export type GetMapRenderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMapRenderError = GetMapRenderErrors[keyof GetMapRenderErrors];
+
+export type GetMapRenderResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetMapThumbData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/thumb';
+};
+
+export type GetMapThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMapThumbError = GetMapThumbErrors[keyof GetMapThumbErrors];
+
+export type GetMapThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetMapFileData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/file';
+};
+
+export type GetMapFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMapFileError = GetMapFileErrors[keyof GetMapFileErrors];
+
+export type GetMapFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListMapPinsData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/pins';
+};
+
+export type ListMapPinsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListMapPinsError = ListMapPinsErrors[keyof ListMapPinsErrors];
+
+export type ListMapPinsResponses = {
+    /**
+     * Response List Map Pins
+     *
+     * Successful Response
+     */
+    200: Array<MapPinOut>;
+};
+
+export type ListMapPinsResponse = ListMapPinsResponses[keyof ListMapPinsResponses];
+
+export type CreateMapPinData = {
+    body: MapPinCreate;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/pins';
+};
+
+export type CreateMapPinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateMapPinError = CreateMapPinErrors[keyof CreateMapPinErrors];
+
+export type CreateMapPinResponses = {
+    /**
+     * Successful Response
+     */
+    201: MapPinOut;
+};
+
+export type CreateMapPinResponse = CreateMapPinResponses[keyof CreateMapPinResponses];
+
+export type DeleteMapPinData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * Pin Id
+         */
+        pin_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}';
+};
+
+export type DeleteMapPinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteMapPinError = DeleteMapPinErrors[keyof DeleteMapPinErrors];
+
+export type DeleteMapPinResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteMapPinResponse = DeleteMapPinResponses[keyof DeleteMapPinResponses];
+
+export type UpdateMapPinData = {
+    body: MapPinUpdate;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * Pin Id
+         */
+        pin_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}';
+};
+
+export type UpdateMapPinErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMapPinError = UpdateMapPinErrors[keyof UpdateMapPinErrors];
+
+export type UpdateMapPinResponses = {
+    /**
+     * Successful Response
+     */
+    200: MapPinOut;
+};
+
+export type UpdateMapPinResponse = UpdateMapPinResponses[keyof UpdateMapPinResponses];
+
+export type ListEntityMapPinsData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/map-pins';
+};
+
+export type ListEntityMapPinsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEntityMapPinsError = ListEntityMapPinsErrors[keyof ListEntityMapPinsErrors];
+
+export type ListEntityMapPinsResponses = {
+    /**
+     * Response List Entity Map Pins
+     *
+     * Successful Response
+     */
+    200: Array<EntityMapPinOut>;
+};
+
+export type ListEntityMapPinsResponse = ListEntityMapPinsResponses[keyof ListEntityMapPinsResponses];
+
 export type ListEntityMediaData = {
     body?: never;
     path: {
@@ -5024,6 +5879,172 @@ export type PublicMediaThumbErrors = {
 export type PublicMediaThumbError = PublicMediaThumbErrors[keyof PublicMediaThumbErrors];
 
 export type PublicMediaThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListPublicMapsData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/maps';
+};
+
+export type ListPublicMapsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPublicMapsError = ListPublicMapsErrors[keyof ListPublicMapsErrors];
+
+export type ListPublicMapsResponses = {
+    /**
+     * Response List Public Maps
+     *
+     * Successful Response
+     */
+    200: Array<PublicMapOut>;
+};
+
+export type ListPublicMapsResponse = ListPublicMapsResponses[keyof ListPublicMapsResponses];
+
+export type GetPublicMapData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/maps/{map_id}';
+};
+
+export type GetPublicMapErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPublicMapError = GetPublicMapErrors[keyof GetPublicMapErrors];
+
+export type GetPublicMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicMapOut;
+};
+
+export type GetPublicMapResponse = GetPublicMapResponses[keyof GetPublicMapResponses];
+
+export type ListPublicMapPinsData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/maps/{map_id}/pins';
+};
+
+export type ListPublicMapPinsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPublicMapPinsError = ListPublicMapPinsErrors[keyof ListPublicMapPinsErrors];
+
+export type ListPublicMapPinsResponses = {
+    /**
+     * Response List Public Map Pins
+     *
+     * Successful Response
+     */
+    200: Array<PublicMapPinOut>;
+};
+
+export type ListPublicMapPinsResponse = ListPublicMapPinsResponses[keyof ListPublicMapPinsResponses];
+
+export type GetPublicMapRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/maps/{map_id}/render';
+};
+
+export type GetPublicMapRenderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPublicMapRenderError = GetPublicMapRenderErrors[keyof GetPublicMapRenderErrors];
+
+export type GetPublicMapRenderResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetPublicMapThumbData = {
+    body?: never;
+    path: {
+        /**
+         * Map Id
+         */
+        map_id: string;
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/maps/{map_id}/thumb';
+};
+
+export type GetPublicMapThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPublicMapThumbError = GetPublicMapThumbErrors[keyof GetPublicMapThumbErrors];
+
+export type GetPublicMapThumbResponses = {
     /**
      * Successful Response
      */

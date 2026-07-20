@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createRelationship, createRelationshipType, createTag, createWorld, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMediaFile, getMediaThumb, getRelationship, getTimeline, getWorld, healthz, listCalendars, listEntities, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMembers, listRelationships, listRelationshipTypes, listTags, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, publicGetEntity, publicGetWorld, publicGraph, publicGraphOverview, publicListEntities, publicMediaFile, publicMediaThumb, publicSearch, publicTimeline, readyz, register, removeMember, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, updateWorld, uploadEntityMedia } from '../sdk.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, PublicGetEntityData, PublicGetEntityError, PublicGetEntityResponse, PublicGetWorldData, PublicGetWorldError, PublicGetWorldResponse, PublicGraphData, PublicGraphError, PublicGraphOverviewData, PublicGraphOverviewError, PublicGraphOverviewResponse, PublicGraphResponse, PublicListEntitiesData, PublicListEntitiesError, PublicListEntitiesResponse, PublicMediaFileData, PublicMediaFileError, PublicMediaThumbData, PublicMediaThumbError, PublicSearchData, PublicSearchError, PublicSearchResponse, PublicTimelineData, PublicTimelineError, PublicTimelineResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UpdateWorldData, UpdateWorldError, UpdateWorldResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
+import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createMapPin, createRelationship, createRelationshipType, createTag, createWorld, createWorldMap, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMapPin, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, deleteWorldMap, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMapFile, getMapRender, getMapThumb, getMediaFile, getMediaThumb, getPublicMap, getPublicMapRender, getPublicMapThumb, getRelationship, getTimeline, getWorld, getWorldMap, healthz, listCalendars, listEntities, listEntityMapPins, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMapPins, listMembers, listPublicMapPins, listPublicMaps, listRelationships, listRelationshipTypes, listTags, listWorldMaps, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, publicGetEntity, publicGetWorld, publicGraph, publicGraphOverview, publicListEntities, publicMediaFile, publicMediaThumb, publicSearch, publicTimeline, readyz, register, removeMember, replaceWorldMapImage, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMapPin, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, updateWorld, updateWorldMap, uploadEntityMedia } from '../sdk.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateMapPinData, CreateMapPinError, CreateMapPinResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldMapData, CreateWorldMapError, CreateWorldMapResponse, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMapPinData, DeleteMapPinError, DeleteMapPinResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DeleteWorldMapData, DeleteWorldMapError, DeleteWorldMapResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMapFileData, GetMapFileError, GetMapRenderData, GetMapRenderError, GetMapThumbData, GetMapThumbError, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetPublicMapData, GetPublicMapError, GetPublicMapRenderData, GetPublicMapRenderError, GetPublicMapResponse, GetPublicMapThumbData, GetPublicMapThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldData, GetWorldError, GetWorldMapData, GetWorldMapError, GetWorldMapResponse, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMapPinsData, ListEntityMapPinsError, ListEntityMapPinsResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMapPinsData, ListMapPinsError, ListMapPinsResponse, ListMembersData, ListMembersError, ListMembersResponse, ListPublicMapPinsData, ListPublicMapPinsError, ListPublicMapPinsResponse, ListPublicMapsData, ListPublicMapsError, ListPublicMapsResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldMapsData, ListWorldMapsError, ListWorldMapsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, PublicGetEntityData, PublicGetEntityError, PublicGetEntityResponse, PublicGetWorldData, PublicGetWorldError, PublicGetWorldResponse, PublicGraphData, PublicGraphError, PublicGraphOverviewData, PublicGraphOverviewError, PublicGraphOverviewResponse, PublicGraphResponse, PublicListEntitiesData, PublicListEntitiesError, PublicListEntitiesResponse, PublicMediaFileData, PublicMediaFileError, PublicMediaThumbData, PublicMediaThumbError, PublicSearchData, PublicSearchError, PublicSearchResponse, PublicTimelineData, PublicTimelineError, PublicTimelineResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, ReplaceWorldMapImageData, ReplaceWorldMapImageError, ReplaceWorldMapImageResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMapPinData, UpdateMapPinError, UpdateMapPinResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UpdateWorldData, UpdateWorldError, UpdateWorldMapData, UpdateWorldMapError, UpdateWorldMapResponse, UpdateWorldResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -1219,6 +1219,251 @@ export const acceptInvitationRouteMutation = (options?: Partial<Options<AcceptIn
     return mutationOptions;
 };
 
+export const listWorldMapsQueryKey = (options: Options<ListWorldMapsData>) => createQueryKey('listWorldMaps', options);
+
+/**
+ * List World Maps
+ */
+export const listWorldMapsOptions = (options: Options<ListWorldMapsData>) => queryOptions<ListWorldMapsResponse, ListWorldMapsError, ListWorldMapsResponse, ReturnType<typeof listWorldMapsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listWorldMaps({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listWorldMapsQueryKey(options)
+});
+
+/**
+ * Create World Map
+ */
+export const createWorldMapMutation = (options?: Partial<Options<CreateWorldMapData>>): UseMutationOptions<CreateWorldMapResponse, CreateWorldMapError, Options<CreateWorldMapData>> => {
+    const mutationOptions: UseMutationOptions<CreateWorldMapResponse, CreateWorldMapError, Options<CreateWorldMapData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createWorldMap({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete World Map
+ */
+export const deleteWorldMapMutation = (options?: Partial<Options<DeleteWorldMapData>>): UseMutationOptions<DeleteWorldMapResponse, DeleteWorldMapError, Options<DeleteWorldMapData>> => {
+    const mutationOptions: UseMutationOptions<DeleteWorldMapResponse, DeleteWorldMapError, Options<DeleteWorldMapData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteWorldMap({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getWorldMapQueryKey = (options: Options<GetWorldMapData>) => createQueryKey('getWorldMap', options);
+
+/**
+ * Get World Map
+ */
+export const getWorldMapOptions = (options: Options<GetWorldMapData>) => queryOptions<GetWorldMapResponse, GetWorldMapError, GetWorldMapResponse, ReturnType<typeof getWorldMapQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getWorldMap({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getWorldMapQueryKey(options)
+});
+
+/**
+ * Update World Map
+ */
+export const updateWorldMapMutation = (options?: Partial<Options<UpdateWorldMapData>>): UseMutationOptions<UpdateWorldMapResponse, UpdateWorldMapError, Options<UpdateWorldMapData>> => {
+    const mutationOptions: UseMutationOptions<UpdateWorldMapResponse, UpdateWorldMapError, Options<UpdateWorldMapData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateWorldMap({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Replace World Map Image
+ */
+export const replaceWorldMapImageMutation = (options?: Partial<Options<ReplaceWorldMapImageData>>): UseMutationOptions<ReplaceWorldMapImageResponse, ReplaceWorldMapImageError, Options<ReplaceWorldMapImageData>> => {
+    const mutationOptions: UseMutationOptions<ReplaceWorldMapImageResponse, ReplaceWorldMapImageError, Options<ReplaceWorldMapImageData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await replaceWorldMapImage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getMapRenderQueryKey = (options: Options<GetMapRenderData>) => createQueryKey('getMapRender', options);
+
+/**
+ * Get Map Render
+ */
+export const getMapRenderOptions = (options: Options<GetMapRenderData>) => queryOptions<unknown, GetMapRenderError, unknown, ReturnType<typeof getMapRenderQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMapRender({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMapRenderQueryKey(options)
+});
+
+export const getMapThumbQueryKey = (options: Options<GetMapThumbData>) => createQueryKey('getMapThumb', options);
+
+/**
+ * Get Map Thumb
+ */
+export const getMapThumbOptions = (options: Options<GetMapThumbData>) => queryOptions<unknown, GetMapThumbError, unknown, ReturnType<typeof getMapThumbQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMapThumb({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMapThumbQueryKey(options)
+});
+
+export const getMapFileQueryKey = (options: Options<GetMapFileData>) => createQueryKey('getMapFile', options);
+
+/**
+ * Get Map File
+ */
+export const getMapFileOptions = (options: Options<GetMapFileData>) => queryOptions<unknown, GetMapFileError, unknown, ReturnType<typeof getMapFileQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMapFile({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMapFileQueryKey(options)
+});
+
+export const listMapPinsQueryKey = (options: Options<ListMapPinsData>) => createQueryKey('listMapPins', options);
+
+/**
+ * List Map Pins
+ */
+export const listMapPinsOptions = (options: Options<ListMapPinsData>) => queryOptions<ListMapPinsResponse, ListMapPinsError, ListMapPinsResponse, ReturnType<typeof listMapPinsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listMapPins({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listMapPinsQueryKey(options)
+});
+
+/**
+ * Create Map Pin
+ */
+export const createMapPinMutation = (options?: Partial<Options<CreateMapPinData>>): UseMutationOptions<CreateMapPinResponse, CreateMapPinError, Options<CreateMapPinData>> => {
+    const mutationOptions: UseMutationOptions<CreateMapPinResponse, CreateMapPinError, Options<CreateMapPinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createMapPin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Map Pin
+ */
+export const deleteMapPinMutation = (options?: Partial<Options<DeleteMapPinData>>): UseMutationOptions<DeleteMapPinResponse, DeleteMapPinError, Options<DeleteMapPinData>> => {
+    const mutationOptions: UseMutationOptions<DeleteMapPinResponse, DeleteMapPinError, Options<DeleteMapPinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteMapPin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Update Map Pin
+ */
+export const updateMapPinMutation = (options?: Partial<Options<UpdateMapPinData>>): UseMutationOptions<UpdateMapPinResponse, UpdateMapPinError, Options<UpdateMapPinData>> => {
+    const mutationOptions: UseMutationOptions<UpdateMapPinResponse, UpdateMapPinError, Options<UpdateMapPinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateMapPin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listEntityMapPinsQueryKey = (options: Options<ListEntityMapPinsData>) => createQueryKey('listEntityMapPins', options);
+
+/**
+ * List Entity Map Pins
+ */
+export const listEntityMapPinsOptions = (options: Options<ListEntityMapPinsData>) => queryOptions<ListEntityMapPinsResponse, ListEntityMapPinsError, ListEntityMapPinsResponse, ReturnType<typeof listEntityMapPinsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listEntityMapPins({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listEntityMapPinsQueryKey(options)
+});
+
 export const listEntityMediaQueryKey = (options: Options<ListEntityMediaData>) => createQueryKey('listEntityMedia', options);
 
 /**
@@ -1514,4 +1759,94 @@ export const publicMediaThumbOptions = (options: Options<PublicMediaThumbData>) 
         return data;
     },
     queryKey: publicMediaThumbQueryKey(options)
+});
+
+export const listPublicMapsQueryKey = (options: Options<ListPublicMapsData>) => createQueryKey('listPublicMaps', options);
+
+/**
+ * List Public Maps
+ */
+export const listPublicMapsOptions = (options: Options<ListPublicMapsData>) => queryOptions<ListPublicMapsResponse, ListPublicMapsError, ListPublicMapsResponse, ReturnType<typeof listPublicMapsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listPublicMaps({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listPublicMapsQueryKey(options)
+});
+
+export const getPublicMapQueryKey = (options: Options<GetPublicMapData>) => createQueryKey('getPublicMap', options);
+
+/**
+ * Get Public Map
+ */
+export const getPublicMapOptions = (options: Options<GetPublicMapData>) => queryOptions<GetPublicMapResponse, GetPublicMapError, GetPublicMapResponse, ReturnType<typeof getPublicMapQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPublicMap({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPublicMapQueryKey(options)
+});
+
+export const listPublicMapPinsQueryKey = (options: Options<ListPublicMapPinsData>) => createQueryKey('listPublicMapPins', options);
+
+/**
+ * List Public Map Pins
+ */
+export const listPublicMapPinsOptions = (options: Options<ListPublicMapPinsData>) => queryOptions<ListPublicMapPinsResponse, ListPublicMapPinsError, ListPublicMapPinsResponse, ReturnType<typeof listPublicMapPinsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listPublicMapPins({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listPublicMapPinsQueryKey(options)
+});
+
+export const getPublicMapRenderQueryKey = (options: Options<GetPublicMapRenderData>) => createQueryKey('getPublicMapRender', options);
+
+/**
+ * Get Public Map Render
+ */
+export const getPublicMapRenderOptions = (options: Options<GetPublicMapRenderData>) => queryOptions<unknown, GetPublicMapRenderError, unknown, ReturnType<typeof getPublicMapRenderQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPublicMapRender({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPublicMapRenderQueryKey(options)
+});
+
+export const getPublicMapThumbQueryKey = (options: Options<GetPublicMapThumbData>) => createQueryKey('getPublicMapThumb', options);
+
+/**
+ * Get Public Map Thumb
+ */
+export const getPublicMapThumbOptions = (options: Options<GetPublicMapThumbData>) => queryOptions<unknown, GetPublicMapThumbError, unknown, ReturnType<typeof getPublicMapThumbQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPublicMapThumb({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPublicMapThumbQueryKey(options)
 });
