@@ -1,3 +1,4 @@
+import math
 import re
 import uuid
 from datetime import date
@@ -61,6 +62,11 @@ async def check_field_value(
     elif field_type == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"'{label}' must be a number")
+        # JSON's `1e400` / `NaN` parse to float inf/nan, which asyncpg writes
+        # into JSONB as the tokens `Infinity`/`NaN` — Postgres rejects both,
+        # and an uncaught DataError is a 500 on user input.
+        if not math.isfinite(value):
+            raise ValueError(f"'{label}' must be a finite number")
     elif field_type == "boolean":
         if not isinstance(value, bool):
             raise ValueError(f"'{label}' must be a boolean")

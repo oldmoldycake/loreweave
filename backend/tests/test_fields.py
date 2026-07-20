@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 MISSING = "00000000-0000-0000-0000-000000000000"
 
@@ -301,3 +302,27 @@ async def test_non_member_gets_404(client, world) -> None:
     )
     resp = await client.get(f"/api/worlds/{world['id']}/entities/types/{person}/fields")
     assert resp.status_code == 404
+
+
+@pytest.mark.parametrize("literal", ["1e400", "-1e400", "NaN"])
+async def test_non_finite_number_field_is_rejected(client, world, literal) -> None:
+    """A number field must reject inf/nan. They reach Postgres as the JSONB
+    token `Infinity`/`NaN`, which it refuses — previously an unhandled 500."""
+    person = await _type_id(client, world)
+    field_id = (
+        await _create_field(client, world, person, label="Age", field_type="number")
+    ).json()["id"]
+
+    # Raw content, not json=, so the literal survives as a float rather than
+    # being normalized by the client's JSON encoder.
+    response = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        content=(
+            f'{{"entity_type_id": "{person}", "name": "Ys", '
+            f'"custom_fields": {{"{field_id}": {literal}}}}}'
+        ),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert "finite" in response.json()["detail"].lower()
