@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router'
 import { IconMap } from '@tabler/icons-react'
@@ -14,15 +15,17 @@ import { usePublicWorld } from './publicWorld'
 export default function PublicMapsPage() {
   const world = usePublicWorld()
 
+  const attemptsRef = useRef(0)
   const maps = useQuery({
     ...listPublicMapsOptions({ path: { world_slug: world.slug } }),
     refetchInterval: (query) =>
       mapPollInterval(
         query.state.data?.some((m) => m.image_status === 'pending') ?? false,
-        query.state.dataUpdateCount,
+        attemptsRef.current,
       ),
   })
   const pollGaveUp = useMapPollGaveUp(
+    attemptsRef,
     maps.dataUpdatedAt,
     maps.data?.some((m) => m.image_status === 'pending') ?? false,
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { IconMap, IconPlus } from '@tabler/icons-react'
@@ -34,15 +34,17 @@ export default function MapsPage() {
   const { canEdit } = useWorldRole(worldId)
   const [addOpen, setAddOpen] = useState(false)
 
+  const attemptsRef = useRef(0)
   const maps = useQuery({
     ...listWorldMapsOptions({ path: { world_id: worldId! } }),
     refetchInterval: (query) =>
       mapPollInterval(
         query.state.data?.some((m) => m.image_status === 'pending') ?? false,
-        query.state.dataUpdateCount,
+        attemptsRef.current,
       ),
   })
   const pollGaveUp = useMapPollGaveUp(
+    attemptsRef,
     maps.dataUpdatedAt,
     maps.data?.some((m) => m.image_status === 'pending') ?? false,
   )

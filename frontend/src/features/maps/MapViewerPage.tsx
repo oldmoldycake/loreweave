@@ -48,12 +48,17 @@ export default function MapViewerPage() {
 
   const path = { world_id: worldId!, map_id: mapId! }
 
+  const attemptsRef = useRef(0)
   const map = useQuery({
     ...getWorldMapOptions({ path }),
     refetchInterval: (query) =>
-      mapPollInterval(query.state.data?.image_status === 'pending', query.state.dataUpdateCount),
+      mapPollInterval(query.state.data?.image_status === 'pending', attemptsRef.current),
   })
-  const pollGaveUp = useMapPollGaveUp(map.dataUpdatedAt, map.data?.image_status === 'pending')
+  const pollGaveUp = useMapPollGaveUp(
+    attemptsRef,
+    map.dataUpdatedAt,
+    map.data?.image_status === 'pending',
+  )
   const pins = useQuery(listMapPinsOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const maps = useQuery(listWorldMapsOptions({ path: { world_id: worldId! } }))
