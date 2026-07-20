@@ -54,6 +54,7 @@ export function FindInMap({
                 onClick={() => {
                   onJump(m.id)
                   setQuery('')
+                  inputRef.current?.focus()
                 }}
               >
                 {m.name}

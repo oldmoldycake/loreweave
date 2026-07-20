@@ -27,7 +27,7 @@ export function PinPopover({
             {pin.entity.portraitMediaId && pin.entity.portraitThumbReady && buildPortraitUrl ? (
               <img
                 src={buildPortraitUrl(pin.entity.portraitMediaId)}
-                alt=""
+                alt={pin.entity.name}
                 className="h-10 w-10 rounded-full object-cover"
               />
             ) : null}

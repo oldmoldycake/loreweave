@@ -39,7 +39,7 @@ describe('FindInMap', () => {
     expect(input).toHaveValue('')
   })
 
-  it('clicking a match jumps and clears the query', async () => {
+  it('clicking a match jumps, clears the query, and keeps the search focused', async () => {
     const onJump = vi.fn()
     render(<FindInMap pins={[pin('a', 'Mira')]} onJump={onJump} />)
     const input = screen.getByRole('textbox', { name: 'Find a pin' })
@@ -47,6 +47,14 @@ describe('FindInMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mira' }))
     expect(onJump).toHaveBeenCalledWith('a')
     expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
+  })
+
+  it('caps matches at 8', async () => {
+    const pins = Array.from({ length: 10 }, (_, i) => pin(`p${i}`, `Mira ${i}`))
+    render(<FindInMap pins={pins} onJump={vi.fn()} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find a pin' }), 'mira')
+    expect(screen.getAllByRole('button')).toHaveLength(8)
   })
 
   it('Escape clears the query', async () => {
@@ -62,5 +70,20 @@ describe('FindInMap', () => {
     render(<FindInMap pins={[]} onJump={vi.fn()} />)
     await userEvent.keyboard('/')
     expect(screen.getByRole('textbox', { name: 'Find a pin' })).toHaveFocus()
+  })
+
+  it("'/' typed into another input does not steal focus", async () => {
+    render(
+      <>
+        <input aria-label="decoy" />
+        <FindInMap pins={[]} onJump={vi.fn()} />
+      </>,
+    )
+    const decoy = screen.getByRole('textbox', { name: 'decoy' })
+    decoy.focus()
+    await userEvent.type(decoy, '/')
+    expect(screen.getByRole('textbox', { name: 'Find a pin' })).not.toHaveFocus()
+    expect(decoy).toHaveFocus()
+    expect(decoy).toHaveValue('/')
   })
 })

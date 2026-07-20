@@ -76,6 +76,24 @@ describe('PinPopover', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('entity pin with a ready thumbnail: renders the portrait via buildPortraitUrl', () => {
+    render(
+      <MemoryRouter>
+        <PinPopover
+          pin={{
+            ...entityPin,
+            entity: { ...entityPin.entity!, portraitMediaId: 'm7', portraitThumbReady: true },
+          }}
+          typeName="Person"
+          buildEntityHref={() => '/x'}
+          buildPortraitUrl={(id) => `/thumb/${id}`}
+          onOpenMap={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByAltText('Frodo')).toHaveAttribute('src', '/thumb/m7')
+  })
+
   it('renders editorSlot under the body when supplied', () => {
     render(
       <MemoryRouter>
