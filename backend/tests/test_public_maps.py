@@ -60,6 +60,20 @@ async def test_public_pins_filter_hidden(maps_env, anon):  # noqa: F811
         assert set(pin) == {"id", "x", "y", "label", "entity", "target_map_id"}
 
 
+async def test_get_public_map_counts_visible_pins(maps_env, anon):  # noqa: F811
+    client, _, world = maps_env
+    map_ = await _setup(client, world)  # 2 visible pins (Frodo, Old mill), 2 dropped
+    slug = await _published(client, world)
+    resp = await anon.get(f"/api/public/{slug}/maps/{map_['id']}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["pin_count"] == 2
+    assert set(body) == {"id", "name", "sort_order", "image_status", "width", "height", "pin_count"}
+    # And the list route agrees numerically:
+    maps = (await anon.get(f"/api/public/{slug}/maps")).json()
+    assert maps[0]["pin_count"] == 2
+
+
 async def test_public_media_path_classifier():
     from app.main import _is_public_media_path
 

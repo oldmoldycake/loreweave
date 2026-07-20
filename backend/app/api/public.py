@@ -502,6 +502,17 @@ async def _visible_map(db: DbSession, world: World, map_id: uuid.UUID) -> WorldM
     return world_map
 
 
+def _visible_pin_conditions():
+    """Shared visibility filter for ALL public pin queries — a pin ships only
+    when neither it nor its linked entity is hidden. One source of truth so a
+    future rule change can't be applied to two queries and missed in a third.
+    Callers must already outerjoin Entity on MapPin.entity_id."""
+    return (
+        MapPin.hidden_from_public.is_(False),
+        (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+    )
+
+
 def _public_map_out(world_map: WorldMap, pin_count: int) -> PublicMapOut:
     return PublicMapOut(
         id=world_map.id,
@@ -529,11 +540,7 @@ async def list_public_maps(world: PublishedWorld, db: DbSession) -> list[PublicM
         select(MapPin.map_id, func.count())
         .join(WorldMap, WorldMap.id == MapPin.map_id)
         .outerjoin(Entity, Entity.id == MapPin.entity_id)
-        .where(
-            WorldMap.world_id == world.id,
-            MapPin.hidden_from_public.is_(False),
-            (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
-        )
+        .where(WorldMap.world_id == world.id, *_visible_pin_conditions())
         .group_by(MapPin.map_id)
     )
     counts = dict(counts_rows.all())
@@ -547,11 +554,7 @@ async def get_public_map(world: PublishedWorld, map_id: uuid.UUID, db: DbSession
         select(func.count())
         .select_from(MapPin)
         .outerjoin(Entity, Entity.id == MapPin.entity_id)
-        .where(
-            MapPin.map_id == map_id,
-            MapPin.hidden_from_public.is_(False),
-            (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
-        )
+        .where(MapPin.map_id == map_id, *_visible_pin_conditions())
     )
     return _public_map_out(world_map, rows.scalar_one())
 
@@ -565,11 +568,7 @@ async def list_public_map_pins(
         await db.execute(
             select(MapPin, Entity)
             .outerjoin(Entity, Entity.id == MapPin.entity_id)
-            .where(
-                MapPin.map_id == map_id,
-                MapPin.hidden_from_public.is_(False),
-                (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
-            )
+            .where(MapPin.map_id == map_id, *_visible_pin_conditions())
             .order_by(MapPin.created_at)
         )
     ).all()
