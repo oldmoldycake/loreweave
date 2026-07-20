@@ -62,15 +62,18 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         world_id=ctx.world.id,
         entity_type_id=payload.entity_type_id,
         name=payload.name,
-        slug=await svc.unique_entity_slug(db, ctx.world.id, payload.name),
         summary=payload.summary,
         body=payload.body,
         dev_notes=payload.dev_notes,
         custom_fields={k: v for k, v in values.items() if v is not None},
         **date_values,
     )
-    db.add(entity)
-    await db.flush()
+    try:
+        await svc.insert_with_unique_slug(db, entity, world_id=ctx.world.id, name=payload.name)
+    except svc.SlugAllocationError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Could not allocate a unique slug — try again"
+        ) from None
     await wikilinks.rebuild_mentions(db, entity)
     await wikilinks.adopt_unresolved_mentions(db, entity)
     await db.commit()

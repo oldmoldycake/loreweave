@@ -2,6 +2,7 @@ import uuid
 from typing import Literal
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityTag, EntityType, Media, Tag
@@ -28,6 +29,49 @@ async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -
     while f"{base}-{n}" in taken:
         n += 1
     return f"{base}-{n}"
+
+
+# Postgres blocks a concurrent INSERT that targets an uncommitted (world_id,
+# slug) key rather than failing it immediately, so N racers on one name
+# resolve in lockstep: the loser cohort wakes together on the winner's
+# commit, re-reads the identical "taken" set, and collides on the identical
+# next suffix again — one winner is eliminated per round. Worst case, N
+# concurrent creates of one name need N attempts to all succeed. 10 covers
+# the double-click case with margin above the 8-way concurrency this was
+# verified against.
+_SLUG_ATTEMPTS = 10
+
+
+class SlugAllocationError(Exception):
+    """Could not find a free slug within _SLUG_ATTEMPTS. Routers map this to
+    409 — reaching it means sustained contention on one name, not a bug."""
+
+
+async def insert_with_unique_slug(
+    db: AsyncSession, entity: Entity, *, world_id: uuid.UUID, name: str
+) -> None:
+    """Assign a free slug and INSERT `entity`, retrying on the (world_id, slug)
+    unique violation.
+
+    `unique_entity_slug` reads the taken set and picks the next free suffix,
+    so two concurrent creates of one name both see it free and race to the
+    same slug. The constraint catches the loser; previously nothing caught the
+    IntegrityError and it surfaced as a 500 on a double-clicked Create button.
+
+    Each attempt runs in a SAVEPOINT so a violation rolls back just the failed
+    INSERT, leaving the caller's transaction (and its earlier work) intact.
+    Does not commit — the caller owns that.
+    """
+    for _ in range(_SLUG_ATTEMPTS):
+        entity.slug = await unique_entity_slug(db, world_id, name)
+        try:
+            async with db.begin_nested():
+                db.add(entity)
+                await db.flush()
+        except IntegrityError:
+            continue  # savepoint rolled back; recompute the suffix and retry
+        return
+    raise SlugAllocationError(name)
 
 
 async def get_type_in_world(

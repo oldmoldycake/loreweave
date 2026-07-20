@@ -9,12 +9,9 @@ from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType, FieldDefinition
 from app.schemas.entity import EntityOut, EntityTypeOut
 from app.services import dates, wikilinks
+from app.services import entities as entities_svc
 from app.services import fields as fields_svc
-from app.services.entities import (
-    get_entity_in_world,
-    get_type_in_world,
-    unique_entity_slug,
-)
+from app.services.entities import get_entity_in_world, get_type_in_world
 from app.services.entity_types import next_type_sort_order, unique_entity_type_key
 
 router = APIRouter(prefix="/worlds/{world_id}", tags=["templates"])
@@ -39,7 +36,6 @@ async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
         world_id=ctx.world.id,
         entity_type_id=original.entity_type_id,
         name=name,
-        slug=await unique_entity_slug(db, ctx.world.id, name),
         summary=original.summary,
         body=original.body,
         dev_notes=original.dev_notes,
@@ -52,8 +48,12 @@ async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
         **{field: getattr(original, field) for field in dates.DATE_FIELDS},
     )
     clone.tags = list(original.tags)
-    db.add(clone)
-    await db.flush()
+    try:
+        await entities_svc.insert_with_unique_slug(db, clone, world_id=ctx.world.id, name=name)
+    except entities_svc.SlugAllocationError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Could not allocate a unique slug — try again"
+        ) from None
     # A duplicate is a create: index its prose and adopt matching unresolved.
     await wikilinks.rebuild_mentions(db, clone)
     await wikilinks.adopt_unresolved_mentions(db, clone)

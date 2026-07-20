@@ -1,3 +1,4 @@
+import asyncio
 import io
 import uuid
 
@@ -354,3 +355,19 @@ async def test_patch_entity_returns_real_portrait_media_id(jobs_recording_client
     )
     assert patched.status_code == 200, patched.text
     assert patched.json()["portrait_media_id"] == media_id
+
+
+async def test_concurrent_creates_with_one_name_all_succeed(client, world) -> None:
+    """unique_entity_slug is check-then-insert; the unique constraint is the
+    real guard. Racing creates must retry the suffix, not 500 — duplicate
+    entity NAMES are legal (the slug disambiguates)."""
+    type_id = await _type_id(client, world, "creature")
+    payload = {"entity_type_id": type_id, "name": "Dragon"}
+
+    responses = await asyncio.gather(
+        *(client.post(f"/api/worlds/{world['id']}/entities", json=payload) for _ in range(8))
+    )
+
+    assert [r.status_code for r in responses] == [201] * 8
+    slugs = [r.json()["slug"] for r in responses]
+    assert len(set(slugs)) == 8, f"slugs collided: {sorted(slugs)}"
