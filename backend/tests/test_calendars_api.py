@@ -211,6 +211,16 @@ async def test_too_many_leap_rules_is_rejected(client, world):
     assert "leap" in resp.json()["detail"].lower()
 
 
+async def test_anchor_day_offset_beyond_js_safe_integers_is_rejected(client, world):
+    """The TS engine twin consumes this as a JS number; past 2^53 JSON.parse
+    rounds it and the two engines disagree by a day."""
+    payload = _tally_payload()
+    payload["anchor_day_offset"] = 9_007_199_254_740_993
+
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
+    assert resp.status_code == 422, resp.text
+
+
 async def test_roles_and_membership(client, bob, world, grant_role):
     bob_client, bob_user = bob
     # non-member: 404 (world existence is private)

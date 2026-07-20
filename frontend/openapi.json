@@ -5433,6 +5433,8 @@
           },
           "anchor_day_offset": {
             "type": "integer",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
             "title": "Anchor Day Offset",
             "default": 0
           },

@@ -3,6 +3,11 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# The TS engine twin (frontend/src/features/calendars/engine.ts) reads this as
+# a JS number, so anything past 2^53-1 is silently rounded by JSON.parse and
+# the two engines diverge by a day. Bound it where the twin can still be exact.
+JS_MAX_SAFE_INTEGER = 9_007_199_254_740_991
+
 
 class EraIn(BaseModel):
     # id present on PATCH = keep (and update) the existing era row; absent =
@@ -32,7 +37,7 @@ class CalendarPayload(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     description: str = ""
-    anchor_day_offset: int = 0
+    anchor_day_offset: int = Field(default=0, ge=-JS_MAX_SAFE_INTEGER, le=JS_MAX_SAFE_INTEGER)
     epoch_weekday: int = Field(default=0, ge=0)
     eras: list[EraIn] = Field(min_length=1)
     months: list[MonthIn] = Field(min_length=1)
