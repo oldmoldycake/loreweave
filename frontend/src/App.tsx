@@ -50,6 +50,25 @@ function MembersRedirect() {
   return <Navigate to={`/worlds/${worldId}/settings`} replace />
 }
 
+// The map viewer holds per-map interaction state — a placed-but-unsaved draft
+// pin, the current selection, the one-shot `?pin=` deep-link latch. `maps` and
+// `maps/:mapId` are SIBLING routes, so a mapId change reuses the instance and
+// that state leaks onto the next map: a draft placed on one map would be
+// created on another, at coordinates normalized against a different aspect
+// ratio. Keying by mapId gives each map a fresh instance.
+//
+// Safe because the breadcrumb trail is not component state — useMapTrail reads
+// it from location.state, so it survives the remount.
+function KeyedMapViewerPage() {
+  const { mapId } = useParams()
+  return <MapViewerPage key={mapId} />
+}
+
+function KeyedPublicMapViewerPage() {
+  const { mapId } = useParams()
+  return <PublicMapViewerPage key={mapId} />
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -71,7 +90,7 @@ export default function App() {
             <Route path="e/:entitySlug" element={<PublicEntityPage />} />
             <Route path="graph" element={<PublicGraphPage />} />
             <Route path="maps" element={<PublicMapsPage />} />
-            <Route path="maps/:mapId" element={<PublicMapViewerPage />} />
+            <Route path="maps/:mapId" element={<KeyedPublicMapViewerPage />} />
             <Route path="timeline" element={<PublicTimelinePage />} />
             <Route path="*" element={<PublicNotFound />} />
           </Route>
@@ -108,7 +127,7 @@ export default function App() {
               <Route path="graph" element={<GraphPage />} />
               <Route path="timeline" element={<TimelinePage />} />
               <Route path="maps" element={<MapsPage />} />
-              <Route path="maps/:mapId" element={<MapViewerPage />} />
+              <Route path="maps/:mapId" element={<KeyedMapViewerPage />} />
               <Route path="types" element={<TypeManagerPage />} />
               <Route path="entities" element={<EntityBrowserPage />} />
               <Route path="entities/new" element={<EntityFormPage mode="create" />} />

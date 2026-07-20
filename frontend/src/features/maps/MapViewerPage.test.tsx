@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
 import MapViewerPage from './MapViewerPage'
+import App from '../../App'
 
 const WORLD_BASE = {
   id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
@@ -93,6 +94,32 @@ function stubApiWithLinkedMap() {
   })
 }
 
+// Superset of stubApiWithLinkedMap: also serves /api/auth/me and the
+// /api/worlds list — the endpoints RequireAuth and WorldTabBar hit when the
+// REAL App shell mounts around the viewer. Only used by the App-level
+// regression test below, which renders <App/> (not MapViewerPage directly)
+// so the test has an actual runtime dependency on App.tsx's route keying.
+function stubAppApi() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    const method = req?.method ?? 'GET'
+    if (url.endsWith('/api/auth/me'))
+      return jsonResponse({ id: 'u1', email: 'ana@example.com', display_name: 'Ana' })
+    if (url.endsWith('/api/worlds')) return jsonResponse([{ ...WORLD_BASE, role: 'owner' }])
+    if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+      return jsonResponse([...ALL_PINS, LINK_PIN])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
+    if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
+      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+    return jsonResponse([])
+  })
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -130,6 +157,20 @@ function renderPageWithLocationDebug(route = '/worlds/w1/maps/m1') {
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
+  )
+}
+
+// A router-aware control (same purpose as LocationDebug above) that lets a
+// test drive a real "browser Back" navigation. window.history is jsdom's
+// own native history — MemoryRouter never listens to it, it keeps its own
+// separate in-memory stack — so window.history.back() would be a no-op
+// here. navigate(-1) drives MemoryRouter's actual history instead.
+function GoBack() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      go back
+    </button>
   )
 }
 
@@ -264,6 +305,58 @@ describe('MapViewerPage', () => {
       '/worlds/w1/maps/m1',
     )
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
+  })
+
+  it('does not carry a draft pin across a map change', async () => {
+    // Placing a draft on m2 and navigating back to m1 must not leave the
+    // draft (or its open editor) attached to m1 — creating it there would
+    // POST m2's coordinates to m1, which normalizes them against a
+    // different aspect ratio. Reproduces the verified repro from the task
+    // brief: open a map-link pin on m1, "Open map" to m2, place a draft,
+    // then press browser Back to m1.
+    //
+    // Renders the REAL App (not MapViewerPage directly, unlike every other
+    // test in this file) so the test has an actual runtime dependency on
+    // App.tsx's key={mapId} route wrapper — the fix under test. A render
+    // that bypasses App.tsx (as a bare <MapViewerPage/> under a hand-rolled
+    // <Routes> would) can't prove App.tsx's keying is what's guarding this
+    // behavior; reverting key={mapId} in App.tsx would leave such a test
+    // green. Same pattern App.test.tsx already uses for MembersRedirect
+    // (another route-local, non-exported wrapper): render <App/> at the
+    // target route and assert on the DOM.
+    const fetchMock = stubAppApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <>
+        <GoBack />
+        <App />
+      </>,
+      { route: '/worlds/w1/maps/m1' },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
+    const linkDialog = await screen.findByRole('dialog', { name: 'Underdark' })
+    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Open map' }))
+
+    // Breadcrumb only renders once the CURRENT map's data has loaded, so its
+    // appearance is a reliable "we're on m2 now" signal.
+    await screen.findByRole('navigation', { name: 'Map breadcrumb' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
+    expect(await screen.findByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'go back' }))
+
+    // Frodo only exists on m1's pin list (m2 has none) — its reappearance
+    // confirms we're back on m1 with m1's data loaded.
+    expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'New pin' })).not.toBeInTheDocument()
+    const pinPosts = fetchMock.mock.calls.filter(
+      ([input]) =>
+        input instanceof Request && input.method === 'POST' && input.url.includes('/pins'),
+    )
+    expect(pinPosts).toHaveLength(0)
   })
 
   it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {
