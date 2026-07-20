@@ -20,20 +20,19 @@ _PUBLIC_PREFIX = "/api/public/"
 
 
 def _is_public_media_path(path: str) -> bool:
-    """True for the two media-streaming routes in app/api/public.py —
-    `/{world_slug}/media/{media_id}/file` and `/{world_slug}/media/{media_id}/thumb`
-    — given a path already known to start with `_PUBLIC_PREFIX`.
+    """True for the image-streaming routes in app/api/public.py — entity
+    media (`/{world_slug}/media/{media_id}/file|thumb`) and map images
+    (`/{world_slug}/maps/{map_id}/render|thumb`) — given a path already known
+    to start with _PUBLIC_PREFIX.
 
-    World/entity/media identifiers are all single path segments (routing
-    never lets them contain '/'), so the only place "media" can legitimately
-    appear as its own segment is the fixed literal in those two routes,
-    immediately after the world_slug segment. Checking that specific
-    position (rather than a bare "/media/" substring test) avoids a false
-    positive for a world whose slug happens to BE "media" — e.g.
-    "/api/public/media/entities" (listing that world's entities) must not
-    be misclassified as a media request."""
+    Identifiers are single path segments (routing never lets them contain
+    '/'), so checking the exact segment POSITIONS avoids misclassifying a
+    world whose slug happens to be "media" or "maps"."""
     _, _, remainder = path.removeprefix(_PUBLIC_PREFIX).partition("/")
-    return remainder.startswith("media/")
+    if remainder.startswith("media/"):
+        return True
+    parts = remainder.split("/")
+    return len(parts) == 3 and parts[0] == "maps" and parts[2] in ("render", "thumb")
 
 
 def warn_if_insecure_config(settings: Settings) -> bool:

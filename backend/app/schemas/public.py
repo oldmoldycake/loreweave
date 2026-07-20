@@ -231,6 +231,30 @@ class PublicTimelineOut(BaseModel):
     truncated: bool
 
 
+class PublicMapOut(BaseModel):
+    """Hand-written allowlist — no uploader, no storage keys, no filename."""
+
+    id: uuid.UUID
+    name: str
+    sort_order: int
+    image_status: str
+    width: int
+    height: int
+    pin_count: int
+
+
+class PublicMapPinOut(BaseModel):
+    """Pins surviving the visibility filter only. target_map_id stays an id —
+    the public viewer navigates by id and the map list already names it."""
+
+    id: uuid.UUID
+    x: float
+    y: float
+    label: str | None
+    entity: PublicEntityCard | None
+    target_map_id: uuid.UUID | None
+
+
 class PublicEntityOut(BaseModel):
     id: uuid.UUID
     slug: str

@@ -85,12 +85,8 @@ async def test_stale_rev_guard_skips_stamp(
     from app.services import storage as storage_svc
 
     client, _, world = maps_env
-    created = (
-        await _upload_map(client, world, data=_png(size=(1000, 400)))
-    ).json()
-    monkeypatch.setattr(
-        "app.worker.get_settings", lambda: Settings(map_render_max_px=256)
-    )
+    created = (await _upload_map(client, world, data=_png(size=(1000, 400)))).json()
+    monkeypatch.setattr("app.worker.get_settings", lambda: Settings(map_render_max_px=256))
     real_get = storage_svc.get_object_bytes
 
     async def swap_then_get(key):

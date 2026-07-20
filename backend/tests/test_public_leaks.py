@@ -22,6 +22,8 @@ Adapted from the task-6 brief against the real code:
 
 import pytest
 
+from tests.test_maps import _upload_map
+
 DEV_NOTE = "SECRET-DEV-NOTE-93af"
 HIDDEN_NAME = "Hidden-Widget-77b1"
 MEMBER_EMAIL = "ana@example.com"  # ANA_USER["email"] in conftest.py
@@ -218,3 +220,46 @@ async def test_hidden_only_type_absent_from_public_world(client, world, anon, ac
     names = {t["name"] for t in body["types"]}
     assert HIDDEN_TYPE_NAME not in names
     assert "Person" in names or any(t["key"] == "person" for t in body["types"])
+
+
+PIN_X = 0.417  # distinctive JSON literal; must not survive into the public payload
+
+
+async def test_hidden_entity_pin_leaks_nothing_via_maps(client, world, anon, active_eras) -> None:
+    """Same marker-leak sweep as test_no_private_markers_leak, extended to
+    the maps sub-surface Task 5 adds: a hidden entity's pin must vanish its
+    name, its slug, AND its coordinate — a bare x/y surviving with no name
+    attached would still let a scraper diff snapshots and infer where the
+    secret sits."""
+    setup = await _setup(client, world, active_eras)
+    hidden = setup["hidden"]
+    map_resp = await _upload_map(client, world)
+    assert map_resp.status_code == 201, map_resp.text
+    map_ = map_resp.json()
+    pin = await client.post(
+        f"/api/worlds/{world['id']}/maps/{map_['id']}/pins",
+        json={"x": PIN_X, "y": 0.5, "entity_id": hidden["id"]},
+    )
+    assert pin.status_code == 201, pin.text
+    resp = await anon.get(f"/api/public/{world['slug']}/maps/{map_['id']}/pins")
+    assert resp.status_code == 200
+    text = resp.text
+    assert HIDDEN_NAME not in text
+    assert hidden["slug"] not in text
+    assert str(PIN_X) not in text
+
+
+async def test_unpublishing_closes_map_routes(client, world, anon) -> None:
+    """publish -> pins reachable -> unpublish -> same URL 404s. Mirrors
+    test_everything_404s_when_unpublished for the maps sub-surface, which
+    PUBLIC_PATHS predates and doesn't cover."""
+    map_ = (await _upload_map(client, world)).json()
+    assert (
+        await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    ).status_code == 200
+    url = f"/api/public/{world['slug']}/maps/{map_['id']}/pins"
+    assert (await anon.get(url)).status_code == 200
+    assert (
+        await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
+    ).status_code == 200
+    assert (await anon.get(url)).status_code == 404

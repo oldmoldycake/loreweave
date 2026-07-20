@@ -14,10 +14,12 @@ from app.models import (
     EntityTag,
     EntityType,
     FieldDefinition,
+    MapPin,
     Media,
     RelationshipType,
     Tag,
     World,
+    WorldMap,
 )
 from app.schemas.public import (
     PublicCalendarOut,
@@ -30,6 +32,8 @@ from app.schemas.public import (
     PublicGraphOverviewOut,
     PublicLeapRuleOut,
     PublicLinkOut,
+    PublicMapOut,
+    PublicMapPinOut,
     PublicMediaOut,
     PublicMonthOut,
     PublicRelationshipOut,
@@ -486,4 +490,123 @@ async def public_media_thumb(
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
         request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+    )
+
+
+async def _visible_map(db: DbSession, world: World, map_id: uuid.UUID) -> WorldMap:
+    world_map = await db.scalar(
+        select(WorldMap).where(WorldMap.id == map_id, WorldMap.world_id == world.id)
+    )
+    if world_map is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    return world_map
+
+
+def _public_map_out(world_map: WorldMap, pin_count: int) -> PublicMapOut:
+    return PublicMapOut(
+        id=world_map.id,
+        name=world_map.name,
+        sort_order=world_map.sort_order,
+        image_status=world_map.image_status,
+        width=world_map.width,
+        height=world_map.height,
+        pin_count=pin_count,
+    )
+
+
+@router.get("/{world_slug}/maps")
+async def list_public_maps(world: PublishedWorld, db: DbSession) -> list[PublicMapOut]:
+    rows = (
+        await db.scalars(
+            select(WorldMap)
+            .where(WorldMap.world_id == world.id)
+            .order_by(WorldMap.sort_order, WorldMap.created_at)
+        )
+    ).all()
+    # Public pin_count counts VISIBLE pins only — a hidden-pin tally would
+    # leak that secrets exist.
+    counts_rows = await db.execute(
+        select(MapPin.map_id, func.count())
+        .join(WorldMap, WorldMap.id == MapPin.map_id)
+        .outerjoin(Entity, Entity.id == MapPin.entity_id)
+        .where(
+            WorldMap.world_id == world.id,
+            MapPin.hidden_from_public.is_(False),
+            (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+        )
+        .group_by(MapPin.map_id)
+    )
+    counts = dict(counts_rows.all())
+    return [_public_map_out(m, counts.get(m.id, 0)) for m in rows]
+
+
+@router.get("/{world_slug}/maps/{map_id}")
+async def get_public_map(world: PublishedWorld, map_id: uuid.UUID, db: DbSession) -> PublicMapOut:
+    world_map = await _visible_map(db, world, map_id)
+    rows = await db.execute(
+        select(func.count())
+        .select_from(MapPin)
+        .outerjoin(Entity, Entity.id == MapPin.entity_id)
+        .where(
+            MapPin.map_id == map_id,
+            MapPin.hidden_from_public.is_(False),
+            (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+        )
+    )
+    return _public_map_out(world_map, rows.scalar_one())
+
+
+@router.get("/{world_slug}/maps/{map_id}/pins")
+async def list_public_map_pins(
+    world: PublishedWorld, map_id: uuid.UUID, db: DbSession
+) -> list[PublicMapPinOut]:
+    await _visible_map(db, world, map_id)
+    rows = (
+        await db.execute(
+            select(MapPin, Entity)
+            .outerjoin(Entity, Entity.id == MapPin.entity_id)
+            .where(
+                MapPin.map_id == map_id,
+                MapPin.hidden_from_public.is_(False),
+                (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+            )
+            .order_by(MapPin.created_at)
+        )
+    ).all()
+    portraits = await _portrait_map(db, [e.id for _, e in rows if e is not None])
+    return [
+        PublicMapPinOut(
+            id=pin.id,
+            x=pin.x,
+            y=pin.y,
+            label=pin.label,
+            entity=_entity_card(entity, portraits.get(entity.id)) if entity else None,
+            target_map_id=pin.target_map_id,
+        )
+        for pin, entity in rows
+    ]
+
+
+@router.get("/{world_slug}/maps/{map_id}/render")
+async def get_public_map_render(
+    world: PublishedWorld, map_id: uuid.UUID, db: DbSession, request: Request
+) -> Response:
+    world_map = await _visible_map(db, world, map_id)
+    if world_map.image_status != "ready":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    key = world_map.render_key or world_map.object_key
+    content_type = "image/webp" if key.endswith(".webp") else world_map.content_type
+    return await stream_media_object(request, key, content_type, world_map.filename)
+
+
+@router.get("/{world_slug}/maps/{map_id}/thumb")
+async def get_public_map_thumb(
+    world: PublishedWorld, map_id: uuid.UUID, db: DbSession, request: Request
+) -> Response:
+    world_map = await _visible_map(db, world, map_id)
+    if world_map.image_status != "ready" or world_map.thumb_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    thumb_type = "image/webp" if world_map.thumb_key.endswith(".webp") else "image/jpeg"
+    return await stream_media_object(
+        request, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
     )
