@@ -8,8 +8,8 @@ from app.api.entities import entity_out
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType, FieldDefinition
 from app.schemas.entity import EntityOut, EntityTypeOut
+from app.services import dates, wikilinks
 from app.services import fields as fields_svc
-from app.services import wikilinks
 from app.services.entities import (
     get_entity_in_world,
     get_type_in_world,
@@ -43,8 +43,13 @@ async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
         summary=original.summary,
         body=original.body,
         dev_notes=original.dev_notes,
+        # A copy of a hidden entity is hidden: inheriting the default False
+        # would publish the original's prose on a published world.
+        hidden_from_public=original.hidden_from_public,
         # Copied verbatim, orphans included — reads strip them anyway.
         custom_fields=dict(original.custom_fields),
+        # Dates travel with the copy, or it vanishes from the timeline.
+        **{field: getattr(original, field) for field in dates.DATE_FIELDS},
     )
     clone.tags = list(original.tags)
     db.add(clone)

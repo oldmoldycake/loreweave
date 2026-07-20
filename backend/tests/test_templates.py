@@ -148,3 +148,40 @@ async def test_duplicate_isolated_between_worlds(client, world) -> None:
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
     resp = await client.post(f"/api/worlds/{other['id']}/entities/{frodo['id']}/duplicate")
     assert resp.status_code == 404
+
+
+async def test_duplicate_preserves_hidden_from_public(client, world) -> None:
+    """A hidden entity's copy must stay hidden — a public copy would leak the
+    original's full body to the public site, public search and public graph."""
+    entity = await _entity(client, world, "person", "Relic")
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}",
+        json={"hidden_from_public": True},
+    )
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.post(f"/api/worlds/{world['id']}/entities/{entity['id']}/duplicate")
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["hidden_from_public"] is True
+
+
+async def test_duplicate_preserves_dates(client, world, active_eras) -> None:
+    """'Use as template' must carry the in-world dates over, or the copy
+    silently disappears from the timeline."""
+    eras = await active_eras(world["id"])
+    entity = await _entity(
+        client,
+        world,
+        "event",
+        "Siege",
+        start_era_id=eras["CE"],
+        start_year=100,
+        end_era_id=eras["CE"],
+        end_year=104,
+    )
+
+    resp = await client.post(f"/api/worlds/{world['id']}/entities/{entity['id']}/duplicate")
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["start_year"] == 100
+    assert body["end_year"] == 104
