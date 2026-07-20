@@ -131,6 +131,39 @@ describe('GraphCanvas', () => {
     nowSpy.mockRestore()
   })
 
+  it('re-enters nodes that leave and come back (e.g. a filter toggled off then on), instead of replaying their stale timestamp', () => {
+    const t0 = 10_000
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(t0)
+    const nodes = [SNODE('a', { hasMore: true }), SNODE('b', { x: 50 })]
+    const edges = [SEDGE('e1', 'a', 'b')]
+    const { rerender } = render(
+      <GraphCanvas worldId="w1" nodes={nodes} edges={edges} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(true)
+
+    // Well past the enter window: 'a's animation has long finished.
+    nowSpy.mockReturnValue(t0 + ENTER_STAGGER_MAX_MS + ENTER_NODE_MS + ENTER_BUFFER_MS + 1)
+
+    // Filter toggled off: 'a' (and its edge) drop out of the model entirely.
+    rerender(
+      <GraphCanvas worldId="w1" nodes={[SNODE('b', { x: 50 })]} edges={[]} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.queryByRole('button', { name: 'n-a' })).not.toBeInTheDocument()
+
+    // Filter toggled back on later: 'a' reappears. It should be treated as a
+    // brand-new entry (fresh timestamp), not replay its stale original `at`.
+    nowSpy.mockReturnValue(t0 + ENTER_STAGGER_MAX_MS + ENTER_NODE_MS + ENTER_BUFFER_MS + 5000)
+    rerender(
+      <GraphCanvas worldId="w1" nodes={nodes} edges={edges} drag={drag} selectedId={null}
+        onSelect={vi.fn()} onExpand={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: 'n-a' }).classList.contains('graph-node-enter')).toBe(true)
+
+    nowSpy.mockRestore()
+  })
+
   it('zoom handle changes the canvas transform', () => {
     const ref = createRef<GraphCanvasHandle>()
     const { container } = draw({ ref } as never)

@@ -307,6 +307,19 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       edgeBatch++
     }
   }
+  // Evict ids that are no longer part of the model (e.g. a filter toggled an
+  // entity type off) — otherwise they keep their original `at` forever, so
+  // toggling the type back on re-enters them with a stale timestamp: they'd
+  // appear instantly while genuinely new nodes animate, AND the map would
+  // grow unboundedly across toggles for the page's whole lifetime. Pruning
+  // here, in the same pass that registers, means an id that returns later is
+  // indistinguishable from a brand-new one — it re-enters with a fresh clock.
+  const currentIds = new Set<string>()
+  for (const n of nodes) currentIds.add(n.id)
+  for (const e of edges) currentIds.add(e.id)
+  for (const id of enteredRef.current.keys()) {
+    if (!currentIds.has(id)) enteredRef.current.delete(id)
+  }
 
   function handlePointerDown(id: string, e: React.PointerEvent<SVGGElement>) {
     e.currentTarget.setPointerCapture?.(e.pointerId)
