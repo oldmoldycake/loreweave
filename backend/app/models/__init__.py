@@ -15,6 +15,7 @@ from app.models.relationship import Relationship, RelationshipTag, RelationshipT
 from app.models.tag import EntityTag, Tag
 from app.models.user import User, UserSession
 from app.models.world import World, WorldMember
+from app.models.world_map import MapPin, WorldMap
 
 __all__ = [
     "FIELD_TYPES",
@@ -30,6 +31,7 @@ __all__ = [
     "CalendarWeekday",
     "Identity",
     "Invitation",
+    "MapPin",
     "Media",
     "Relationship",
     "RelationshipTag",
@@ -38,5 +40,6 @@ __all__ = [
     "User",
     "UserSession",
     "World",
+    "WorldMap",
     "WorldMember",
 ]

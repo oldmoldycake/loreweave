@@ -44,6 +44,8 @@ APP_TABLES = [
     "invitations",
     "media",
     "identities",
+    "maps",
+    "map_pins",
 ]
 
 
