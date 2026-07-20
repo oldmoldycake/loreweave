@@ -25,6 +25,12 @@ import { SkeletonShell } from './components/ui'
 // (GraphPage-thin composition, not a fork) — lazy-loading them here too keeps
 // the d3 bundle out of the main chunk for public visitors as well, and lets
 // the private and public graph/timeline screens share the same async chunk.
+// Maps shares its chunk the same way but via sub-component composition
+// (MapCanvas/toCanvasPins/PinPopover/FindInMap) rather than page-wrapping —
+// PublicMapsPage/PublicMapViewerPage are their own components, not thin
+// wrappers around MapsPage/MapViewerPage, because the map pages have no
+// `source` prop to inject a public data mode into (unlike GraphPage/
+// TimelinePage).
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))

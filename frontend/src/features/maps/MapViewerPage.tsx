@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import {
   getWorldMapOptions,
@@ -15,6 +15,7 @@ import { Button, ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
 import { useWorldRole } from '../worlds/useWorldRole'
 import { FindInMap } from './FindInMap'
+import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from './mapTrail'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
 import { toCanvasPins, type CanvasPin } from './mapData'
 import { MapTypeFilter } from './MapTypeFilter'
@@ -22,8 +23,6 @@ import { PinEditor } from './PinEditor'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { mapRenderUrl } from './urls'
-
-type TrailEntry = { id: string; name: string }
 
 // A synthetic pin id for the in-progress "new pin" placement — never a real
 // server id, so it can never collide with one. Injected into the pins array
@@ -34,14 +33,11 @@ const DRAFT_PIN_ID = '__draft-pin__'
 
 export default function MapViewerPage() {
   const { worldId, mapId } = useParams()
-  const [searchParams] = useSearchParams()
-  const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
   const { canEdit } = useWorldRole(worldId)
   const canvasRef = useRef<MapCanvasHandle>(null)
-  const deepLinkedRef = useRef(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [placing, setPlacing] = useState(false)
@@ -102,25 +98,19 @@ export default function MapViewerPage() {
     return [...canvasPins, draftPin]
   }, [canvasPins, draft])
 
-  const trail: TrailEntry[] = (location.state as { trail?: TrailEntry[] } | null)?.trail ?? []
+  const { trail, openMap, crumbLinkFor } = useMapTrail({
+    basePath: `/worlds/${worldId}/maps`,
+    mapId: mapId!,
+    mapName: map.data?.name,
+  })
 
-  function trailUpTo(id: string): TrailEntry[] {
-    const idx = trail.findIndex((c) => c.id === id)
-    return idx === -1 ? [] : trail.slice(0, idx)
-  }
-
-  // One-shot ?pin= deep link: select + glide once the pin is actually in the
-  // loaded list, then never again — a background refetch (the pending-image
-  // poll, a pin-moved invalidate) must not keep yanking the view back.
-  useEffect(() => {
-    if (deepLinkedRef.current) return
-    const pinId = searchParams.get('pin')
-    if (!pinId) return
-    if (!pins.data?.some((p) => p.id === pinId)) return
-    deepLinkedRef.current = true
-    setSelectedId(pinId)
-    canvasRef.current?.glideToPin(pinId)
-  }, [pins.data, searchParams])
+  useDeepLinkPin({
+    pins: pins.data,
+    onArrive: (pinId) => {
+      setSelectedId(pinId)
+      canvasRef.current?.glideToPin(pinId)
+    },
+  })
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -172,22 +162,6 @@ export default function MapViewerPage() {
     updatePin.mutate({ path: { ...path, pin_id: id }, body: pos })
   }
 
-  function handleOpenMap(targetId: string) {
-    // NOTE (deviation from the task-10 contract's literal `../${targetId}`):
-    // this route tree declares `maps` and `maps/:mapId` as SIBLING <Route>
-    // elements, not nested ones. React Router's default relative="route"
-    // navigation pops one matched *Route element* per "..", not one URL
-    // segment — so `navigate('../targetId')` from here resolves against the
-    // PARENT route (`/worlds/:worldId`), landing on `/worlds/{worldId}/
-    // {targetId}` and 404ing (verified against React Router's resolveTo
-    // source via Context7). Every other page in this app navigates with a
-    // fully-qualified path for exactly this reason — matching that
-    // convention here instead of the brief's relative snippet.
-    navigate(`/worlds/${worldId}/maps/${targetId}`, {
-      state: { trail: [...trail, { id: mapId!, name: map.data?.name ?? '' }] },
-    })
-  }
-
   function toggleType(id: string) {
     setActiveTypes((prev) => {
       const next = new Set(prev)
@@ -236,7 +210,7 @@ export default function MapViewerPage() {
         typeName={typeName}
         buildEntityHref={(p) => `/worlds/${worldId}/entities/${p.entity!.id}`}
         buildPortraitUrl={(mediaId) => mediaThumbUrl(worldId!, mediaId)}
-        onOpenMap={handleOpenMap}
+        onOpenMap={openMap}
         editorSlot={
           canEdit ? (
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
@@ -302,26 +276,7 @@ export default function MapViewerPage() {
       />
 
       <div className="absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
-        {trail.length > 0 && (
-          <nav
-            aria-label="Map breadcrumb"
-            className="flex items-center gap-1 rounded-full border border-hairline bg-surface px-3 py-1 text-xs shadow-md"
-          >
-            {trail.map((crumb) => (
-              <span key={crumb.id} className="flex items-center gap-1">
-                <Link
-                  className="text-primary hover:underline"
-                  to={`/worlds/${worldId}/maps/${crumb.id}`}
-                  state={{ trail: trailUpTo(crumb.id) }}
-                >
-                  {crumb.name}
-                </Link>
-                <span aria-hidden className="text-ink-faint">/</span>
-              </span>
-            ))}
-            <span className="text-ink">{map.data.name}</span>
-          </nav>
-        )}
+        <MapBreadcrumb trail={trail} currentName={map.data.name} crumbLinkFor={crumbLinkFor} />
         {canEdit && (
           <Button
             variant={placing ? 'danger' : 'primary'}

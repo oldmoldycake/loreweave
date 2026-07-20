@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import {
   getPublicMapOptions,
   listPublicMapPinsOptions,
@@ -8,6 +8,7 @@ import {
 import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell } from '../../components/ui'
 import { FindInMap } from '../maps/FindInMap'
+import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
 import { toCanvasPins, type CanvasPin } from '../maps/mapData'
 import { PinPopover } from '../maps/PinPopover'
@@ -15,20 +16,17 @@ import { ZoomControls } from '../graph/ZoomControls'
 import { publicMapRenderUrl, publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
-type TrailEntry = { id: string; name: string }
-
 /** MapViewerPage-thin (public, read-only): no placing/dragging/PinEditor/
  * editor chrome anywhere, and no type filter (matches the public graph's
  * filter posture — see PublicGraphPage) — just the canvas, FindInMap,
- * ZoomControls, and a breadcrumb trail across nested map-link pins. */
+ * ZoomControls, and a breadcrumb trail across nested map-link pins (trail
+ * bookkeeping + absolute-path navigation shared with the private
+ * MapViewerPage via ../maps/mapTrail). */
 export default function PublicMapViewerPage() {
   const world = usePublicWorld()
   const { mapId } = useParams()
-  const [searchParams] = useSearchParams()
-  const location = useLocation()
   const navigate = useNavigate()
   const canvasRef = useRef<MapCanvasHandle>(null)
-  const deepLinkedRef = useRef(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const path = { world_slug: world.slug, map_id: mapId! }
@@ -52,25 +50,19 @@ export default function PublicMapViewerPage() {
     [pins.data, typesById],
   )
 
-  const trail: TrailEntry[] = (location.state as { trail?: TrailEntry[] } | null)?.trail ?? []
+  const { trail, openMap, crumbLinkFor } = useMapTrail({
+    basePath: `/p/${world.slug}/maps`,
+    mapId: mapId!,
+    mapName: map.data?.name,
+  })
 
-  function trailUpTo(id: string): TrailEntry[] {
-    const idx = trail.findIndex((c) => c.id === id)
-    return idx === -1 ? [] : trail.slice(0, idx)
-  }
-
-  // One-shot ?pin= deep link: select + glide once the pin is actually in the
-  // loaded list, then never again — same rationale as the private viewer
-  // (a background refetch must not keep yanking the view back).
-  useEffect(() => {
-    if (deepLinkedRef.current) return
-    const pinId = searchParams.get('pin')
-    if (!pinId) return
-    if (!pins.data?.some((p) => p.id === pinId)) return
-    deepLinkedRef.current = true
-    setSelectedId(pinId)
-    canvasRef.current?.glideToPin(pinId)
-  }, [pins.data, searchParams])
+  useDeepLinkPin({
+    pins: pins.data,
+    onArrive: (pinId) => {
+      setSelectedId(pinId)
+      canvasRef.current?.glideToPin(pinId)
+    },
+  })
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -87,18 +79,6 @@ export default function PublicMapViewerPage() {
     canvasRef.current?.glideToPin(id)
   }
 
-  function handleOpenMap(targetId: string) {
-    // Same absolute-path requirement as the private viewer's task-10
-    // deviation: `maps` and `maps/:mapId` are SIBLING routes under
-    // `/p/:worldSlug`, so a relative `../${targetId}` resolves against the
-    // parent route (`/p/:worldSlug`) and 404s — see MapViewerPage.tsx's
-    // handleOpenMap for the full rationale (verified against React Router's
-    // resolveTo source).
-    navigate(`/p/${world.slug}/maps/${targetId}`, {
-      state: { trail: [...trail, { id: mapId!, name: map.data?.name ?? '' }] },
-    })
-  }
-
   function renderPopoverContent(pin: CanvasPin) {
     const raw = rawPinsById.get(pin.id)
     const typeName = raw?.entity ? (typesById.get(raw.entity.entity_type_id)?.name ?? null) : null
@@ -108,7 +88,7 @@ export default function PublicMapViewerPage() {
         typeName={typeName}
         buildEntityHref={(p) => `/p/${world.slug}/e/${p.entity!.slug}`}
         buildPortraitUrl={(mediaId) => publicMediaThumbUrl(world.slug, mediaId)}
-        onOpenMap={handleOpenMap}
+        onOpenMap={openMap}
       />
     )
   }
@@ -149,28 +129,12 @@ export default function PublicMapViewerPage() {
 
       <FindInMap pins={canvasPins} onJump={handleJump} />
 
-      {trail.length > 0 && (
-        <nav
-          aria-label="Map breadcrumb"
-          className="absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-hairline bg-surface px-3 py-1 text-xs shadow-md"
-        >
-          {trail.map((crumb) => (
-            <span key={crumb.id} className="flex items-center gap-1">
-              <Link
-                className="text-primary hover:underline"
-                to={`/p/${world.slug}/maps/${crumb.id}`}
-                state={{ trail: trailUpTo(crumb.id) }}
-              >
-                {crumb.name}
-              </Link>
-              <span aria-hidden className="text-ink-faint">
-                /
-              </span>
-            </span>
-          ))}
-          <span className="text-ink">{map.data.name}</span>
-        </nav>
-      )}
+      <MapBreadcrumb
+        trail={trail}
+        currentName={map.data.name}
+        crumbLinkFor={crumbLinkFor}
+        className="absolute top-4 left-1/2 z-20 -translate-x-1/2"
+      />
 
       <ZoomControls
         onZoomIn={() => canvasRef.current?.zoomIn()}

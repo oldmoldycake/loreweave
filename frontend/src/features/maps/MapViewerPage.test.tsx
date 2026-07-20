@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { ToastProvider } from '../../components/ui'
 import MapViewerPage from './MapViewerPage'
 
 const WORLD_BASE = {
@@ -42,6 +44,18 @@ const LABEL_PIN = {
 }
 const ALL_PINS = [FRODO_PIN, GONDOR_PIN, LABEL_PIN]
 
+// A second map, plus a pin on m1 that links to it — for the map-link
+// "Open map" navigation test below.
+const UNDERDARK_MAP = {
+  id: 'm2', name: 'Underdark', sort_order: 1, filename: 'underdark.png', content_type: 'image/png',
+  size_bytes: 90, width: 800, height: 800, image_status: 'ready',
+  created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+}
+const LINK_PIN = {
+  id: 'p-link', map_id: 'm1', x: 0.5, y: 0.5, label: null, hidden_from_public: false,
+  entity: null, target_map: { id: 'm2', name: 'Underdark' },
+}
+
 function stubApi({ role = 'owner', pins = ALL_PINS }: { role?: string; pins?: unknown[] } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
@@ -58,6 +72,26 @@ function stubApi({ role = 'owner', pins = ALL_PINS }: { role?: string; pins?: un
   })
 }
 
+// Serves both m1 (with an extra map-link pin) and m2 — only used by the
+// "Open map" navigation test, which needs a second map to navigate into.
+function stubApiWithLinkedMap() {
+  return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const req = input instanceof Request ? input : null
+    const url = String(req ? req.url : input)
+    const method = req?.method ?? 'GET'
+    if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+      return jsonResponse([...ALL_PINS, LINK_PIN])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
+    if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
+      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+    return jsonResponse([])
+  })
+}
+
 afterEach(() => vi.unstubAllGlobals())
 
 function renderPage(route = '/worlds/w1/maps/m1') {
@@ -66,6 +100,32 @@ function renderPage(route = '/worlds/w1/maps/m1') {
       <Route path="/worlds/:worldId/maps/:mapId" element={<MapViewerPage />} />
     </Routes>,
     { route },
+  )
+}
+
+function LocationDebug() {
+  const location = useLocation()
+  return <div data-testid="location-pathname">{location.pathname}</div>
+}
+
+// Manual composition (not renderWithProviders) so LocationDebug can sit
+// alongside <Routes>, inside the same MemoryRouter — needed to assert the
+// actual navigated-to path, not just rendered content.
+function renderPageWithLocationDebug(route = '/worlds/w1/maps/m1') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <LocationDebug />
+          <Routes>
+            <Route path="/worlds/:worldId/maps/:mapId" element={<MapViewerPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -150,5 +210,32 @@ describe('MapViewerPage', () => {
     await screen.findByRole('dialog', { name: 'Frodo' })
     expect(screen.queryByRole('button', { name: 'Add pin' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /edit pin/i })).not.toBeInTheDocument()
+  })
+
+  it('"Open map" on a map-link pin navigates to the target map at an absolute path and carries the origin into the breadcrumb', async () => {
+    vi.stubGlobal('fetch', stubApiWithLinkedMap())
+    renderPageWithLocationDebug()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Underdark' })
+    // The popover renders INSIDE MapCanvas's own zoom container, which has
+    // d3-zoom's mousedown listener attached — userEvent's full pointer-event
+    // sequence bubbles a mousedown up into it and crashes in jsdom (same
+    // reason the "Add pin" test above uses fireEvent for its PinEditor
+    // interactions instead of userEvent).
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open map' }))
+
+    // Absolute path, not `../m2` — maps/:mapId is a SIBLING route, not
+    // nested (see mapTrail.tsx's useMapTrail docstring for why a relative
+    // nav would 404 here).
+    await waitFor(() =>
+      expect(screen.getByTestId('location-pathname').textContent).toBe('/worlds/w1/maps/m2'),
+    )
+    const breadcrumb = await screen.findByRole('navigation', { name: 'Map breadcrumb' })
+    expect(within(breadcrumb).getByRole('link', { name: 'Middle-earth' })).toHaveAttribute(
+      'href',
+      '/worlds/w1/maps/m1',
+    )
+    expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
   })
 })
