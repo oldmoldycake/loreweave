@@ -250,6 +250,17 @@ sub-surface — thumbnail/file streaming — so a browse page's burst of `<img>`
 requests can't 429 the rest of the public API (`PUBLIC_MEDIA_RATE_LIMIT_RPM`,
 `PUBLIC_MEDIA_RATE_LIMIT_BURST`).
 
+A third bucket throttles the two unauthenticated credential endpoints,
+`POST /api/auth/login` and `POST /api/auth/register` (`AUTH_RATE_LIMIT_RPM`,
+`AUTH_RATE_LIMIT_BURST`; not currently exposed as chart `values.yaml` keys —
+set them via `secrets.existingSecret`/extra env if you need non-default
+values). It keys off the same first-hop `X-Forwarded-For` value as the two
+buckets above, so it carries the identical trust assumption: your ingress
+controller must set or sanitize that header, or a caller can spoof it to
+evade per-IP login/register throttling. This bucket is also per-replica like
+the others — a horizontally scaled backend allows `replicas × burst`
+attempts, not the configured burst total (see `app/core/ratelimit.py`).
+
 ## Secrets management
 
 By default the chart renders its own Secret from `secrets.*` /

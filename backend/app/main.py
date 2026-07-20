@@ -18,6 +18,27 @@ _DEV_SECRET = "dev-only-change-me"
 
 _PUBLIC_PREFIX = "/api/public/"
 
+# The two unauthenticated credential endpoints (app/api/auth.py's router is
+# mounted at /api/auth). Login is a brute-force target; register is account-
+# flooding / SMTP-amplification. Neither lives under _PUBLIC_PREFIX, so they
+# need their own check in the rate-limit middleware below.
+_AUTH_LIMITED_PATHS = ("/api/auth/login", "/api/auth/register")
+
+
+def _client_key(request: Request) -> str:
+    # In compose, every request is proxied through the frontend nginx, so the
+    # first X-Forwarded-For hop is trustworthy — the backend port is
+    # loopback-published, so a spoofed XFF only lets a caller throttle
+    # themselves harder. In Helm, the Ingress routes /api directly to the
+    # backend Service (frontend nginx is never in that path — see
+    # deploy/helm/loreweave/templates/ingress.yaml); there, XFF trust depends
+    # on the cluster's ingress controller setting/sanitizing the header (see
+    # the chart README).
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
 
 def _is_public_media_path(path: str) -> bool:
     """True for the image-streaming routes in app/api/public.py — entity
@@ -102,51 +123,66 @@ def create_app() -> FastAPI:
             )
         return await call_next(request)
 
-    if settings.public_rate_limit_rpm > 0:
-        limiter = TokenBucketLimiter(
+    limiter = (
+        TokenBucketLimiter(
             capacity=settings.public_rate_limit_burst,
             refill_per_sec=settings.public_rate_limit_rpm / 60.0,
         )
-        # A separate, larger bucket for the media sub-surface (thumb/file
-        # streaming) — a single public browse page can fire up to PAGE_SIZE
-        # <img> requests for thumbnails, and the graph tab dozens more, which
-        # would otherwise drain the bucket above and silently 429 a
-        # legitimate visitor's images. media rpm=0 means media requests
-        # aren't limited at all; it's independent of the rpm=0 check above,
-        # which disables this whole middleware (media bucket included).
-        media_limiter = (
-            TokenBucketLimiter(
-                capacity=settings.public_media_rate_limit_burst,
-                refill_per_sec=settings.public_media_rate_limit_rpm / 60.0,
-            )
-            if settings.public_media_rate_limit_rpm > 0
-            else None
+        if settings.public_rate_limit_rpm > 0
+        else None
+    )
+    # A separate, larger bucket for the media sub-surface (thumb/file
+    # streaming) — a single public browse page can fire up to PAGE_SIZE
+    # <img> requests for thumbnails, and the graph tab dozens more, which
+    # would otherwise drain the bucket above and silently 429 a legitimate
+    # visitor's images. media rpm=0 means media requests aren't limited at
+    # all; it's independent of the rpm=0 check on the main bucket. Public
+    # rpm=0 disables the whole public-prefix branch below, media bucket
+    # included, so media_limiter is only ever built alongside `limiter`.
+    media_limiter = (
+        TokenBucketLimiter(
+            capacity=settings.public_media_rate_limit_burst,
+            refill_per_sec=settings.public_media_rate_limit_rpm / 60.0,
         )
+        if settings.public_rate_limit_rpm > 0 and settings.public_media_rate_limit_rpm > 0
+        else None
+    )
+    # Separate, tighter bucket for the two unauthenticated credential
+    # endpoints (see _AUTH_LIMITED_PATHS) — independent of the public-prefix
+    # settings above, so it stays active even if public browsing is
+    # unlimited (or vice versa). 0 disables.
+    auth_limiter = (
+        TokenBucketLimiter(
+            capacity=settings.auth_rate_limit_burst,
+            refill_per_sec=settings.auth_rate_limit_rpm / 60.0,
+        )
+        if settings.auth_rate_limit_rpm > 0
+        else None
+    )
+
+    if limiter is not None or auth_limiter is not None:
 
         @app.middleware("http")
-        async def public_rate_limit(request: Request, call_next):
-            if request.url.path.startswith(_PUBLIC_PREFIX):
-                # In compose, every request is proxied through the frontend
-                # nginx, so the first X-Forwarded-For hop is trustworthy —
-                # the backend port is loopback-published, so a spoofed XFF
-                # only lets a caller throttle themselves harder. In Helm,
-                # the Ingress routes /api directly to the backend Service
-                # (frontend nginx is never in that path — see
-                # deploy/helm/loreweave/templates/ingress.yaml); there, XFF
-                # trust depends on the cluster's ingress controller
-                # setting/sanitizing the header (see the chart README).
-                fwd = request.headers.get("x-forwarded-for")
-                key = (
-                    fwd.split(",")[0].strip()
-                    if fwd
-                    else (request.client.host if request.client else "unknown")
+        async def rate_limit(request: Request, call_next):
+            if (
+                request.method == "POST"
+                and request.url.path in _AUTH_LIMITED_PATHS
+                and auth_limiter is not None
+                and not auth_limiter.allow(_client_key(request))
+            ):
+                return JSONResponse(
+                    {"detail": "Too many attempts — try again shortly"},
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": "10"},
                 )
+
+            if limiter is not None and request.url.path.startswith(_PUBLIC_PREFIX):
                 active_limiter = (
                     media_limiter if _is_public_media_path(request.url.path) else limiter
                 )
                 # media_limiter is None when media rpm=0: media requests skip
                 # the check entirely — never counted against the main bucket.
-                if active_limiter is not None and not active_limiter.allow(key):
+                if active_limiter is not None and not active_limiter.allow(_client_key(request)):
                     return JSONResponse(
                         {"detail": "Too many requests"},
                         status_code=status.HTTP_429_TOO_MANY_REQUESTS,

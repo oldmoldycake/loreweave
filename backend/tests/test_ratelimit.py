@@ -4,6 +4,7 @@ from asgi_lifespan import LifespanManager  # same helper conftest's app_client u
 
 from app.core.config import get_settings
 from app.core.ratelimit import TokenBucketLimiter
+from tests.conftest import CSRF_HEADER
 
 
 def test_burst_then_deny() -> None:
@@ -171,3 +172,48 @@ async def test_media_rpm_zero_disables_media_limit_but_not_main(media_rpm_zero_a
         assert r.status_code == 404
     r = await media_rpm_zero_anon.get("/api/public/nope")
     assert r.status_code == 429  # main bucket still enforced
+
+
+@pytest.fixture
+async def auth_limited_client(database_engine, monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT_RPM", "60")
+    monkeypatch.setenv("AUTH_RATE_LIMIT_BURST", "3")
+    get_settings.cache_clear()
+    from app.main import create_app
+
+    app = create_app()
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    get_settings.cache_clear()
+
+
+async def test_login_is_rate_limited(auth_limited_client):
+    """Unlimited login = unlimited password guessing, and each miss costs a
+    full argon2 verify, so it doubles as a CPU-exhaustion vector."""
+    payload = {"email": "victim@example.com", "password": "wrong-guess"}
+
+    statuses = [
+        (
+            await auth_limited_client.post("/api/auth/login", json=payload, headers=CSRF_HEADER)
+        ).status_code
+        for _ in range(8)
+    ]
+
+    assert 429 in statuses, f"login was never throttled: {statuses}"
+
+
+async def test_register_is_rate_limited(auth_limited_client):
+    statuses = [
+        (
+            await auth_limited_client.post(
+                "/api/auth/register",
+                json={"email": f"flood{i}@example.com", "password": "hunter2hunter2"},
+                headers=CSRF_HEADER,
+            )
+        ).status_code
+        for i in range(8)
+    ]
+
+    assert 429 in statuses, f"register was never throttled: {statuses}"

@@ -10,6 +10,14 @@ TEST_DATABASE_URL = os.environ.get(
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
+# The default `client`/`bob`/`world` fixtures build a fresh app (and fresh
+# in-memory limiter) per test function, but several tests still legitimately
+# fire more than auth_rate_limit_burst's worth of login/register calls at
+# one client within a single test. Disable the credential-endpoint limiter
+# for the default test app; tests/test_ratelimit.py builds its OWN app with
+# a low limit (auth_limited_client) to exercise the real behavior.
+os.environ.setdefault("AUTH_RATE_LIMIT_RPM", "0")
+
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from alembic.config import Config as AlembicConfig  # noqa: E402
