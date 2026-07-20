@@ -65,6 +65,9 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
 | `config.invitationTtlDays` | `"7"` | World invitation link lifetime, in days. |
 | `config.mediaMaxBytes` | `"20971520"` | Max upload size the backend accepts (bytes; 20 MiB default). |
+| `config.mapMaxBytes` | `"52428800"` | Max world-map image upload size (bytes; 50 MiB default). |
+| `config.mapRenderMaxPx` | `"4096"` | Display-rendition cap for world maps (longest side, px); the worker also reads this. |
+| `config.mapMaxPx` | `"16384"` | Hard per-side dimension guard for uploaded world-map originals. |
 | `config.publicRateLimitRpm` | `"240"` | Sustained rate for the main public-API rate limit (requests/min per IP); `"0"` disables the whole limiter. |
 | `config.publicRateLimitBurst` | `"40"` | Bucket capacity (burst size) for the main public-API rate limit. |
 | `config.publicMediaRateLimitRpm` | `"1200"` | Sustained rate for the separate public-media (thumb/file) rate limit; `"0"` leaves media unlimited. |

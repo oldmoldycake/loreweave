@@ -11,6 +11,7 @@ from app.api import (
     health,
     invitations,
     links,
+    maps,
     media,
     members,
     public,
@@ -46,5 +47,6 @@ api_router.include_router(calendars.router)
 api_router.include_router(members.router)
 api_router.include_router(invitations.router)
 api_router.include_router(invitations.public_router)
+api_router.include_router(maps.router)
 api_router.include_router(media.router)
 api_router.include_router(public.router)

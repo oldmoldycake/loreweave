@@ -67,6 +67,9 @@ services:
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
       INVITATION_TTL_DAYS: ${INVITATION_TTL_DAYS:-7}
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-20971520}
+      MAP_MAX_BYTES: ${MAP_MAX_BYTES:-52428800}
+      MAP_RENDER_MAX_PX: ${MAP_RENDER_MAX_PX:-4096}
+      MAP_MAX_PX: ${MAP_MAX_PX:-16384}
       PUBLIC_RATE_LIMIT_RPM: ${PUBLIC_RATE_LIMIT_RPM:-240}
       PUBLIC_RATE_LIMIT_BURST: ${PUBLIC_RATE_LIMIT_BURST:-40}
       PUBLIC_MEDIA_RATE_LIMIT_RPM: ${PUBLIC_MEDIA_RATE_LIMIT_RPM:-1200}
@@ -140,6 +143,9 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-loreweave-dev-secret}
       S3_BUCKET: ${S3_BUCKET:-loreweave-media}
       S3_REGION: ${S3_REGION:-us-east-1}
+      MAP_MAX_BYTES: ${MAP_MAX_BYTES:-52428800}
+      MAP_RENDER_MAX_PX: ${MAP_RENDER_MAX_PX:-4096}
+      MAP_MAX_PX: ${MAP_MAX_PX:-16384}
       RUN_MIGRATIONS: "0" # the backend owns migrations (entrypoint skips)
     depends_on:
       postgres:

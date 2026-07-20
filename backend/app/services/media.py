@@ -7,6 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Media
 
+# Raised deliberately for map uploads: a legitimate 16384x16384 map is
+# ~268 MP, over Pillow's ~178 MP decompression-bomb default. The guard is
+# still on (just higher), and every upload path also enforces a byte cap
+# plus an explicit per-side dimension check (maps: settings.map_max_px).
+Image.MAX_IMAGE_PIXELS = 300_000_000
+
 # Declared Content-Type → stored extension. SVG is deliberately excluded
 # (scriptable); everything else must ALSO match Pillow's sniffed format.
 ALLOWED_TYPES: dict[str, str] = {

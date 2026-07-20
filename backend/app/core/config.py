@@ -36,6 +36,15 @@ class Settings(BaseSettings):
 
     media_max_bytes: int = 20 * 1024 * 1024  # 20 MiB
 
+    # v1.9 maps: world map images run far bigger than entity media —
+    # Wonderdraft/Inkarnate PNG exports are commonly tens of MB.
+    map_max_bytes: int = 50 * 1024 * 1024  # 50 MiB
+    # Display rendition cap (longest side, px): what browsers actually load.
+    # The original stays in storage untouched.
+    map_render_max_px: int = 4096
+    # Hard per-side dimension guard for uploaded originals.
+    map_max_px: int = 16384
+
     # Rate limit for the unauthenticated /api/public/* surface (token bucket
     # per client IP). rpm=0 disables. Burst = bucket capacity.
     public_rate_limit_rpm: int = 240
