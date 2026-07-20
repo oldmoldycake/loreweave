@@ -182,11 +182,7 @@ async def delete_media(media_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
     keys = [k for k in (media.object_key, media.thumb_key) if k]
     await db.delete(media)
     await db.commit()
-    for key in keys:
-        try:  # AFTER commit — best-effort; an orphaned object beats a
-            await storage.delete_object(key)  # phantom row.
-        except Exception:
-            log.warning("media_object_delete_failed", key=key)
+    await svc.delete_objects(keys)  # AFTER commit — see delete_objects' docstring
 
 
 def _etag(object_key: str) -> str:

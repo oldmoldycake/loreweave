@@ -1,11 +1,15 @@
 import io
 import uuid
 
+import structlog
 from PIL import Image, ImageOps
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Media
+from app.services import storage
+
+log = structlog.get_logger()
 
 # The real decode-cost bound. `max_px` is PER SIDE, so it does not constrain
 # total pixels: 16384x16384 fits a 16384 per-side cap while being 268 MP and
@@ -115,3 +119,27 @@ async def next_sort_order(db: AsyncSession, entity_id: uuid.UUID) -> int:
         select(func.max(Media.sort_order)).where(Media.entity_id == entity_id)
     )
     return (highest if highest is not None else -1) + 1
+
+
+async def media_object_keys_for_entity(db: AsyncSession, entity_id: uuid.UUID) -> list[str]:
+    """Every non-null original/thumb object key for an entity's media rows.
+    Callers must collect this BEFORE deleting the entity: Media.entity_id is
+    ondelete=CASCADE, so once the entity is gone these rows — the only thing
+    that ever named these objects — are gone too."""
+    rows = await db.execute(
+        select(Media.object_key, Media.thumb_key).where(Media.entity_id == entity_id)
+    )
+    return [key for pair in rows.all() for key in pair if key]
+
+
+async def delete_objects(keys: list[str]) -> None:
+    """Best-effort object-storage cleanup for a batch of keys. Callers must
+    run this AFTER their row delete commits: an orphaned object beats a
+    phantom row (a failed object delete here leaves a harmless orphan,
+    whereas deleting objects first and then failing the commit would leave
+    live rows pointing at missing objects)."""
+    for key in keys:
+        try:
+            await storage.delete_object(key)
+        except Exception:
+            log.warning("media_object_delete_failed", key=key)

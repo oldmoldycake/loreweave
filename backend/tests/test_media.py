@@ -331,6 +331,25 @@ async def test_delete_removes_row_and_objects(media_env) -> None:
         await storage.get_object_bytes(key)  # object gone too
 
 
+async def test_deleting_entity_removes_its_stored_objects(media_env) -> None:
+    """Media.entity_id is ondelete=CASCADE, so the row vanishes with the
+    entity — but nothing used to call storage.delete_object on that path.
+    The object then sits in the bucket forever with no row left that could
+    ever identify it for cleanup."""
+    client, _, world, entity = media_env
+    media = (await _upload(client, world["id"], entity["id"])).json()
+    key = f"worlds/{world['id']}/media/{media['id']}/original.png"
+    assert await storage.get_object_bytes(key)  # object landed
+
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/{entity['id']}")
+    assert resp.status_code == 204
+
+    from botocore.exceptions import ClientError
+
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(key)  # object gone too
+
+
 async def test_non_ascii_filename_is_servable(media_env) -> None:
     """Starlette encodes headers as latin-1, so a CJK filename interpolated
     raw into Content-Disposition crashes every serve route — permanently,

@@ -9,6 +9,7 @@ from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUp
 from app.services import calendar_store, dates, wikilinks
 from app.services import entities as svc
 from app.services import fields as fields_svc
+from app.services import media as media_svc
 from app.services.tags import normalize_tag_filters
 
 router = APIRouter(prefix="/worlds/{world_id}/entities", tags=["entities"])
@@ -195,6 +196,11 @@ async def delete_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> Non
     entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    # Collect object keys BEFORE the delete: Media.entity_id cascades, so once
+    # the entity is gone the rows that named these objects are gone too and
+    # nothing could ever identify them in the bucket again.
+    keys = await media_svc.media_object_keys_for_entity(db, entity.id)
     await wikilinks.unresolve_inbound_mentions(db, entity)
     await db.delete(entity)
     await db.commit()
+    await media_svc.delete_objects(keys)
