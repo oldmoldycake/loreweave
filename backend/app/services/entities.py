@@ -39,6 +39,14 @@ async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -
 # concurrent creates of one name need N attempts to all succeed. 10 covers
 # the double-click case with margin above the 8-way concurrency this was
 # verified against.
+#
+# Convergence relies on the app's default READ COMMITTED isolation: each
+# retry's fresh SELECT must see the prior winner's now-committed slug so the
+# "taken" set grows. Under REPEATABLE READ / SERIALIZABLE the re-read keeps
+# the transaction's original snapshot and the loop can't converge (spurious
+# 409s); SERIALIZABLE could also raise a serialization error that the
+# IntegrityError catch below would not handle. Revisit this if the global
+# isolation level is ever raised.
 _SLUG_ATTEMPTS = 10
 
 
