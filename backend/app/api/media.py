@@ -1,7 +1,9 @@
 import functools
 import hashlib
+import re
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 import anyio.to_thread
 import structlog
@@ -193,6 +195,25 @@ def _etag(object_key: str) -> str:
     return f'"{hashlib.sha256(object_key.encode()).hexdigest()[:32]}"'
 
 
+# Anything outside printable US-ASCII, which is all a latin-1 header can
+# safely carry, plus the quote/backslash that would break out of the quoted
+# string and the CR/LF that would inject a header.
+_UNSAFE_IN_DISPOSITION = re.compile(r'[^\x20-\x7e]|["\\]')
+
+
+def _content_disposition(filename: str) -> str:
+    """RFC 6266: a sanitized ASCII `filename=` for old clients plus a
+    `filename*=UTF-8''` with the real name.
+
+    Starlette encodes response headers as latin-1, so interpolating a
+    user-supplied filename raw raises UnicodeEncodeError and 500s every serve
+    route — including the public ones, permanently, since no API exposes
+    `filename` for renaming."""
+    trimmed = filename[:150]
+    fallback = _UNSAFE_IN_DISPOSITION.sub("_", trimmed) or "download"
+    return f"inline; filename=\"{fallback}\"; filename*=UTF-8''{quote(trimmed, safe='')}"
+
+
 async def stream_media_object(
     request: Request, object_key: str, content_type: str, filename: str
 ) -> Response:
@@ -203,7 +224,7 @@ async def stream_media_object(
     headers = {
         "ETag": _etag(object_key),
         "Cache-Control": "private, max-age=3600",
-        "Content-Disposition": (f'inline; filename="{filename.replace(chr(34), "")[:150]}"'),
+        "Content-Disposition": _content_disposition(filename),
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)

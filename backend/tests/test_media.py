@@ -318,6 +318,22 @@ async def test_delete_removes_row_and_objects(media_env) -> None:
         await storage.get_object_bytes(key)  # object gone too
 
 
+async def test_non_ascii_filename_is_servable(media_env) -> None:
+    """Starlette encodes headers as latin-1, so a CJK filename interpolated
+    raw into Content-Disposition crashes every serve route — permanently,
+    since nothing can rename a stored file."""
+    client, _, world, entity = media_env
+    media = (await _upload(client, world["id"], entity["id"], filename="世界地図.png")).json()
+
+    response = await client.get(f"/api/worlds/{world['id']}/media/{media['id']}/file")
+
+    assert response.status_code == 200
+    disposition = response.headers["content-disposition"]
+    # RFC 6266: an ASCII-safe fallback for old clients, plus the real name.
+    assert "filename*=UTF-8''" in disposition
+    assert "%E4%B8%96%E7%95%8C" in disposition  # 世界, percent-encoded
+
+
 async def test_unknown_ids_404(media_env) -> None:
     client, _, world, entity = media_env
     assert (
