@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -174,6 +174,41 @@ describe('GraphPage', () => {
     expect(
       await screen.findByText('Showing the first 1 nodes — expand nodes to see more.'),
     ).toBeInTheDocument()
+  })
+
+  it('a root change whose fetch errors clears the stale graph instead of layering the error banner over it', async () => {
+    let resolveRootFetch!: (r: Response) => void
+    const heldRoot = new Promise<Response>((resolve) => {
+      resolveRootFetch = resolve
+    })
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('/graph?')) return heldRoot
+      if (url.includes('/graph/overview'))
+        return Promise.resolve(jsonResponse({ truncated: false, nodes: [NODE('a')], edges: [] }))
+      if (url.includes('/entities/types')) return Promise.resolve(jsonResponse([]))
+      if (url.includes('/relationships/types')) return Promise.resolve(jsonResponse([]))
+      return Promise.resolve(jsonResponse([]))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderOverview()
+
+    const nodeButton = await screen.findByRole('button', { name: 'n-a' })
+    await userEvent.click(nodeButton)
+    await userEvent.click(screen.getByRole('button', { name: 'Focus here' }))
+
+    // The new root's fetch is still in flight — the old overview graph must
+    // already be gone (not left on screen underneath a skeleton).
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'n-a' })).not.toBeInTheDocument(),
+    )
+
+    resolveRootFetch(jsonResponse(null, 500))
+
+    // Once the fetch settles as an error, the banner stands alone — not on
+    // top of the old, no-longer-accurate interactive graph.
+    expect(await screen.findByText('Could not load graph')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'n-a' })).not.toBeInTheDocument()
   })
 
   it('an empty overview renders the dashed empty state with an Entities link', async () => {

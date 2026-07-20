@@ -12,8 +12,7 @@ const NODE = (id: string, hasMore = false) => ({
   summary: '', degree: 1, portrait_media_id: null, portrait_thumb_ready: false,
 })
 
-function wrapper(route: string) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function wrapper(route: string, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>
       <ToastProvider>
@@ -103,6 +102,68 @@ describe('useGraphData', () => {
     rerender()
     const secondMode = result.current.mode
     expect(secondMode).toBe(firstMode)
+  })
+
+  it('a worldId change is a cross-key transition and clears the stale graph', async () => {
+    // Simulates a parent (e.g. GraphPage) staying mounted while the world it
+    // reads from changes — the one real query-key dimension `activeKey` must
+    // also track (path.world_id/world_slug feed the generated client's
+    // query key exactly like root/depth/types do).
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('/worlds/w1/graph/overview'))
+        return Promise.resolve(jsonResponse({ truncated: false, nodes: [NODE('a')], edges: [] }))
+      // Deliberately never resolves: if the old world's graph survives the
+      // switch, it's not because w2's fetch raced ahead of the assertion.
+      if (url.includes('/worlds/w2/graph/overview')) return new Promise(() => {})
+      return Promise.resolve(jsonResponse([]))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result, rerender } = renderHook((worldId: string) => useGraphData(worldId), {
+      wrapper: wrapper('/worlds/w1/graph'),
+      initialProps: 'w1',
+    })
+    await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+
+    rerender('w2')
+
+    await waitFor(() => expect(result.current.graph).toBeNull())
+  })
+
+  it('a background refetch of the SAME key does not clear graph (no flicker)', async () => {
+    let resolveSecond!: (r: Response) => void
+    const second = new Promise<Response>((resolve) => {
+      resolveSecond = resolve
+    })
+    let overviewCalls = 0
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('/graph/overview')) {
+        overviewCalls += 1
+        return overviewCalls === 1
+          ? Promise.resolve(jsonResponse({ truncated: false, nodes: [NODE('a')], edges: [] }))
+          : second
+      }
+      return Promise.resolve(jsonResponse([]))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useGraphData('w1'), { wrapper: wrapper('/worlds/w1/graph', qc) })
+    await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(1))
+
+    // Fire-and-forget: invalidateQueries()'s own promise only resolves once
+    // the refetch it kicks off completes, and that fetch is deliberately
+    // held open below — awaiting it here would deadlock the test.
+    act(() => {
+      void qc.invalidateQueries()
+    })
+    // Second fetch for the same (overview) key is now in flight — graph
+    // must still show the previous result, not null, while it revalidates.
+    await waitFor(() => expect(overviewCalls).toBe(2))
+    expect(result.current.graph?.nodes.map((n) => n.id)).toEqual(['a'])
+
+    resolveSecond(jsonResponse({ truncated: false, nodes: [NODE('a'), NODE('b')], edges: [] }))
+    await waitFor(() => expect(result.current.graph?.nodes).toHaveLength(2))
   })
 
   describe('public source', () => {

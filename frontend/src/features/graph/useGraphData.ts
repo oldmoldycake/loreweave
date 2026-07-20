@@ -104,6 +104,45 @@ export function useGraphData(source: string | GraphSource) {
   const rootQuery = isPublic ? publicRootQuery : privateRootQuery
   const overviewQuery = isPublic ? publicOverviewQuery : privateOverviewQuery
 
+  const typesKey = typesParam?.join(',') ?? ''
+  // Identifies which query result should currently drive the canvas — must
+  // capture every component of the *real* TanStack query key so a change on
+  // any of them is treated as a cross-key transition. That real key is
+  // built by the generated client's `createQueryKey` from `path` + `query`
+  // (see getGraphOptions/getGraphOverviewOptions in
+  // api/generated/@tanstack/react-query.gen.ts): `path.world_id`/
+  // `path.world_slug` plus, in root mode, `query.root`/`depth`/`types`. The
+  // world identifier is included here even though no current in-app path
+  // changes it without unmounting GraphPage (no world switcher keeps it
+  // mounted) — dropping it would silently reintroduce this exact bug the
+  // moment one does (the maps route already had to solve the identical
+  // router-doesn't-remount-on-param-change problem with `key={mapId}` on
+  // KeyedMapViewerPage).
+  // A background refetch of the SAME key must NOT clear `graph` (react-query
+  // keeps serving the last-good `data` for that key while it revalidates —
+  // that's what the `fresh` gating below already protects, and it's the
+  // no-flicker property this hook has always relied on). But when the key
+  // itself changes (world change, root swap, depth/filter change,
+  // overview<->root), the previous key's graph is no longer the one the
+  // URL/filters describe — clear it immediately so the skeleton (loading)
+  // or error banner (failed) renders alone instead of layering over a
+  // stale, still-interactive graph.
+  const worldKey = isPublic ? worldSlug : worldId
+  const activeKey =
+    mode.kind === 'root' ? `${worldKey}|root|${root}|${depth}|${typesKey}` : `${worldKey}|overview`
+  const lastKeyRef = useRef(activeKey)
+  useEffect(() => {
+    if (lastKeyRef.current !== activeKey) {
+      lastKeyRef.current = activeKey
+      // Also bump the canvas generation so an expand() still in flight
+      // against the old key can't land its result into the now-cleared
+      // graph once it resolves (see the `generation` guard in expand below).
+      canvasGeneration.current += 1
+      setGraph(null)
+      setExpandedAt(null)
+    }
+  }, [activeKey])
+
   const fresh = mode.kind === 'root' ? rootQuery.data : overviewQuery.data
   useEffect(() => {
     if (fresh) {
@@ -112,8 +151,6 @@ export function useGraphData(source: string | GraphSource) {
       setExpandedAt(null)
     }
   }, [fresh])
-
-  const typesKey = typesParam?.join(',') ?? ''
   const expand = useCallback(
     async (nodeId: string) => {
       const generation = canvasGeneration.current
