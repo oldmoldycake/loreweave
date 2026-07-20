@@ -44,9 +44,9 @@ async def test_small_map_skips_rendition_but_gets_thumb(maps_env, database_engin
 
 
 async def test_large_map_gets_capped_webp_rendition(
-    maps_env,
+    maps_env,  # noqa: F811
     database_engine,
-    monkeypatch,  # noqa: F811
+    monkeypatch,
 ):
     client, _, world = maps_env
     created = (await _upload_map(client, world, data=_png(size=(1000, 400)))).json()
@@ -73,3 +73,38 @@ async def test_missing_original_lands_failed(maps_env, database_engine):  # noqa
 
 async def test_deleted_map_is_a_noop(database_engine):
     await process_map_image(_ctx(database_engine), str(uuid.uuid4()))  # must not raise
+
+
+async def test_stale_rev_guard_skips_stamp(
+    maps_env,
+    database_engine,
+    monkeypatch,  # noqa: F811
+):
+    """A concurrent image replacement swaps object_key while the job renders:
+    the job's outputs describe the OLD image and must NOT be stamped."""
+    from app.services import storage as storage_svc
+
+    client, _, world = maps_env
+    created = (await _upload_map(client, world)).json()
+    real_get = storage_svc.get_object_bytes
+
+    async def swap_then_get(key):
+        data = await real_get(key)
+        # Simulate the replace landing mid-render: job already read the row.
+        async with database_engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE maps SET object_key = :k WHERE id = :i"),
+                {
+                    "k": f"worlds/{world['id']}/maps/{created['id']}/deadbeef/original.png",
+                    "i": created["id"],
+                },
+            )
+        return data
+
+    monkeypatch.setattr("app.worker.storage.get_object_bytes", swap_then_get)
+    await process_map_image(_ctx(database_engine), created["id"])
+    status, render_key, thumb_key, object_key = await _row(database_engine, created["id"])
+    # Success UPDATE guarded on the OLD key finds rowcount 0 → nothing stamped.
+    assert status == "pending"
+    assert render_key is None and thumb_key is None
+    assert object_key.endswith("/deadbeef/original.png")  # the swap really landed
