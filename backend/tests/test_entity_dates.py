@@ -108,6 +108,21 @@ async def test_end_before_start_rejected_across_eras(client, world, active_eras)
     assert resp.status_code == 201
 
 
+async def test_year_above_int32_is_rejected(client, world, active_eras):
+    """Year columns are int4 and validate_date only bounds years against a
+    CLOSED era's year_count — on an open-ended era (CE, year_count=None in
+    the default Simple Reckoning calendar) an out-of-range year reached the
+    INSERT and surfaced as an uncaught DataError."""
+    eras = await active_eras(world["id"])
+    resp = await _create(
+        client,
+        world,
+        start_era_id=eras["CE"],
+        start_year=3_000_000_000,
+    )
+    assert resp.status_code == 422
+
+
 async def test_patch_dates_and_merged_range_validation(client, world, active_eras):
     eras = await active_eras(world["id"])
     ce = eras["CE"]

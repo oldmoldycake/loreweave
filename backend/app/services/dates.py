@@ -29,6 +29,11 @@ DATE_FIELDS = (
 
 _SIDES = ("start", "end")
 
+# Stored year columns are int4 (see the entity_dates migration). validate_date
+# only bounds years against a CLOSED era's year_count, so on an open-ended era
+# nothing else stops an out-of-range value reaching the INSERT.
+MAX_STORED_YEAR = 2_147_483_647
+
 
 def completeness_error(dates: dict) -> str | None:
     for side in _SIDES:

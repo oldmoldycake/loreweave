@@ -4,6 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.dates import MAX_STORED_YEAR
+
 
 class EntityTypeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -32,11 +34,11 @@ class EntityCreate(BaseModel):
     dev_notes: str = ""
     custom_fields: dict[str, Any] = Field(default_factory=dict)
     start_era_id: uuid.UUID | None = None
-    start_year: int | None = None
+    start_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     start_month: int | None = Field(default=None, ge=1)
     start_day: int | None = Field(default=None, ge=1)
     end_era_id: uuid.UUID | None = None
-    end_year: int | None = None
+    end_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
 
@@ -53,11 +55,11 @@ class EntityUpdate(BaseModel):
     # Dates are genuinely nullable: explicit null clears them (same contract
     # as RelationshipUpdate) — deliberately NOT in _reject_explicit_null.
     start_era_id: uuid.UUID | None = None
-    start_year: int | None = None
+    start_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     start_month: int | None = Field(default=None, ge=1)
     start_day: int | None = Field(default=None, ge=1)
     end_era_id: uuid.UUID | None = None
-    end_year: int | None = None
+    end_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
     hidden_from_public: bool | None = None

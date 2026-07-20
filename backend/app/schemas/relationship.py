@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.entity import TagOut
+from app.services.dates import MAX_STORED_YEAR
 
 
 class EntityRef(BaseModel):
@@ -20,11 +21,11 @@ class RelationshipCreate(BaseModel):
     source_entity_id: uuid.UUID
     target_entity_id: uuid.UUID
     start_era_id: uuid.UUID | None = None
-    start_year: int | None = None
+    start_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     start_month: int | None = Field(default=None, ge=1)
     start_day: int | None = Field(default=None, ge=1)
     end_era_id: uuid.UUID | None = None
-    end_year: int | None = None
+    end_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
     note: str = ""
@@ -36,11 +37,11 @@ class RelationshipUpdate(BaseModel):
     # source/target/type are deliberately absent: rewiring is delete+recreate,
     # which keeps the symmetric canonical-order invariant write-once.
     start_era_id: uuid.UUID | None = None
-    start_year: int | None = None
+    start_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     start_month: int | None = Field(default=None, ge=1)
     start_day: int | None = Field(default=None, ge=1)
     end_era_id: uuid.UUID | None = None
-    end_year: int | None = None
+    end_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
     note: str | None = None

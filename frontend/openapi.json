@@ -5533,7 +5533,8 @@
           "start_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -5580,7 +5581,8 @@
           "end_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -6136,7 +6138,8 @@
           "start_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -6183,7 +6186,8 @@
           "end_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -8840,7 +8844,8 @@
           "start_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -8887,7 +8892,8 @@
           "end_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -9277,7 +9283,8 @@
           "start_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
@@ -9324,7 +9331,8 @@
           "end_year": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2147483647.0
               },
               {
                 "type": "null"
