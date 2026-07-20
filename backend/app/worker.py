@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.models import Media, WorldMap
+from app.services import media as media_svc
 from app.services import storage
 
 # Importing the constant also applies services.media's Image.MAX_IMAGE_PIXELS,
@@ -80,9 +81,19 @@ async def generate_thumbnail(ctx: dict, media_id: str) -> None:
             thumb, ext, content_type = await anyio.to_thread.run_sync(_render_thumbnail, original)
             thumb_key = f"worlds/{media.world_id}/media/{media.id}/thumb.{ext}"
             await storage.put_object(thumb_key, thumb, content_type)
-            media.thumb_key = thumb_key
-            media.thumb_status = "ready"
+            # Guarded UPDATE, not attribute writes: if delete_media raced
+            # ahead and removed the row while we rendered, this matches 0
+            # rows — don't resurrect it, and the thumb we just uploaded is
+            # now referenced by nothing (see cleanup below).
+            result = await db.execute(
+                update(Media)
+                .where(Media.id == uuid.UUID(media_id))
+                .values(thumb_key=thumb_key, thumb_status="ready")
+            )
             await db.commit()
+            if result.rowcount == 0:
+                log.info("thumbnail_stale_rev_skipped", media_id=media_id, keys=[thumb_key])
+                await media_svc.delete_objects([thumb_key])
         except Exception:
             log.exception("thumbnail_failed", media_id=media_id)
             await db.rollback()
@@ -116,6 +127,7 @@ async def process_map_image(ctx: dict, map_id: str) -> None:
                 await storage.put_object(render_key, rendition, "image/webp")
             thumb_key = f"{base}/thumb.{ext}"
             await storage.put_object(thumb_key, thumb, thumb_type)
+            written_keys = [k for k in (render_key, thumb_key) if k]
             # Guarded UPDATE: if a concurrent replace_world_map_image swapped
             # object_key while we rendered, our outputs describe the OLD
             # image — don't stamp them onto the new one (the replace already
@@ -127,7 +139,12 @@ async def process_map_image(ctx: dict, map_id: str) -> None:
             )
             await db.commit()
             if result.rowcount == 0:
-                log.info("map_render_stale_rev_skipped", map_id=map_id)
+                # The row was replaced or deleted while we rendered. The
+                # objects we just uploaded are referenced by nothing — no
+                # later delete path can find them, since the row that named
+                # them is gone.
+                log.info("map_render_stale_rev_skipped", map_id=map_id, keys=written_keys)
+                await media_svc.delete_objects(written_keys)
         except Exception:
             log.exception("map_render_failed", map_id=map_id)
             await db.rollback()

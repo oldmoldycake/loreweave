@@ -136,6 +136,49 @@ async def test_deleted_media_is_a_silent_noop(database_engine) -> None:
     await generate_thumbnail(_ctx(database_engine), str(uuid.uuid4()))
 
 
+async def test_stale_rev_guard_cleans_up_the_thumb_it_wrote(
+    media_env, database_engine, monkeypatch
+) -> None:
+    """delete_media can race a still-rendering job: by the time the job
+    reaches its guarded UPDATE, the row is gone, the UPDATE matches 0 rows,
+    and the thumb it already uploaded is referenced by nothing — it must be
+    cleaned back out of the bucket, not left as garbage."""
+    from botocore.exceptions import ClientError
+
+    client, _, world, entity = media_env
+    media = await _upload(
+        client,
+        world,
+        entity,
+        _image_bytes("RGB", (1200, 800), "PNG"),
+        "image/png",
+        "big.png",
+    )
+    thumb_key = f"worlds/{world['id']}/media/{media['id']}/thumb.jpg"
+    real_get = storage.get_object_bytes
+
+    async def delete_then_get(key):
+        data = await real_get(key)
+        # Simulate delete_media landing mid-render: job already read the row.
+        async with database_engine.begin() as conn:
+            await conn.execute(text("DELETE FROM media WHERE id = :i"), {"i": media["id"]})
+        return data
+
+    monkeypatch.setattr("app.worker.storage.get_object_bytes", delete_then_get)
+    await generate_thumbnail(_ctx(database_engine), media["id"])
+
+    async with database_engine.connect() as conn:
+        row = (
+            await conn.execute(text("SELECT id FROM media WHERE id = :i"), {"i": media["id"]})
+        ).first()
+    # Guarded UPDATE (WHERE Media.id == :id) correctly matches 0 rows once
+    # the row is gone — nothing gets resurrected.
+    assert row is None
+
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(thumb_key)  # the stale thumb is gone too
+
+
 @pytest.mark.worker
 async def test_real_arq_worker_end_to_end(client, world, database_engine) -> None:
     """Gated: needs compose redis. `client` uses the REAL enqueuer, so the

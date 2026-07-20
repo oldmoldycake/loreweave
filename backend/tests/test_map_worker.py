@@ -106,13 +106,18 @@ async def test_stale_rev_guard_skips_stamp(
     monkeypatch,
 ):
     """A concurrent image replacement swaps object_key while the job renders:
-    the job's outputs describe the OLD image and must NOT be stamped."""
+    the job's outputs describe the OLD image and must NOT be stamped — and
+    the render/thumb it had already uploaded for that stale rev, now
+    referenced by nothing, must be cleaned back out of the bucket."""
+    from botocore.exceptions import ClientError
+
     from app.services import storage as storage_svc
 
     client, _, world = maps_env
     created = (await _upload_map(client, world, data=_png(size=(1000, 400)))).json()
     monkeypatch.setattr("app.worker.get_settings", lambda: Settings(map_render_max_px=256))
     real_get = storage_svc.get_object_bytes
+    _, _, _, original_object_key = await _row(database_engine, created["id"])
 
     async def swap_then_get(key):
         data = await real_get(key)
@@ -135,3 +140,12 @@ async def test_stale_rev_guard_skips_stamp(
     assert status == "pending"
     assert render_key is None and thumb_key is None
     assert object_key.endswith("/deadbeef/original.png")  # the swap really landed
+
+    # The job still rendered against the OLD object_key it read before the
+    # swap and uploaded render.webp + thumb.jpg under that rev's base — since
+    # the guarded UPDATE above matched 0 rows, nothing in the DB names those
+    # objects anymore. They must not be left behind as unreferenced garbage.
+    stale_base = original_object_key.rsplit("/", 1)[0]
+    for stale_key in (f"{stale_base}/render.webp", f"{stale_base}/thumb.jpg"):
+        with pytest.raises(ClientError):
+            await storage_svc.get_object_bytes(stale_key)
