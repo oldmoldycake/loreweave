@@ -21,11 +21,26 @@ WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")
 MAX_TARGET_LENGTH = 200
 
 
+# \s plus U+FEFF (BOM/ZWNBSP): JS's \s matches BOM but Python's does not,
+# and the frontend collapses whitespace with its own \s-based regex against
+# the same entity names (wikilinkText.ts) — union the two so a target with
+# a stray BOM normalizes identically on both sides of the resolver. Uses an
+# escape sequence rather than the raw character so the source file holds
+# only printable ASCII.
+_WHITESPACE_RUN = re.compile("[\\s\\ufeff]+")
+
+
 def parse_wikilinks(body: str) -> list[str]:
-    """Distinct link targets in order of first appearance, trimmed."""
+    """Distinct link targets in order of first appearance, with internal
+    whitespace collapsed to single spaces.
+
+    Normalizing matters because the target is matched against Entity.name:
+    a double space typed in the editor, or a newline the target pattern
+    happily spans when a formatter wraps a long line, would otherwise fork
+    into a target that can never resolve — silently and permanently."""
     seen: dict[str, None] = {}
     for match in WIKILINK_RE.finditer(body):
-        target = match.group(1).strip()
+        target = _WHITESPACE_RUN.sub(" ", match.group(1)).strip()
         if target and len(target) <= MAX_TARGET_LENGTH:
             seen.setdefault(target, None)
     return list(seen)

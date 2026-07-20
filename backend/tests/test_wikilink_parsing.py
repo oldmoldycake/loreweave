@@ -16,6 +16,29 @@ def test_parse_ignores_empty_and_malformed() -> None:
     assert parse_wikilinks("[[]] [[ ]] [[a|b|c]] [[unclosed") == ["a"]
 
 
+def test_parse_collapses_internal_whitespace():
+    """A double space typed in the editor, or a newline inserted by a
+    formatter wrapping a long line, must not fork a link target — both
+    spellings have to reach the same entity name."""
+    assert parse_wikilinks("[[The  Shire]]") == ["The Shire"]
+    assert parse_wikilinks("[[The\nShire]]") == ["The Shire"]
+    # ...and the two spellings collapse to ONE target, not two.
+    assert parse_wikilinks("[[  The  Shire  ]] and [[The Shire]]") == ["The Shire"]
+
+
+def test_parse_collapses_whitespace_parity_with_frontend():
+    """Python's \\s and JS's \\s disagree at the edges: Python additionally
+    matches the C0 info separators U+001C-U+001F and NEL (U+0085); JS
+    additionally matches the BOM/ZWNBSP (U+FEFF). The frontend runs its own
+    collapse client-side against the same entity names (wikilinkText.ts),
+    so the whitespace class here must be the UNION of both deltas — not
+    just Python's native \\s — or a target normalizes on one side and not
+    the other."""
+    assert parse_wikilinks("[[The\x85Shire]]") == ["The Shire"]  # NEL
+    bom = chr(0xFEFF)
+    assert parse_wikilinks(f"[[The{bom}Shire]]") == ["The Shire"]  # BOM, JS-only \s char
+
+
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     type_id = next(t["id"] for t in types if t["key"] == key)

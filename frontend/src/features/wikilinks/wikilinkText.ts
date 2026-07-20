@@ -2,6 +2,21 @@
 // the "code spans are not excluded" simplification.
 export const WIKILINK_RE = /\[\[([^[\]|]+)(?:\|([^[\]]*))?\]\]/g
 
+// Mirrors the backend's _WHITESPACE_RUN: the target is matched against the
+// same server-resolved/unresolved names, so a double space or a
+// formatter-inserted newline must collapse identically here or the link
+// silently fails to resolve client-side even though the backend indexed it.
+//
+// Plus U+001C-U+001F (info separators) and U+0085 (NEL): Python's \s
+// matches those but JS's does not, and the backend collapses whitespace
+// with its own \s-based regex against the same entity names — union the
+// two so a target with one of those codepoints normalizes identically on
+// both sides of the resolver. Built via the RegExp constructor (instead of
+// a literal containing the raw control characters) so the source file
+// holds only printable ASCII.
+// eslint-disable-next-line no-control-regex -- intentional, see comment above
+const WHITESPACE_RUN = new RegExp('[\\s\\u001c-\\u001f\\u0085]+', 'g')
+
 const encodeName = (name: string): string =>
   // encodeURIComponent leaves ( ) alone, and bare parens break markdown
   // link destinations — escape them manually.
@@ -11,7 +26,7 @@ const encodeName = (name: string): string =>
  * wikilink: pseudo-protocol that WikiLinkMarkdown intercepts. */
 export function preprocessWikilinks(markdown: string): string {
   return markdown.replace(WIKILINK_RE, (match, target: string, display?: string) => {
-    const name = target.trim()
+    const name = target.replace(WHITESPACE_RUN, ' ').trim()
     if (!name) return match
     const text = (display ?? '').trim() || name
     return `[${text}](wikilink:${encodeName(name)})`
