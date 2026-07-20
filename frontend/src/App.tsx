@@ -32,6 +32,8 @@ const PublicGraphPage = lazy(() => import('./features/public/PublicGraphPage'))
 const PublicTimelinePage = lazy(() => import('./features/public/PublicTimelinePage'))
 const MapsPage = lazy(() => import('./features/maps/MapsPage'))
 const MapViewerPage = lazy(() => import('./features/maps/MapViewerPage'))
+const PublicMapsPage = lazy(() => import('./features/public/PublicMapsPage'))
+const PublicMapViewerPage = lazy(() => import('./features/public/PublicMapViewerPage'))
 
 // The tab bar's "Members" tab was renamed to "Settings" (same page, the
 // canonical path stays /settings). Old bookmarks/links to /members still
@@ -62,6 +64,8 @@ export default function App() {
             <Route index element={<PublicEntitiesPage />} />
             <Route path="e/:entitySlug" element={<PublicEntityPage />} />
             <Route path="graph" element={<PublicGraphPage />} />
+            <Route path="maps" element={<PublicMapsPage />} />
+            <Route path="maps/:mapId" element={<PublicMapViewerPage />} />
             <Route path="timeline" element={<PublicTimelinePage />} />
             <Route path="*" element={<PublicNotFound />} />
           </Route>

@@ -30,6 +30,7 @@ class PublicWorldFetchError extends Error {
 const TABS = [
   { to: '', label: 'Entities', end: true },
   { to: 'graph', label: 'Graph', end: false },
+  { to: 'maps', label: 'Maps', end: false },
   { to: 'timeline', label: 'Timeline', end: false },
 ] as const
 

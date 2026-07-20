@@ -45,7 +45,7 @@ function renderLayout(route: string) {
 }
 
 describe('PublicLayout', () => {
-  it('renders the world name, three tabs, and the footer, with no log-out control', async () => {
+  it('renders the world name, four tabs, and the footer, with no log-out control', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')
 
@@ -57,6 +57,10 @@ describe('PublicLayout', () => {
     expect(screen.getByRole('link', { name: 'Graph' })).toHaveAttribute(
       'href',
       '/p/emberfall/graph',
+    )
+    expect(screen.getByRole('link', { name: 'Maps' })).toHaveAttribute(
+      'href',
+      '/p/emberfall/maps',
     )
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute(
       'href',
