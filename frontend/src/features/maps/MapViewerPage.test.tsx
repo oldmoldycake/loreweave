@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
+import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
 import MapViewerPage from './MapViewerPage'
 
 const WORLD_BASE = {
@@ -92,7 +93,10 @@ function stubApiWithLinkedMap() {
   })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 function renderPage(route = '/worlds/w1/maps/m1') {
   return renderWithProviders(
@@ -237,5 +241,69 @@ describe('MapViewerPage', () => {
       '/worlds/w1/maps/m1',
     )
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
+  })
+
+  it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {
+    const pendingMap = { ...MAP, image_status: 'pending' }
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      const method = req?.method ?? 'GET'
+      if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse([])
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(pendingMap)
+      if (url.endsWith('/entities/types')) return jsonResponse([])
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
+        return jsonResponse([{ ...pendingMap, pin_count: 0 }])
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    // Fake timers from before mount, never touched by real time again until
+    // afterEach: the FIRST refetchInterval reschedule happens as a side
+    // effect of the initial fetch settling, so if fake timers were installed
+    // only after that (e.g. after an initial `findByText`), that first
+    // reschedule would already be a real, unadvanceable setTimeout.
+    vi.useFakeTimers()
+    renderPage()
+
+    // The initial fetch itself isn't timer-gated — flush its promise chain
+    // and the resulting render (findByText's own polling uses setInterval,
+    // which would be faked too, so it can't be used here).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('Processing map image…')).toBeInTheDocument()
+
+    const mapGetCallCount = () =>
+      fetchMock.mock.calls.filter((c) => {
+        const req = c[0]
+        const url = req instanceof Request ? req.url : String(req)
+        const method = req instanceof Request ? req.method : 'GET'
+        return method === 'GET' && url.endsWith('/worlds/w1/maps/m1')
+      }).length
+
+    // The map's image_status never flips off 'pending' — advance well past
+    // MAP_POLL_MAX_ATTEMPTS worth of 2s polls so the shared cap kicks in.
+    // One poll per `act()` call, not one giant advance: collapsing all ~95
+    // rounds into a single advance trips React's nested-update-depth guard,
+    // since fake-timer ticks never yield back to a real event-loop turn.
+    for (let i = 0; i < MAP_POLL_MAX_ATTEMPTS + 5; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MAP_POLL_MS)
+      })
+    }
+
+    expect(screen.getByText('Still processing. Reload to check again.')).toBeInTheDocument()
+    expect(screen.queryByText('Processing map image…')).not.toBeInTheDocument()
+    const settledCount = mapGetCallCount()
+
+    // No further polling once given up — the interval callback keeps
+    // returning false, so advancing more time adds no more requests.
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MAP_POLL_MS)
+      })
+    }
+    expect(mapGetCallCount()).toBe(settledCount)
   })
 })

@@ -213,6 +213,25 @@ spec:
             class: nginx   # match ingress.className
 ```
 
+## Upload size limits
+
+`ingress.enabled` renders an Ingress routing `/api` straight to the backend
+Service — but ingress-nginx (and most other controllers) default to a **1 MB**
+request body limit, well under both `config.mediaMaxBytes` (20 MiB default)
+and `config.mapMaxBytes` (50 MiB default, the larger of the two). Without an
+explicit override, any map or media upload past 1 MB gets a generic 413 from
+the ingress controller before it ever reaches the backend. Set the
+ingress-nginx annotation to at least the map cap plus headroom for multipart
+overhead, e.g.:
+
+```bash
+--set ingress.annotations."nginx\.ingress\.kubernetes\.io/proxy-body-size"=55m
+```
+
+(Other controllers expose an equivalent knob — e.g. Traefik's
+`traefik.ingress.kubernetes.io/router.middlewares` wired to a `buffering`
+middleware — check yours if you're not on ingress-nginx.)
+
 ## Rate limiting
 
 The backend's `/api/public/*` rate limiter keys off the first hop of the

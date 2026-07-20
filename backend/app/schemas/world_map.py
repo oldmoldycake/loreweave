@@ -79,7 +79,7 @@ class MapPinUpdate(BaseModel):
     y: float | None = Field(default=None, ge=0, le=1)
     entity_id: uuid.UUID | None = None
     target_map_id: uuid.UUID | None = None
-    label: str | None = Field(default=None, max_length=200)
+    label: str | None = Field(default=None, min_length=1, max_length=200)
     hidden_from_public: bool | None = None
 
     @field_validator("x", "y", "hidden_from_public")

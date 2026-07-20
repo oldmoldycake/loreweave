@@ -11,6 +11,7 @@ import { FindInMap } from '../maps/FindInMap'
 import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
 import { toCanvasPins, type CanvasPin } from '../maps/mapData'
+import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { PinPopover } from '../maps/PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { publicMapRenderUrl, publicMediaThumbUrl } from './urls'
@@ -33,8 +34,10 @@ export default function PublicMapViewerPage() {
 
   const map = useQuery({
     ...getPublicMapOptions({ path }),
-    refetchInterval: (query) => (query.state.data?.image_status === 'pending' ? 2000 : false),
+    refetchInterval: (query) =>
+      mapPollInterval(query.state.data?.image_status === 'pending', query.state.dataUpdateCount),
   })
+  const pollGaveUp = useMapPollGaveUp(map.dataUpdatedAt, map.data?.image_status === 'pending')
   const pins = useQuery(listPublicMapPinsOptions({ path }))
 
   // world.types is already the whole world's type roster (fetched once by
@@ -118,7 +121,9 @@ export default function PublicMapViewerPage() {
       {map.data.image_status === 'pending' && (
         <div className="flex h-full flex-col items-center justify-center gap-3">
           <SkeletonShell />
-          <p className="text-sm text-ink-muted">Processing map image…</p>
+          <p className="text-sm text-ink-muted">
+            {pollGaveUp ? 'Still processing. Reload to check again.' : 'Processing map image…'}
+          </p>
         </div>
       )}
       {map.data.image_status === 'failed' && (

@@ -6,9 +6,12 @@ server {
     index index.html;
 
     location /api/ {
-        # Media uploads: keep at or above the backend's MEDIA_MAX_BYTES
-        # (default 20 MiB) — nginx's default 1m would 413 at the proxy.
-        client_max_body_size 25m;
+        # World-map uploads are the binding cap here: MAP_MAX_BYTES defaults
+        # to 50 MiB, well above MEDIA_MAX_BYTES's 20 MiB — size this above
+        # both, with headroom for multipart overhead, or nginx's default 1m
+        # (or a value only sized for media) 413s at the proxy before the
+        # backend's own error message can fire.
+        client_max_body_size 55m;
 
         # compose: http://backend:8000 — k8s sets the release-scoped
         # Service name (and usually routes /api at the Ingress instead).

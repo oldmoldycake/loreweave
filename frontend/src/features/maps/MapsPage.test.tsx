@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useParams } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
 import MapsPage from './MapsPage'
 
 const WORLD = {
@@ -53,7 +54,10 @@ function stubApi(maps: unknown[], overrides: Record<string, () => Promise<Respon
   })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('MapsPage', () => {
   it('renders a card per map with a ready thumb, a processing badge, and pin counts', async () => {
@@ -162,5 +166,56 @@ describe('MapsPage', () => {
     expect(screen.queryByRole('button', { name: /add map/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /rename/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+  })
+
+  it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {
+    const fetchMock = stubApi([OVERWORLD, UNDERDARK])
+    vi.stubGlobal('fetch', fetchMock)
+    // Fake timers from before mount, never touched by real time again until
+    // afterEach — the FIRST refetchInterval reschedule is a side effect of
+    // the initial fetch settling, so installing fake timers only after an
+    // initial `findByText` would leave that first reschedule as a real,
+    // unadvanceable setTimeout.
+    vi.useFakeTimers()
+    renderPage()
+
+    // The initial fetch itself isn't timer-gated — flush its promise chain
+    // and the resulting render (findByText's own polling uses setInterval,
+    // which would be faked too, so it can't be used here).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('Processing')).toBeInTheDocument()
+
+    const listCallCount = () =>
+      fetchMock.mock.calls.filter((c) => {
+        const req = c[0]
+        const url = req instanceof Request ? req.url : String(req)
+        const method = req instanceof Request ? req.method : 'GET'
+        return method === 'GET' && url.endsWith('/worlds/w1/maps')
+      }).length
+
+    // UNDERDARK's image_status never flips off 'pending' — advance well past
+    // MAP_POLL_MAX_ATTEMPTS worth of 2s polls so the shared cap kicks in.
+    // One poll per `act()` call, not one giant advance: collapsing all ~95
+    // rounds into a single advance trips React's nested-update-depth guard,
+    // since fake-timer ticks never yield back to a real event-loop turn.
+    for (let i = 0; i < MAP_POLL_MAX_ATTEMPTS + 5; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MAP_POLL_MS)
+      })
+    }
+
+    expect(screen.getByText('Still processing. Reload to check again.')).toBeInTheDocument()
+    const settledCount = listCallCount()
+
+    // No further polling once given up — the interval callback keeps
+    // returning false, so advancing more time adds no more requests.
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MAP_POLL_MS)
+      })
+    }
+    expect(listCallCount()).toBe(settledCount)
   })
 })

@@ -4,6 +4,7 @@ import { IconMap } from '@tabler/icons-react'
 import { listPublicMapsOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Badge, Card, ErrorText, Skeleton, SkeletonCards } from '../../components/ui'
+import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { publicMapThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
@@ -16,8 +17,15 @@ export default function PublicMapsPage() {
   const maps = useQuery({
     ...listPublicMapsOptions({ path: { world_slug: world.slug } }),
     refetchInterval: (query) =>
-      query.state.data?.some((m) => m.image_status === 'pending') ? 2000 : false,
+      mapPollInterval(
+        query.state.data?.some((m) => m.image_status === 'pending') ?? false,
+        query.state.dataUpdateCount,
+      ),
   })
+  const pollGaveUp = useMapPollGaveUp(
+    maps.dataUpdatedAt,
+    maps.data?.some((m) => m.image_status === 'pending') ?? false,
+  )
 
   if (maps.isPending) return <SkeletonCards />
   if (maps.isError)
@@ -73,6 +81,9 @@ export default function PublicMapsPage() {
                 <p className="text-xs text-ink-muted">
                   {map.pin_count} {map.pin_count === 1 ? 'pin' : 'pins'}
                 </p>
+                {map.image_status === 'pending' && pollGaveUp && (
+                  <p className="text-xs text-ink-muted">Still processing. Reload to check again.</p>
+                )}
               </Card>
             </Link>
           ))}

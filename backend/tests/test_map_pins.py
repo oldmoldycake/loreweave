@@ -107,6 +107,30 @@ async def test_pin_update_move_and_anchor_rules(maps_env):  # noqa: F811
     assert (await client.patch(url, json={"label": None})).status_code == 422
 
 
+async def test_pin_label_patch_validation(maps_env):  # noqa: F811
+    client, _, world = maps_env
+    map_ = await _mk_map(client, world)
+    frodo = await _mk_entity(client, world)
+    pin = (
+        await client.post(
+            _pins_url(world, map_),
+            json={"x": 0.2, "y": 0.2, "entity_id": frodo["id"], "label": "Home"},
+        )
+    ).json()
+    url = f"{_pins_url(world, map_)}/{pin['id']}"
+    # An empty string is a schema violation (min_length=1, matching
+    # MapPinCreate's twin), not a value the anchor check ever sees — it must
+    # not silently produce an anchorless, nameless pin.
+    empty = await client.patch(url, json={"label": ""})
+    assert empty.status_code == 422
+    # Explicit null still clears the label — its own field_validator only
+    # guards x/y/hidden_from_public — and the entity anchor keeps the pin
+    # valid, so this succeeds.
+    cleared = await client.patch(url, json={"label": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["label"] is None
+
+
 async def test_pin_cascades(maps_env, database_engine):  # noqa: F811
     from sqlalchemy import text
 

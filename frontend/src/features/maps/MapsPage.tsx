@@ -25,6 +25,7 @@ import {
   SkeletonCards,
   useToast,
 } from '../../components/ui'
+import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
 import { mapThumbUrl } from './urls'
 import { useWorldRole } from '../worlds/useWorldRole'
 
@@ -36,8 +37,15 @@ export default function MapsPage() {
   const maps = useQuery({
     ...listWorldMapsOptions({ path: { world_id: worldId! } }),
     refetchInterval: (query) =>
-      query.state.data?.some((m) => m.image_status === 'pending') ? 2000 : false,
+      mapPollInterval(
+        query.state.data?.some((m) => m.image_status === 'pending') ?? false,
+        query.state.dataUpdateCount,
+      ),
   })
+  const pollGaveUp = useMapPollGaveUp(
+    maps.dataUpdatedAt,
+    maps.data?.some((m) => m.image_status === 'pending') ?? false,
+  )
 
   if (maps.isPending) return <SkeletonCards />
   if (maps.isError)
@@ -79,7 +87,13 @@ export default function MapsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {maps.data.map((map) => (
-            <MapCard key={map.id} worldId={worldId!} map={map} canEdit={canEdit} />
+            <MapCard
+              key={map.id}
+              worldId={worldId!}
+              map={map}
+              canEdit={canEdit}
+              pollGaveUp={pollGaveUp}
+            />
           ))}
         </div>
       )}
@@ -95,10 +109,12 @@ function MapCard({
   worldId,
   map,
   canEdit,
+  pollGaveUp,
 }: {
   worldId: string
   map: WorldMapListItem
   canEdit: boolean
+  pollGaveUp: boolean
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -175,6 +191,9 @@ function MapCard({
       <p className="text-xs text-ink-muted">
         {map.pin_count} {map.pin_count === 1 ? 'pin' : 'pins'}
       </p>
+      {map.image_status === 'pending' && pollGaveUp && (
+        <p className="text-xs text-ink-muted">Still processing. Reload to check again.</p>
+      )}
       {canEdit && (
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}>
@@ -226,7 +245,7 @@ function MapCard({
         <div className="space-y-3">
           <FileInput
             label="Choose image"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept="image/jpeg,image/png,image/webp"
             disabled={replace.isPending}
             onFiles={([file]) =>
               replace.mutate({ path: { world_id: worldId, map_id: map.id }, body: { file } })
@@ -297,7 +316,7 @@ function AddMapDialog({
         />
         <FileInput
           label="Choose image"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept="image/jpeg,image/png,image/webp"
           disabled={create.isPending || name.trim() === ''}
           onFiles={([file]) =>
             create.mutate({ path: { world_id: worldId }, body: { name: name.trim(), file } })
