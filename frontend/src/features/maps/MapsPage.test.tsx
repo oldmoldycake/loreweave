@@ -72,10 +72,17 @@ describe('MapsPage', () => {
     expect(screen.queryByRole('img', { name: 'Underdark' })).not.toBeInTheDocument()
   })
 
-  it('auto-forwards to the single map when the world has exactly one', async () => {
+  it('keeps the list reachable with a single map so it can still be managed', async () => {
+    // The list screen owns add / rename / replace-image / delete. Redirecting
+    // past it at exactly one map made all four unreachable — and made the
+    // failed-image viewer's "Replace the image from the maps list" link a
+    // redirect loop back to the broken map.
     vi.stubGlobal('fetch', stubApi([OVERWORLD]))
     renderPage()
-    expect(await screen.findByText('Viewer for m1')).toBeInTheDocument()
+
+    expect(await screen.findByRole('heading', { name: 'Maps' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add map/i })).toBeInTheDocument()
+    expect(screen.queryByText('Viewer for m1')).not.toBeInTheDocument()
   })
 
   it('adds a map via a multipart POST carrying the chosen name', async () => {

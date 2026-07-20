@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { IconMap, IconPlus } from '@tabler/icons-react'
 import {
   createWorldMapMutation,
@@ -56,12 +56,6 @@ export default function MapsPage() {
         <ErrorText>{errorDetail(maps.error, 'Could not load maps')}</ErrorText>
       </div>
     )
-
-  // A world with exactly one map has no need for the list screen at all —
-  // forward straight to the viewer, same as a single-result search redirect.
-  if (maps.data.length === 1) {
-    return <Navigate to={`/worlds/${worldId}/maps/${maps.data[0].id}`} replace />
-  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
