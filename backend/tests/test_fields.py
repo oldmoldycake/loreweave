@@ -1,5 +1,7 @@
 import httpx
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 MISSING = "00000000-0000-0000-0000-000000000000"
 
@@ -270,6 +272,65 @@ async def test_delete_definition_orphans_values(client, world) -> None:
     assert resp.status_code == 204  # allowed even though values exist
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}")
     assert resp.json()["custom_fields"] == {}  # orphaned key stripped on read
+
+
+async def test_type_change_drops_orphaned_custom_field_values(
+    client, world, database_engine: AsyncEngine
+) -> None:
+    """Changing entity_type_id must genuinely DROP the old type's
+    custom-field values from storage, not merely hide them via
+    strip_orphans on read — otherwise flipping the type back RESURRECTS a
+    value that had been invisible in the meantime (a stale value the user
+    thought was gone reappears)."""
+    person = await _type_id(client, world)
+    place = await _type_id(client, world, "place")
+    age = (await _create_field(client, world, person, label="Age", field_type="number")).json()[
+        "id"
+    ]
+    frodo = (await _entity(client, world, person, "Frodo", custom_fields={age: 50})).json()
+    assert frodo["custom_fields"] == {age: 50}
+
+    url = f"/api/worlds/{world['id']}/entities/{frodo['id']}"
+    resp = await client.patch(url, json={"entity_type_id": place})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["custom_fields"] == {}  # place has no such field
+
+    # Direct DB check: the old A-field value must be gone from storage, not
+    # merely hidden by strip_orphans on read (which never rewrites storage).
+    async with database_engine.connect() as conn:
+        stored = (
+            await conn.execute(
+                text("SELECT custom_fields FROM entities WHERE id = :id"),
+                {"id": frodo["id"]},
+            )
+        ).scalar_one()
+    assert stored == {}
+
+    resp = await client.patch(url, json={"entity_type_id": person})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["custom_fields"] == {}  # must NOT resurrect {age: 50}
+
+    resp = await client.get(url)
+    assert resp.json()["custom_fields"] == {}
+
+
+async def test_type_change_keeps_new_field_value_provided_in_same_patch(client, world) -> None:
+    """A custom_fields value for the NEW type submitted in the SAME PATCH
+    that changes entity_type_id must survive the orphan strip — it's valid
+    for the new type, so the strip must run after the merge."""
+    person = await _type_id(client, world)
+    place = await _type_id(client, world, "place")
+    place_field = (
+        await _create_field(client, world, place, label="Founded", field_type="number")
+    ).json()["id"]
+    frodo = (await _entity(client, world, person, "Frodo")).json()
+
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{frodo['id']}",
+        json={"entity_type_id": place, "custom_fields": {place_field: 1420}},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["custom_fields"] == {place_field: 1420}
 
 
 async def test_fields_isolated_between_worlds_and_types(client, world) -> None:

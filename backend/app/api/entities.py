@@ -162,8 +162,19 @@ async def update_entity(
 
     renamed = "name" in changes and changes["name"] != entity.name
     body_changed = "body" in changes and changes["body"] != entity.body
+    type_changed = (
+        "entity_type_id" in changes and changes["entity_type_id"] != entity.entity_type_id
+    )
     for field, value in changes.items():
         setattr(entity, field, value)
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id) if type_changed else None
+    if type_changed:
+        # The old type's values are no longer merely hidden by strip_orphans
+        # on read — genuinely drop them so flipping the type back doesn't
+        # resurrect stale data.
+        entity.custom_fields = fields_svc.strip_orphans(
+            entity.custom_fields, by_type.get(entity.entity_type_id, set())
+        )
     if body_changed:
         await wikilinks.rebuild_mentions(db, entity)
     if renamed:
@@ -173,7 +184,8 @@ async def update_entity(
         await wikilinks.adopt_unresolved_mentions(db, entity)
     await db.commit()
     await db.refresh(entity)
-    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    if by_type is None:
+        by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     portrait_id = await svc.get_portrait_media_id(db, entity.id)
     return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()), portrait_id)
 
