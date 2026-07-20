@@ -32,6 +32,7 @@ import BacklinksSection from '../wikilinks/BacklinksSection'
 import { useWorldRole } from '../worlds/useWorldRole'
 import EntityMediaSection from '../media/EntityMediaSection'
 import { mediaFileUrl, mediaThumbUrl } from '../media/urls'
+import { OnMapsSection } from '../maps/OnMapsSection'
 import { fmtConvertedStart, fmtRange } from '../dates/dates'
 import { engineDefFrom } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
@@ -236,6 +237,8 @@ export default function EntityDetailPage() {
       <section data-slot="relationships">
         <RelationshipsSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />
       </section>
+
+      <OnMapsSection worldId={worldId!} entityId={entityId!} />
 
       <section data-slot="media">
         <EntityMediaSection worldId={worldId!} entityId={entityId!} canEdit={canEdit} />

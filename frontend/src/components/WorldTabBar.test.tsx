@@ -35,13 +35,17 @@ describe('WorldTabBar', () => {
     expect(screen.queryByRole('navigation', { name: 'World sections' })).not.toBeInTheDocument()
   })
 
-  it('renders the five section tabs with world-scoped hrefs', async () => {
+  it('renders the six section tabs with world-scoped hrefs', async () => {
     stubWorlds()
     renderWithProviders(<WorldTabBar />, { route: `/worlds/${WORLD_ID}/timeline` })
     expect(await screen.findByText('Emberfall')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Entities' })).toHaveAttribute(
       'href',
       `/worlds/${WORLD_ID}/entities`,
+    )
+    expect(screen.getByRole('link', { name: 'Maps' })).toHaveAttribute(
+      'href',
+      `/worlds/${WORLD_ID}/maps`,
     )
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',

@@ -42,6 +42,10 @@ function stubApi({ deleteEntity }: { deleteEntity?: () => Promise<Response> } = 
     if (url.includes('/relationships')) return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
     if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
     if (url.includes('/backlinks')) return jsonResponse([])
+    // Must precede the generic `/e-frodo` substring match below — this URL
+    // contains "e-frodo" too, and would otherwise wrongly get the entity
+    // object back instead of the empty pins list OnMapsSection expects.
+    if (url.includes('/map-pins')) return jsonResponse([])
     if (url.includes('/e-frodo')) return jsonResponse(FRODO)
     if (url.includes('/e-copy')) return jsonResponse({ ...FRODO, id: 'e-copy', name: 'Frodo (copy)' })
     return jsonResponse([])
@@ -102,6 +106,7 @@ describe('EntityDetailPage', () => {
       if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
       if (url.includes('/backlinks'))
         return jsonResponse([{ id: 'e-sam', name: 'Sam', slug: 'sam', entity_type_id: 't-person' }])
+      if (url.includes('/map-pins')) return jsonResponse([])
       if (url.includes('/e-frodo'))
         return jsonResponse({ ...FRODO, body: 'Frodo carried the Ring through Mordor.' })
       return jsonResponse([])

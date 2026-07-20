@@ -12,6 +12,7 @@ const TABS = [
   { path: 'entities', label: 'Entities' },
   { path: 'timeline', label: 'Timeline' },
   { path: 'graph', label: 'Graph' },
+  { path: 'maps', label: 'Maps' },
   { path: 'types', label: 'Types' },
   { path: 'settings', label: 'Settings' },
 ] as const

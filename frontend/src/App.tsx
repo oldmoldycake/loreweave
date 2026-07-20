@@ -30,6 +30,8 @@ const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
 const PublicGraphPage = lazy(() => import('./features/public/PublicGraphPage'))
 const PublicTimelinePage = lazy(() => import('./features/public/PublicTimelinePage'))
+const MapsPage = lazy(() => import('./features/maps/MapsPage'))
+const MapViewerPage = lazy(() => import('./features/maps/MapViewerPage'))
 
 // The tab bar's "Members" tab was renamed to "Settings" (same page, the
 // canonical path stays /settings). Old bookmarks/links to /members still
@@ -95,6 +97,8 @@ export default function App() {
               <Route path="members" element={<MembersRedirect />} />
               <Route path="graph" element={<GraphPage />} />
               <Route path="timeline" element={<TimelinePage />} />
+              <Route path="maps" element={<MapsPage />} />
+              <Route path="maps/:mapId" element={<MapViewerPage />} />
               <Route path="types" element={<TypeManagerPage />} />
               <Route path="entities" element={<EntityBrowserPage />} />
               <Route path="entities/new" element={<EntityFormPage mode="create" />} />
