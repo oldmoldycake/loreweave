@@ -1,0 +1,66 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { FindInMap } from './FindInMap'
+import type { CanvasPin } from './mapData'
+
+const pin = (id: string, name: string): CanvasPin => ({
+  id,
+  x: 0,
+  y: 0,
+  name,
+  color: '#888',
+  kind: 'entity',
+  hidden: false,
+  entity: null,
+  targetMapId: null,
+})
+
+describe('FindInMap', () => {
+  it('does not filter below 2 characters', async () => {
+    render(<FindInMap pins={[pin('a', 'Mira'), pin('b', 'Kael')]} onJump={vi.fn()} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find a pin' }), 'm')
+    expect(screen.queryByRole('button', { name: 'Mira' })).not.toBeInTheDocument()
+  })
+
+  it('filters pins by substring at 2+ characters', async () => {
+    render(<FindInMap pins={[pin('a', 'Mira'), pin('b', 'Kael')]} onJump={vi.fn()} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find a pin' }), 'mi')
+    expect(screen.getByRole('button', { name: 'Mira' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kael' })).not.toBeInTheDocument()
+  })
+
+  it('Enter jumps to the first match and clears the query', async () => {
+    const onJump = vi.fn()
+    render(<FindInMap pins={[pin('a', 'Mira')]} onJump={onJump} />)
+    const input = screen.getByRole('textbox', { name: 'Find a pin' })
+    await userEvent.type(input, 'mi{Enter}')
+    expect(onJump).toHaveBeenCalledWith('a')
+    expect(input).toHaveValue('')
+  })
+
+  it('clicking a match jumps and clears the query', async () => {
+    const onJump = vi.fn()
+    render(<FindInMap pins={[pin('a', 'Mira')]} onJump={onJump} />)
+    const input = screen.getByRole('textbox', { name: 'Find a pin' })
+    await userEvent.type(input, 'mi')
+    await userEvent.click(screen.getByRole('button', { name: 'Mira' }))
+    expect(onJump).toHaveBeenCalledWith('a')
+    expect(input).toHaveValue('')
+  })
+
+  it('Escape clears the query', async () => {
+    render(<FindInMap pins={[pin('a', 'Mira')]} onJump={vi.fn()} />)
+    const input = screen.getByRole('textbox', { name: 'Find a pin' })
+    await userEvent.type(input, 'mira')
+    expect(input).toHaveValue('mira')
+    await userEvent.keyboard('{Escape}')
+    expect(input).toHaveValue('')
+  })
+
+  it("'/' focuses the input globally", async () => {
+    render(<FindInMap pins={[]} onJump={vi.fn()} />)
+    await userEvent.keyboard('/')
+    expect(screen.getByRole('textbox', { name: 'Find a pin' })).toHaveFocus()
+  })
+})
