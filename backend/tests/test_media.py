@@ -7,6 +7,7 @@ from PIL import Image
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.services import media as media_svc
 from app.services import storage
 from tests.conftest import CSRF_HEADER, app_client
 
@@ -192,6 +193,18 @@ async def test_dimension_cap_422(database_engine) -> None:
         # sanitize_image) must.
         resp = await _upload(client, world["id"], entity["id"], data=_png(size=(128, 8)))
     assert resp.status_code == 422
+
+
+def test_sanitize_image_rejects_oversized_total_pixels():
+    """max_px is per-side and does not bound total pixels: 16384x16384 sits
+    inside a 16384 per-side cap at 268 MP, decodes to ~574 MiB, and exceeds
+    what the worker can open."""
+    side = 16384
+    buf = io.BytesIO()
+    Image.new("L", (side, side)).save(buf, format="PNG")  # ~260 KB, 268 MP
+
+    with pytest.raises(ValueError, match="total"):
+        media_svc.sanitize_image(buf.getvalue(), "image/png", max_px=side)
 
 
 async def test_exif_stripped_on_upload(media_env) -> None:

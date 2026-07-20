@@ -7,13 +7,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Media
 
-# Raised deliberately: a legitimate 16384x16384 map is ~268 MP, over
-# Pillow's ~178 MP decompression-bomb default. The guard is still on (just
-# higher) — sanitize_image's max_px parameter is the actual per-side
-# dimension guard every upload path enforces at this single choke point;
-# this constant only has to be large enough to let a valid image through
-# to that check without tripping Pillow's own bomb guard first.
-Image.MAX_IMAGE_PIXELS = 300_000_000
+# The real decode-cost bound. `max_px` is PER SIDE, so it does not constrain
+# total pixels: 16384x16384 fits a 16384 per-side cap while being 268 MP and
+# decoding to ~574 MiB (grayscale; RGBA is ~4x that) from a 260 KB file.
+# Every upload path checks this at sanitize_image's single choke point.
+MAX_TOTAL_PIXELS = 120_000_000
+
+# Kept above MAX_TOTAL_PIXELS so Pillow's own guard never fires first for an
+# image we would accept — sanitize_image's explicit check is what rejects
+# oversized uploads, with a message the user can act on. app/worker.py imports
+# MAX_TOTAL_PIXELS from here so both processes decode under the same limit;
+# the worker previously ran at Pillow's default and failed permanently on
+# images the API had already accepted.
+Image.MAX_IMAGE_PIXELS = MAX_TOTAL_PIXELS
 
 # Declared Content-Type → stored extension. SVG is deliberately excluded
 # (scriptable); everything else must ALSO match Pillow's sniffed format.
@@ -41,11 +47,11 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     - verify() checks structure; Pillow's MAX_IMAGE_PIXELS bomb guard stays
       on (a bomb raises here → 422 upstream).
     - The sniffed format must equal the declared type (spoof-proofing).
-    - max_px is the single per-side dimension choke point for every upload
-      path (entity media and world maps alike) — a byte cap alone doesn't
-      bound decode cost, since a tiny highly-compressible image can still
-      claim an enormous canvas. Checked before the animated branch below,
-      so GIF/animated-WebP pass-through is covered too.
+    - MAX_TOTAL_PIXELS is what bounds decode cost, since a tiny
+      highly-compressible image can still claim an enormous canvas; max_px
+      bounds per-side geometry for every upload path (entity media and
+      world maps alike). Checked before the animated branch below, so
+      GIF/animated-WebP pass-through is covered too.
     - Animated images (GIF / animated WebP) pass through UN-re-encoded:
       re-encoding keeps only frame one, and GIF has no EXIF; animated-WebP
       EXIF is an accepted gap.
@@ -56,6 +62,8 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     try:
         probe = Image.open(io.BytesIO(data))
         probe.verify()  # invalidates `probe` — reopen below
+    except Image.DecompressionBombError:
+        raise ValueError("Image exceeds the total-pixel limit") from None
     except Exception as exc:
         raise ValueError("File is not a valid image") from exc
     img = Image.open(io.BytesIO(data))
@@ -64,6 +72,8 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
         raise ValueError("File content does not match its declared type")
     if img.size[0] > max_px or img.size[1] > max_px:
         raise ValueError(f"Image exceeds the {max_px}px per-side limit")
+    if img.size[0] * img.size[1] > MAX_TOTAL_PIXELS:
+        raise ValueError(f"Image exceeds the {MAX_TOTAL_PIXELS // 1_000_000} megapixel total limit")
     if getattr(img, "is_animated", False):
         return data
     fmt = img.format  # capture BEFORE transforms reset it

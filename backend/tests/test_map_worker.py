@@ -2,6 +2,8 @@
 sessionmaker (same pattern as test_thumbnails.py) — no Redis, real MinIO."""
 
 import io
+import subprocess
+import sys
 import uuid
 
 import pytest
@@ -10,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings
+from app.services import media as media_svc
 from app.services import storage
 from app.worker import process_map_image
 from tests.test_maps import _png, _upload_map, maps_env  # noqa: F401  (fixture reuse)
@@ -29,6 +32,28 @@ async def _row(database_engine, map_id):
 
 def _ctx(database_engine):
     return {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+
+
+def test_worker_import_raises_pillow_pixel_limit():
+    """The worker must share the API's decode limit. It reached Pillow's
+    default because nothing in its import graph pulled in services.media, so
+    large-but-legal maps uploaded fine then failed rendering permanently.
+
+    Runs in a subprocess: in-process, pytest has already imported
+    services.media for other tests, which would mask the drift.
+    """
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app.worker; from PIL import Image; print(Image.MAX_IMAGE_PIXELS)",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert int(result.stdout.strip()) == media_svc.MAX_TOTAL_PIXELS
 
 
 async def test_small_map_skips_rendition_but_gets_thumb(maps_env, database_engine):  # noqa: F811

@@ -20,6 +20,10 @@ from app.core.logging import configure_logging
 from app.models import Media, WorldMap
 from app.services import storage
 
+# Importing the constant also applies services.media's Image.MAX_IMAGE_PIXELS,
+# so the worker decodes under the same limit the API validated against.
+from app.services.media import MAX_TOTAL_PIXELS  # noqa: F401
+
 log = structlog.get_logger()
 
 THUMB_MAX = 512
