@@ -4,7 +4,7 @@ import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { resolvePortraitUrl } from './graphData'
 import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, edgeLabelStyle, motionSafe, nodeRadius } from './graphStyles'
-import { computeVisibleLabels } from './labelLayout'
+import { computeVisibleLabels, type LabelPlacement } from './labelLayout'
 import type { PositionedEdge, SimNode } from './useSimulation'
 
 export type GraphCanvasProps = {
@@ -45,6 +45,13 @@ const GLIDE_DURATION_MS = 600
 
 const MOVE_THRESHOLD = 3
 const SUMMARY_MAX = 60
+
+// Label collision layout is O(n²) and depends on live positions, so it can't
+// piggyback on the (now tick-stable) model memos below — but it also must not
+// rerun 60×/sec. Recompute it at most this often as positions drift; a label
+// trailing its node by a few frames during layout settle or a drag is
+// imperceptible, whereas the per-frame O(n²) pass is the jank we're removing.
+const LABEL_LAYOUT_THROTTLE_MS = 90
 const ARROW_LEN = 8
 const ARROW_WIDTH = 4
 
@@ -119,7 +126,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const enteredRef = useRef(new Map<string, EnterEntry>())
   const dragState = useRef({ active: false, moved: false, startX: 0, startY: 0 })
 
-  const maxDegree = Math.max(1, ...nodes.map((n) => n.degree))
+  // `nodes`/`edges` from useSimulation are now stable across simulation ticks
+  // (their array identity changes only when the model changes, not when d3
+  // mutates positions), so every memo keyed on them below recomputes once per
+  // model change instead of once per frame. Only `labelPlacements` genuinely
+  // depends on positions, and it's throttled separately (see below).
+  const maxDegree = useMemo(() => Math.max(1, ...nodes.map((n) => n.degree)), [nodes])
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
   // Far-mode label allowlist: highest-degree nodes, by id — root/selection/hover
   // are added at render time regardless of degree rank.
@@ -155,12 +167,48 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   // placements collide — so dense clusters thin out gracefully instead of
   // turning into unreadable noise. Maps a visible node id to which side of
   // the node its label renders on; an id absent from the map has no label.
-  const labelPlacements = useMemo(() => {
+  // Unlike the memos above, this genuinely depends on live node POSITIONS,
+  // which change every tick — but the O(n²) collision pass is far too
+  // expensive to rerun per frame. So it's throttled rather than memoized:
+  // recomputed immediately whenever a MODEL-derived input changes (the node
+  // set, zoom level k, or the forced/eligible tiers), and otherwise at most
+  // once per LABEL_LAYOUT_THROTTLE_MS as positions drift. Kept in a ref (not
+  // useMemo) because "enough wall-clock has elapsed" isn't a dependency React
+  // can key on; the recompute reads live coordinates off the mutated node
+  // objects. This mirrors the render-time ref-mutation pattern already used
+  // for `enteredRef` below (and `nodesRef` in useSimulation) — idempotent per
+  // input, so StrictMode's double-invoke collapses to one recompute.
+  const labelStateRef = useRef<{
+    at: number
+    nodes: SimNode[] | null
+    k: number
+    forced: Set<string>
+    tierKey: string
+    placements: Map<string, LabelPlacement>
+  }>({ at: -Infinity, nodes: null, k: 0, forced: new Set(), tierKey: '', placements: new Map() })
+  const tierKey = `${mode}|${selectedId ?? ''}|${hoveredId ?? ''}`
+  const ls = labelStateRef.current
+  const labelInputsChanged =
+    ls.nodes !== nodes || ls.k !== transform.k || ls.forced !== forcedLabelIds || ls.tierKey !== tierKey
+  const nowForLabels = performance.now()
+  if (labelInputsChanged || nowForLabels - ls.at >= LABEL_LAYOUT_THROTTLE_MS) {
     const candidates = nodes
       .filter(tierEligible)
       .map((n) => ({ id: n.id, x: n.x, y: n.y, degree: n.degree, labelWidth: estimateLabelWidth(n.name) }))
-    return computeVisibleLabels(candidates, transform.k, forcedLabelIds)
-  }, [nodes, tierEligible, transform.k, forcedLabelIds])
+    ls.placements = computeVisibleLabels(candidates, transform.k, forcedLabelIds)
+    ls.at = nowForLabels
+    ls.nodes = nodes
+    ls.k = transform.k
+    ls.forced = forcedLabelIds
+    ls.tierKey = tierKey
+  }
+  const labelPlacements = ls.placements
+
+  // Deterministic paint order, sorted by name. Memoized on the tick-stable
+  // `nodes` array so the localeCompare sort runs once per model change instead
+  // of on every simulation tick (it previously re-sorted inline in the render
+  // body — see the render map below, which now reuses this).
+  const nodesByName = useMemo(() => [...nodes].sort((a, b) => a.name.localeCompare(b.name)), [nodes])
 
   const neighborsOfHovered = useMemo(() => {
     if (!hoveredId) return null
@@ -427,7 +475,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </g>
           )
         })}
-        {[...nodes].sort((a, b) => a.name.localeCompare(b.name)).map((n) => {
+        {nodesByName.map((n) => {
           const radius = nodeRadius(n.degree, maxDegree)
           const selected = n.id === selectedId
           const dimmed = hoveredId !== null && !neighborsOfHovered?.has(n.id)

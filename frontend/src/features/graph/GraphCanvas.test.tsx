@@ -11,6 +11,9 @@ import {
 } from './GraphCanvas'
 import type { GraphCanvasHandle } from './GraphCanvas'
 import type { SimNode, PositionedEdge } from './useSimulation'
+import * as labelLayout from './labelLayout'
+import { useSimulation } from './useSimulation'
+import type { RenderModel, RenderNode } from './graphData'
 
 const SNODE = (id: string, over: Partial<SimNode> = {}): SimNode => ({
   id, name: `n-${id}`, slug: `n-${id}`, entityTypeId: 't1', color: '#3e5ba9',
@@ -191,6 +194,69 @@ describe('GraphCanvas', () => {
     act(() => ref.current!.glideTo('b'))
     const transform = container.querySelector('svg > g')!.getAttribute('transform')!
     expect(transform).not.toContain('scale(1)') // zoomed to ≥1.2
+  })
+})
+
+// Live-wired harness (real useSimulation → GraphCanvas) for the cost property:
+// a bare simulation tick must NOT rerun the O(n²) label-collision pass. Driving
+// ticks the way production does (setTick via drag.move) is the only faithful way
+// to catch the per-tick recompute — GraphCanvas's own memos are correct given
+// their inputs; the waste is that a fresh per-tick array used to invalidate them.
+const RNODE = (id: string, degree = 1): RenderNode => ({
+  id, name: `n-${id}`, slug: `n-${id}`, entityTypeId: 't1', color: '#3e5ba9',
+  degree, summary: '', portraitMediaId: null, portraitThumbReady: false,
+  hasMore: false, isRoot: false,
+})
+const MODEL = (n: number): RenderModel => ({
+  nodes: Array.from({ length: n }, (_, i) => RNODE(String(i), (i % 5) + 1)),
+  edges: [],
+})
+
+let harnessSim: ReturnType<typeof useSimulation> | null = null
+function SimHarness({ model }: { model: RenderModel }) {
+  const sim = useSimulation(model, null)
+  harnessSim = sim
+  return (
+    <GraphCanvas
+      worldId="w1"
+      nodes={sim.nodes}
+      edges={sim.edges}
+      drag={sim.drag}
+      selectedId={null}
+      onSelect={() => {}}
+      onExpand={() => {}}
+    />
+  )
+}
+
+describe('GraphCanvas label-layout cost', () => {
+  it('does not recompute label layout on every simulation tick', () => {
+    const spy = vi.spyOn(labelLayout, 'computeVisibleLabels')
+    // Freeze the label-throttle clock so the assertion is about identity/deps,
+    // not wall-clock timing.
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(5_000)
+
+    const model = MODEL(60)
+    const { rerender } = render(<SimHarness model={model} />)
+    // The initial render (a model change) computes the layout at least once.
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(1)
+
+    spy.mockClear()
+    // 20 bare simulation ticks: same model, positions nudged, no zoom/hover change.
+    for (let i = 0; i < 20; i++) {
+      act(() => {
+        harnessSim!.drag.move('0', i + 1, i + 1)
+      })
+    }
+    expect(spy.mock.calls.length).toBeLessThan(5)
+
+    // A genuine model change still refreshes the layout — the throttle is not a freeze.
+    spy.mockClear()
+    rerender(<SimHarness model={MODEL(61)} />)
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(1)
+
+    nowSpy.mockRestore()
+    spy.mockRestore()
   })
 })
 

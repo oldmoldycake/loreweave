@@ -92,11 +92,44 @@ export function useSimulation(model: RenderModel, expandedAt: string | null) {
   }, [])
 
   const byId = nodesRef.current
-  const edges: PositionedEdge[] = model.edges.flatMap((e) => {
-    const s = byId.get(e.source)
-    const t = byId.get(e.target)
-    return s && t ? [{ ...e, sx: s.x, sy: s.y, tx: t.x, ty: t.y }] : []
+  // Positions live on the SimNode objects inside `byId`, and d3 mutates those
+  // objects in place on every tick — the Map's own identity only changes when
+  // the model/expandedAt changes (the block above reassigns nodesRef.current).
+  // So memoize the node/edge ARRAYS on that Map identity: consumers get a
+  // reference that is STABLE across ticks (their model-derived memos stop
+  // recomputing 60×/sec) while still reading live coordinates off the mutated
+  // node objects each render. Edge endpoint coordinates aren't carried on a
+  // shared mutated object, so refresh them in place on every tick — O(edges),
+  // and without allocating a new array or changing its identity.
+  const viewRef = useRef<{ key: Map<string, SimNode> | null; nodes: SimNode[]; edges: PositionedEdge[] }>({
+    key: null,
+    nodes: [],
+    edges: [],
   })
+  if (viewRef.current.key !== byId) {
+    viewRef.current = {
+      key: byId,
+      nodes: [...byId.values()],
+      edges: model.edges.flatMap((e) => {
+        const s = byId.get(e.source)
+        const t = byId.get(e.target)
+        return s && t ? [{ ...e, sx: s.x, sy: s.y, tx: t.x, ty: t.y }] : []
+      }),
+    }
+  } else {
+    for (const pe of viewRef.current.edges) {
+      const s = byId.get(pe.source)
+      const t = byId.get(pe.target)
+      if (s && t) {
+        pe.sx = s.x
+        pe.sy = s.y
+        pe.tx = t.x
+        pe.ty = t.y
+      }
+    }
+  }
+  const nodes = viewRef.current.nodes
+  const edges = viewRef.current.edges
 
   const drag = {
     start(id: string) {
@@ -125,5 +158,5 @@ export function useSimulation(model: RenderModel, expandedAt: string | null) {
     },
   }
 
-  return { nodes: [...byId.values()], edges, drag }
+  return { nodes, edges, drag }
 }
