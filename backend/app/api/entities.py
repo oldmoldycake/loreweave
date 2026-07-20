@@ -167,6 +167,9 @@ async def update_entity(
     if body_changed:
         await wikilinks.rebuild_mentions(db, entity)
     if renamed:
+        # Stale links first (they may now be unresolved), then adoption —
+        # a source that said [[NewName]] before the rename gets claimed here.
+        await wikilinks.redrive_backlink_sources(db, entity)
         await wikilinks.adopt_unresolved_mentions(db, entity)
     await db.commit()
     await db.refresh(entity)

@@ -148,8 +148,14 @@ async def test_adoption_collapses_into_existing_resolved_row(
     # Collision guard: adoption targets an entity the source ALREADY has a
     # resolved row for. Frodo links [[Merry]] (resolved) and
     # [[Meriadoc Brandybuck]] (unresolved); renaming Merry to the unresolved
-    # name must DELETE the unresolved row rather than update it into a
+    # name must not produce two resolved rows for the same target — a
     # (source_entity_id, target_entity_id) unique violation.
+    #
+    # Since Task A2, Frodo (a backlink source of Merry) has its mentions
+    # redriven from its body BEFORE adoption runs: "[[Meriadoc Brandybuck]]"
+    # now resolves directly — no duplicate, no unique violation — while
+    # "[[Merry]]" is genuinely stale text (no entity is named that anymore)
+    # and correctly surfaces as unresolved rather than silently vanishing.
     merry = await _entity(client, world, "person", "Merry")
     frodo = await _entity(
         client,
@@ -167,5 +173,35 @@ async def test_adoption_collapses_into_existing_resolved_row(
         json={"name": "Meriadoc Brandybuck"},
     )
     assert resp.status_code == 200, resp.text
-    # Exactly one row targeting the renamed entity; no unresolved leftovers.
-    assert await _mentions(database_engine, frodo["id"]) == {(merry["id"], None)}
+    # Exactly one resolved row targeting the renamed entity (no duplicate),
+    # plus the now-stale "Merry" text correctly unresolved.
+    assert await _mentions(database_engine, frodo["id"]) == {
+        (merry["id"], None),
+        (None, "Merry"),
+    }
+
+
+async def test_rename_unresolves_links_that_named_the_old_name(client, world) -> None:
+    """A resolved mention stores only (source, target) — not the link text.
+    After a rename the old text must stop resolving, or the prose says
+    [[Merry]] while the link navigates to Pippin."""
+    merry = await _entity(client, world, "person", "Merry")
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
+
+    links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
+    assert [e["name"] for e in links["resolved"]] == ["Merry"]
+
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{merry['id']}",
+        json={"name": "Pippin"},
+    )
+    assert resp.status_code == 200, resp.text
+
+    links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
+    assert links["resolved"] == []
+    assert links["unresolved"] == ["Merry"]
+
+    # ...and a NEW entity actually named Merry now adopts the link.
+    real_merry = await _entity(client, world, "person", "Merry")
+    links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
+    assert [e["entity"]["id"] for e in links["resolved"]] == [real_merry["id"]]

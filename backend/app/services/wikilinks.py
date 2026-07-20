@@ -154,3 +154,28 @@ async def list_backlinks(db: AsyncSession, entity_id: uuid.UUID) -> list[Entity]
         .order_by(Entity.name)
     )
     return list(rows.all())
+
+
+async def redrive_backlink_sources(db: AsyncSession, entity: Entity) -> None:
+    """Rebuild outgoing mentions for every entity currently pointing AT this
+    one. Flushes; caller commits.
+
+    Called on rename. A resolved EntityMention persists only (source, target)
+    — never the `[[link text]]` that produced it — so there is no way to tell
+    which mentions named the old spelling without re-parsing each source body.
+    Bounded by the backlink count, on an operation that is rare by nature.
+
+    Must run BEFORE adopt_unresolved_mentions: this pass turns stale links
+    into unresolved rows, and that pass then claims any that name the entity's
+    NEW spelling."""
+    sources = (
+        await db.scalars(
+            select(Entity)
+            .join(EntityMention, EntityMention.source_entity_id == Entity.id)
+            .where(EntityMention.target_entity_id == entity.id)
+        )
+    ).all()
+    for source in sources:
+        if source.id != entity.id:
+            await rebuild_mentions(db, source)
+    await db.flush()
