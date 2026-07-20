@@ -76,16 +76,21 @@ async def test_deleted_map_is_a_noop(database_engine):
 
 
 async def test_stale_rev_guard_skips_stamp(
-    maps_env,
+    maps_env,  # noqa: F811
     database_engine,
-    monkeypatch,  # noqa: F811
+    monkeypatch,
 ):
     """A concurrent image replacement swaps object_key while the job renders:
     the job's outputs describe the OLD image and must NOT be stamped."""
     from app.services import storage as storage_svc
 
     client, _, world = maps_env
-    created = (await _upload_map(client, world)).json()
+    created = (
+        await _upload_map(client, world, data=_png(size=(1000, 400)))
+    ).json()
+    monkeypatch.setattr(
+        "app.worker.get_settings", lambda: Settings(map_render_max_px=256)
+    )
     real_get = storage_svc.get_object_bytes
 
     async def swap_then_get(key):
@@ -105,6 +110,7 @@ async def test_stale_rev_guard_skips_stamp(
     await process_map_image(_ctx(database_engine), created["id"])
     status, render_key, thumb_key, object_key = await _row(database_engine, created["id"])
     # Success UPDATE guarded on the OLD key finds rowcount 0 → nothing stamped.
+    # A rendition WOULD have been produced (1000x400 > 256px) if guard didn't stop it.
     assert status == "pending"
     assert render_key is None and thumb_key is None
     assert object_key.endswith("/deadbeef/original.png")  # the swap really landed
