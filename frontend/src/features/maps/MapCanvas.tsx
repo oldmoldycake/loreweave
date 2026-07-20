@@ -50,6 +50,12 @@ const GLIDE_DURATION_MS = 600
  * analog of the graph's near/far semantic zoom. Hover/selection always label. */
 const LABEL_FIT_FACTOR = 1.4
 const MOVE_THRESHOLD = 3
+const POPOVER_W = 288 // matches Tailwind's `w-72` (18rem @ 16px root)
+/** No ref-measuring: a reasonable overflow-safe estimate for typical popover
+ * content (title + summary blurb + actions), just enough to decide whether
+ * the popover should flip above the pin instead of clipping under the
+ * canvas's `overflow-hidden` bottom edge. */
+const POPOVER_EST_H = 240
 
 export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function MapCanvas(
   {
@@ -160,6 +166,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height])
 
+  // A canvas pointed at a new image should start clean — otherwise a prior
+  // image's load failure sticks around (as the "unavailable" placeholder)
+  // even once a working `imageUrl` replaces it.
+  useEffect(() => {
+    setImageFailed(false)
+  }, [imageUrl])
+
   useImperativeHandle(ref, () => ({
     zoomIn() {
       const [w, h] = viewportSize()
@@ -214,11 +227,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (draggable && state.id === id && state.moved) {
       onPinMoved?.(id, toNormalized(e.clientX, e.clientY))
     }
-    dragState.current = { id: null, moved: false, startX: 0, startY: 0 }
+    // Deliberately NOT resetting `moved` here: the browser's `click` event
+    // fires on this same button right after pointerup, and handlePinClick
+    // below needs to see whether this gesture was a drag. Clearing `moved`
+    // is handlePinClick's job, once it has actually consulted it — see
+    // GraphCanvas's handleNodeClick for the identical split.
+    dragState.current = { ...state, id: null }
   }
 
   function handlePinClick(id: string) {
-    if (dragState.current.moved) return // drop, not a click
+    const state = dragState.current
+    if (state.moved) {
+      state.moved = false
+      return // drop, not a click
+    }
     onSelect(id === selectedId ? null : id)
   }
 
@@ -338,19 +360,28 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           {cluster.count}
         </button>
       ))}
-      {selectedPin && renderPopover && (
-        <div
-          role="dialog"
-          aria-label={selectedPin.name}
-          className="absolute z-20 w-72 max-w-[calc(100%-1rem)]"
-          style={{
-            left: Math.min(Math.max(selectedPin.sx, 8), viewportSize()[0] - 8),
-            top: selectedPin.sy + 8,
-          }}
-        >
-          {renderPopover(selectedPin)}
-        </div>
-      )}
+      {selectedPin && renderPopover && (() => {
+        const [vw, vh] = viewportSize()
+        // Flip above the pin when the estimated popover height would run
+        // past the canvas's bottom edge (clipped invisible under
+        // overflow-hidden otherwise) — see POPOVER_EST_H above.
+        const flipped = selectedPin.sy + 8 + POPOVER_EST_H > vh
+        return (
+          <div
+            role="dialog"
+            aria-label={selectedPin.name}
+            data-flipped={flipped ? 'true' : undefined}
+            className="absolute z-20 w-72 max-w-[calc(100%-1rem)]"
+            style={{
+              left: Math.min(Math.max(selectedPin.sx, 8), vw - POPOVER_W - 8),
+              top: flipped ? selectedPin.sy - 8 : selectedPin.sy + 8,
+              transform: flipped ? 'translateY(-100%)' : undefined,
+            }}
+          >
+            {renderPopover(selectedPin)}
+          </div>
+        )
+      })()}
     </div>
   )
 })

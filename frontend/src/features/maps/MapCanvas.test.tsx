@@ -94,6 +94,56 @@ describe('MapCanvas', () => {
     expect(screen.getByRole('dialog', { name: 'Frodo' })).toHaveTextContent('popover for Frodo')
   })
 
+  it('flips the popover above the pin and clamps it inside the viewport near an edge', () => {
+    // Fit zoom on an 800x600 fallback viewport (see viewportSize's jsdom
+    // fallback) puts this pin's screen position near the bottom-right
+    // corner, past both POPOVER_W's right edge and POPOVER_EST_H's bottom.
+    renderCanvas({
+      pins: [pin({ x: 0.98, y: 0.98 })],
+      selectedId: 'p1',
+      renderPopover: (p) => <div>popover for {p.name}</div>,
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Frodo' })
+    expect(dialog).toHaveAttribute('data-flipped', 'true')
+    expect(dialog.style.transform).toBe('translateY(-100%)')
+    expect(parseFloat(dialog.style.left)).toBeLessThanOrEqual(800 - 288 - 8)
+  })
+
+  it('does not flip or clamp the popover for a centered pin', () => {
+    renderCanvas({
+      selectedId: 'p1',
+      renderPopover: (p) => <div>popover for {p.name}</div>,
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Frodo' })
+    expect(dialog).not.toHaveAttribute('data-flipped')
+    expect(dialog.style.transform).toBe('')
+  })
+
+  it('a drag does not also fire a click-select afterward', () => {
+    const onPinMoved = vi.fn()
+    const { onSelect } = renderCanvas({ draggable: true, onPinMoved })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    // Real browsers fire pointerdown -> pointermove(s) -> pointerup -> click
+    // on the same element, in that order, for a drag-then-release gesture.
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(btn, { clientX: 130, clientY: 100 }) // past MOVE_THRESHOLD
+    fireEvent.pointerUp(btn, { clientX: 130, clientY: 100 })
+    fireEvent.click(btn)
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('a click with no movement still selects', () => {
+    const onPinMoved = vi.fn()
+    const { onSelect } = renderCanvas({ draggable: true, onPinMoved })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.pointerUp(btn, { clientX: 100, clientY: 100 })
+    fireEvent.click(btn)
+    expect(onPinMoved).not.toHaveBeenCalled()
+    expect(onSelect).toHaveBeenCalledWith('p1')
+  })
+
   it('exposes an imperative handle that works in jsdom', () => {
     const handle = { current: null as MapCanvasHandle | null }
     function Host() {
