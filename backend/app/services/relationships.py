@@ -74,7 +74,12 @@ async def list_relationships(
 
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = await db.scalars(
-        query.order_by(RelationshipType.sort_order, Relationship.created_at)
+        # Relationship.id is the stable tiebreaker: a batch commits once for
+        # many rows and Postgres's now() is transaction-start time, so tied
+        # (sort_order, created_at) pairs are the norm, not the exception —
+        # and tied rows have unspecified order across limit/offset pages.
+        # Same fix, same reason, as app/services/entities.py.
+        query.order_by(RelationshipType.sort_order, Relationship.created_at, Relationship.id)
         .limit(limit)
         .offset(offset)
     )

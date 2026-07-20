@@ -1,8 +1,11 @@
 import uuid
 
 import httpx
+import sqlalchemy as sa
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+from app.services import relationships as relationships_svc
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str) -> dict:
@@ -49,6 +52,40 @@ async def _link(
             **extra,
         },
     )
+
+
+async def _make_many_relationships(
+    client: httpx.AsyncClient, database_engine: AsyncEngine, world: dict, count: int
+) -> list[str]:
+    """Create `count` same-type relationships in a single DB transaction, so
+    they all share one created_at (Postgres now() is transaction-start
+    time) -- the exact tied-sort-key scenario a batch create produces.
+    DEVIATION from brief: the brief's helper signature omits
+    `database_engine` and implies looping the API, but each POST is its own
+    transaction/commit, so repeated `_link` calls would NOT reliably tie
+    created_at; inserting the rows directly in one transaction does."""
+    entities = [await _entity(client, world, "person", f"Batch{i}") for i in range(count + 1)]
+    type_id = uuid.UUID(await _rtype_id(database_engine, world, "ally-of"))
+    world_id = uuid.UUID(world["id"])
+    rel_ids = [uuid.uuid4() for _ in range(count)]
+    async with database_engine.begin() as conn:
+        for i, rel_id in enumerate(rel_ids):
+            await conn.execute(
+                text(
+                    "INSERT INTO relationships "
+                    "(id, world_id, relationship_type_id, source_entity_id, "
+                    "target_entity_id, note) "
+                    "VALUES (:id, :world_id, :type_id, :source_id, :target_id, '')"
+                ),
+                {
+                    "id": rel_id,
+                    "world_id": world_id,
+                    "type_id": type_id,
+                    "source_id": uuid.UUID(entities[i]["id"]),
+                    "target_id": uuid.UUID(entities[i + 1]["id"]),
+                },
+            )
+    return [str(r) for r in rel_ids]
 
 
 async def test_create_and_get_relationship(client, database_engine, world, active_eras) -> None:
@@ -320,3 +357,66 @@ async def test_relationship_tag_filter_accepts_any_spelling(client, world) -> No
 
     resp = await client.get(f"/api/worlds/{world['id']}/relationships", params={"tag": "x" * 101})
     assert resp.status_code == 422
+
+
+async def test_paging_is_stable_across_tied_sort_keys(client, database_engine, world) -> None:
+    """Relationships created in one transaction share created_at (Postgres
+    now() is transaction-start), so without a stable tiebreaker the pages can
+    overlap or skip."""
+    await _make_many_relationships(client, database_engine, world, count=9)
+
+    first = (await client.get(f"/api/worlds/{world['id']}/relationships?limit=3&offset=0")).json()[
+        "items"
+    ]
+    second = (await client.get(f"/api/worlds/{world['id']}/relationships?limit=3&offset=3")).json()[
+        "items"
+    ]
+    third = (await client.get(f"/api/worlds/{world['id']}/relationships?limit=3&offset=6")).json()[
+        "items"
+    ]
+
+    ids = [r["id"] for r in first + second + third]
+    assert len(set(ids)) == 9, "pages overlapped or skipped rows"
+
+
+async def test_list_relationships_query_has_id_tie_break(
+    client, database_engine: AsyncEngine, world
+) -> None:
+    """Direct check on the emitted SQL: `Relationship.id` must be a secondary
+    ORDER BY key. The pagination test above can't reliably RED this alone --
+    Postgres tends to return tied rows in the same physical order across
+    repeated identical queries against unchanged data, so a missing
+    tie-break doesn't reproduce as a flip-flopping result in one test run.
+    (Same rationale, same fix, as test_entities.py's
+    test_sort_updated_query_has_id_tie_break.)"""
+    frodo = await _entity(client, world, "person", "Frodo")
+    shire = await _entity(client, world, "place", "The Shire")
+    await _link(client, database_engine, world, "born-in", frodo, shire)
+
+    captured: list[str] = []
+
+    def _capture(conn, cursor, statement, parameters, context, executemany) -> None:
+        captured.append(statement)
+
+    sync_engine = database_engine.sync_engine
+    sa.event.listen(sync_engine, "before_cursor_execute", _capture)
+    try:
+        maker = async_sessionmaker(database_engine, expire_on_commit=False)
+        async with maker() as db:
+            await relationships_svc.list_relationships(
+                db,
+                uuid.UUID(world["id"]),
+                entity_id=None,
+                type_key=None,
+                tag_names=[],
+                limit=50,
+                offset=0,
+            )
+    finally:
+        sa.event.remove(sync_engine, "before_cursor_execute", _capture)
+
+    [select_stmt] = [s for s in captured if "ORDER BY relationship_types.sort_order" in s]
+    order_by_clause = select_stmt.split("ORDER BY", 1)[1]
+    assert "relationship_types.sort_order" in order_by_clause
+    assert "relationships.created_at" in order_by_clause
+    assert "relationships.id" in order_by_clause
