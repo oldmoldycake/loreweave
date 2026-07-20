@@ -183,5 +183,6 @@ async def delete_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> Non
     entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    await wikilinks.unresolve_inbound_mentions(db, entity)
     await db.delete(entity)
     await db.commit()

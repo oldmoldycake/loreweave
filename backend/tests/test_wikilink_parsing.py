@@ -205,3 +205,22 @@ async def test_rename_unresolves_links_that_named_the_old_name(client, world) ->
     real_merry = await _entity(client, world, "person", "Merry")
     links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
     assert [e["entity"]["id"] for e in links["resolved"]] == [real_merry["id"]]
+
+
+async def test_delete_leaves_inbound_links_unresolved_and_re_adoptable(client, world) -> None:
+    """CASCADE drops the mention row entirely, so the link is not merely
+    broken — it is unrecoverable, because adoption only scans rows that carry
+    an unresolved_name."""
+    merry = await _entity(client, world, "person", "Merry")
+    frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
+
+    resp = await client.delete(f"/api/worlds/{world['id']}/entities/{merry['id']}")
+    assert resp.status_code == 204
+
+    links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
+    assert links["resolved"] == []
+    assert links["unresolved"] == ["Merry"]
+
+    replacement = await _entity(client, world, "person", "Merry")
+    links = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")).json()
+    assert [e["entity"]["id"] for e in links["resolved"]] == [replacement["id"]]

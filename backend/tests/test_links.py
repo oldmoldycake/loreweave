@@ -61,15 +61,18 @@ async def test_backlinks_populate_when_unresolved_is_adopted(client, world) -> N
     assert [b["id"] for b in await _backlinks(client, world, merry["id"])] == [frodo["id"]]
 
 
-async def test_deleting_target_drops_resolved_mention(client, world) -> None:
-    """Documented derived-layer limitation: the link resurfaces as
-    unresolved only after the source is next saved."""
+async def test_deleting_target_unresolves_the_mention(client, world) -> None:
+    """Deleting the target entity converts the mention to unresolved rather
+    than dropping it outright (wikilinks.unresolve_inbound_mentions) — the
+    link survives as unresolved prose instead of vanishing. A subsequent
+    save that repeats the same link text must not choke on the row already
+    being unresolved."""
     merry = await _entity(client, world, "person", "Merry")
     frodo = await _entity(client, world, "person", "Frodo", body="Cousin of [[Merry]].")
     resp = await client.delete(f"/api/worlds/{world['id']}/entities/{merry['id']}")
     assert resp.status_code == 204
     links = await _links(client, world, frodo["id"])
-    assert links == {"resolved": [], "unresolved": []}
+    assert links == {"resolved": [], "unresolved": ["Merry"]}
     resp = await client.patch(
         f"/api/worlds/{world['id']}/entities/{frodo['id']}",
         json={"body": "Cousin of [[Merry]]. Still."},

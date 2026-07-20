@@ -46,9 +46,10 @@ class EntityMention(Base):
     source_entity_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
-    # CASCADE on the target means deleting an entity silently drops resolved
-    # mentions of it; the prose surfaces the link as unresolved again only
-    # after the source is next saved. Accepted derived-layer limitation.
+    # CASCADE is a backstop only: delete_entity converts inbound mentions to
+    # unresolved rows first (wikilinks.unresolve_inbound_mentions), so the
+    # link survives the delete as unresolved prose and is re-adopted if an
+    # entity of that name reappears.
     target_entity_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True, default=None
     )

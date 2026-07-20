@@ -179,3 +179,24 @@ async def redrive_backlink_sources(db: AsyncSession, entity: Entity) -> None:
         if source.id != entity.id:
             await rebuild_mentions(db, source)
     await db.flush()
+
+
+async def unresolve_inbound_mentions(db: AsyncSession, entity: Entity) -> None:
+    """Turn resolved mentions of `entity` back into unresolved rows carrying
+    its name. Call BEFORE deleting it; flushes, caller commits.
+
+    The target FK is ON DELETE CASCADE, so without this the rows vanish
+    outright and the links become unrecoverable: adopt_unresolved_mentions
+    only ever scans rows with a non-null unresolved_name, so re-creating an
+    entity of the same name would not re-adopt them.
+
+    ON DELETE SET NULL is not an option — the resolved_xor_unresolved CHECK
+    demands exactly one of the two columns be set, so the target and the name
+    have to move in the same statement."""
+    mentions = (
+        await db.scalars(select(EntityMention).where(EntityMention.target_entity_id == entity.id))
+    ).all()
+    for mention in mentions:
+        mention.target_entity_id = None
+        mention.unresolved_name = entity.name
+    await db.flush()
