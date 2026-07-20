@@ -7728,6 +7728,10 @@
             "type": "array",
             "title": "Relationships"
           },
+          "relationships_truncated": {
+            "type": "boolean",
+            "title": "Relationships Truncated"
+          },
           "backlinks": {
             "items": {
               "$ref": "#/components/schemas/PublicEntityCard"
@@ -7769,6 +7773,7 @@
           "end_day",
           "custom_fields",
           "relationships",
+          "relationships_truncated",
           "backlinks",
           "links",
           "media"

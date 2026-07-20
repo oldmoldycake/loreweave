@@ -2,8 +2,9 @@ import uuid
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.models import Relationship, RelationshipTag, RelationshipType, Tag
+from app.models import Entity, Relationship, RelationshipTag, RelationshipType, Tag
 
 
 def canonical_pair(
@@ -46,6 +47,7 @@ async def list_relationships(
     tag_names: list[str],
     limit: int,
     offset: int,
+    public_only: bool = False,
 ) -> tuple[list[Relationship], int]:
     query = (
         select(Relationship)
@@ -55,6 +57,24 @@ async def list_relationships(
         )
         .where(Relationship.world_id == world_id)
     )
+    if public_only:
+        # Both endpoints must be visible — same both-endpoints-visible rule
+        # as timeline.py::dated_relationships and graph.py's induced-edges
+        # check, applied here at the query level rather than left to the
+        # caller. A COUNT (or a page) that includes ties to a hidden entity
+        # would leak that hidden content exists even as a bare number: an
+        # inflated total drives a "there's more" truncation hint pointing
+        # at nothing, the same class of leak graph.py's has_more
+        # suppression exists to prevent (see app/services/graph.py).
+        source_entity = aliased(Entity)
+        target_entity = aliased(Entity)
+        query = query.join(source_entity, Relationship.source_entity_id == source_entity.id).join(
+            target_entity, Relationship.target_entity_id == target_entity.id
+        )
+        query = query.where(
+            source_entity.hidden_from_public.is_(False),
+            target_entity.hidden_from_public.is_(False),
+        )
     if entity_id:
         query = query.where(
             or_(

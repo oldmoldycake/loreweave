@@ -226,6 +226,114 @@ async def test_public_entity_relationships_hide_hidden_other(client, world, anon
     assert detail["relationships"] == []
 
 
+async def test_public_entity_relationships_truncated_flag(client, world, anon, monkeypatch) -> None:
+    """Finding #24: a hub entity with more ties than the public page cap
+    used to truncate the `relationships` list with no signal at all. Pin the
+    cap down to 2 (rather than creating 1001 rows) and confirm the response
+    now says so via `relationships_truncated`."""
+    monkeypatch.setattr("app.api.public.PUBLIC_ENTITY_RELATIONSHIPS_LIMIT", 2)
+    await _publish(client, world)
+    hub = await _entity(client, world, "Hub")
+    spokes = [await _entity(client, world, f"Spoke {i}") for i in range(3)]
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    for spoke in spokes:
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/relationships",
+            json={
+                "relationship_type_id": rtype_id,
+                "source_entity_id": hub["id"],
+                "target_entity_id": spoke["id"],
+            },
+        )
+        assert resp.status_code == 201, resp.text
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{hub['slug']}")).json()
+    assert len(detail["relationships"]) == 2
+    assert detail["relationships_truncated"] is True
+
+
+async def test_public_entity_relationships_truncated_ignores_hidden_ties(
+    client, world, anon, monkeypatch
+) -> None:
+    """Leak guard: `relationships_truncated` must be computed from VISIBLE
+    ties only, never the raw (hidden-inclusive) total. Pin the cap to 3 with
+    2 visible + 2 hidden ties (raw total 4 > 3, but visible count 2 <= 3) —
+    a naive raw-total comparison would wrongly announce truncation, hinting
+    that hidden relationships exist even though nothing visible is missing.
+    Same hint class graph.py's has_more suppression exists to prevent."""
+    monkeypatch.setattr("app.api.public.PUBLIC_ENTITY_RELATIONSHIPS_LIMIT", 3)
+    await _publish(client, world)
+    hub = await _entity(client, world, "Hub3")
+    visible_spokes = [await _entity(client, world, f"Visible Spoke {i}") for i in range(2)]
+    hidden_spokes = [await _entity(client, world, f"Hidden Spoke {i}") for i in range(2)]
+    for spoke in hidden_spokes:
+        await _hide(client, world, spoke)
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    for spoke in [*visible_spokes, *hidden_spokes]:
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/relationships",
+            json={
+                "relationship_type_id": rtype_id,
+                "source_entity_id": hub["id"],
+                "target_entity_id": spoke["id"],
+            },
+        )
+        assert resp.status_code == 201, resp.text
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{hub['slug']}")).json()
+    assert len(detail["relationships"]) == 2
+    assert detail["relationships_truncated"] is False
+
+
+async def test_public_entity_relationships_all_hidden_no_phantom_truncation(
+    client, world, anon, monkeypatch
+) -> None:
+    """Sharpest case of the same leak: 0 visible + many hidden ties must
+    render as an ordinary empty list, NOT an empty list plus a truncation
+    note — that pairing would announce hidden content exists behind
+    "No relationships to show."."""
+    monkeypatch.setattr("app.api.public.PUBLIC_ENTITY_RELATIONSHIPS_LIMIT", 2)
+    await _publish(client, world)
+    hub = await _entity(client, world, "Hub4")
+    hidden_spokes = [await _entity(client, world, f"All Hidden Spoke {i}") for i in range(3)]
+    for spoke in hidden_spokes:
+        await _hide(client, world, spoke)
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    for spoke in hidden_spokes:
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/relationships",
+            json={
+                "relationship_type_id": rtype_id,
+                "source_entity_id": hub["id"],
+                "target_entity_id": spoke["id"],
+            },
+        )
+        assert resp.status_code == 201, resp.text
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{hub['slug']}")).json()
+    assert detail["relationships"] == []
+    assert detail["relationships_truncated"] is False
+
+
+async def test_public_entity_relationships_not_truncated_under_cap(client, world, anon) -> None:
+    await _publish(client, world)
+    alice = await _entity(client, world, "Alice2")
+    bob = await _entity(client, world, "Bob2")
+    rtypes = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
+    rtype_id = next(t["id"] for t in rtypes if t["key"] == "ally-of")
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/relationships",
+        json={
+            "relationship_type_id": rtype_id,
+            "source_entity_id": alice["id"],
+            "target_entity_id": bob["id"],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{alice['slug']}")).json()
+    assert detail["relationships_truncated"] is False
+
+
 async def test_public_entity_backlinks_hide_hidden_source(client, world, anon) -> None:
     await _publish(client, world)
     target = await _entity(client, world, "Target")

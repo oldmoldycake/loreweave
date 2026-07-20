@@ -127,6 +127,12 @@ export default function PublicEntityPage() {
 
       <div className="space-y-3">
         <SectionRule>Relationships</SectionRule>
+        {entity.data.relationships_truncated && (
+          <p className="rounded bg-note-wash px-2 py-1 text-xs text-note-ink">
+            Showing the first {entity.data.relationships.length} relationships — this entity has
+            more than can be displayed here.
+          </p>
+        )}
         {relGroups.length === 0 ? (
           <p className="text-sm text-ink-muted">No relationships to show.</p>
         ) : (

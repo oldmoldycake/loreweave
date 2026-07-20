@@ -235,6 +235,7 @@ describe('PublicLayout + PublicEntityPage integration', () => {
     end_day: null,
     custom_fields: [],
     relationships: [],
+    relationships_truncated: false,
     backlinks: [],
     links: [],
     media: [],

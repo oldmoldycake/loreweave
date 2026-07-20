@@ -56,6 +56,16 @@ from app.services.tags import normalize_tag_filters
 
 router = APIRouter(prefix="/public", tags=["public"])
 
+# Entity detail embeds this entity's relationships rather than paging them
+# separately, so the cap lives here instead of a Query() bound like the
+# other public-surface limits (entities/graph overview above). Finding #24:
+# this used to be an inline `limit=1000` with the returned total silently
+# discarded, so a hub entity with more ties than the cap truncated with no
+# signal to the reader — `public_get_entity` now surfaces it via
+# `relationships_truncated` (same `truncated`-flag shape already used for
+# PublicGraphOut/PublicGraphOverviewOut/PublicTimelineOut below).
+PUBLIC_ENTITY_RELATIONSHIPS_LIMIT = 1000
+
 
 async def _published_world(world_slug: str, db: DbSession) -> World:
     world = await public_svc.get_published_world(db, world_slug)
@@ -283,13 +293,25 @@ async def public_get_entity(
         else:
             custom_fields.append(PublicCustomFieldOut(label=d.label, value=raw))
 
-    # Relationships from this entity's point of view. The relationships
-    # service has no public/hidden filter (Task 3 didn't add one), so the
-    # visibility check happens here on the already-loaded source/target
-    # entities instead of teaching that private service about publishing.
-    items, _ = await relationships_svc.list_relationships(
-        db, world.id, entity_id=entity.id, type_key=None, tag_names=[], limit=1000, offset=0
+    # Relationships from this entity's point of view. `public_only=True`
+    # makes both the page AND `rel_total` visibility-aware (both endpoints
+    # must be visible) — required so `relationships_truncated` below is
+    # never driven by ties to hidden entities (see the comment in
+    # relationships_svc.list_relationships for why a hidden-inclusive count
+    # would itself be a leak). The per-item `other.hidden_from_public` check
+    # in the loop below is now redundant with the query but kept as
+    # defense in depth on this public-facing path.
+    items, rel_total = await relationships_svc.list_relationships(
+        db,
+        world.id,
+        entity_id=entity.id,
+        type_key=None,
+        tag_names=[],
+        limit=PUBLIC_ENTITY_RELATIONSHIPS_LIMIT,
+        offset=0,
+        public_only=True,
     )
+    relationships_truncated = rel_total > PUBLIC_ENTITY_RELATIONSHIPS_LIMIT
     rtype_ids = {r.relationship_type_id for r in items}
     rtypes: dict[uuid.UUID, RelationshipType] = {}
     if rtype_ids:
@@ -369,6 +391,7 @@ async def public_get_entity(
         end_day=entity.end_day,
         custom_fields=custom_fields,
         relationships=relationships,
+        relationships_truncated=relationships_truncated,
         backlinks=backlinks,
         links=links,
         media=media,

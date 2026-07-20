@@ -1556,6 +1556,10 @@ export type PublicEntityOut = {
      */
     relationships: Array<PublicRelationshipOut>;
     /**
+     * Relationships Truncated
+     */
+    relationships_truncated: boolean;
+    /**
      * Backlinks
      */
     backlinks: Array<PublicEntityCard>;

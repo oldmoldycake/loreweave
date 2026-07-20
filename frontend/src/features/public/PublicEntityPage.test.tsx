@@ -63,6 +63,7 @@ const FRODO = {
       weight: 5,
     },
   ],
+  relationships_truncated: false,
   backlinks: [OTHER_CARD({ id: 'e-bilbo', slug: 'bilbo', name: 'Bilbo' })],
   links: [
     { name: 'Sam', slug: 'sam' },
@@ -167,6 +168,21 @@ describe('PublicEntityPage', () => {
     expect(screen.getAllByText('Sam').length).toBeGreaterThan(0)
     expect(screen.getByText(/referenced by/i)).toBeInTheDocument()
     expect(screen.getByText('Bilbo')).toBeInTheDocument()
+  })
+
+  it('renders no truncation note when relationships_truncated is false', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await screen.findByText('A hobbit far from home.')
+    expect(screen.queryByText(/more than can be displayed/i)).not.toBeInTheDocument()
+  })
+
+  it('renders a truncation note when relationships_truncated is true', async () => {
+    vi.stubGlobal('fetch', stubApi({ ...FRODO, relationships_truncated: true }))
+    renderPage()
+    await screen.findByText('A hobbit far from home.')
+    expect(screen.getByText(/showing the first 1 relationships/i)).toBeInTheDocument()
+    expect(screen.getByText(/more than can be displayed/i)).toBeInTheDocument()
   })
 
   it('renders the relationship weight chip demystified as "weight N"', async () => {

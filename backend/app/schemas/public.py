@@ -273,6 +273,7 @@ class PublicEntityOut(BaseModel):
     end_day: int | None
     custom_fields: list[PublicCustomFieldOut]
     relationships: list[PublicRelationshipOut]
+    relationships_truncated: bool
     backlinks: list[PublicEntityCard]
     links: list[PublicLinkOut]
     media: list[PublicMediaOut]
