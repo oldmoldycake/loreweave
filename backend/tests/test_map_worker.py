@@ -1,0 +1,75 @@
+"""process_map_image tested by DIRECT call with the test engine's
+sessionmaker (same pattern as test_thumbnails.py) — no Redis, real MinIO."""
+
+import io
+import uuid
+
+import pytest
+from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.core.config import Settings
+from app.services import storage
+from app.worker import process_map_image
+from tests.test_maps import _png, _upload_map, maps_env  # noqa: F401  (fixture reuse)
+
+
+async def _row(database_engine, map_id):
+    async with database_engine.connect() as conn:
+        return (
+            await conn.execute(
+                text(
+                    "SELECT image_status, render_key, thumb_key, object_key FROM maps WHERE id = :i"
+                ),
+                {"i": map_id},
+            )
+        ).one()
+
+
+def _ctx(database_engine):
+    return {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+
+
+async def test_small_map_skips_rendition_but_gets_thumb(maps_env, database_engine):  # noqa: F811
+    client, _, world = maps_env
+    created = (await _upload_map(client, world, data=_png(size=(300, 200)))).json()
+    await process_map_image(_ctx(database_engine), created["id"])
+    status, render_key, thumb_key, _ = await _row(database_engine, created["id"])
+    assert status == "ready"
+    assert render_key is None  # within map_render_max_px -> original serves
+    assert thumb_key is not None
+    thumb = Image.open(io.BytesIO(await storage.get_object_bytes(thumb_key)))
+    assert max(thumb.size) <= 512
+
+
+async def test_large_map_gets_capped_webp_rendition(
+    maps_env,
+    database_engine,
+    monkeypatch,  # noqa: F811
+):
+    client, _, world = maps_env
+    created = (await _upload_map(client, world, data=_png(size=(1000, 400)))).json()
+    monkeypatch.setattr("app.worker.get_settings", lambda: Settings(map_render_max_px=256))
+    await process_map_image(_ctx(database_engine), created["id"])
+    status, render_key, _, object_key = await _row(database_engine, created["id"])
+    assert status == "ready"
+    assert render_key is not None and render_key.endswith("/render.webp")
+    assert render_key.rsplit("/", 1)[0] == object_key.rsplit("/", 1)[0]  # same rev dir
+    rendition = Image.open(io.BytesIO(await storage.get_object_bytes(render_key)))
+    assert max(rendition.size) == 256
+    assert rendition.size[0] / rendition.size[1] == pytest.approx(2.5, rel=0.02)
+
+
+async def test_missing_original_lands_failed(maps_env, database_engine):  # noqa: F811
+    client, _, world = maps_env
+    created = (await _upload_map(client, world)).json()
+    _, _, _, object_key = await _row(database_engine, created["id"])
+    await storage.delete_object(object_key)
+    await process_map_image(_ctx(database_engine), created["id"])
+    status, _, _, _ = await _row(database_engine, created["id"])
+    assert status == "failed"
+
+
+async def test_deleted_map_is_a_noop(database_engine):
+    await process_map_image(_ctx(database_engine), str(uuid.uuid4()))  # must not raise
