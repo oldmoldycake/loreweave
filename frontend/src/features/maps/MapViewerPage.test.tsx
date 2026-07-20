@@ -165,6 +165,29 @@ describe('MapViewerPage', () => {
     expect(screen.queryByRole('button', { name: 'Gondor' })).not.toBeInTheDocument()
   })
 
+  it('keeps the draft PinEditor open while its real controls are clicked', async () => {
+    // Regression: the editor renders inside MapCanvas's click surface, so
+    // clicking its own fields read as a background click and dismissed it —
+    // taking the unsaved draft pin with it. Uses the real Loom Checkbox/Input
+    // (not stand-ins) because the failure depended on how they render.
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await screen.findByRole('button', { name: 'Frodo' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
+    const draftDialog = await screen.findByRole('dialog', { name: 'New pin' })
+
+    fireEvent.click(within(draftDialog).getByLabelText('pin label'))
+    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
+
+    fireEvent.click(within(draftDialog).getByLabelText('find an entity'))
+    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
+
+    fireEvent.click(within(draftDialog).getByRole('checkbox', { name: /hidden from public/i }))
+    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
+  })
+
   it('"Add pin" then a canvas click opens PinEditor in create mode with the placed coords', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

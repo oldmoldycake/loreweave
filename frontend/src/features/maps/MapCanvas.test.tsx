@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
@@ -117,6 +118,59 @@ describe('MapCanvas', () => {
     const dialog = screen.getByRole('dialog', { name: 'Frodo' })
     expect(dialog).not.toHaveAttribute('data-flipped')
     expect(dialog.style.transform).toBe('')
+  })
+
+  it('keeps the popover open when its own controls are clicked', () => {
+    // The popover lives inside the canvas root, whose onClick treats any
+    // click outside a pin as "background" and clears the selection. Form
+    // controls inside the popover must not dismiss the thing they belong to.
+    const { onSelect } = renderCanvas({
+      selectedId: 'p1',
+      renderPopover: () => (
+        <div>
+          <input aria-label="pin label" />
+          <input type="checkbox" aria-label="hidden from public" />
+        </div>
+      ),
+    })
+    fireEvent.click(screen.getByLabelText('pin label'))
+    fireEvent.click(screen.getByLabelText('hidden from public'))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('keeps the popover open when portaled popover UI is clicked', () => {
+    // Base UI's Select renders its dropdown in a portal on document.body.
+    // A portal escapes the DOM subtree but still bubbles through the React
+    // tree, so the click lands here with a target that has no .map-popover
+    // ancestor — the editor's own map-link and entity-type dropdowns.
+    const { onSelect } = renderCanvas({
+      selectedId: 'p1',
+      renderPopover: () =>
+        createPortal(<button type="button">Northern Reaches</button>, document.body),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Northern Reaches' }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('does not pan the map when a gesture starts inside the popover', () => {
+    // Same root cause as above on the d3-zoom side: dragging to select text
+    // in a popover input must not drag the map out from under it.
+    renderCanvas({
+      selectedId: 'p1',
+      renderPopover: () => <input aria-label="pin label" />,
+    })
+    const layer = document.querySelector('[data-testid="map-canvas"] > div') as HTMLElement
+    const before = layer.style.transform
+    const input = screen.getByLabelText('pin label')
+    // Two signals, both load-bearing. If d3-zoom's filter admits this gesture
+    // it starts a pan (transform changes) AND reaches d3-drag, which reads
+    // event.view.document — null for a synthetic event jsdom won't let us
+    // give a real `view` — so it throws an unhandled TypeError that fails the
+    // run. A rejected gesture produces neither.
+    fireEvent.mouseDown(input, { clientX: 100, clientY: 100 })
+    fireEvent.mouseMove(input, { clientX: 300, clientY: 250 })
+    fireEvent.mouseUp(input, { clientX: 300, clientY: 250 })
+    expect(layer.style.transform).toBe(before)
   })
 
   it('a drag does not also fire a click-select afterward', () => {

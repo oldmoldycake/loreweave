@@ -151,8 +151,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           [w, h],
         ]
       })
-      // Pin buttons own their pointer events (drag-to-move, click-to-select).
-      .filter((event: Event) => !(event.target as Element).closest('.map-pin'))
+      // Pin buttons own their pointer events (drag-to-move, click-to-select),
+      // and so does the popover: it renders inside this zoom surface, so
+      // without the exclusion, dragging to select text in one of its inputs
+      // would pan the map out from under it.
+      // No containment check needed here, unlike handleBackgroundClick: d3
+      // binds a NATIVE listener, and a portaled node on document.body isn't
+      // a DOM descendant, so its events never reach this element at all.
+      .filter(
+        (event: Event) => !(event.target as Element).closest('.map-pin, .map-popover'),
+      )
       .on('zoom', (e: { transform: ZoomTransform }) => {
         transformRef.current = e.transform
         setTransform(e.transform)
@@ -200,7 +208,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }))
 
   function handleBackgroundClick(e: React.MouseEvent<HTMLDivElement>) {
-    if ((e.target as Element).closest('.map-pin')) return
+    const target = e.target as Element
+    // Only a click on the map surface itself is a background click. Two
+    // things bubble to this handler without being that:
+    //  - the popover, which renders inside this container (focusing a field
+    //    in the pin editor must not dismiss the editor, draft pin and all);
+    //  - portaled UI such as Base UI Select dropdowns (the editor's map-link
+    //    and entity-type pickers), which escape this DOM subtree onto
+    //    document.body but still bubble through the React tree — so they
+    //    fail an ancestor-class test and have to be caught by containment.
+    if (!containerRef.current?.contains(target)) return
+    if (target.closest('.map-pin, .map-popover')) return
     if (placing && onPlace) {
       onPlace(toNormalized(e.clientX, e.clientY))
       return
@@ -371,7 +389,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
             role="dialog"
             aria-label={selectedPin.name}
             data-flipped={flipped ? 'true' : undefined}
-            className="absolute z-20 w-72 max-w-[calc(100%-1rem)]"
+            className="map-popover absolute z-20 w-72 max-w-[calc(100%-1rem)]"
             style={{
               left: Math.min(Math.max(selectedPin.sx, 8), vw - POPOVER_W - 8),
               top: flipped ? selectedPin.sy - 8 : selectedPin.sy + 8,
