@@ -15,3 +15,10 @@ class TagWithCount(BaseModel):
     id: uuid.UUID
     name: str
     entity_count: int
+
+
+class TagListPage(BaseModel):
+    items: list[TagWithCount]
+    total: int
+    limit: int
+    offset: int

@@ -48,12 +48,15 @@ def normalize_tag_filters(names: list[str]) -> list[str]:
     return [normalize_tag_name(n) for n in names]
 
 
-async def list_tags_with_counts(db: AsyncSession, world_id: uuid.UUID) -> list[tuple[Tag, int]]:
-    rows = await db.execute(
+async def list_tags_with_counts(
+    db: AsyncSession, world_id: uuid.UUID, *, limit: int, offset: int
+) -> tuple[list[tuple[Tag, int]], int]:
+    query = (
         select(Tag, func.count(EntityTag.entity_id))
         .outerjoin(EntityTag, EntityTag.tag_id == Tag.id)
         .where(Tag.world_id == world_id)
         .group_by(Tag.id)
-        .order_by(Tag.name)
     )
-    return [(tag, count) for tag, count in rows.all()]
+    total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = await db.execute(query.order_by(Tag.name).limit(limit).offset(offset))
+    return [(tag, count) for tag, count in rows.all()], total

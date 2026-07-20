@@ -34,7 +34,7 @@ function stubApi({ total = 2 } = {}) {
         updated_at: '2026-07-12T12:00:00Z',
       })
     if (url.includes('/entities/types')) return jsonResponse(TYPES)
-    if (url.includes('/tags')) return jsonResponse([])
+    if (url.includes('/tags')) return jsonResponse({ items: [], total: 0, limit: 50, offset: 0 })
     if (url.includes('/relationships/types')) return jsonResponse([])
     if (url.includes('/fields')) return jsonResponse([])
     const parsed = new URL(url)

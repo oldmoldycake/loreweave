@@ -1,14 +1,14 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Tag
 from app.schemas.entity import TagOut
-from app.schemas.tag import TagCreate, TagNamesIn, TagWithCount
+from app.schemas.tag import TagCreate, TagListPage, TagNamesIn, TagWithCount
 from app.services import tags as svc
 from app.services.entities import get_entity_in_world
 
@@ -19,11 +19,19 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
 @router.get("/tags")
-async def list_tags(ctx: Viewer, db: DbSession) -> list[TagWithCount]:
-    return [
-        TagWithCount(id=tag.id, name=tag.name, entity_count=count)
-        for tag, count in await svc.list_tags_with_counts(db, ctx.world.id)
-    ]
+async def list_tags(
+    ctx: Viewer,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> TagListPage:
+    rows, total = await svc.list_tags_with_counts(db, ctx.world.id, limit=limit, offset=offset)
+    return TagListPage(
+        items=[TagWithCount(id=tag.id, name=tag.name, entity_count=count) for tag, count in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post("/tags", status_code=status.HTTP_201_CREATED)

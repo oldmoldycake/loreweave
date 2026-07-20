@@ -36,7 +36,8 @@ function stubApi(entities: unknown[]) {
         }),
       )
     if (url.includes('/entities/types')) return Promise.resolve(jsonResponse(TYPES))
-    if (url.includes('/tags')) return Promise.resolve(jsonResponse([]))
+    if (url.includes('/tags'))
+      return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 50, offset: 0 }))
     if (url.includes('/search')) return Promise.resolve(jsonResponse([]))
     return Promise.resolve(
       jsonResponse({ items: entities, total: entities.length, limit: 50, offset: 0 }),
@@ -57,7 +58,7 @@ function stubPagedApi(allEntities: ReturnType<typeof ENTITY>[]) {
         updated_at: '2026-07-12T12:00:00Z',
       })
     if (url.includes('/entities/types')) return jsonResponse(TYPES)
-    if (url.includes('/tags')) return jsonResponse([])
+    if (url.includes('/tags')) return jsonResponse({ items: [], total: 0, limit: 50, offset: 0 })
     if (url.includes('/search')) return jsonResponse([])
     if (req?.method === 'POST' && url.includes('/batch')) return jsonResponse({ updated: 2, skipped: 0 })
     const parsed = new URL(url)

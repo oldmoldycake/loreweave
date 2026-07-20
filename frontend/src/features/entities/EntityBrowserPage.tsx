@@ -119,7 +119,12 @@ export default function EntityBrowserPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
-  const tags = useQuery(listTagsOptions({ path: { world_id: worldId! } }))
+  // Filter chips want every tag, not a "page" of them — the listing's
+  // upper bound (200) is a generous ceiling for a filter bar, well past
+  // where chip UI would be usable anyway.
+  const tags = useQuery(
+    listTagsOptions({ path: { world_id: worldId! }, query: { limit: 200 } }),
+  )
   const entities = useInfiniteQuery({
     ...listEntitiesInfiniteOptions({
       path: { world_id: worldId! },
@@ -207,7 +212,7 @@ export default function EntityBrowserPage() {
                 </Chip>
               ))}
               {types.isError && <ErrorText>Could not load entity types</ErrorText>}
-              {(tags.data ?? [])
+              {(tags.data?.items ?? [])
                 .filter((t) => t.entity_count > 0)
                 .map((t) => (
                   <Chip

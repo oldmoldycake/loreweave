@@ -2513,6 +2513,28 @@ export type TagCreate = {
 };
 
 /**
+ * TagListPage
+ */
+export type TagListPage = {
+    /**
+     * Items
+     */
+    items: Array<TagWithCount>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * TagNamesIn
  */
 export type TagNamesIn = {
@@ -3867,7 +3889,16 @@ export type ListTagsData = {
          */
         world_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
     url: '/api/worlds/{world_id}/tags';
 };
 
@@ -3882,11 +3913,9 @@ export type ListTagsError = ListTagsErrors[keyof ListTagsErrors];
 
 export type ListTagsResponses = {
     /**
-     * Response List Tags
-     *
      * Successful Response
      */
-    200: Array<TagWithCount>;
+    200: TagListPage;
 };
 
 export type ListTagsResponse = ListTagsResponses[keyof ListTagsResponses];

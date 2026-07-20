@@ -57,9 +57,41 @@ async def test_list_tags_with_counts(client, world) -> None:
             f"/api/worlds/{world['id']}/entities/{eid}/tags", json={"names": ["hobbit"]}
         )
 
-    tags = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
+    tags = (await client.get(f"/api/worlds/{world['id']}/tags")).json()["items"]
     hobbit = next(t for t in tags if t["name"] == "hobbit")
     assert hobbit["entity_count"] == 2
+
+
+async def test_list_tags_is_capped_and_paginated(client, world) -> None:
+    """Tags are auto-created by batch add_tags (50/call), so the table
+    inflates trivially. The default listing must be bounded and paged,
+    not dump every tag in one unbounded response."""
+    frodo = await _person(client, world, "Frodo")
+    names = [f"tag-{i:03d}" for i in range(250)]
+    for i in range(0, 250, 50):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/entities/batch",
+            json={
+                "operation": "add_tags",
+                "entity_ids": [frodo["id"]],
+                "tags": names[i : i + 50],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+
+    default_page = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
+    assert default_page["total"] == 250
+    assert len(default_page["items"]) == 50  # bounded default
+    assert default_page["limit"] == 50
+    assert default_page["offset"] == 0
+
+    second_page = (await client.get(f"/api/worlds/{world['id']}/tags?limit=200&offset=50")).json()
+    assert len(second_page["items"]) == 200
+    assert second_page["total"] == 250
+    # No overlap between the two pages.
+    first_names = {t["name"] for t in default_page["items"]}
+    second_names = {t["name"] for t in second_page["items"]}
+    assert first_names.isdisjoint(second_names)
 
 
 async def test_filter_entities_by_tags_is_and(client, world) -> None:
@@ -84,12 +116,12 @@ async def test_delete_tag_detaches_from_entities(client, world) -> None:
     await client.put(
         f"/api/worlds/{world['id']}/entities/{frodo['id']}/tags", json={"names": ["dead"]}
     )
-    tags = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
+    tags = (await client.get(f"/api/worlds/{world['id']}/tags")).json()["items"]
     assert len(tags) == 1
     resp = await client.delete(f"/api/worlds/{world['id']}/tags/{tags[0]['id']}")
     assert resp.status_code == 204
 
-    tags_after = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
+    tags_after = (await client.get(f"/api/worlds/{world['id']}/tags")).json()["items"]
     assert len(tags_after) == 0
     detail = (await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}")).json()
     assert detail["tags"] == []
@@ -104,7 +136,7 @@ async def test_tags_are_world_scoped(client, world) -> None:
 
 async def test_delete_tag_from_other_world_is_404(client, world) -> None:
     await client.post(f"/api/worlds/{world['id']}/tags", json={"name": "dead"})
-    tag_id = (await client.get(f"/api/worlds/{world['id']}/tags")).json()[0]["id"]
+    tag_id = (await client.get(f"/api/worlds/{world['id']}/tags")).json()["items"][0]["id"]
     other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
 
     assert (await client.delete(f"/api/worlds/{other['id']}/tags/{tag_id}")).status_code == 404
