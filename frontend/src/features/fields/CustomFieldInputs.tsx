@@ -52,13 +52,19 @@ function FieldInput({
 }) {
   const inputId = `field-${def.id}`
   const label = def.required ? `${def.label} *` : def.label
+  // Required is enforced only when the entity is first created — the "*"
+  // still applies here, but explain the create-only rule on hover so it
+  // doesn't read as a hard constraint while editing.
+  const requiredTitle = def.required
+    ? 'Required at creation; not enforced when editing this entity later.'
+    : undefined
   const options = ((def.config as { options?: string[] }).options ?? [])
 
   switch (def.field_type) {
     case 'text':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Input
             id={inputId}
             value={typeof value === 'string' ? value : ''}
@@ -69,7 +75,7 @@ function FieldInput({
     case 'markdown':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Textarea
             id={inputId}
             rows={4}
@@ -82,7 +88,7 @@ function FieldInput({
     case 'number':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Input
             id={inputId}
             type="number"
@@ -118,6 +124,7 @@ function FieldInput({
       return (
         <Checkbox
           label={label}
+          title={requiredTitle}
           checked={value === true}
           onCheckedChange={(c) => onChange(c)}
         />
@@ -125,7 +132,7 @@ function FieldInput({
     case 'date':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Input
             id={inputId}
             type="date"
@@ -137,7 +144,7 @@ function FieldInput({
     case 'single_select':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Select
             id={inputId}
             items={[{ value: '', label: '—' }, ...options.map((o) => ({ value: o, label: o }))]}
@@ -150,7 +157,10 @@ function FieldInput({
       const picked = Array.isArray(value) ? value : []
       return (
         <fieldset>
-          <legend className="mb-1 block font-display text-sm font-medium text-ink-muted">
+          <legend
+            title={requiredTitle}
+            className="mb-1 block font-display text-sm font-medium text-ink-muted"
+          >
             {label}
           </legend>
           <div className="flex flex-wrap gap-3">
@@ -171,7 +181,7 @@ function FieldInput({
     case 'reference':
       return (
         <div>
-          <Label htmlFor={inputId}>{label}</Label>
+          <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <ReferencePicker
             inputId={inputId}
             worldId={worldId}

@@ -12,6 +12,7 @@ export function Checkbox({
   'aria-label': ariaLabel,
   disabled = false,
   className = '',
+  title,
 }: {
   checked: boolean
   onCheckedChange: (checked: boolean) => void
@@ -19,6 +20,9 @@ export function Checkbox({
   'aria-label'?: string
   disabled?: boolean
   className?: string
+  /** Native hover tooltip on the label row — for a short clarification that
+   * doesn't fit in the visible label text (e.g. create-only enforcement). */
+  title?: string
 }) {
   const box = (
     <BaseCheckbox.Root
@@ -36,6 +40,7 @@ export function Checkbox({
   if (!label) return box
   return (
     <label
+      title={title}
       className={`flex cursor-pointer items-center gap-2 text-sm text-ink-muted has-disabled:cursor-not-allowed has-disabled:opacity-50 ${className}`}
     >
       {box}

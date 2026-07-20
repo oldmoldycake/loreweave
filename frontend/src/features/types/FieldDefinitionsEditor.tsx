@@ -138,8 +138,9 @@ function FieldRow({
         {field.field_type} · {field.key}
       </span>
       <Checkbox
-        aria-label={`required ${field.label}`}
-        label="required"
+        aria-label={`required at creation ${field.label}`}
+        label="Required at creation"
+        title="Must be filled in when the entity is first created; not enforced on later edits."
         checked={required}
         onCheckedChange={setRequired}
       />
@@ -258,7 +259,8 @@ function NewFieldForm({
         </div>
         <Checkbox
           className="pb-2"
-          label="required"
+          label="Required at creation"
+          title="Must be filled in when the entity is first created; not enforced on later edits."
           checked={required}
           onCheckedChange={setRequired}
         />

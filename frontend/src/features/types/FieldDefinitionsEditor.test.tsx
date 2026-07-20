@@ -102,7 +102,7 @@ describe('FieldDefinitionsEditor', () => {
     renderWithProviders(<FieldDefinitionsEditor worldId="w1" typeId="t-person" />)
     await screen.findByDisplayValue('Age')
 
-    await userEvent.click(screen.getByLabelText(/required Age/i))
+    await userEvent.click(screen.getByLabelText(/required at creation Age/i))
     await userEvent.click(screen.getByRole('button', { name: /save Age/i }))
     const patch = fetchMock.mock.calls
       .map((c) => c[0])
