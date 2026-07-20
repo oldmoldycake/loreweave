@@ -170,6 +170,47 @@ async def test_create_validates_definition(client, world):
     assert resp.status_code == 422
 
 
+async def test_extreme_leap_rule_is_rejected(client, world):
+    """from_world_day corrects its closed-form estimate one year per
+    iteration, so an enormous day_delta makes a single conversion take
+    seconds — and activation runs one per dated side across every row, inside
+    one write transaction."""
+    payload = _tally_payload()
+    payload["leap_rules"] = [
+        {"every_n_years": 10_000_000, "month_index": 0, "day_delta": 10_000_000}
+    ]
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
+    assert resp.status_code == 422, resp.text
+    assert "leap" in resp.json()["detail"].lower()
+
+
+async def test_stacked_leap_rules_are_rejected(client, world):
+    """Each of these rules is individually far under the per-rule day_delta
+    bound, but from_world_day's correction walk scales with the TOTAL drift
+    all leap rules can stack together, not any single rule's day_delta —
+    a per-rule-only bound would let this through and still stall."""
+    payload = _tally_payload()
+    payload["leap_rules"] = [
+        {"every_n_years": 1_000_000, "month_index": 0, "day_delta": 500} for _ in range(5)
+    ]  # 5 x 500 = 2500 total drift, base_year_length(tally) * 10 = 1860
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
+    assert resp.status_code == 422, resp.text
+    assert "leap" in resp.json()["detail"].lower()
+
+
+async def test_too_many_leap_rules_is_rejected(client, world):
+    """Per-iteration cost of from_world_day's correction walk also scales
+    with the NUMBER of leap rules (each iteration re-sums every rule's
+    delta), so the count needs its own cap independent of total drift."""
+    payload = _tally_payload()
+    payload["leap_rules"] = [
+        {"every_n_years": 1, "month_index": 0, "day_delta": 0} for _ in range(101)
+    ]
+    resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
+    assert resp.status_code == 422, resp.text
+    assert "leap" in resp.json()["detail"].lower()
+
+
 async def test_roles_and_membership(client, bob, world, grant_role):
     bob_client, bob_user = bob
     # non-member: 404 (world existence is private)

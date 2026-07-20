@@ -28,6 +28,24 @@ class CalendarDateError(ValueError):
     """Invalid date, unrepresentable world-day, or bad definition."""
 
 
+# from_world_day seeds a closed-form estimate from the MEAN year length, then
+# walks one year per iteration to correct it. The walk length scales with how
+# far the calendar's rules can *together* drag a year away from that mean —
+# a bound on any single rule's day_delta is not enough, since many rules
+# each under the bound can still stack an unbounded total drift — so this
+# bounds the SUM of |day_delta| across all leap rules. 10x the base year is
+# far beyond any plausible calendar (Gregorian's drift is 1 day in 365) and
+# keeps the walk trivial.
+MAX_LEAP_DRIFT_RATIO = 10
+
+# Each correction-loop iteration re-sums every rule's day_delta (year_length
+# / month_length both loop over cal.leap_rules), so the per-call cost also
+# scales with the rule COUNT, independent of drift — bound it too. 100 is far
+# beyond any plausible calendar (Gregorian uses 3; the golden fixtures use at
+# most 3) and keeps that per-iteration work trivial.
+MAX_LEAP_RULES = 100
+
+
 @dataclass(frozen=True)
 class EraDef:
     position: int
@@ -270,11 +288,20 @@ def validate_definition(cal: CalendarDef) -> None:
     for m in cal.months:
         if m.day_count < 1:
             raise CalendarDateError(f"{m.name}: months need at least 1 day")
+    base = base_year_length(cal)
+    if len(cal.leap_rules) > MAX_LEAP_RULES:
+        raise CalendarDateError("too many leap rules")
     for r in cal.leap_rules:
         if r.every_n_years < 1:
             raise CalendarDateError("leap rules need every_n_years of at least 1")
         if not 0 <= r.month_position < len(cal.months):
             raise CalendarDateError("leap rule references an unknown month")
+    # Bound the SUM of |day_delta|, not any one rule: many rules each under
+    # the bound can still stack an unbounded — and unboundedly slow — drift.
+    if sum(abs(r.day_delta) for r in cal.leap_rules) > base * MAX_LEAP_DRIFT_RATIO:
+        raise CalendarDateError(
+            "total leap drift across all leap rules is too large for the calendar's year length"
+        )
     # Conservative guard: even if every shrinking rule fired together without
     # any growing rule, no month may go below zero days and no year below one.
     for m in cal.months:
@@ -283,7 +310,7 @@ def validate_definition(cal: CalendarDef) -> None:
         )
         if floor_len < 0:
             raise CalendarDateError(f"leap rules could shrink {m.name} below zero days")
-    min_year = base_year_length(cal) + sum(min(0, r.day_delta) for r in cal.leap_rules)
+    min_year = base + sum(min(0, r.day_delta) for r in cal.leap_rules)
     if min_year < 1:
         raise CalendarDateError("leap rules could shrink the year below one day")
     if cal.weekdays:
