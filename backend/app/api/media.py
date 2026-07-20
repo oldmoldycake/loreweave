@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import uuid
 from typing import Annotated
@@ -68,7 +69,11 @@ async def upload_entity_media(
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     try:
-        clean = await anyio.to_thread.run_sync(svc.sanitize_image, data, content_type)
+        # map_max_px is the app-wide per-side dimension ceiling for ANY
+        # image upload, not just maps — see its config comment.
+        clean = await anyio.to_thread.run_sync(
+            functools.partial(svc.sanitize_image, data, content_type, max_px=settings.map_max_px)
+        )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 

@@ -164,6 +164,36 @@ async def test_size_cap_413(database_engine) -> None:
     assert resp.status_code == 413  # rejected BEFORE any storage write
 
 
+async def test_dimension_cap_422(database_engine) -> None:
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(map_max_px=64)
+    async with app_client(headers=CSRF_HEADER, app=app) as client:
+        resp = await client.post(
+            "/api/auth/register",
+            json={
+                "email": "dim@example.com",
+                "password": "a fine passphrase",
+                "display_name": "Dim",
+            },
+        )
+        assert resp.status_code == 201
+        world = (await client.post("/api/worlds", json={"name": "W"})).json()
+        types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+        person = next(t["id"] for t in types if t["key"] == "person")
+        entity = (
+            await client.post(
+                f"/api/worlds/{world['id']}/entities",
+                json={"entity_type_id": person, "name": "Frodo"},
+            )
+        ).json()
+        # A tiny, highly-compressible PNG can still claim a huge canvas — the
+        # byte cap alone wouldn't catch this; the per-side dimension guard
+        # (shared with maps via settings.map_max_px, enforced inside
+        # sanitize_image) must.
+        resp = await _upload(client, world["id"], entity["id"], data=_png(size=(128, 8)))
+    assert resp.status_code == 422
+
+
 async def test_exif_stripped_on_upload(media_env) -> None:
     client, _, world, entity = media_env
     original = _jpeg_with_exif()

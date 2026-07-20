@@ -6,6 +6,7 @@ synchronously at upload (pin coordinates are normalized against them), and
 every image upload writes keys under a fresh {rev} path segment because
 stream_media_object's ETag treats key content as immutable."""
 
+import functools
 import uuid
 from typing import Annotated
 
@@ -63,15 +64,16 @@ async def _read_validated_image(
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     try:
-        clean = await anyio.to_thread.run_sync(media_svc.sanitize_image, data, content_type)
+        clean = await anyio.to_thread.run_sync(
+            functools.partial(
+                media_svc.sanitize_image, data, content_type, max_px=settings.map_max_px
+            )
+        )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    # The per-side dimension cap was already enforced inside sanitize_image
+    # above; this just stamps width/height for pin-coordinate normalization.
     width, height = await anyio.to_thread.run_sync(svc.image_dimensions, clean)
-    if width > settings.map_max_px or height > settings.map_max_px:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            f"Image exceeds the {settings.map_max_px}px per-side limit",
-        )
     return clean, content_type, width, height
 
 
