@@ -13,10 +13,14 @@ const READY = { ...BASE, id: 'm1', media_role: 'gallery', thumb_status: 'ready' 
 const PENDING = { ...BASE, id: 'm2', media_role: 'gallery', thumb_status: 'pending' }
 const MAP = { ...BASE, id: 'm3', media_role: 'map', thumb_status: 'ready', filename: 'map.png' }
 
-function stubApi(items: unknown[]) {
+function stubApi(items: unknown[], overrides: Record<string, () => Response> = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
+    for (const [route, handler] of Object.entries(overrides)) {
+      const [method, path] = route.split(' ')
+      if (req?.method === method && url.includes(path)) return handler()
+    }
     if (req?.method === 'POST' && url.endsWith('/media'))
       return jsonResponse({ ...READY, id: 'm-new', thumb_status: 'pending' }, 201)
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
@@ -99,6 +103,55 @@ describe('EntityMediaSection', () => {
     expect(patches[1].url).toContain('/media/m-b')
     expect(await patches[0].clone().json()).toEqual({ sort_order: 1 })
     expect(await patches[1].clone().json()).toEqual({ sort_order: 0 })
+  })
+
+  it('surfaces an error when the first half of a reorder swap fails', async () => {
+    // Both PATCHes previously flew concurrently through one mutation object, so
+    // isError reflected only the last to settle — a failed first write left the
+    // pair sharing a sort_order with no error shown.
+    const a = { ...BASE, id: 'm-a', filename: 'a.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 0 }
+    const b = { ...BASE, id: 'm-b', filename: 'b.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 1 }
+    let patchCount = 0
+    const fetchMock = stubApi([a, b], {
+      'PATCH /media/': () => {
+        patchCount += 1
+        return patchCount === 1
+          ? jsonResponse({ detail: 'Nope' }, 500)
+          : jsonResponse({})
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('img', { name: 'a.png' })
+    await userEvent.click(screen.getByRole('button', { name: 'move b.png earlier' }))
+
+    expect(await screen.findByText(/nope/i)).toBeInTheDocument()
+    // The second write must not have gone out after the first failed.
+    expect(patchCount).toBe(1)
+  })
+
+  it('re-fetches media after a role change', async () => {
+    // The role Select shares the same `patch` mutation as the reorder swap.
+    // Dropping patch's mutation-level onSuccess (to fix the swap) must not
+    // silently drop invalidation for this other caller too.
+    const a = { ...BASE, id: 'm-a', filename: 'a.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 0 }
+    const fetchMock = stubApi([a], { 'PATCH /media/': () => jsonResponse({}) })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    await screen.findByRole('img', { name: 'a.png' })
+    const getCount = () =>
+      fetchMock.mock.calls.filter(
+        (c) =>
+          c[0] instanceof Request &&
+          c[0].method === 'GET' &&
+          c[0].url.includes('/entities/e1/media'),
+      ).length
+    const before = getCount()
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'role a.png' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'portrait' }))
+
+    await waitFor(() => expect(getCount()).toBeGreaterThan(before))
   })
 
   it('offers no write controls to viewers', async () => {

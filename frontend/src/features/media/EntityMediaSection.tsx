@@ -75,7 +75,7 @@ export default function EntityMediaSection({
       toast.success('Media uploaded')
     },
   })
-  const patch = useMutation({ ...updateMediaMutation(), onSuccess: invalidate })
+  const patch = useMutation({ ...updateMediaMutation() })
   const remove = useMutation({
     ...deleteMediaMutation(),
     onSuccess: () => {
@@ -90,33 +90,38 @@ export default function EntityMediaSection({
   const maps = items.filter((m) => m.media_role === 'map')
   const gallery = items.filter((m) => m.media_role !== 'map')
 
+  // The two PATCHes are sequenced, not fired together: sharing one useMutation
+  // meant isPending/isError reflected only the last to settle, so a failed
+  // FIRST write showed no error and left the pair with the same sort_order.
+  // Awaiting also keeps the half-applied order unobservable — one invalidate,
+  // after both writes land.
+  const swapOrder = async (a: MediaOut, b: MediaOut) => {
+    try {
+      await patch.mutateAsync({
+        path: { world_id: worldId, media_id: a.id },
+        body: { sort_order: b.sort_order },
+      })
+      await patch.mutateAsync({
+        path: { world_id: worldId, media_id: b.id },
+        body: { sort_order: a.sort_order },
+      })
+    } catch {
+      // Mutation state already surfaces the error via the ErrorText chain.
+    } finally {
+      invalidate()
+    }
+  }
+
   const moveEarlier = (item: MediaOut, group: MediaOut[]) => {
     const index = group.findIndex((m) => m.id === item.id)
     if (index < 1) return
-    const previous = group[index - 1]
-    // Two PATCHes swap the pair; non-atomic is fine for a manual action.
-    patch.mutate({
-      path: { world_id: worldId, media_id: item.id },
-      body: { sort_order: previous.sort_order },
-    })
-    patch.mutate({
-      path: { world_id: worldId, media_id: previous.id },
-      body: { sort_order: item.sort_order },
-    })
+    void swapOrder(item, group[index - 1])
   }
 
   const moveLater = (item: MediaOut, group: MediaOut[]) => {
     const index = group.findIndex((m) => m.id === item.id)
     if (index === -1 || index >= group.length - 1) return
-    const next = group[index + 1]
-    patch.mutate({
-      path: { world_id: worldId, media_id: item.id },
-      body: { sort_order: next.sort_order },
-    })
-    patch.mutate({
-      path: { world_id: worldId, media_id: next.id },
-      body: { sort_order: item.sort_order },
-    })
+    void swapOrder(item, group[index + 1])
   }
 
   return (
@@ -149,10 +154,13 @@ export default function EntityMediaSection({
               <MediaControls
                 item={m}
                 onRole={(value) =>
-                  patch.mutate({
-                    path: { world_id: worldId, media_id: m.id },
-                    body: { media_role: value },
-                  })
+                  patch.mutate(
+                    {
+                      path: { world_id: worldId, media_id: m.id },
+                      body: { media_role: value },
+                    },
+                    { onSuccess: () => invalidate() },
+                  )
                 }
                 onMoveEarlier={() => moveEarlier(m, maps)}
                 onMoveLater={() => moveLater(m, maps)}
@@ -197,10 +205,13 @@ export default function EntityMediaSection({
                 <MediaControls
                   item={m}
                   onRole={(value) =>
-                    patch.mutate({
-                      path: { world_id: worldId, media_id: m.id },
-                      body: { media_role: value },
-                    })
+                    patch.mutate(
+                      {
+                        path: { world_id: worldId, media_id: m.id },
+                        body: { media_role: value },
+                      },
+                      { onSuccess: () => invalidate() },
+                    )
                   }
                   onMoveEarlier={() => moveEarlier(m, gallery)}
                   onMoveLater={() => moveLater(m, gallery)}
