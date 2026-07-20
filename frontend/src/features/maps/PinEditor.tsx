@@ -111,11 +111,16 @@ export function PinEditor({
         setFormError('New entity needs a name and a type')
         return
       }
-      const created = await createEntity.mutateAsync({
-        path: { world_id: worldId },
-        body: { name: newName.trim(), entity_type_id: newTypeId },
-      })
-      entityId = created.id
+      try {
+        const created = await createEntity.mutateAsync({
+          path: { world_id: worldId },
+          body: { name: newName.trim(), entity_type_id: newTypeId },
+        })
+        entityId = created.id
+      } catch {
+        // Mutation state already surfaces the error via the ErrorText chain.
+        return
+      }
     }
     const trimmedLabel = label.trim() === '' ? null : label.trim()
     if (!entityId && !targetMapId && !trimmedLabel) {

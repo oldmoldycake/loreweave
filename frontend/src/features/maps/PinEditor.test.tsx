@@ -153,6 +153,44 @@ describe('PinEditor', () => {
     expect(JSON.parse(await pinPost!.clone().text())).toMatchObject({ entity_id: 'e-mordor' })
   })
 
+  it('create mode: inline entity creation failure surfaces an error and never POSTs the pin', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      if (req?.method === 'POST' && url.endsWith('/entities'))
+        return jsonResponse({ detail: 'Name already taken' }, 422)
+      if (url.includes('/entities/types')) return jsonResponse(TYPES)
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const onDone = vi.fn()
+    renderWithProviders(
+      <PinEditor
+        worldId="w1"
+        mapId="m1"
+        mode="create"
+        draft={{ x: 0.3, y: 0.3 }}
+        otherMaps={[]}
+        onDone={onDone}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: /new entity/i }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'new entity name' }), 'Mordor')
+    await userEvent.click(screen.getByRole('combobox', { name: 'new entity type' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Place' }))
+    // No unhandled-rejection assertion needed — vitest fails the run itself
+    // on one, so a clean pass here already proves the mutateAsync() rejection
+    // was caught.
+    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
+
+    expect(await screen.findByText('Name already taken')).toBeInTheDocument()
+    expect(
+      requests(fetchMock).some((r) => r.method === 'POST' && r.url.endsWith('/pins')),
+    ).toBe(false)
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
   it('edit mode: Save PATCHes only the fields that changed', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
@@ -169,6 +207,28 @@ describe('PinEditor', () => {
     expect(patch).toBeDefined()
     expect(patch!.url).toContain('/pins/p1')
     expect(JSON.parse(await patch!.clone().text())).toEqual({ label: 'Bag End' })
+  })
+
+  it('edit mode: clearing the linked entity PATCHes an explicit null, leaving the unchanged label unsent', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    const onDone = vi.fn()
+    const pinWithLabel: MapPinOut = { ...PIN, label: 'Bag End' }
+    renderWithProviders(
+      <PinEditor worldId="w1" mapId="m1" mode="edit" pin={pinWithLabel} otherMaps={[]} onDone={onDone} />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'clear entity' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    const patch = requests(fetchMock).find((r) => r.method === 'PATCH')
+    expect(patch).toBeDefined()
+    expect(patch!.url).toContain('/pins/p1')
+    // Equality-based diff: entity_id explicitly nulled, label untouched and
+    // therefore absent — pins this against a future truthiness refactor
+    // (`if (entityId)` would wrongly skip sending `null`).
+    expect(JSON.parse(await patch!.clone().text())).toEqual({ entity_id: null })
   })
 
   it('edit mode: Delete requires confirmation, then DELETEs the pin', async () => {
