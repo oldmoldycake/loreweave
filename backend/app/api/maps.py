@@ -28,11 +28,22 @@ from sqlalchemy import select
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
-from app.models import WorldMap
-from app.schemas.world_map import WorldMapListItem, WorldMapOut, WorldMapUpdate
+from app.models import Entity, MapPin, Media, WorldMap
+from app.schemas.world_map import (
+    EntityMapPinOut,
+    MapPinCreate,
+    MapPinOut,
+    MapPinUpdate,
+    PinEntityOut,
+    PinMapRef,
+    WorldMapListItem,
+    WorldMapOut,
+    WorldMapUpdate,
+)
 from app.services import media as media_svc
 from app.services import storage
 from app.services import world_maps as svc
+from app.services.entities import get_entity_in_world
 from app.services.jobs import Enqueuer
 
 log = structlog.get_logger()
@@ -265,3 +276,191 @@ async def get_map_file(map_id: uuid.UUID, ctx: Viewer, db: DbSession, request: R
     return await stream_media_object(
         request, world_map.object_key, world_map.content_type, world_map.filename
     )
+
+
+async def _require_map(db, world_id: uuid.UUID, map_id: uuid.UUID) -> WorldMap:
+    world_map = await svc.get_map_in_world(db, world_id, map_id)
+    if world_map is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
+    return world_map
+
+
+async def _validate_pin_targets(
+    db,
+    world_id: uuid.UUID,
+    host_map_id: uuid.UUID,
+    entity_id: uuid.UUID | None,
+    target_map_id: uuid.UUID | None,
+) -> None:
+    if entity_id is not None and await get_entity_in_world(db, world_id, entity_id) is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Linked entity not found in this world"
+        )
+    if target_map_id is not None:
+        if target_map_id == host_map_id:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "A pin cannot link to its own map"
+            )
+        if await svc.get_map_in_world(db, world_id, target_map_id) is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Target map not found in this world"
+            )
+
+
+async def _portrait_thumbs(
+    db, entity_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[uuid.UUID, bool]]:
+    """entity_id -> (portrait media id, thumb ready) — pin-preview enrichment."""
+    if not entity_ids:
+        return {}
+    rows = await db.execute(
+        select(Media.entity_id, Media.id, Media.thumb_status).where(
+            Media.entity_id.in_(entity_ids), Media.media_role == "portrait"
+        )
+    )
+    return {eid: (mid, ts == "ready") for eid, mid, ts in rows.all()}
+
+
+def _pin_out(
+    pin: MapPin,
+    entity: Entity | None,
+    portraits: dict[uuid.UUID, tuple[uuid.UUID, bool]],
+    target_names: dict[uuid.UUID, str],
+) -> MapPinOut:
+    entity_out = None
+    if entity is not None:
+        portrait_id, thumb_ready = portraits.get(entity.id, (None, False))
+        entity_out = PinEntityOut(
+            id=entity.id,
+            name=entity.name,
+            slug=entity.slug,
+            entity_type_id=entity.entity_type_id,
+            summary=entity.summary,
+            portrait_media_id=portrait_id,
+            portrait_thumb_ready=thumb_ready,
+        )
+    target = None
+    if pin.target_map_id is not None and pin.target_map_id in target_names:
+        target = PinMapRef(id=pin.target_map_id, name=target_names[pin.target_map_id])
+    return MapPinOut(
+        id=pin.id,
+        map_id=pin.map_id,
+        x=pin.x,
+        y=pin.y,
+        label=pin.label,
+        hidden_from_public=pin.hidden_from_public,
+        entity=entity_out,
+        target_map=target,
+    )
+
+
+async def _pins_out(db, map_id: uuid.UUID) -> list[MapPinOut]:
+    rows = (
+        await db.execute(
+            select(MapPin, Entity)
+            .outerjoin(Entity, Entity.id == MapPin.entity_id)
+            .where(MapPin.map_id == map_id)
+            .order_by(MapPin.created_at)
+        )
+    ).all()
+    portraits = await _portrait_thumbs(db, [e.id for _, e in rows if e is not None])
+    target_ids = {p.target_map_id for p, _ in rows if p.target_map_id is not None}
+    target_names: dict[uuid.UUID, str] = {}
+    if target_ids:
+        target_names = dict(
+            (
+                await db.execute(
+                    select(WorldMap.id, WorldMap.name).where(WorldMap.id.in_(target_ids))
+                )
+            ).all()
+        )
+    return [_pin_out(pin, entity, portraits, target_names) for pin, entity in rows]
+
+
+@router.post("/{map_id}/pins", status_code=status.HTTP_201_CREATED)
+async def create_map_pin(
+    map_id: uuid.UUID, payload: MapPinCreate, ctx: Editor, db: DbSession
+) -> MapPinOut:
+    await _require_map(db, ctx.world.id, map_id)
+    await _validate_pin_targets(db, ctx.world.id, map_id, payload.entity_id, payload.target_map_id)
+    pin = MapPin(map_id=map_id, **payload.model_dump())
+    db.add(pin)
+    await db.commit()
+    pins = await _pins_out(db, map_id)
+    return next(p for p in pins if p.id == pin.id)
+
+
+@router.get("/{map_id}/pins")
+async def list_map_pins(map_id: uuid.UUID, ctx: Viewer, db: DbSession) -> list[MapPinOut]:
+    await _require_map(db, ctx.world.id, map_id)
+    return await _pins_out(db, map_id)
+
+
+@router.patch("/{map_id}/pins/{pin_id}")
+async def update_map_pin(
+    map_id: uuid.UUID, pin_id: uuid.UUID, payload: MapPinUpdate, ctx: Editor, db: DbSession
+) -> MapPinOut:
+    await _require_map(db, ctx.world.id, map_id)
+    pin = await db.scalar(select(MapPin).where(MapPin.id == pin_id, MapPin.map_id == map_id))
+    if pin is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pin not found")
+    changes = payload.model_dump(exclude_unset=True)
+    merged = {
+        "entity_id": changes.get("entity_id", pin.entity_id),
+        "target_map_id": changes.get("target_map_id", pin.target_map_id),
+        "label": changes.get("label", pin.label),
+    }
+    if all(v is None for v in merged.values()):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "a pin needs an entity, a target map, or a label",
+        )
+    await _validate_pin_targets(
+        db, ctx.world.id, map_id, merged["entity_id"], merged["target_map_id"]
+    )
+    for field, value in changes.items():
+        setattr(pin, field, value)
+    await db.commit()
+    pins = await _pins_out(db, map_id)
+    return next(p for p in pins if p.id == pin.id)
+
+
+@router.delete("/{map_id}/pins/{pin_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_map_pin(map_id: uuid.UUID, pin_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
+    await _require_map(db, ctx.world.id, map_id)
+    pin = await db.scalar(select(MapPin).where(MapPin.id == pin_id, MapPin.map_id == map_id))
+    if pin is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pin not found")
+    await db.delete(pin)
+    await db.commit()
+
+
+# Reverse lookup lives on the entities path family; separate router object in
+# this module, registered alongside `router` in app/api/__init__.py.
+entity_pins_router = APIRouter(prefix="/worlds/{world_id}", tags=["maps"])
+
+
+@entity_pins_router.get("/entities/{entity_id}/map-pins")
+async def list_entity_map_pins(
+    entity_id: uuid.UUID, ctx: Viewer, db: DbSession
+) -> list[EntityMapPinOut]:
+    if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    rows = (
+        await db.execute(
+            select(MapPin, WorldMap.name)
+            .join(WorldMap, WorldMap.id == MapPin.map_id)
+            .where(MapPin.entity_id == entity_id, WorldMap.world_id == ctx.world.id)
+            .order_by(WorldMap.sort_order, WorldMap.created_at, MapPin.created_at)
+        )
+    ).all()
+    return [
+        EntityMapPinOut(
+            id=pin.id,
+            x=pin.x,
+            y=pin.y,
+            label=pin.label,
+            map=PinMapRef(id=pin.map_id, name=map_name),
+        )
+        for pin, map_name in rows
+    ]
