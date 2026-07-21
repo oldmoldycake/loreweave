@@ -232,7 +232,11 @@ describe('MapViewerPage', () => {
     await screen.findByRole('button', { name: 'Frodo' })
     expect(screen.getByRole('button', { name: 'Gondor' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Person' }))
+    // The type filter is now a Filters button + checkbox popover (GraphFilters
+    // mirror), not a naked chip row — open it, then toggle Person to filter
+    // down to person-typed pins (Gondor is a Place, so it drops out).
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Person' }))
 
     expect(screen.getByRole('button', { name: 'Frodo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Old Forest' })).toBeInTheDocument()

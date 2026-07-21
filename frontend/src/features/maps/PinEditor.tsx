@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconX } from '@tabler/icons-react'
 import {
   createEntityMutation,
   createMapPinMutation,
@@ -14,6 +13,7 @@ import type { MapPinOut, MapPinUpdate } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
+  Card,
   Checkbox,
   Chip,
   ConfirmDialog,
@@ -164,7 +164,9 @@ export function PinEditor({
   }
 
   return (
-    <div className="space-y-2">
+    // A real panel over the map art, matching PinPopover's Card + shadow-lg —
+    // the create/edit form previously floated with no surface behind it.
+    <Card padding="sm" className="space-y-2 shadow-lg">
       {!creatingNew && picked === null && (
         <>
           <Input
@@ -194,17 +196,11 @@ export function PinEditor({
         </>
       )}
       {picked && (
-        <span className="flex w-fit items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
-          {picked.name}
-          <button
-            type="button"
-            aria-label="clear entity"
-            className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-            onClick={() => setPicked(null)}
-          >
-            <IconX size={12} aria-hidden />
-          </button>
-        </span>
+        <div className="flex">
+          <Chip selected onRemove={() => setPicked(null)} removeLabel="clear entity">
+            {picked.name}
+          </Chip>
+        </div>
       )}
       {creatingNew && (
         <div className="space-y-2">
@@ -283,6 +279,6 @@ export function PinEditor({
           }
         />
       )}
-    </div>
+    </Card>
   )
 }

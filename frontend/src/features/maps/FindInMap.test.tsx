@@ -50,6 +50,22 @@ describe('FindInMap', () => {
     expect(input).toHaveFocus()
   })
 
+  it('shows an empty-state line when nothing matches at 2+ characters', async () => {
+    render(<FindInMap pins={[pin('a', 'Mira')]} onJump={vi.fn()} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find a pin' }), 'zzz')
+    expect(screen.getByText('No pins by that name.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mira' })).not.toBeInTheDocument()
+  })
+
+  it('renders a per-row type-color dot for each match', async () => {
+    render(<FindInMap pins={[pin('a', 'Mira')]} onJump={vi.fn()} />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find a pin' }), 'mi')
+    const row = screen.getByRole('button', { name: 'Mira' })
+    const dot = row.querySelector('[aria-hidden]') as HTMLElement
+    expect(dot).not.toBeNull()
+    expect(dot.style.backgroundColor).not.toBe('')
+  })
+
   it('caps matches at 8', async () => {
     const pins = Array.from({ length: 10 }, (_, i) => pin(`p${i}`, `Mira ${i}`))
     render(<FindInMap pins={pins} onJump={vi.fn()} />)

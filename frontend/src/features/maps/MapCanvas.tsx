@@ -9,6 +9,8 @@ import {
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import 'd3-transition' // side effect: patches Selection.prototype.transition
+import { IconPhotoOff } from '@tabler/icons-react'
+import { EmptyState } from '../../components/ui'
 import { motionSafe } from '../graph/graphStyles'
 import { clusterPins } from './clustering'
 import type { CanvasPin } from './mapData'
@@ -357,11 +359,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         style={{ transform: `translate(${tx}px, ${ty}px) scale(${k})` }}
       >
         {imageFailed ? (
-          <div
-            className="flex items-center justify-center border border-hairline bg-surface text-ink-muted"
-            style={{ width, height }}
-          >
-            Map image unavailable
+          // Keep the intrinsic-dimension, flex-centering wrapper so the panel
+          // sits centered in the image's footprint and this region's zoom/pan
+          // behavior is unchanged; the EmptyState primitive carries the
+          // canonical dashed-frame + icon treatment.
+          <div className="flex items-center justify-center" style={{ width, height }}>
+            <EmptyState icon={IconPhotoOff} className="max-w-sm bg-surface">
+              Map image unavailable
+            </EmptyState>
           </div>
         ) : (
           <img
