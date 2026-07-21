@@ -104,7 +104,7 @@ export default function EntityDetailPage() {
   const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
+    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           {portrait && (
