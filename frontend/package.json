@@ -25,6 +25,8 @@
     "@fontsource-variable/bricolage-grotesque": "^5.2.10",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
     "@fontsource-variable/source-serif-4": "^5.2.9",
+    "@lezer/highlight": "^1.2.3",
+    "@lezer/markdown": "^1.7.1",
     "@tabler/icons-react": "^3.45.0",
     "@tanstack/react-query": "^5.101.2",
     "d3-force": "^3.0.0",

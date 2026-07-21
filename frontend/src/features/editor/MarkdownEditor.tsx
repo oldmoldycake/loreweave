@@ -4,7 +4,11 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
-import { loomEditorTheme } from './editorTheme'
+import {
+  loomEditorTheme,
+  loomHighlighting,
+  wikilinkMarkdownExtension,
+} from './editorTheme'
 import { makeWikilinkSource, type NameSearch } from './wikilinkCompletion'
 
 export default function MarkdownEditor({
@@ -35,7 +39,8 @@ export default function MarkdownEditor({
       extensions: [
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdown(),
+        markdown({ extensions: wikilinkMarkdownExtension }),
+        loomHighlighting,
         autocompletion({
           override: [makeWikilinkSource((q) => searchRef.current(q))],
         }),
@@ -70,7 +75,7 @@ export default function MarkdownEditor({
   return (
     <div
       ref={containerRef}
-      className="rounded border border-hairline bg-ground font-mono text-sm [&_.cm-editor]:min-h-40 [&_.cm-editor]:p-1"
+      className="rounded border border-hairline bg-ground font-mono text-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary [&_.cm-editor]:min-h-40 [&_.cm-editor]:p-1"
     />
   )
 }
