@@ -106,6 +106,12 @@ function arrowTransform(
   }
 }
 
+// Do NOT wrap this component in React.memo. Since the useSimulation perf pass,
+// `nodes`/`edges` are identity-stable across ticks (d3 mutates x/y in place), so
+// the per-frame re-render that animates the canvas is driven entirely by the
+// parent's per-tick `setTick`, not by prop identity. A memo would drop those
+// re-renders and freeze the canvas. If memoization is ever needed, thread an
+// explicit per-tick prop so the memo compare changes each frame.
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   { worldId, nodes, edges, drag, selectedId, onSelect, onExpand, buildMediaUrl },
   ref,
