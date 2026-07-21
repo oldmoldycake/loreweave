@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react'
 import { IconX } from '@tabler/icons-react'
 
+/** Shared class recipe for pill-shaped `<Link>`/`<a>` elements (e.g. backlink
+ * lists) that want Chip's rounded-pill look without being a `<Chip>` itself —
+ * Chip only ever renders a span/button, never a real anchor. Kept here
+ * (rather than duplicated per call site) so the authed and public pages stay
+ * visually identical, and includes the focus-visible ring Chip's own
+ * interactive variants get. */
+export const chipLinkClass =
+  'rounded-full border border-hairline px-2 py-0.5 text-sm text-primary hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+
 /** Unified pill for filters and tags. With `onClick` it's a toggle button
  * (aria-pressed); without, a read-only span. `color` is a DB-driven
  * entity-type color; wash math mirrors Badge (see Badge.tsx contrast note).

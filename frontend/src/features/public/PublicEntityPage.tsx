@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { publicGetEntityOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { PublicRelationshipOut } from '../../api/generated/types.gen'
 import NotFoundPage from '../../components/NotFoundPage'
-import { Badge, Chip, SectionRule, SkeletonDetail } from '../../components/ui'
+import { Badge, Chip, chipLinkClass, SectionRule, SkeletonDetail } from '../../components/ui'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 import { foldName } from '../wikilinks/wikilinkText'
 import { fmtRange } from '../dates/dates'
@@ -206,10 +206,7 @@ export default function PublicEntityPage() {
           <ul className="mt-2 flex flex-wrap gap-2">
             {entity.data.backlinks.map((e) => (
               <li key={e.id}>
-                <Link
-                  to={`/p/${world.slug}/e/${e.slug}`}
-                  className="rounded-full border border-hairline px-2 py-0.5 text-sm text-primary hover:border-primary/50"
-                >
+                <Link to={`/p/${world.slug}/e/${e.slug}`} className={chipLinkClass}>
                   {e.name}
                 </Link>
               </li>

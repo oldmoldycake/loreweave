@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { getEntityBacklinksOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText, SectionRule } from '../../components/ui'
+import { chipLinkClass, ErrorText, SectionRule } from '../../components/ui'
 
 export default function BacklinksSection({
   worldId,
@@ -24,10 +24,7 @@ export default function BacklinksSection({
       <ul className="mt-2 flex flex-wrap gap-2">
         {backlinks.data.map((e) => (
           <li key={e.id}>
-            <Link
-              to={`/worlds/${worldId}/entities/${e.id}`}
-              className="rounded-full border border-hairline px-2 py-0.5 text-sm text-primary hover:border-primary/50"
-            >
+            <Link to={`/worlds/${worldId}/entities/${e.id}`} className={chipLinkClass}>
               {e.name}
             </Link>
           </li>

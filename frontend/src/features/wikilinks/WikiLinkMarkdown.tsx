@@ -111,7 +111,7 @@ export default function WikiLinkMarkdown({
             return (
               <Link
                 to={`/worlds/${worldId}/entities/new?name=${encodeURIComponent(name)}`}
-                className="font-medium text-danger underline decoration-dashed decoration-1 decoration-danger/60 underline-offset-2"
+                className="font-medium text-note-ink underline decoration-dashed decoration-1 decoration-note/60 underline-offset-2 hover:decoration-note"
                 title={`"${name}" doesn't exist yet — click to create it`}
               >
                 {linkChildren}
