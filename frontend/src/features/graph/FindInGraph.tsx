@@ -57,7 +57,7 @@ export function FindInGraph({ nodes, onPick }: { nodes: RenderNode[]; onPick: (i
           <Input
             ref={inputRef}
             type="text"
-            placeholder="Type to find..."
+            placeholder="Type to find…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -75,7 +75,7 @@ export function FindInGraph({ nodes, onPick }: { nodes: RenderNode[]; onPick: (i
                     <button
                       key={node.id}
                       onClick={() => handlePick(node.id)}
-                      className="w-full text-left px-3 py-2 rounded hover:bg-ink/5 transition-colors text-sm flex items-center justify-between"
+                      className="w-full text-left px-3 py-2 rounded hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors text-sm flex items-center justify-between"
                       aria-label={node.name}
                     >
                       <span className="font-medium">{node.name}</span>
