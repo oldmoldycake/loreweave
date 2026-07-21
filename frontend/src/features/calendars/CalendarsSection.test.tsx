@@ -35,7 +35,7 @@ const TALLY = {
            year_count: null, counts_backward: false }],
 }
 
-function stubApi({ activateStatus = 200 } = {}) {
+function stubApi({ activateStatus = 200, patchStatus = 200 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
@@ -51,7 +51,14 @@ function stubApi({ activateStatus = 200 } = {}) {
     }
     if (req?.method === 'POST' && url.endsWith('/calendars'))
       return jsonResponse(TALLY, 201)
-    if (req?.method === 'PATCH') return jsonResponse(SIMPLE)
+    if (req?.method === 'PATCH') {
+      if (patchStatus !== 200)
+        return jsonResponse(
+          { detail: 'Invalid calendar configuration' },
+          patchStatus,
+        )
+      return jsonResponse(SIMPLE)
+    }
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
     if (url.includes('/calendars')) return jsonResponse([SIMPLE, TALLY])
     return jsonResponse([])
@@ -193,7 +200,7 @@ describe('CalendarsSection', () => {
       expect(mutating).toHaveLength(0)
     })
 
-    it('closes the edit builder without calling the API and clears any earlier error', async () => {
+    it('closes the edit builder without calling the API', async () => {
       const fetchMock = stubApi()
       vi.stubGlobal('fetch', fetchMock)
       renderSection()
@@ -210,6 +217,26 @@ describe('CalendarsSection', () => {
         .slice(callsBeforeCancel)
         .filter((c) => c[0] instanceof Request && (c[0] as Request).method !== 'GET')
       expect(mutating).toHaveLength(0)
+    })
+
+    it('reopening after failed save clears the error banner', async () => {
+      const fetchMock = stubApi({ patchStatus: 500 })
+      vi.stubGlobal('fetch', fetchMock)
+      renderSection()
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+      )
+      const name = await screen.findByLabelText('Calendar name')
+      await userEvent.clear(name)
+      await userEvent.type(name, 'Renamed Reckoning')
+      await userEvent.click(screen.getByRole('button', { name: /save calendar/i }))
+      expect(await screen.findByText(/Invalid calendar configuration/i)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByLabelText('Calendar name')).not.toBeInTheDocument()
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+      )
+      expect(screen.queryByText(/Invalid calendar configuration/i)).not.toBeInTheDocument()
     })
 
     it('reopening "New calendar" after a cancel starts from a blank draft', async () => {
