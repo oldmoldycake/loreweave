@@ -62,8 +62,9 @@ describe('TypeManagerPage', () => {
   it('renders types; builtins have no delete, customs do', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()
-    expect(await screen.findByDisplayValue('Person')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Deity')).toBeInTheDocument()
+    // Rows are collapsed by default: name shows as text, not an input.
+    expect(await screen.findByText('Person')).toBeInTheDocument()
+    expect(screen.getByText('Deity')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete type Person/i })).toBeNull()
     expect(screen.getByRole('button', { name: /delete type Deity/i })).toBeInTheDocument()
   })
@@ -145,6 +146,7 @@ describe('TypeManagerPage', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /edit type person/i }))
     const nameInput = await screen.findByDisplayValue('Person')
     await userEvent.clear(nameInput)
     await userEvent.type(nameInput, 'Character')
@@ -161,6 +163,7 @@ describe('TypeManagerPage', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /edit type deity/i }))
     const nameInput = await screen.findByDisplayValue('Deity')
     await userEvent.clear(nameInput)
     const save = screen.getByRole('button', { name: /save type/i })
@@ -176,7 +179,10 @@ describe('TypeManagerPage', () => {
   it('replaces the raw icon text input with a searchable icon picker', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()
-    await screen.findByDisplayValue('Person')
+    await screen.findByText('Person')
+    // The icon picker lives in the expanded editor — open both rows.
+    await userEvent.click(screen.getByRole('button', { name: /edit type person/i }))
+    await userEvent.click(screen.getByRole('button', { name: /edit type deity/i }))
     expect(screen.queryByRole('textbox', { name: /icon/i })).toBeNull()
     expect(screen.getByRole('button', { name: /icon: user/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /icon: crown/i })).toBeInTheDocument()
@@ -186,7 +192,8 @@ describe('TypeManagerPage', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await screen.findByDisplayValue('Person')
+    await screen.findByText('Person')
+    await userEvent.click(screen.getByRole('button', { name: /edit type person/i }))
     await userEvent.click(screen.getByRole('button', { name: /icon: user/i }))
     await userEvent.click(
       await screen.findByRole('button', { name: /use icon crown/i }),
@@ -202,7 +209,7 @@ describe('TypeManagerPage', () => {
   it('surfaces delete 409s through the confirm dialog', async () => {
     vi.stubGlobal('fetch', stubApi({ deleteStatus: 409 }))
     renderPage()
-    await screen.findByDisplayValue('Deity')
+    await screen.findByText('Deity')
     await userEvent.click(screen.getByRole('button', { name: /delete type Deity/i }))
     const dialog = await screen.findByRole('alertdialog', { name: /Delete type Deity\?/ })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
@@ -213,7 +220,7 @@ describe('TypeManagerPage', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await screen.findByDisplayValue('rival of')
+    await screen.findByText('rival of')
     await userEvent.click(
       screen.getByRole('button', { name: /delete relationship type rival-of/i }),
     )
@@ -237,9 +244,12 @@ describe('TypeManagerPage', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await screen.findByDisplayValue('rival of')
+    // Custom row is collapsed: expand it to reveal the editable label input.
+    await userEvent.click(
+      await screen.findByRole('button', { name: /edit relationship type rival-of/i }),
+    )
     expect(screen.queryByDisplayValue('born in')).toBeNull() // builtin: read-only text
-    const label = screen.getByDisplayValue('rival of')
+    const label = await screen.findByDisplayValue('rival of')
     await userEvent.clear(label)
     await userEvent.type(label, 'nemesis of')
     await userEvent.click(screen.getByRole('button', { name: /save relationship type/i }))

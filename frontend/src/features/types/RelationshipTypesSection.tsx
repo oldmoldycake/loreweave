@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconArrowsLeftRight, IconTrash } from '@tabler/icons-react'
+import { IconArrowsLeftRight, IconChevronRight, IconTrash } from '@tabler/icons-react'
 import {
   deleteRelationshipTypeMutation,
   listRelationshipTypesOptions,
@@ -66,6 +66,7 @@ function CustomTypeRow({
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const [expanded, setExpanded] = useState(false)
   const [forward, setForward] = useState(type.forward_label)
   const [inverse, setInverse] = useState(type.inverse_label)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -91,57 +92,90 @@ function CustomTypeRow({
     forward !== type.forward_label ||
     (type.is_directional && inverse !== type.inverse_label)
   const failed = [update, remove].find((m) => m.isError)
+  const editorId = `rel-type-editor-${type.id}`
 
   return (
-    <li className="flex flex-wrap items-center gap-2 text-sm">
-      <div className="w-40">
-        <Input
-          aria-label={`forward label ${type.key}`}
-          maxLength={100}
-          value={forward}
-          onChange={(e) => setForward(e.target.value)}
+    <li className="space-y-2">
+      <div className="flex items-center gap-2 text-sm">
+        <button
+          type="button"
+          aria-label={`Edit relationship type ${type.key}`}
+          aria-expanded={expanded}
+          aria-controls={editorId}
+          onClick={() => setExpanded((s) => !s)}
+          className="flex min-w-0 grow items-center gap-2 rounded py-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <IconChevronRight
+            size={12}
+            aria-hidden
+            className={`shrink-0 text-ink-faint transition-transform motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}
+          />
+          <span className="truncate text-ink">{type.forward_label}</span>
+          {type.is_directional ? (
+            <span className="flex shrink-0 items-center gap-1 text-ink-faint">
+              <IconArrowsLeftRight size={14} aria-hidden className="inline" />
+              {type.inverse_label}
+            </span>
+          ) : (
+            <span className="shrink-0 text-xs text-ink-faint">symmetric</span>
+          )}
+        </button>
+        <IconButton
+          size="sm"
+          label={`delete relationship type ${type.key}`}
+          icon={IconTrash}
+          variant="ghost-danger"
+          className="ml-auto shrink-0"
+          disabled={remove.isPending}
+          onClick={() => setConfirmingDelete(true)}
         />
       </div>
-      {type.is_directional && (
-        <div className="w-40">
-          <Input
-            aria-label={`inverse label ${type.key}`}
-            maxLength={100}
-            value={inverse}
-            onChange={(e) => setInverse(e.target.value)}
-          />
+      {expanded && (
+        <div
+          id={editorId}
+          className="pop-in flex flex-wrap items-center gap-2 pl-5 text-sm"
+        >
+          <div className="w-40">
+            <Input
+              aria-label={`forward label ${type.key}`}
+              maxLength={100}
+              value={forward}
+              onChange={(e) => setForward(e.target.value)}
+            />
+          </div>
+          {type.is_directional && (
+            <div className="w-40">
+              <Input
+                aria-label={`inverse label ${type.key}`}
+                maxLength={100}
+                value={inverse}
+                onChange={(e) => setInverse(e.target.value)}
+              />
+            </div>
+          )}
+          {/* Reserve the slot so the row doesn't jump when Save appears on dirty. */}
+          <Button
+            className={dirty ? '' : 'invisible'}
+            disabled={
+              !dirty ||
+              update.isPending ||
+              !forward.trim() ||
+              (type.is_directional && !inverse.trim())
+            }
+            onClick={() =>
+              update.mutate({
+                path: { world_id: worldId, type_id: type.id },
+                // Symmetric types take one label; the server keeps them in sync.
+                body: type.is_directional
+                  ? { forward_label: forward, inverse_label: inverse }
+                  : { forward_label: forward },
+              })
+            }
+          >
+            Save relationship type
+          </Button>
         </div>
       )}
-      {!type.is_directional && <span className="text-xs text-ink-faint">symmetric</span>}
-      {dirty && (
-        <Button
-          disabled={
-            update.isPending ||
-            !forward.trim() ||
-            (type.is_directional && !inverse.trim())
-          }
-          onClick={() =>
-            update.mutate({
-              path: { world_id: worldId, type_id: type.id },
-              // Symmetric types take one label; the server keeps them in sync.
-              body: type.is_directional
-                ? { forward_label: forward, inverse_label: inverse }
-                : { forward_label: forward },
-            })
-          }
-        >
-          Save relationship type
-        </Button>
-      )}
-      <IconButton
-        size="sm"
-        label={`delete relationship type ${type.key}`}
-        icon={IconTrash}
-        variant="ghost-danger"
-        className="ml-auto"
-        disabled={remove.isPending}
-        onClick={() => setConfirmingDelete(true)}
-      />
       <ConfirmDialog
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}

@@ -12,12 +12,21 @@ describe('ColorSwatchPicker', () => {
     expect(onChange).toHaveBeenCalledWith(TYPE_COLOR_PALETTE[2])
   })
 
-  it('typing a custom hex reports it', async () => {
+  it('reveals the hex input behind a Custom… affordance, then reports typing', async () => {
     const onChange = vi.fn()
     render(<ColorSwatchPicker value="#3e5ba9" onChange={onChange} />)
+    // A palette value keeps the raw hex field hidden until asked for.
+    expect(screen.queryByLabelText('Custom hex color')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /custom/i }))
     const hex = screen.getByLabelText('Custom hex color')
     await userEvent.clear(hex)
     expect(onChange).toHaveBeenCalled()
+  })
+
+  it('shows the hex input up front for a non-palette value', () => {
+    render(<ColorSwatchPicker value="#123456" onChange={vi.fn()} />)
+    expect(screen.getByLabelText('Custom hex color')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /custom/i })).toBeNull()
   })
 })
 
