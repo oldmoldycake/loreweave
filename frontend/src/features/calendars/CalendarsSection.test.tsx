@@ -149,7 +149,7 @@ describe('CalendarsSection', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
     )
-    const name = await screen.findByLabelText('calendar name')
+    const name = await screen.findByLabelText('Calendar name')
     expect(name).toHaveValue('Simple Reckoning')
     await userEvent.clear(name)
     await userEvent.type(name, 'Imperial Reckoning')

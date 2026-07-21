@@ -209,7 +209,7 @@ export default function CalendarsSection({
           if (!open) setActivating(null)
         }}
         title={`Activate ${activating?.name ?? ''}?`}
-        description="Every stored date will be converted through the shared day-axis."
+        description="Every stored date is rewritten in this calendar, keeping its place on the shared timeline that links all calendars."
         confirmLabel="Activate"
         busy={activate.isPending}
         onConfirm={() =>
