@@ -46,6 +46,7 @@ export default function RelationshipDetailFields({
         value={note}
         onChange={(e) => onNoteChange(e.target.value)}
       />
+      {/* aria-label (not the visible Label) is the accessible name — tests query the lowercase names; drop only with a coordinated test update. */}
       <div className="flex gap-2">
         <div className="w-20">
           <Label htmlFor={weightId}>Weight</Label>
