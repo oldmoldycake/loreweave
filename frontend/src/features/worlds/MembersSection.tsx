@@ -68,66 +68,66 @@ export default function MembersSection({
   const failed = [changeRole, remove].find((m) => m.isError)
 
   return (
-    <Card>
-      <div className="mb-3">
-        <SectionRule>Members</SectionRule>
-      </div>
+    <section className="space-y-3" aria-label="members">
+      <SectionRule>Members</SectionRule>
       {members.isError && (
         <ErrorText>{errorDetail(members.error, 'Could not load members')}</ErrorText>
       )}
-      {members.isPending && <SkeletonRows count={2} />}
-      <ul className="space-y-2">
-        {(members.data ?? []).map((m) => (
-          <li key={m.user_id} className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-ink">{m.display_name}</span>
-            <span className="text-xs text-ink-faint">{m.email}</span>
-            {m.role === 'owner' ? (
-              <Chip>
-                <IconCrown size={12} aria-hidden className="inline" /> owner
-              </Chip>
-            ) : isOwner ? (
-              <Select
-                size="sm"
-                aria-label={`role ${m.display_name}`}
-                items={[
-                  { value: 'editor', label: 'editor' },
-                  { value: 'viewer', label: 'viewer' },
-                ]}
-                value={m.role}
-                onValueChange={(v) =>
-                  changeRole.mutate({
-                    path: { world_id: worldId, user_id: m.user_id },
-                    body: { role: v as 'editor' | 'viewer' },
-                  })
-                }
-              />
-            ) : (
-              <Chip>{m.role}</Chip>
-            )}
-            {isOwner && m.role !== 'owner' && (
-              <IconButton
-                size="sm"
-                label={`Remove ${m.display_name}`}
-                icon={IconUserX}
-                variant="ghost-danger"
-                className="ml-auto"
-                onClick={() => setRemoving(m)}
-              />
-            )}
-            {!isOwner && me.data?.id === m.user_id && (
-              <Button
-                variant="danger"
-                className="ml-auto"
-                disabled={remove.isPending}
-                onClick={() => setLeaving(true)}
-              >
-                Leave world
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <ErrorText>{failed ? errorDetail(failed.error, 'Member update failed') : null}</ErrorText>
+      <Card>
+        {members.isPending && <SkeletonRows count={2} />}
+        <ul className="space-y-2">
+          {(members.data ?? []).map((m) => (
+            <li key={m.user_id} className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-ink">{m.display_name}</span>
+              <span className="text-xs text-ink-faint">{m.email}</span>
+              {m.role === 'owner' ? (
+                <Chip>
+                  <IconCrown size={12} aria-hidden className="inline" /> owner
+                </Chip>
+              ) : isOwner ? (
+                <Select
+                  size="sm"
+                  aria-label={`role ${m.display_name}`}
+                  items={[
+                    { value: 'editor', label: 'editor' },
+                    { value: 'viewer', label: 'viewer' },
+                  ]}
+                  value={m.role}
+                  onValueChange={(v) =>
+                    changeRole.mutate({
+                      path: { world_id: worldId, user_id: m.user_id },
+                      body: { role: v as 'editor' | 'viewer' },
+                    })
+                  }
+                />
+              ) : (
+                <Chip>{m.role}</Chip>
+              )}
+              {isOwner && m.role !== 'owner' && (
+                <IconButton
+                  size="sm"
+                  label={`Remove ${m.display_name}`}
+                  icon={IconUserX}
+                  variant="ghost-danger"
+                  className="ml-auto"
+                  onClick={() => setRemoving(m)}
+                />
+              )}
+              {!isOwner && me.data?.id === m.user_id && (
+                <Button
+                  variant="danger"
+                  className="ml-auto"
+                  disabled={remove.isPending}
+                  onClick={() => setLeaving(true)}
+                >
+                  Leave world
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <ErrorText>{failed ? errorDetail(failed.error, 'Member update failed') : null}</ErrorText>
+      </Card>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -155,6 +155,6 @@ export default function MembersSection({
           if (me.data) remove.mutate({ path: { world_id: worldId, user_id: me.data.id } })
         }}
       />
-    </Card>
+    </section>
   )
 }
