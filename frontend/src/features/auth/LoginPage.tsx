@@ -6,7 +6,7 @@ import {
   loginMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
+import { BrandMark, Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
 import { safeNext } from './nextParam'
 import { emailError, requiredError } from '../forms/validation'
 
@@ -42,10 +42,11 @@ export default function LoginPage() {
       : '/api/auth/oidc/login'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ground px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-ground px-4">
+      <BrandMark />
+      <p className="mb-6 text-sm text-ink-muted">Weave your worlds.</p>
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 font-display text-xl font-semibold text-ink">Loreweave</h1>
-        <p className="mb-6 text-sm text-ink-muted">Log in to your worlds</p>
+        <h1 className="mb-6 font-display text-xl font-semibold text-ink">Log in to your worlds</h1>
         {oidc?.enabled && (
           // Plain anchor: the OAuth redirect dance is a full-page
           // navigation, not an XHR.
@@ -118,7 +119,7 @@ export default function LoginPage() {
           </form>
         )}
         {showPasswordForm && (
-          <p className="mt-4 text-center text-sm text-ink-muted">
+          <p className="mt-4 border-t border-dashed border-hairline pt-4 text-center text-sm text-ink-muted">
             New here?{' '}
             <Link
               className="font-medium text-primary hover:underline"

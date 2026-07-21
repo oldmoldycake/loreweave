@@ -18,7 +18,7 @@ afterEach(() => {
 })
 
 function renderLogin() {
-  renderWithProviders(
+  return renderWithProviders(
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<div>HOME PAGE</div>} />
@@ -120,6 +120,19 @@ describe('LoginPage', () => {
         (c) => c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/api/auth/login'),
       ),
     ).toBe(false)
+  })
+
+  it('shows the brand wordmark and app tagline above the card, with a single page-purpose h1', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(USER)))
+    const { container } = renderLogin()
+
+    expect(await screen.findByText('Loreweave')).toBeInTheDocument()
+    expect(screen.getByText('Weave your worlds.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log in to your worlds' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading')).toHaveLength(1)
+    // The stitched divider above the cross-link footer reuses the
+    // EmptyState family's dashed-border accent.
+    expect(container.querySelector('.border-dashed.border-hairline')).toBeInTheDocument()
   })
 })
 

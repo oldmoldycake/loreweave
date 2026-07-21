@@ -29,7 +29,7 @@ function stubApi({ registerStatus = 200, config }: { registerStatus?: number; co
 }
 
 function renderRegister(route = '/register') {
-  renderWithProviders(
+  return renderWithProviders(
     <Routes>
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/" element={<div>HOME PAGE</div>} />
@@ -167,5 +167,18 @@ describe('RegisterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByText(/email already registered/i)).toBeInTheDocument()
+  })
+
+  it('shows the brand wordmark and app tagline above the card, with a single page-purpose h1', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    const { container } = renderRegister()
+
+    expect(await screen.findByText('Loreweave')).toBeInTheDocument()
+    expect(screen.getByText('Weave your worlds.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading')).toHaveLength(1)
+    // The stitched divider above the cross-link footer reuses the
+    // EmptyState family's dashed-border accent.
+    expect(container.querySelector('.border-dashed.border-hairline')).toBeInTheDocument()
   })
 })

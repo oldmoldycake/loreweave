@@ -6,7 +6,7 @@ import {
   registerMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, Input, Label } from '../../components/ui'
+import { BrandMark, Button, Card, ErrorText, Input, Label } from '../../components/ui'
 import { safeNext } from './nextParam'
 import { PASSWORD_HINT, emailError, passwordError, requiredError } from '../forms/validation'
 
@@ -41,7 +41,9 @@ export default function RegisterPage() {
   const loginHref = next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ground px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-ground px-4">
+      <BrandMark />
+      <p className="mb-6 text-sm text-ink-muted">Weave your worlds.</p>
       <Card className="w-full max-w-sm">
         <h1 className="mb-1 font-display text-xl font-semibold text-ink">Create your account</h1>
         <p className="mb-6 text-sm text-ink-muted">Start weaving worlds</p>
@@ -148,7 +150,7 @@ export default function RegisterPage() {
           </p>
         )}
         {showPasswordForm && (
-          <p className="mt-4 text-center text-sm text-ink-muted">
+          <p className="mt-4 border-t border-dashed border-hairline pt-4 text-center text-sm text-ink-muted">
             Already have an account?{' '}
             <Link className="font-medium text-primary hover:underline" to={loginHref}>
               Log in
