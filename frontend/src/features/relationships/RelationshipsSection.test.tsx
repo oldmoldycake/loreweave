@@ -191,21 +191,48 @@ describe('RelationshipsSection', () => {
     expect(screen.queryByRole('button', { name: /add relationship/i })).not.toBeInTheDocument()
   })
 
-  it('does not show the viewer fallback copy to editors, even when empty', async () => {
+  it('does not show the viewer fallback copy to editors, even when empty — shows an editor empty state instead', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderSection(true)
     await screen.findByRole('button', { name: /add relationship/i })
     expect(screen.queryByText(/no relationships to show/i)).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(/no relationships yet — add the first connection/i),
+    ).toBeInTheDocument()
   })
 
-  it('renders the relationship row weight chip demystified as "weight N"', async () => {
+  it('renders the relationship row weight as a demystified "Weight N" chip', async () => {
     vi.stubGlobal('fetch', stubApi({
       rels: [{ ...REL('r1', 'rt-born', FRODO, SHIRE), weight: 5 }],
     }))
     renderSection()
     await screen.findByRole('link', { name: 'The Shire' })
-    expect(screen.getByText('weight 5')).toBeInTheDocument()
+    expect(screen.getByText('Weight 5')).toBeInTheDocument()
     expect(screen.queryByText('w5')).not.toBeInTheDocument()
+  })
+
+  it('shows the real note text inline instead of hiding it behind a title tooltip', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      rels: [{ ...REL('r1', 'rt-born', FRODO, SHIRE), note: 'met at Bag End' }],
+    }))
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    const noteEl = screen.getByText('met at Bag End')
+    expect(noteEl).toBeInTheDocument()
+    expect(noteEl).not.toHaveAttribute('title')
+    expect(screen.queryByText('note', { selector: 'span' })).not.toBeInTheDocument()
+  })
+
+  it('renders relationship tags as Chip pills, not hand-rolled spans', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      rels: [{ ...REL('r1', 'rt-born', FRODO, SHIRE), tags: [{ id: 'tag-1', name: 'alliance' }] }],
+    }))
+    renderSection()
+    await screen.findByRole('link', { name: 'The Shire' })
+    const tagEl = screen.getByText('#alliance')
+    expect(tagEl).toBeInTheDocument()
+    expect(tagEl.className).toContain('border-hairline')
+    expect(tagEl.className).not.toContain('bg-ink/5')
   })
 
   it('labels the weight input visibly and pins the tie-strength hint copy', async () => {

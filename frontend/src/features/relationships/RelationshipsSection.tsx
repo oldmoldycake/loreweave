@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { IconPencil, IconX } from '@tabler/icons-react'
+import { IconCirclesRelation, IconPencil, IconX } from '@tabler/icons-react'
 import {
   deleteRelationshipMutation,
   listRelationshipsOptions,
@@ -11,7 +11,17 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { RelationshipOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText, IconButton, SectionRule, SkeletonRows, useToast } from '../../components/ui'
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorText,
+  IconButton,
+  LoomTooltip,
+  SectionRule,
+  SkeletonRows,
+  useToast,
+} from '../../components/ui'
 import AddRelationshipForm from './AddRelationshipForm'
 import {
   fmtDateRange,
@@ -100,6 +110,11 @@ export default function RelationshipsSection({
       {groups.length === 0 && !rels.isPending && !canEdit && (
         <p className="text-sm text-ink-muted">No relationships to show.</p>
       )}
+      {groups.length === 0 && !rels.isPending && canEdit && (
+        <EmptyState icon={IconCirclesRelation}>
+          No relationships yet — add the first connection
+        </EmptyState>
+      )}
       {groups.map(([label, items]) => (
         <div key={label}>
           <h3 className="mb-1 font-display text-sm font-medium text-ink-muted">{label}</h3>
@@ -120,21 +135,19 @@ export default function RelationshipsSection({
                     {other.name}
                   </Link>
                   {range && <span className="text-xs text-ink-faint">{range}</span>}
-                  {rel.weight != null && (
-                    <span className="text-xs text-ink-faint">weight {rel.weight}</span>
-                  )}
+                  {rel.weight != null && <Chip>Weight {rel.weight}</Chip>}
                   {rel.tags.map((t) => (
-                    <span
-                      key={t.id}
-                      className="rounded-full bg-ink/5 px-1.5 text-xs text-ink-faint"
-                    >
-                      #{t.name}
-                    </span>
+                    <Chip key={t.id}>#{t.name}</Chip>
                   ))}
                   {rel.note && (
-                    <span className="text-xs text-ink-faint italic" title={rel.note}>
-                      note
-                    </span>
+                    <LoomTooltip text={rel.note}>
+                      <span
+                        tabIndex={0}
+                        className="max-w-40 truncate text-xs text-ink-muted"
+                      >
+                        {rel.note}
+                      </span>
+                    </LoomTooltip>
                   )}
                   {canEdit && (
                     <>
@@ -248,7 +261,7 @@ function EditRelationshipForm({
   }
 
   return (
-    <div className="pop-in mt-2 w-full space-y-2 rounded bg-ink/5 p-2">
+    <div className="pop-in mt-2 w-full space-y-2 rounded border border-hairline bg-ink/5 p-2">
       <RelationshipDetailFields
         dates={dates}
         onDatesChange={setDates}

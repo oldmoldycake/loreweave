@@ -133,12 +133,17 @@ describe('EntityDetailPage', () => {
     }
   })
 
-  it('collapses empty Media and Relationships into a single compact add-row, no billboard', async () => {
+  it('collapses empty Media into a compact add-row (no billboard); Relationships now shows its editor empty state (T1.5)', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()
     await screen.findByRole('heading', { name: 'Frodo' })
     expect(screen.queryByText('No media yet.')).not.toBeInTheDocument()
-    expect(screen.queryByText(/no relationships yet/i)).not.toBeInTheDocument()
+    // T1.5 gave editors a real EmptyState here — the "no billboard" collapse
+    // from f97e079 no longer applies to Relationships. Media still collapses
+    // fully until its own editor EmptyState lands in T3.4.
+    expect(
+      await screen.findByText(/no relationships yet — add the first connection/i),
+    ).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /add image/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /add relationship/i })).toBeInTheDocument()
   })
