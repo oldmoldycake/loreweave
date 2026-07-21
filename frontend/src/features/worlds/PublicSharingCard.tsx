@@ -6,7 +6,16 @@ import {
   updateWorldMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, Checkbox, ConfirmDialog, ErrorText, Input, useToast } from '../../components/ui'
+import {
+  Button,
+  Card,
+  Checkbox,
+  ConfirmDialog,
+  ErrorText,
+  Input,
+  SectionRule,
+  useToast,
+} from '../../components/ui'
 
 /** Owner-only publishing control, mounted on WorldSettingsPage. Turning
  * publishing ON is a direct PATCH — there's nothing to lose. Turning it
@@ -45,53 +54,55 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
   const hiddenCount = world.data.hidden_entity_count
 
   return (
-    <Card>
-      <h2 className="mb-3 font-display font-medium text-ink">Public sharing</h2>
-      <Checkbox
-        label="Published"
-        checked={world.data.published}
-        disabled={update.isPending}
-        onCheckedChange={(next) => {
-          if (next) {
-            update.mutate({ path: { world_id: worldId }, body: { published: true } })
-          } else {
-            setConfirmingUnpublish(true)
-          }
-        }}
-      />
-      {world.data.published && (
-        <div className="mt-3 space-y-2">
-          <div className="flex gap-2">
-            <Input
-              readOnly
-              aria-label="public link"
-              value={publicUrl}
-              onFocus={(e) => e.target.select()}
-            />
-            <Button
-              type="button"
-              className="shrink-0 whitespace-nowrap"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(publicUrl)
-                  setCopied(true)
-                  toast.success('Link copied')
-                } catch {
-                  // select-to-copy via the focused input remains available
-                }
-              }}
-            >
-              {copied ? 'Copied' : 'Copy link'}
-            </Button>
+    <section className="space-y-3" aria-label="public sharing">
+      <SectionRule>Public sharing</SectionRule>
+      <Card>
+        <Checkbox
+          label="Published"
+          checked={world.data.published}
+          disabled={update.isPending}
+          onCheckedChange={(next) => {
+            if (next) {
+              update.mutate({ path: { world_id: worldId }, body: { published: true } })
+            } else {
+              setConfirmingUnpublish(true)
+            }
+          }}
+        />
+        {world.data.published && (
+          <div className="mt-3 space-y-2">
+            <div className="flex gap-2">
+              <Input
+                readOnly
+                aria-label="public link"
+                value={publicUrl}
+                onFocus={(e) => e.target.select()}
+              />
+              <Button
+                type="button"
+                className="shrink-0 whitespace-nowrap"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(publicUrl)
+                    setCopied(true)
+                    toast.success('Link copied')
+                  } catch {
+                    // select-to-copy via the focused input remains available
+                  }
+                }}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </Button>
+            </div>
+            <p className="text-sm text-ink-muted">
+              {hiddenCount} {hiddenCount === 1 ? 'entity' : 'entities'} hidden from public
+            </p>
           </div>
-          <p className="text-sm text-ink-muted">
-            {hiddenCount} {hiddenCount === 1 ? 'entity' : 'entities'} hidden from public
-          </p>
-        </div>
-      )}
-      <ErrorText>
-        {update.isError ? errorDetail(update.error, 'Could not update sharing') : null}
-      </ErrorText>
+        )}
+        <ErrorText>
+          {update.isError ? errorDetail(update.error, 'Could not update sharing') : null}
+        </ErrorText>
+      </Card>
       <ConfirmDialog
         open={confirmingUnpublish}
         onOpenChange={setConfirmingUnpublish}
@@ -104,6 +115,6 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
           update.mutate({ path: { world_id: worldId }, body: { published: false } })
         }
       />
-    </Card>
+    </section>
   )
 }
