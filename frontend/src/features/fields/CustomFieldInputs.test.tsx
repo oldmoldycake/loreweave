@@ -94,6 +94,25 @@ describe('CustomFieldInputs', () => {
     })
   })
 
+  it('renders the picked reference as a Chip, removable via its derived aria-label', async () => {
+    // stubApi() returns {} for the picked-entity GET (only /search is
+    // stubbed with a real payload), so the pill's label stays the existing
+    // '…' loading fallback — this test only exercises the Chip/onRemove
+    // wiring, not the label fetch.
+    vi.stubGlobal('fetch', stubApi())
+    renderWithProviders(<Harness />)
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sh')
+    await userEvent.click(await screen.findByRole('button', { name: 'The Shire' }))
+
+    const removeBtn = await screen.findByRole('button', { name: 'Remove …' })
+    expect(JSON.parse(screen.getByTestId('draft').textContent!)['f-home']).toBe('e-shire')
+
+    await userEvent.click(removeBtn)
+    expect(JSON.parse(screen.getByTestId('draft').textContent!)['f-home']).toBe('')
+    // Back to the search input once cleared.
+    expect(screen.getByPlaceholderText(/find an entity/i)).toBeInTheDocument()
+  })
+
   it('treats badInput (Firefox letters-in-number) as invalid, not as a clear', () => {
     const onChange = vi.fn()
     render(

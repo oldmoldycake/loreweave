@@ -2,13 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { getEntityOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
+import { Card } from '../../components/ui'
+import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 
 export default function CustomFieldsDisplay({
   worldId,
+  entityId,
   definitions,
   values,
 }: {
   worldId: string
+  entityId: string
   definitions: FieldDefinitionOut[]
   values: Record<string, unknown>
 }) {
@@ -17,27 +21,36 @@ export default function CustomFieldsDisplay({
   )
   if (withValues.length === 0) return null
   return (
-    <dl className="grid gap-x-6 gap-y-2 rounded border border-hairline p-4 sm:grid-cols-2">
-      {withValues.map((def) => (
-        <div key={def.id}>
-          <dt className="font-display text-xs font-semibold tracking-wide text-ink-faint uppercase">
-            {def.label}
-          </dt>
-          <dd className="text-sm text-ink">
-            <FieldValueView worldId={worldId} def={def} value={values[def.id]} />
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <Card padding="sm">
+      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {withValues.map((def) => (
+          <div key={def.id}>
+            <dt className="font-display text-xs font-semibold tracking-wide text-ink-faint uppercase">
+              {def.label}
+            </dt>
+            <dd className="text-sm text-ink">
+              <FieldValueView
+                worldId={worldId}
+                entityId={entityId}
+                def={def}
+                value={values[def.id]}
+              />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   )
 }
 
 function FieldValueView({
   worldId,
+  entityId,
   def,
   value,
 }: {
   worldId: string
+  entityId: string
   def: FieldDefinitionOut
   value: unknown
 }) {
@@ -46,8 +59,12 @@ function FieldValueView({
     return <>{value.join(', ')}</>
   if (def.field_type === 'reference')
     return <ReferenceLink worldId={worldId} entityId={String(value)} />
-  // markdown values render as plain text here (full rendering would nest
-  // articles inside a <dd>); the body remains the long-form surface.
+  if (def.field_type === 'markdown')
+    return (
+      <WikiLinkMarkdown worldId={worldId} entityId={entityId}>
+        {String(value)}
+      </WikiLinkMarkdown>
+    )
   return <>{String(value)}</>
 }
 

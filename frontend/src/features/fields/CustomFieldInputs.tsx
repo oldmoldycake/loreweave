@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { IconX } from '@tabler/icons-react'
 import {
   getEntityOptions,
   searchWorldOptions,
@@ -218,17 +217,9 @@ function ReferencePicker({
 
   if (value) {
     return (
-      <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
+      <Chip selected onRemove={() => onChange('')}>
         {picked.data?.name ?? '…'}
-        <button
-          type="button"
-          aria-label="clear reference"
-          className="rounded text-primary/60 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-          onClick={() => onChange('')}
-        >
-          <IconX size={12} aria-hidden />
-        </button>
-      </span>
+      </Chip>
     )
   }
   return (

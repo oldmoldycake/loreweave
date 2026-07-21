@@ -229,6 +229,7 @@ export default function EntityDetailPage() {
       <section data-slot="custom-fields">
         <CustomFieldsDisplay
           worldId={worldId!}
+          entityId={entityId!}
           definitions={definitions.data ?? []}
           values={entity.data.custom_fields ?? {}}
         />
