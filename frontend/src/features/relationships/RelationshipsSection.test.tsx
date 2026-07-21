@@ -146,7 +146,7 @@ describe('RelationshipsSection', () => {
     await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
     await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
     await userEvent.click(screen.getByRole('button', { name: /dates, note, weight, tags/i }))
-    await userEvent.type(screen.getByLabelText('weight'), 'abc')
+    await userEvent.type(screen.getByLabelText('Weight'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
@@ -256,7 +256,7 @@ describe('RelationshipsSection', () => {
     await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
     await userEvent.click(screen.getByRole('button', { name: /dates, note, weight, tags/i }))
 
-    const weightInput = screen.getByLabelText('weight')
+    const weightInput = screen.getByLabelText('Weight')
     expect(document.querySelector(`label[for="${weightInput.id}"]`)).toHaveTextContent('Weight')
     expect(
       screen.getByText('Tie strength — heavier ties pull nodes closer in the graph.'),
