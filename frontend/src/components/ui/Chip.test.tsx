@@ -42,4 +42,51 @@ describe('Chip', () => {
     expect(chip.tagName).toBe('SPAN')
     expect(chip).not.toHaveAttribute('disabled')
   })
+
+  it('without onRemove, renders no remove button (backward compatible)', () => {
+    render(<Chip>ancient</Chip>)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('with onRemove, renders a focusable remove button with a derived accessible name', async () => {
+    const onRemove = vi.fn()
+    render(<Chip onRemove={onRemove}>Alice</Chip>)
+    const removeBtn = screen.getByRole('button', { name: 'Remove Alice' })
+    await userEvent.click(removeBtn)
+    expect(onRemove).toHaveBeenCalledOnce()
+  })
+
+  it('removeLabel overrides the derived accessible name', () => {
+    render(
+      <Chip onRemove={vi.fn()} removeLabel="Remove tag">
+        Alice
+      </Chip>,
+    )
+    expect(screen.getByRole('button', { name: 'Remove tag' })).toBeInTheDocument()
+  })
+
+  it('remove button respects the disabled prop', () => {
+    const onRemove = vi.fn()
+    render(
+      <Chip onRemove={onRemove} disabled>
+        Alice
+      </Chip>,
+    )
+    const removeBtn = screen.getByRole('button', { name: 'Remove Alice' })
+    expect(removeBtn).toBeDisabled()
+  })
+
+  it('clicking remove does not trigger the chip onClick', async () => {
+    const onClick = vi.fn()
+    const onRemove = vi.fn()
+    render(
+      <Chip onClick={onClick} onRemove={onRemove}>
+        Alice
+      </Chip>,
+    )
+    const removeBtn = screen.getByRole('button', { name: 'Remove Alice' })
+    await userEvent.click(removeBtn)
+    expect(onRemove).toHaveBeenCalledOnce()
+    expect(onClick).not.toHaveBeenCalled()
+  })
 })

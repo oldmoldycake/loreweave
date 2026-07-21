@@ -1,15 +1,24 @@
 import type { ReactNode } from 'react'
+import { IconX } from '@tabler/icons-react'
 
 /** Unified pill for filters and tags. With `onClick` it's a toggle button
  * (aria-pressed); without, a read-only span. `color` is a DB-driven
  * entity-type color; wash math mirrors Badge (see Badge.tsx contrast note).
  * `disabled` only applies to the button variant (e.g. while a toggle's
- * mutation is in flight) — the read-only span ignores it. */
+ * mutation is in flight) — the read-only span ignores it.
+ * `onRemove` adds a built-in ✕ affordance for removable tag/pick chips: a
+ * real focusable button nested in the pill, disabled together with the
+ * chip, whose click always stops propagation so it can never trigger the
+ * chip's own `onClick` (or an ancestor's). Its accessible name defaults to
+ * `Remove ${children}` when `children` is plain text — pass `removeLabel`
+ * to override (e.g. when `children` isn't a string). */
 export function Chip({
   selected = false,
   onClick,
   color,
   disabled,
+  onRemove,
+  removeLabel,
   className = '',
   children,
 }: {
@@ -17,6 +26,8 @@ export function Chip({
   onClick?: () => void
   color?: string
   disabled?: boolean
+  onRemove?: () => void
+  removeLabel?: string
   className?: string
   children: ReactNode
 }) {
@@ -33,10 +44,25 @@ export function Chip({
           color: `color-mix(in oklab, ${color} 30%, var(--color-ink))`,
         }
       : undefined
+  const removeButton = onRemove ? (
+    <button
+      type="button"
+      aria-label={removeLabel ?? (typeof children === 'string' ? `Remove ${children}` : 'Remove')}
+      disabled={disabled}
+      onClick={(event) => {
+        event.stopPropagation()
+        onRemove()
+      }}
+      className="ml-1 inline-flex items-center justify-center rounded-full transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:pointer-events-none"
+    >
+      <IconX size={12} aria-hidden />
+    </button>
+  ) : null
   if (!onClick) {
     return (
       <span className={`${base} ${tone} ${className}`} style={style}>
         {children}
+        {removeButton}
       </span>
     )
   }
@@ -50,6 +76,7 @@ export function Chip({
       className={`${base} ${tone} cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:pointer-events-none ${className}`}
     >
       {children}
+      {removeButton}
     </button>
   )
 }
