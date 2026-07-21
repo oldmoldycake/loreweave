@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconChevronRight, IconX } from '@tabler/icons-react'
+import { IconChevronRight } from '@tabler/icons-react'
 import {
   createRelationshipMutation,
   listRelationshipsQueryKey,
@@ -91,17 +91,9 @@ export default function AddRelationshipForm({
           onValueChange={setOptionIdx}
         />
         {picked ? (
-          <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-sm text-primary">
+          <Chip selected onRemove={() => setPicked(null)}>
             {picked.name}
-            <button
-              type="button"
-              aria-label="clear entity"
-              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-              onClick={() => setPicked(null)}
-            >
-              <IconX size={12} aria-hidden />
-            </button>
-          </span>
+          </Chip>
         ) : (
           <div className="w-48">
             <Input
@@ -137,7 +129,7 @@ export default function AddRelationshipForm({
           aria-hidden
           className={`transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
         />
-        {showDetails ? 'hide details' : 'dates, note, weight, tags…'}
+        {showDetails ? 'hide details' : 'Add details — dates, note, weight, tags'}
       </button>
       {showDetails && (
         <div className="space-y-2">

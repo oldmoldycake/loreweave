@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Input, Textarea } from '../../components/ui'
+import { Input, Label, Textarea } from '../../components/ui'
 import type { CalendarDef } from '../calendars/engine'
 import DateRangeFields from '../dates/DateRangeFields'
 import type { DateRangeDraft } from '../dates/dates'
@@ -35,6 +35,7 @@ export default function RelationshipDetailFields({
   calendar: CalendarDef | null
 }) {
   const weightId = useId()
+  const tagsId = useId()
   return (
     <>
       <DateRangeFields dates={dates} onChange={onDatesChange} calendar={calendar} />
@@ -47,9 +48,7 @@ export default function RelationshipDetailFields({
       />
       <div className="flex gap-2">
         <div className="w-20">
-          <label htmlFor={weightId} className="block text-xs text-ink-muted">
-            Weight
-          </label>
+          <Label htmlFor={weightId}>Weight</Label>
           <Input
             id={weightId}
             aria-label="weight"
@@ -60,7 +59,9 @@ export default function RelationshipDetailFields({
           />
         </div>
         <div className="flex-1">
+          <Label htmlFor={tagsId}>Tags</Label>
           <Input
+            id={tagsId}
             aria-label="tags"
             placeholder="tags, comma separated"
             value={tags}
