@@ -64,6 +64,16 @@ function renderPage() {
 }
 
 describe('EntityDetailPage', () => {
+  it('shows a recovery link when the entity fails to load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ detail: 'Entity not found' }, 404)),
+    )
+    renderPage()
+    expect(await screen.findByText('Entity not found')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to your worlds' })).toHaveAttribute('href', '/')
+  })
+
   it('shows custom field values with labels', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()

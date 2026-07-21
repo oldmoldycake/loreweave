@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { ErrorText } from '../../components/ui'
+import { PageError } from '../../components/ui'
 import CalendarsSection from '../calendars/CalendarsSection'
 import InvitationsSection from './InvitationsSection'
 import MembersSection from './MembersSection'
@@ -14,12 +14,7 @@ export default function WorldSettingsPage() {
   const world = useQuery(getWorldOptions({ path: { world_id: worldId! } }))
   const { isOwner } = useWorldRole(worldId)
 
-  if (world.isError)
-    return (
-      <div className="px-4 py-10 text-center">
-        <ErrorText>{errorDetail(world.error, 'World not found')}</ErrorText>
-      </div>
-    )
+  if (world.isError) return <PageError message={errorDetail(world.error, 'World not found')} />
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">

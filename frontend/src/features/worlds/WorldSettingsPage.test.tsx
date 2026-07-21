@@ -65,6 +65,16 @@ function renderPage() {
 }
 
 describe('WorldSettingsPage', () => {
+  it('shows a recovery link when the world fails to load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ detail: 'World not found' }, 404)),
+    )
+    renderPage()
+    expect(await screen.findByText('World not found')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to your worlds' })).toHaveAttribute('href', '/')
+  })
+
   it('lists members with an owner badge and role controls', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()

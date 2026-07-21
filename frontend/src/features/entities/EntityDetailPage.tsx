@@ -21,6 +21,7 @@ import {
   Chip,
   ConfirmDialog,
   ErrorText,
+  PageError,
   Selvage,
   SkeletonDetail,
   useToast,
@@ -94,12 +95,7 @@ export default function EntityDetailPage() {
   })
 
   if (entity.isPending) return <SkeletonDetail />
-  if (entity.isError)
-    return (
-      <div className="px-4 py-10 text-center">
-        <ErrorText>{errorDetail(entity.error, 'Entity not found')}</ErrorText>
-      </div>
-    )
+  if (entity.isError) return <PageError message={errorDetail(entity.error, 'Entity not found')} />
 
   const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
 
