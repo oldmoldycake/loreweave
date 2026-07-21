@@ -32,4 +32,33 @@ describe('Select', () => {
     )
     expect(screen.getByRole('combobox')).toHaveTextContent('Pick a role')
   })
+
+  it('defaults to the full-width md size', () => {
+    render(<Select items={ITEMS} value="editor" onValueChange={() => {}} />)
+    expect(screen.getByRole('combobox')).toHaveClass('w-full', 'px-3', 'py-2', 'text-sm')
+  })
+
+  it('size="sm" applies compact trigger padding without forcing full width', () => {
+    render(<Select items={ITEMS} value="editor" onValueChange={() => {}} size="sm" />)
+    const trigger = screen.getByRole('combobox')
+    expect(trigger).toHaveClass('px-2', 'py-1', 'text-sm')
+    expect(trigger).not.toHaveClass('w-full')
+  })
+
+  it('keeps focus and error styling at the sm size', () => {
+    render(
+      <Select items={ITEMS} value="editor" onValueChange={() => {}} size="sm" error />,
+    )
+    const trigger = screen.getByRole('combobox')
+    expect(trigger).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-primary')
+    expect(trigger).toHaveClass('border-danger')
+    expect(trigger).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('forwards disabled at the sm size', () => {
+    render(
+      <Select items={ITEMS} value="editor" onValueChange={() => {}} size="sm" disabled />,
+    )
+    expect(screen.getByRole('combobox')).toBeDisabled()
+  })
 })

@@ -24,8 +24,7 @@ export function Select({
   error?: boolean
   className?: string
 }) {
-  const sizing =
-    size === 'sm' ? 'px-2 py-1 text-xs' : 'w-full px-3 py-2 text-sm'
+  const sizing = size === 'sm' ? 'px-2 py-1 text-sm' : 'w-full px-3 py-2 text-sm'
   return (
     <BaseSelect.Root
       items={items}
