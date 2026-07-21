@@ -5,7 +5,7 @@ import {
   previewInvitationOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, Card, ErrorText, LinkButton, SkeletonShell } from '../../components/ui'
+import { BrandMark, Button, Card, ErrorText, LinkButton, SkeletonShell } from '../../components/ui'
 import { useMe } from '../auth/useAuth'
 
 export default function JoinPage() {
@@ -26,7 +26,8 @@ export default function JoinPage() {
     return <SkeletonShell />
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ground px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-ground px-4">
+      <BrandMark />
       <Card className="w-full max-w-md text-center">
         {preview.isError ? (
           <>
@@ -80,7 +81,7 @@ export default function JoinPage() {
                 <LinkButton to={`/login${nextParam}`} className="w-full">
                   Log in
                 </LinkButton>
-                <LinkButton to={`/register${nextParam}`} variant="ghost" className="w-full border border-hairline">
+                <LinkButton to={`/register${nextParam}`} variant="secondary" className="w-full">
                   Create an account
                 </LinkButton>
               </div>

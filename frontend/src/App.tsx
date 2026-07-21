@@ -133,7 +133,10 @@ export default function App() {
               <Route path="entities/new" element={<EntityFormPage mode="create" />} />
               <Route path="entities/:entityId" element={<EntityDetailPage />} />
               <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
-              <Route path="*" element={<NotFoundPage />} />
+              {/* brand={false}: AppLayout's header already shows the
+                  "Loreweave" wordmark, so the standalone brand block would
+                  double it up here. */}
+              <Route path="*" element={<NotFoundPage brand={false} />} />
             </Route>
           </Route>
         </Routes>

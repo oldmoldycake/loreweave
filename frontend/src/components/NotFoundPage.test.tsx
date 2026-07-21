@@ -40,6 +40,16 @@ describe('NotFoundPage', () => {
     expect(screen.getByRole('link', { name: 'Back to Aria' })).toHaveAttribute('href', '/p/aria')
     expect(screen.queryByRole('link', { name: 'Back to your worlds' })).not.toBeInTheDocument()
   })
+
+  it('shows the brand wordmark by default', () => {
+    renderWithProviders(<NotFoundPage />)
+    expect(screen.getByText('Loreweave')).toBeInTheDocument()
+  })
+
+  it('omits the brand wordmark when brand={false} (the AppLayout-nested call site)', () => {
+    renderWithProviders(<NotFoundPage brand={false} />)
+    expect(screen.queryByText('Loreweave')).not.toBeInTheDocument()
+  })
 })
 
 describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () => {
@@ -51,6 +61,7 @@ describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () 
 
     expect(await screen.findByRole('heading', { name: HEADING })).toBeInTheDocument()
     expect(screen.queryByText(LOGIN_MARKER)).not.toBeInTheDocument()
+    expect(screen.getByText('Loreweave')).toBeInTheDocument()
   })
 
   it('authenticated user on a typo\'d /worlds/:worldId/bogus path gets NotFoundPage inside the app chrome', async () => {
@@ -73,6 +84,10 @@ describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () 
     // this 404 stayed inside the authenticated shell instead of falling
     // through to the bare top-level catch-all.
     expect(screen.getByRole('navigation', { name: 'World sections' })).toBeInTheDocument()
+    // AppLayout's header already renders the "Loreweave" wordmark — this
+    // route passes brand={false} so it isn't doubled by NotFoundPage's own
+    // brand block.
+    expect(screen.getAllByText('Loreweave')).toHaveLength(1)
   })
 
   it('anonymous visitor on a total-garbage path gets NotFoundPage, never a login redirect', async () => {
@@ -84,5 +99,6 @@ describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () 
 
     expect(await screen.findByRole('heading', { name: HEADING })).toBeInTheDocument()
     expect(screen.queryByText(LOGIN_MARKER)).not.toBeInTheDocument()
+    expect(screen.getByText('Loreweave')).toBeInTheDocument()
   })
 })

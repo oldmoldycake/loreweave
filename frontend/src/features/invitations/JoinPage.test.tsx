@@ -50,6 +50,7 @@ describe('JoinPage', () => {
     expect(await screen.findByText(/Ana invited you/)).toBeInTheDocument()
     expect(screen.getByText(/Aria/)).toBeInTheDocument()
     expect(screen.getByText(/editor/)).toBeInTheDocument()
+    expect(screen.getByText('Loreweave')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /accept invitation/i }))
     expect(await screen.findByText('world page')).toBeInTheDocument()
     expect(
@@ -68,6 +69,9 @@ describe('JoinPage', () => {
     expect(login).toHaveAttribute('href', '/login?next=%2Fjoin%2Ftok-1')
     const register = screen.getByRole('link', { name: /create an account/i })
     expect(register).toHaveAttribute('href', '/register?next=%2Fjoin%2Ftok-1')
+    // Button secondary (T0.2), not the old hand-rolled ghost + border fake.
+    expect(register.className).toContain('border-hairline')
+    expect(register.className).toContain('hover:border-primary/50')
     expect(
       screen.queryByRole('button', { name: /accept invitation/i }),
     ).not.toBeInTheDocument()

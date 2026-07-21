@@ -27,6 +27,9 @@ describe('ErrorBoundary', () => {
       screen.getByRole('heading', { name: 'Something went wrong.' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    // The boundary replaces the whole tree (no app chrome survives a crash),
+    // so it always shows the brand wordmark — see the class doc comment.
+    expect(screen.getByText('Loreweave')).toBeInTheDocument()
     spy.mockRestore()
   })
 })
