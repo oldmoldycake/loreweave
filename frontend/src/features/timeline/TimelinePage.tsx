@@ -96,12 +96,12 @@ export default function TimelinePage({
         <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl
             aria-label="zoom"
-            options={ZOOMS.map((z) => ({ value: z, label: z }))}
+            options={ZOOMS.map((z) => ({ value: z, label: capitalize(z) }))}
             value={zoom}
             onValueChange={(v) => setZoom(v as Zoom)}
           />
           <Checkbox
-            label="dated relationships"
+            label="Dated relationships"
             checked={showRels}
             onCheckedChange={setShowRels}
           />
@@ -144,6 +144,13 @@ export default function TimelinePage({
 
 function itemKey(item: TimelineItem): string {
   return item.kind === 'entity' ? `e-${item.entity.id}` : `r-${item.rel.id}`
+}
+
+/** Display-only casing for zoom labels — the lowercase Zoom value itself
+ * (used as SegmentedControl value/state and passed to groupByEra) must
+ * stay untouched. */
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 function TimelineRow({

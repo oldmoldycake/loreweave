@@ -34,6 +34,10 @@ import {
 /** World settings block: the active calendar, anchored extras, and the
  * owner-only builder. Breaking-edit / activation 409 counts surface
  * verbatim — they ARE the actionable copy ("N stored dates…"). */
+function plural(n: number, word: string): string {
+  return `${n} ${n === 1 ? word : `${word}s`}`
+}
+
 export default function CalendarsSection({
   worldId,
   isOwner,
@@ -130,12 +134,12 @@ export default function CalendarsSection({
                 <span className="font-display text-xs text-primary">active</span>
               ) : (
                 <span className="text-xs text-ink-faint">
-                  anchored at day {cal.anchor_day_offset}
+                  epoch at day {cal.anchor_day_offset} of the shared axis
                 </span>
               )}
               <span className="text-xs text-ink-faint">
-                {cal.eras.length} eras · {cal.months.length} months
-                {cal.leap_rules.length > 0 && ` · ${cal.leap_rules.length} leap rules`}
+                {plural(cal.eras.length, 'era')} · {plural(cal.months.length, 'month')}
+                {cal.leap_rules.length > 0 && ` · ${plural(cal.leap_rules.length, 'leap rule')}`}
               </span>
               {isOwner && (
                 <span className="ml-auto flex items-center gap-2">
