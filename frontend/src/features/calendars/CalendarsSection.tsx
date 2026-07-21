@@ -134,7 +134,7 @@ export default function CalendarsSection({
                 <span className="font-display text-xs text-primary">active</span>
               ) : (
                 <span className="text-xs text-ink-faint">
-                  epoch at day {cal.anchor_day_offset} of the shared axis
+                  lines up with day {cal.anchor_day_offset} across calendars
                 </span>
               )}
               <span className="text-xs text-ink-faint">
