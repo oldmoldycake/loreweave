@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { IconDeviceDesktop, IconMoon, IconSun } from '@tabler/icons-react'
+import { IconButton, type IconComponent } from './ui'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
 
@@ -9,7 +11,11 @@ const LABEL: Record<ThemePreference, string> = {
   light: 'Light theme',
   dark: 'Dark theme',
 }
-const GLYPH: Record<ThemePreference, string> = { system: '◐', light: '☀', dark: '☾' }
+const ICON: Record<ThemePreference, IconComponent> = {
+  system: IconDeviceDesktop,
+  light: IconSun,
+  dark: IconMoon,
+}
 
 export function readThemePreference(): ThemePreference {
   try {
@@ -46,15 +52,5 @@ export default function ThemeToggle() {
     applyThemePreference(next)
     setPref(next)
   }
-  return (
-    <button
-      type="button"
-      aria-label={LABEL[pref]}
-      title={LABEL[pref]}
-      onClick={cycle}
-      className="rounded px-2 py-1 text-sm text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink"
-    >
-      <span aria-hidden>{GLYPH[pref]}</span>
-    </button>
-  )
+  return <IconButton label={LABEL[pref]} icon={ICON[pref]} onClick={cycle} />
 }
