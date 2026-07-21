@@ -18,54 +18,50 @@ const CALENDAR: CalendarDef = {
   leap_rules: [],
 }
 
-/** Direct HTML-contract check: a <label for> pointing at this element's id,
- * independent of testing-library's own label resolution (exercised
- * separately below via getByLabelText). */
-function labelTextFor(el: HTMLElement): string | null {
-  if (!el.id) return null
-  return document.querySelector(`label[for="${el.id}"]`)?.textContent ?? null
-}
-
 describe('DateRangeFields — no calendar (numeric fallback)', () => {
-  it('keeps existing aria-label queries resolving unambiguously', () => {
+  it('groups the controls into From/To fieldsets carrying legend + testid', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={null} />)
-    expect(screen.getByLabelText('start year')).toBeInTheDocument()
-    expect(screen.getByLabelText('start month')).toBeInTheDocument()
-    expect(screen.getByLabelText('start day')).toBeInTheDocument()
-    expect(screen.getByLabelText('end year')).toBeInTheDocument()
-    expect(screen.getByLabelText('end month')).toBeInTheDocument()
-    expect(screen.getByLabelText('end day')).toBeInTheDocument()
+    const from = screen.getByTestId('date-start')
+    const to = screen.getByTestId('date-end')
+    expect(from.tagName).toBe('FIELDSET')
+    expect(to.tagName).toBe('FIELDSET')
+    // The <legend> names the group (fieldset -> role="group").
+    expect(within(from).getByText('From')).toBeInTheDocument()
+    expect(within(to).getByText('To')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'From' })).toBe(from)
+    expect(screen.getByRole('group', { name: 'To' })).toBe(to)
   })
 
-  it('links a visible Year/Month/Day label above each control via htmlFor', () => {
+  it('names Year/Month/Day by a visible Label only, scoped per group', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={null} />)
-    const startYear = screen.getByLabelText('start year')
-    const startMonth = screen.getByLabelText('start month')
-    const startDay = screen.getByLabelText('start day')
-    const endYear = screen.getByLabelText('end year')
-    const endMonth = screen.getByLabelText('end month')
-    const endDay = screen.getByLabelText('end day')
+    const from = within(screen.getByTestId('date-start'))
+    const to = within(screen.getByTestId('date-end'))
+    for (const label of ['Year', 'Month', 'Day']) {
+      expect(from.getByLabelText(label)).toBeInTheDocument()
+      expect(to.getByLabelText(label)).toBeInTheDocument()
+    }
+  })
 
-    expect(labelTextFor(startYear)).toBe('Year')
-    expect(labelTextFor(startMonth)).toBe('Month')
-    expect(labelTextFor(startDay)).toBe('Day')
-    expect(labelTextFor(endYear)).toBe('Year')
-    expect(labelTextFor(endMonth)).toBe('Month')
-    expect(labelTextFor(endDay)).toBe('Day')
+  it('drops the old duplicated aria-label names (Label-only naming after the consolidation)', () => {
+    render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={null} />)
+    for (const name of ['start year', 'start month', 'start day', 'end year', 'end month', 'end day']) {
+      expect(screen.queryByLabelText(name)).toBeNull()
+    }
+  })
 
+  it('links each visible Label to its control via htmlFor, styled by the Label primitive', () => {
+    render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={null} />)
+    const startYear = within(screen.getByTestId('date-start')).getByLabelText('Year')
     const label = document.querySelector(`label[for="${startYear.id}"]`)
-    expect(label?.className).toContain('text-xs')
+    expect(label?.textContent).toBe('Year')
+    // The shared <Label> primitive, not the old bespoke text-xs micro-label.
     expect(label?.className).toContain('text-ink-muted')
+    expect(label?.className).toContain('font-display')
   })
 
-  it('resolves the new visible label through getByLabelText, scoped per side', () => {
+  it('renders one shared help line serving both groups', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={null} />)
-    const startSide = screen.getByTestId('date-start')
-    const endSide = screen.getByTestId('date-end')
-    // /^year/i only matches the visible "Year" label — the aria-label
-    // ("start year"/"end year") does not start with "year".
-    expect(within(startSide).getByLabelText(/^year/i)).toBe(screen.getByLabelText('start year'))
-    expect(within(endSide).getByLabelText(/^year/i)).toBe(screen.getByLabelText('end year'))
+    expect(screen.getAllByText(/leave blank for unknown/i)).toHaveLength(1)
   })
 
   it('does not introduce duplicate DOM ids across two mounted instances', () => {
@@ -81,34 +77,39 @@ describe('DateRangeFields — no calendar (numeric fallback)', () => {
 })
 
 describe('DateRangeFields — calendar loaded (era/month selects)', () => {
-  it('keeps existing aria-label queries resolving unambiguously', () => {
+  it('adds the Era column and Month select, Label-named and scoped per group', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={CALENDAR} />)
-    expect(screen.getByLabelText('start era')).toBeInTheDocument()
-    expect(screen.getByLabelText('start month')).toBeInTheDocument()
-    expect(screen.getByLabelText('end era')).toBeInTheDocument()
-    expect(screen.getByLabelText('end month')).toBeInTheDocument()
+    const from = within(screen.getByTestId('date-start'))
+    const to = within(screen.getByTestId('date-end'))
+    for (const label of ['Era', 'Year', 'Month', 'Day']) {
+      expect(from.getByLabelText(label)).toBeInTheDocument()
+      expect(to.getByLabelText(label)).toBeInTheDocument()
+    }
   })
 
-  it('links visible Era/Year/Month/Day labels above each control via htmlFor', () => {
+  it('drops the old duplicated aria-label names (Label-only naming after the consolidation)', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={CALENDAR} />)
-    expect(labelTextFor(screen.getByLabelText('start era'))).toBe('Era')
-    expect(labelTextFor(screen.getByLabelText('start year'))).toBe('Year')
-    expect(labelTextFor(screen.getByLabelText('start month'))).toBe('Month')
-    expect(labelTextFor(screen.getByLabelText('start day'))).toBe('Day')
-    expect(labelTextFor(screen.getByLabelText('end era'))).toBe('Era')
-    expect(labelTextFor(screen.getByLabelText('end year'))).toBe('Year')
-    expect(labelTextFor(screen.getByLabelText('end month'))).toBe('Month')
-    expect(labelTextFor(screen.getByLabelText('end day'))).toBe('Day')
+    for (const name of ['start era', 'start month', 'end era', 'end month']) {
+      expect(screen.queryByLabelText(name)).toBeNull()
+    }
   })
 
-  it('resolves getByLabelText(/era/i) and /^year/i scoped per side, disambiguated from the other side', () => {
+  it('links each visible Era/Year/Month/Day Label to its control via htmlFor', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={CALENDAR} />)
-    const startSide = screen.getByTestId('date-start')
-    const endSide = screen.getByTestId('date-end')
+    for (const testid of ['date-start', 'date-end'] as const) {
+      const group = within(screen.getByTestId(testid))
+      for (const label of ['Era', 'Year', 'Month', 'Day']) {
+        const control = group.getByLabelText(label)
+        expect(document.querySelector(`label[for="${control.id}"]`)?.textContent).toBe(label)
+      }
+    }
+  })
 
-    expect(within(startSide).getByLabelText(/era/i)).toBe(screen.getByLabelText('start era'))
-    expect(within(endSide).getByLabelText(/era/i)).toBe(screen.getByLabelText('end era'))
-    expect(within(startSide).getByLabelText(/^year/i)).toBe(screen.getByLabelText('start year'))
-    expect(within(endSide).getByLabelText(/^year/i)).toBe(screen.getByLabelText('end year'))
+  it('resolves the same Label text to a distinct control in each group', () => {
+    render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={CALENDAR} />)
+    const start = within(screen.getByTestId('date-start'))
+    const end = within(screen.getByTestId('date-end'))
+    expect(start.getByLabelText('Era')).not.toBe(end.getByLabelText('Era'))
+    expect(start.getByLabelText('Year')).not.toBe(end.getByLabelText('Year'))
   })
 })

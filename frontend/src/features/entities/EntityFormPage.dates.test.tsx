@@ -70,8 +70,9 @@ describe('EntityFormPage dates', () => {
     )
     await screen.findByLabelText('Name')
     await userEvent.type(screen.getByLabelText('Name'), 'Siege of Port Amber')
-    await userEvent.type(screen.getByLabelText('start year'), '521')
-    await userEvent.type(screen.getByLabelText('start month'), '4')
+    const startGroup = within(screen.getByTestId('date-start'))
+    await userEvent.type(startGroup.getByLabelText('Year'), '521')
+    await userEvent.type(startGroup.getByLabelText('Month'), '4')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     const body = await submittedBody(fetchMock, 'POST')
     expect(body.start_year).toBe(521)
@@ -88,7 +89,8 @@ describe('EntityFormPage dates', () => {
       </Routes>,
       { route: '/worlds/w1/entities/e1/edit' },
     )
-    const startYear = await screen.findByLabelText('start year')
+    const startGroup = await screen.findByTestId('date-start')
+    const startYear = within(startGroup).getByLabelText('Year')
     expect(startYear).toHaveValue('0')
     await userEvent.clear(startYear)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -107,7 +109,7 @@ describe('EntityFormPage dates', () => {
     )
     await screen.findByLabelText('Name')
     await userEvent.type(screen.getByLabelText('Name'), 'X')
-    await userEvent.type(screen.getByLabelText('start year'), 'abc')
+    await userEvent.type(within(screen.getByTestId('date-start')).getByLabelText('Year'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/must be numbers/i)).toBeInTheDocument()
     const posts = fetchMock.mock.calls.filter((c) => {
@@ -117,7 +119,7 @@ describe('EntityFormPage dates', () => {
     expect(posts).toHaveLength(0)
   })
 
-  it('labels each date control visibly once the calendar loads, without breaking existing aria-label queries', async () => {
+  it('labels each date control visibly once the calendar loads (Label-only naming, scoped per group)', async () => {
     const fetchMock = stubApi([CALENDAR])
     vi.stubGlobal('fetch', fetchMock)
     renderWithProviders(
@@ -127,14 +129,14 @@ describe('EntityFormPage dates', () => {
       { route: '/worlds/w1/entities/new' },
     )
     await screen.findByLabelText('Name')
-    // Calendar-branch controls (era/month selects) only render once the
-    // calendar query resolves — this also proves the fallback -> calendar
-    // swap keeps the same aria-labels that pre-existing tests rely on.
-    const startEra = await screen.findByLabelText('start era')
-    const startYear = screen.getByLabelText('start year')
-    const startMonth = screen.getByLabelText('start month')
-    const startDay = screen.getByLabelText('start day')
-    const endEra = screen.getByLabelText('end era')
+    // The From fieldset renders in the numeric fallback immediately; the Era
+    // select only mounts once the calendar query resolves, so await it here.
+    const start = within(await screen.findByTestId('date-start'))
+    const startEra = await start.findByLabelText('Era')
+    const startYear = start.getByLabelText('Year')
+    const startMonth = start.getByLabelText('Month')
+    const startDay = start.getByLabelText('Day')
+    const endEra = within(screen.getByTestId('date-end')).getByLabelText('Era')
 
     expect(document.querySelector(`label[for="${startEra.id}"]`)).toHaveTextContent('Era')
     expect(document.querySelector(`label[for="${startYear.id}"]`)).toHaveTextContent('Year')
@@ -142,10 +144,13 @@ describe('EntityFormPage dates', () => {
     expect(document.querySelector(`label[for="${startDay.id}"]`)).toHaveTextContent('Day')
     expect(document.querySelector(`label[for="${endEra.id}"]`)).toHaveTextContent('Era')
 
-    // Scoped per side, the new visible label resolves through the real
-    // getByLabelText query users would write.
-    const startGroup = screen.getByTestId('date-start')
-    expect(within(startGroup).getByLabelText(/era/i)).toBe(startEra)
-    expect(within(startGroup).getByLabelText(/^year/i)).toBe(startYear)
+    // The visible Label is the sole accessible name now — the old duplicated
+    // aria-labels ("start era"/"start year"/...) were consolidated away.
+    expect(screen.queryByLabelText('start era')).toBeNull()
+    expect(screen.queryByLabelText('start year')).toBeNull()
+    // Scoped per side, the same Label text resolves to that side's control.
+    expect(start.getByLabelText('Era')).toBe(startEra)
+    expect(start.getByLabelText('Year')).toBe(startYear)
+    expect(endEra).not.toBe(startEra)
   })
 })

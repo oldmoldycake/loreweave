@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -161,7 +161,7 @@ describe('RelationshipsSection', () => {
     renderSection()
     await screen.findByRole('link', { name: 'The Shire' })
     await userEvent.click(screen.getByRole('button', { name: /edit relationship/i }))
-    await userEvent.type(screen.getByLabelText('start year'), 'abc')
+    await userEvent.type(within(screen.getByTestId('date-start')).getByLabelText('Year'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
     expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()

@@ -1,25 +1,27 @@
 import { useId } from 'react'
 import type { CalendarDef } from '../calendars/engine'
-import { Select } from '../../components/ui'
+import { ErrorText, Input, Label, Select } from '../../components/ui'
 import { dateSideError, type DateRangeDraft } from './dates'
 
-const inputCls =
-  'w-16 rounded border border-hairline bg-ground px-1.5 py-0.5 text-xs text-ink focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
-
-const fieldLabelCls = 'text-xs text-ink-muted'
-
-/** Era + year + month + day inputs for an in-world date range, driven by
- * the world's ACTIVE calendar. Fully controlled. While the calendar is
- * loading (null) it renders the plain numeric fallback so forms never
- * block on the calendars query.
+/** Era + year + month + day inputs for an in-world date range, driven by the
+ * world's ACTIVE calendar. Fully controlled. While the calendar is loading
+ * (null) it renders the numeric fallback (no era column, month is a plain
+ * number) so forms never block on the calendars query.
  *
- * Every control gets a small visible label (Era/Year/Month/Day) above it,
- * htmlFor-linked to a per-instance id (via useId — two DateRangeFields can
- * mount at once, e.g. an open "add relationship" form alongside an "edit
- * relationship" row, so ids must never collide). The pre-existing
- * aria-labels ("start year", "end era", ...) are left untouched: they're
- * what existing tests query by, and a separate <label for> doesn't change
- * an element's accessible name when aria-label is already present. */
+ * Layout: two grouped <fieldset>s ("From" / "To"), each a consistent grid
+ * (Era · Year · Month · Day when a calendar is active; Year · Month · Day in
+ * the fallback), with the two groups sharing one help line. A visible Label is
+ * the SOLE accessible name for every control — there are no duplicated
+ * aria-labels — so the labels ("Era"/"Year"/"Month"/"Day") repeat across the
+ * two groups; disambiguate by scoping to the From/To group, each of which is a
+ * <fieldset> carrying a data-testid and a <legend> that names the group.
+ *
+ * Ids are per-instance (via useId) because two DateRangeFields can mount at
+ * once — e.g. an open "add relationship" form alongside an "edit relationship"
+ * row — so ids must never collide.
+ *
+ * Presentation only: the draft-state seam (`dateDraftFrom` etc. in ./dates),
+ * the emitted values, and the calendar-aware era/month options are untouched. */
 export default function DateRangeFields({
   dates,
   onChange,
@@ -33,99 +35,86 @@ export default function DateRangeFields({
   const patch = (key: keyof DateRangeDraft) => (value: string) =>
     onChange({ ...dates, [key]: value })
 
-  const numField = (key: keyof DateRangeDraft, ariaLabel: string, display: string) => {
+  const numCell = (key: keyof DateRangeDraft, label: string) => {
     const id = `${uid}-${key}`
     return (
-      <span className="inline-flex flex-col items-start gap-0.5">
-        <label htmlFor={id} className={fieldLabelCls}>
-          {display}
-        </label>
-        <input
+      <div className="flex flex-col">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
           id={id}
-          aria-label={ariaLabel}
+          size="sm"
+          className="w-full"
           inputMode="numeric"
-          className={inputCls}
           value={dates[key]}
           onChange={(e) => patch(key)(e.target.value)}
         />
-      </span>
-    )
-  }
-
-  if (!calendar) {
-    return (
-      <div className="flex flex-wrap items-end gap-1 text-xs text-ink-muted">
-        <span>from</span>
-        <span data-testid="date-start" className="flex flex-wrap items-end gap-1">
-          {numField('sy', 'start year', 'Year')}
-          {numField('sm', 'start month', 'Month')}
-          {numField('sd', 'start day', 'Day')}
-        </span>
-        <span>to</span>
-        <span data-testid="date-end" className="flex flex-wrap items-end gap-1">
-          {numField('ey', 'end year', 'Year')}
-          {numField('em', 'end month', 'Month')}
-          {numField('ed', 'end day', 'Day')}
-        </span>
       </div>
     )
   }
 
-  const side = (label: 'start' | 'end', e: keyof DateRangeDraft,
-    y: keyof DateRangeDraft, m: keyof DateRangeDraft, d: keyof DateRangeDraft) => {
-    const error = dateSideError(calendar, dates, label)
-    const eraId = `${uid}-${e}`
-    const monthId = `${uid}-${m}`
+  const selectCell = (
+    key: keyof DateRangeDraft,
+    label: string,
+    items: { value: string; label: string }[],
+  ) => {
+    const id = `${uid}-${key}`
     return (
-      <span data-testid={`date-${label}`} className="flex flex-wrap items-end gap-1">
-        <span className="inline-flex flex-col items-start gap-0.5">
-          <label htmlFor={eraId} className={fieldLabelCls}>
-            Era
-          </label>
-          <Select
-            id={eraId}
-            size="sm"
-            aria-label={`${label} era`}
-            items={[
+      <div className="flex flex-col">
+        <Label htmlFor={id}>{label}</Label>
+        <Select
+          id={id}
+          size="sm"
+          className="w-full"
+          items={items}
+          value={dates[key]}
+          onValueChange={patch(key)}
+        />
+      </div>
+    )
+  }
+
+  const side = (
+    legend: 'From' | 'To',
+    testid: 'date-start' | 'date-end',
+    errSide: 'start' | 'end',
+    e: keyof DateRangeDraft,
+    y: keyof DateRangeDraft,
+    m: keyof DateRangeDraft,
+    d: keyof DateRangeDraft,
+  ) => {
+    const error = calendar ? dateSideError(calendar, dates, errSide) : null
+    return (
+      <fieldset data-testid={testid} className="min-w-0">
+        <legend className="mb-1 font-display text-sm font-medium text-ink">{legend}</legend>
+        <div className={`grid gap-2 ${calendar ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          {calendar && (
+            selectCell(e, 'Era', [
               { value: '', label: '—' },
               ...calendar.eras.map((era) => ({ value: era.id ?? '', label: era.abbreviation })),
-            ]}
-            value={dates[e]}
-            onValueChange={patch(e)}
-          />
-        </span>
-        {numField(y, `${label} year`, 'Year')}
-        <span className="inline-flex flex-col items-start gap-0.5">
-          <label htmlFor={monthId} className={fieldLabelCls}>
-            Month
-          </label>
-          <Select
-            id={monthId}
-            size="sm"
-            aria-label={`${label} month`}
-            items={[
-              { value: '', label: '—' },
-              ...calendar.months.map((month) => ({
-                value: String(month.position + 1),
-                label: `${month.name}${month.is_intercalary ? ' *' : ''}`,
-              })),
-            ]}
-            value={dates[m]}
-            onValueChange={patch(m)}
-          />
-        </span>
-        {numField(d, `${label} day`, 'Day')}
-        {error && <span className="text-danger">{error}</span>}
-      </span>
+            ])
+          )}
+          {numCell(y, 'Year')}
+          {calendar
+            ? selectCell(m, 'Month', [
+                { value: '', label: '—' },
+                ...calendar.months.map((month) => ({
+                  value: String(month.position + 1),
+                  label: `${month.name}${month.is_intercalary ? ' *' : ''}`,
+                })),
+              ])
+            : numCell(m, 'Month')}
+          {numCell(d, 'Day')}
+        </div>
+        {error && <ErrorText>{error}</ErrorText>}
+      </fieldset>
     )
   }
 
   return (
-    <div className="flex flex-wrap items-end gap-1 text-xs text-ink-muted">
-      <span>from</span>
-      {side('start', 'se', 'sy', 'sm', 'sd')}
-      <span>to</span>
-      {side('end', 'ee', 'ey', 'em', 'ed')}
+    <div className="space-y-3">
+      {side('From', 'date-start', 'start', 'se', 'sy', 'sm', 'sd')}
+      {side('To', 'date-end', 'end', 'ee', 'ey', 'em', 'ed')}
+      <p className="text-xs text-ink-faint">Leave blank for unknown.</p>
     </div>
   )
 }

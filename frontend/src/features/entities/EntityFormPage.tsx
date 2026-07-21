@@ -233,7 +233,7 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
             <Label>In-world dates</Label>
             <DateRangeFields dates={dates} onChange={setDates} calendar={calendar} />
             <p className="mt-1 text-xs text-ink-faint">
-              Year, month, day — leave blank for unknown. Dated entities appear on the timeline.
+              Dated entities appear on the timeline.
             </p>
           </div>
           <CustomFieldInputs
