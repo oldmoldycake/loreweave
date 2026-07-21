@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { listMapPinsQueryKey } from '../../api/generated/@tanstack/react-query.gen'
+import type { MapPinOut } from '../../api/generated/types.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
@@ -132,6 +134,37 @@ function renderPage(route = '/worlds/w1/maps/m1') {
     </Routes>,
     { route },
   )
+}
+
+// Like renderPage, but hands back the QueryClient so a test can read the
+// listMapPins cache directly (to observe an optimistic update / rollback).
+function renderPageWithClient(route = '/worlds/w1/maps/m1') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const utils = render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path="/worlds/:worldId/maps/:mapId" element={<MapViewerPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+  return { queryClient, ...utils }
+}
+
+const PINS_KEY = listMapPinsQueryKey({ path: { world_id: 'w1', map_id: 'm1' } })
+
+// Drag Frodo's pin to viewport (400,300). On the 800x600 jsdom fallback with
+// a 1000x500 map at fit zoom, toNormalized(400,300) is exactly {x:0.5,y:0.5}.
+function dragFrodoToCenter() {
+  const btn = screen.getByRole('button', { name: 'Frodo' })
+  fireEvent.pointerDown(btn, { clientX: 259, clientY: 230 })
+  fireEvent.pointerMove(btn, { clientX: 400, clientY: 300 }) // past MOVE_THRESHOLD
+  fireEvent.pointerUp(btn, { clientX: 400, clientY: 300 })
 }
 
 function LocationDebug() {
@@ -357,6 +390,86 @@ describe('MapViewerPage', () => {
         input instanceof Request && input.method === 'POST' && input.url.includes('/pins'),
     )
     expect(pinPosts).toHaveLength(0)
+  })
+
+  it('optimistically moves the pin in the listMapPins cache before the server responds', async () => {
+    // Hold the PATCH open so the optimistic cache write can be observed with
+    // no refetch racing in to overwrite it.
+    let resolvePatch!: (r: Response) => void
+    const patch = new Promise<Response>((res) => {
+      resolvePatch = res
+    })
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      const method = req?.method ?? 'GET'
+      if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse(ALL_PINS)
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
+      if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
+        return jsonResponse([{ ...MAP, pin_count: 3 }])
+      if (method === 'PATCH' && url.includes('/pins/')) return patch
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { queryClient } = renderPageWithClient()
+    await screen.findByRole('button', { name: 'Frodo' })
+
+    dragFrodoToCenter()
+
+    const frodo = () =>
+      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
+        (p) => p.id === 'p-frodo',
+      )
+    await waitFor(() => {
+      expect(frodo()?.x).toBeCloseTo(0.5)
+      expect(frodo()?.y).toBeCloseTo(0.5)
+    })
+
+    // Let the mutation settle; the invalidation refetch reconciles to the
+    // (stubbed) stored coords.
+    await act(async () => {
+      resolvePatch(jsonResponse({ ...FRODO_PIN, x: 0.5, y: 0.5 }))
+    })
+    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
+  })
+
+  it('rolls the pin back in the cache and toasts when the move fails', async () => {
+    // First pins GET seeds the cache; the post-error invalidation refetch never
+    // resolves, so a reverted cache proves the onError rollback ran (not a
+    // server reconcile).
+    let pinGets = 0
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      const method = req?.method ?? 'GET'
+      if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) {
+        pinGets += 1
+        return pinGets === 1 ? jsonResponse(ALL_PINS) : new Promise<Response>(() => {})
+      }
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
+      if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
+        return jsonResponse([{ ...MAP, pin_count: 3 }])
+      if (method === 'PATCH' && url.includes('/pins/')) return jsonResponse({ detail: 'no' }, 500)
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { queryClient } = renderPageWithClient()
+    await screen.findByRole('button', { name: 'Frodo' })
+
+    const frodo = () =>
+      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
+        (p) => p.id === 'p-frodo',
+      )
+
+    dragFrodoToCenter()
+
+    expect(await screen.findByText('Move failed')).toBeInTheDocument()
+    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
+    expect(frodo()?.y).toBeCloseTo(0.3)
   })
 
   it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {

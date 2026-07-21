@@ -80,6 +80,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   const [transform, setTransform] = useState<ZoomTransform>(zoomIdentity)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [imageFailed, setImageFailed] = useState(false)
+  // Live pointer position (normalized [0,1]) of the pin being dragged, so the
+  // held marker tracks the cursor every frame — the map analog of the graph's
+  // drag.move live-follow. Null when no drag is in flight.
+  //
+  // `live: false` is the post-drop handoff: the parent's optimistic cache
+  // patch runs in an async onMutate, so it can never land in the same render
+  // flush as pointerup — clearing here immediately would paint the pin back
+  // at its stale stored position for that gap (a visible snap-back flicker).
+  // Instead the drop position keeps authority until the model's coords first
+  // move off their at-drop values (fromX/fromY): the optimistic land releases
+  // it invisibly, an error rollback releases it with a visible revert.
+  const [dragPos, setDragPos] = useState<
+    | { id: string; x: number; y: number; live: true }
+    | { id: string; x: number; y: number; live: false; fromX: number; fromY: number }
+    | null
+  >(null)
   const dragState = useRef({
     id: null as string | null,
     moved: false,
@@ -181,6 +197,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     setImageFailed(false)
   }, [imageUrl])
 
+  // Release the post-drop handoff once the model catches up: the first time
+  // the dropped pin's stored coords move off their at-drop snapshot (or the
+  // pin vanishes), hand rendering authority back to the model. The optimistic
+  // patch sets them to the drop coords (release is invisible); a rollback
+  // restores the originals via the same path (the revert is visible, as a
+  // failed move should be).
+  useEffect(() => {
+    if (!dragPos || dragPos.live) return
+    const pin = pins.find((p) => p.id === dragPos.id)
+    if (!pin || pin.x !== dragPos.fromX || pin.y !== dragPos.fromY) setDragPos(null)
+  }, [pins, dragPos])
+
   useImperativeHandle(ref, () => ({
     zoomIn() {
       const [w, h] = viewportSize()
@@ -237,13 +265,25 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (!draggable || state.id === null) return
     if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) > MOVE_THRESHOLD) {
       state.moved = true
+      // Same projection the drop uses, so the marker under the pointer and the
+      // eventual PATCH body agree by construction.
+      setDragPos({ id: state.id, ...toNormalized(e.clientX, e.clientY), live: true })
     }
   }
 
   function handlePinPointerUp(id: string, e: React.PointerEvent<HTMLButtonElement>) {
     const state = dragState.current
     if (draggable && state.id === id && state.moved) {
-      onPinMoved?.(id, toNormalized(e.clientX, e.clientY))
+      const pos = toNormalized(e.clientX, e.clientY)
+      onPinMoved?.(id, pos)
+      // Enter the handoff (see dragPos above): drop the lift right away
+      // (live: false) but keep projecting from the drop position until the
+      // model catches up. Snapshot the model's current coords so the release
+      // effect can tell "caught up / rolled back" from "not yet".
+      const model = pins.find((p) => p.id === id)
+      setDragPos(
+        model ? { id, x: pos.x, y: pos.y, live: false, fromX: model.x, fromY: model.y } : null,
+      )
     }
     // Deliberately NOT resetting `moved` here: the browser's `click` event
     // fires on this same button right after pointerup, and handlePinClick
@@ -264,11 +304,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   const { x: tx, y: ty, k } = transform
   const showLabels = k >= fitKRef.current * LABEL_FIT_FACTOR
-  const screenPins = pins.map((pin) => ({
-    ...pin,
-    sx: tx + k * pin.x * width,
-    sy: ty + k * pin.y * height,
-  }))
+  const screenPins = pins.map((pin) => {
+    // The dragged pin projects from its live pointer position, not its stale
+    // stored one, so it renders under the cursor mid-drag.
+    const src = dragPos && pin.id === dragPos.id ? dragPos : pin
+    return {
+      ...pin,
+      sx: tx + k * src.x * width,
+      sy: ty + k * src.y * height,
+    }
+  })
   // The selected pin never clusters away (its popover is open).
   const clusterable = screenPins.filter((p) => p.id !== selectedId)
   const { singles, clusters } = clusterPins(clusterable)
@@ -334,13 +379,31 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       {/* Screen-space pin layer: markers never scale with zoom. */}
       {visiblePins.map((pin) => {
         const active = pin.id === selectedId || pin.id === hoveredId
+        const held = dragPos?.live === true && pin.id === dragPos.id
+        // Draggable-but-idle pins advertise the grab (cursor-grab); the pin
+        // being dragged shows cursor-grabbing.
+        const cursor = draggable ? (held ? 'cursor-grabbing' : 'cursor-grab') : ''
+        // Held pins "lift" harder than the selected/hover state (scale-125):
+        // a stronger scale plus a deeper shadow, riding the marker's existing
+        // transition so reduced-motion users get an instant, un-animated bump.
+        const lift = held ? 'scale-[1.4] shadow-lg' : `${active ? 'scale-125' : ''} shadow`
         return (
           <button
             key={pin.id}
             type="button"
             aria-label={pin.name}
             data-pin-id={pin.id}
-            className="map-pin group absolute z-10 -translate-x-1/2 -translate-y-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            // -translate-y-3.5 (the dot's h-3.5), NOT -translate-y-full: the
+            // anchor must be the DOT's tip so that revealing the label grows
+            // the button's box DOWNWARD, past the anchor. A dropped pin
+            // leaves the pointer resting exactly at the anchor, and with a
+            // full-height anchor the label toggling sr-only re-arranged the
+            // box across that point — Chromium's hover recompute then flips
+            // containment every frame (enter/leave storm ≈30Hz), strobing
+            // the label + hover scale. Hover may only ever ADD hit area
+            // below/around the anchor; keep the two classes in lockstep with
+            // the dot size.
+            className={`map-pin group absolute z-10 -translate-x-1/2 -translate-y-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${cursor}`}
             style={{ left: pin.sx, top: pin.sy }}
             onPointerDown={(e) => handlePinPointerDown(pin.id, e)}
             onPointerMove={handlePinPointerMove}
@@ -351,7 +414,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           >
             <span className="flex flex-col items-center">
               <span
-                className={`block h-3.5 w-3.5 rounded-full border-2 border-surface shadow transition-transform motion-reduce:transition-none ${active ? 'scale-125' : ''} ${pin.hidden ? 'opacity-60' : ''}`}
+                className={`block h-3.5 w-3.5 rounded-full border-2 border-surface transition-transform motion-reduce:transition-none ${lift} ${pin.hidden ? 'opacity-60' : ''}`}
                 style={{ backgroundColor: pin.color }}
                 aria-hidden
               />

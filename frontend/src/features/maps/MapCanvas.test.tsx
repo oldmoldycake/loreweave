@@ -198,6 +198,124 @@ describe('MapCanvas', () => {
     expect(onSelect).toHaveBeenCalledWith('p1')
   })
 
+  it('live-follows the pointer: the dragged pin tracks under the cursor before release', () => {
+    renderCanvas({ draggable: true, onPinMoved: vi.fn() })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    // Fit view centers this 0.5/0.5 pin on the 800x600 jsdom fallback viewport.
+    expect(parseFloat(btn.style.left)).toBeCloseTo(400, 3)
+    expect(parseFloat(btn.style.top)).toBeCloseTo(300, 3)
+
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(btn, { clientX: 200, clientY: 150 }) // past MOVE_THRESHOLD
+
+    // toNormalized(200,150) reprojected through the same transform lands the
+    // marker back under the pointer — no waiting on a pointerup / PATCH.
+    const moved = screen.getByRole('button', { name: 'Frodo' })
+    expect(parseFloat(moved.style.left)).toBeCloseTo(200, 3)
+    expect(parseFloat(moved.style.top)).toBeCloseTo(150, 3)
+  })
+
+  it('lifts the held pin (scale + shadow) and swaps to a grabbing cursor, shedding both on release', () => {
+    renderCanvas({ draggable: true, onPinMoved: vi.fn() })
+    const dotOf = (b: HTMLElement) => b.querySelector('[aria-hidden]') as HTMLElement
+
+    const idle = screen.getByRole('button', { name: 'Frodo' })
+    expect(idle.classList.contains('cursor-grab')).toBe(true)
+    expect(idle.classList.contains('cursor-grabbing')).toBe(false)
+    expect(dotOf(idle).classList.contains('scale-[1.4]')).toBe(false)
+
+    fireEvent.pointerDown(idle, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(idle, { clientX: 200, clientY: 150 })
+
+    const held = screen.getByRole('button', { name: 'Frodo' })
+    expect(held.classList.contains('cursor-grabbing')).toBe(true)
+    expect(held.classList.contains('cursor-grab')).toBe(false)
+    expect(dotOf(held).classList.contains('scale-[1.4]')).toBe(true)
+    expect(dotOf(held).classList.contains('shadow-lg')).toBe(true)
+
+    fireEvent.pointerUp(held, { clientX: 200, clientY: 150 })
+
+    const released = screen.getByRole('button', { name: 'Frodo' })
+    expect(released.classList.contains('cursor-grabbing')).toBe(false)
+    expect(released.classList.contains('cursor-grab')).toBe(true)
+    expect(dotOf(released).classList.contains('scale-[1.4]')).toBe(false)
+  })
+
+  it('keeps the dropped pin at the drop point after release while the model still holds stale coords', () => {
+    // The parent's optimistic cache patch runs in an async onMutate — it can
+    // NEVER land in the same render flush as pointerup. If the canvas hands
+    // authority back to the model immediately on release, the pin paints at
+    // its stale stored position for the gap (the snap-back flicker).
+    renderCanvas({ draggable: true, onPinMoved: vi.fn() })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(btn, { clientX: 200, clientY: 150 })
+    fireEvent.pointerUp(btn, { clientX: 200, clientY: 150 })
+
+    const after = screen.getByRole('button', { name: 'Frodo' })
+    expect(parseFloat(after.style.left)).toBeCloseTo(200, 3)
+    expect(parseFloat(after.style.top)).toBeCloseTo(150, 3)
+  })
+
+  it('hands the pin back to the model once its stored coords change after the drop', () => {
+    // ...but the hold must release as soon as the model catches up (the
+    // optimistic patch landing, or an error rollback making the revert
+    // visible) — otherwise the pin would be stuck at the drop point forever.
+    const canvasWith = (pins: CanvasPin[]) => (
+      <div style={{ width: 800, height: 600 }}>
+        <MapCanvas
+          width={1000}
+          height={500}
+          imageUrl="/api/worlds/w1/maps/m1/render"
+          pins={pins}
+          selectedId={null}
+          onSelect={vi.fn()}
+          draggable
+          onPinMoved={vi.fn()}
+        />
+      </div>
+    )
+    const { rerender } = render(canvasWith([pin()]))
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(btn, { clientX: 200, clientY: 150 })
+    fireEvent.pointerUp(btn, { clientX: 200, clientY: 150 })
+
+    // Model catches up (optimistic patch / rollback): stored coords change.
+    rerender(canvasWith([pin({ x: 0.25, y: 0.25 })]))
+
+    // Fit transform on the 800x600 jsdom fallback is translate(48,124)
+    // scale(0.704): the pin projects from the MODEL again, not the drop pos.
+    const after = screen.getByRole('button', { name: 'Frodo' })
+    expect(parseFloat(after.style.left)).toBeCloseTo(48 + 0.704 * 0.25 * 1000, 3)
+    expect(parseFloat(after.style.top)).toBeCloseTo(124 + 0.704 * 0.25 * 500, 3)
+  })
+
+  it('anchors the pin by the dot tip, not the full (label-inclusive) height', () => {
+    // Regression guard for a hover feedback loop jsdom cannot reproduce
+    // (no hit testing): after a drop the pointer rests exactly at the
+    // anchor. With -translate-y-full, hover un-sr-only's the label INTO the
+    // flex column above the anchor, re-arranging the button's box across
+    // the pointer — Chromium then flips containment every recompute
+    // (pointerenter/leave storm ≈30Hz: the drop flicker). Anchoring by the
+    // dot's own height (-translate-y-3.5 = h-3.5) keeps the label-hidden
+    // layout identical while a revealed label GROWS the box downward past
+    // the pointer — hover can only ever add hit area, so it cannot
+    // oscillate. Verified against real Chromium (339 boundary events/2.2s
+    // before, none after).
+    renderCanvas()
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    expect(btn.classList.contains('-translate-y-3.5')).toBe(true)
+    expect(btn.classList.contains('-translate-y-full')).toBe(false)
+  })
+
+  it('gives idle pins no grab cursor when the canvas is not draggable', () => {
+    renderCanvas()
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    expect(btn.classList.contains('cursor-grab')).toBe(false)
+    expect(btn.classList.contains('cursor-grabbing')).toBe(false)
+  })
+
   it('exposes an imperative handle that works in jsdom', () => {
     const handle = { current: null as MapCanvasHandle | null }
     function Host() {

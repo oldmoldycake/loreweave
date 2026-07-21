@@ -10,6 +10,7 @@ import {
   listWorldMapsOptions,
   updateMapPinMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
+import type { MapPinOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
@@ -136,10 +137,28 @@ export default function MapViewerPage() {
 
   const updatePin = useMutation({
     ...updateMapPinMutation(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: listMapPinsQueryKey({ path }) })
+    // Optimistic: patch the cached pin to the drop coords immediately, so the
+    // model already agrees with the drop point when MapCanvas clears its live
+    // dragPos on pointerup — no snap-back to the stale stored position.
+    onMutate: async (variables) => {
+      const key = listMapPinsQueryKey({ path })
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<MapPinOut[]>(key)
+      const { pin_id } = variables.path
+      const { x, y } = variables.body
+      queryClient.setQueryData<MapPinOut[]>(key, (old) =>
+        old?.map((p) => (p.id === pin_id ? { ...p, x: x ?? p.x, y: y ?? p.y } : p)),
+      )
+      return { previous, key }
+    },
+    onError: (_err, _variables, ctx) => {
+      if (ctx) queryClient.setQueryData(ctx.key, ctx.previous)
+      toast.error('Move failed')
+    },
+    onSuccess: () => {
       toast.success('Pin moved')
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: listMapPinsQueryKey({ path }) }),
   })
 
   function handleSelect(id: string | null) {
