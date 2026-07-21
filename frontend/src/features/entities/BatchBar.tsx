@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconX } from '@tabler/icons-react'
 import {
   batchUpdateEntitiesMutation,
   listEntitiesQueryKey,
@@ -13,6 +12,7 @@ import type { BatchResult, EntityOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
+  Callout,
   Checkbox,
   Chip,
   ErrorText,
@@ -148,7 +148,7 @@ export default function BatchBar({
   }
 
   return (
-    <div className="space-y-2 rounded border border-primary/40 bg-primary/10 p-3">
+    <Callout className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-display text-sm font-medium text-ink">
           {selected.length} selected
@@ -230,9 +230,7 @@ export default function BatchBar({
                   />
                 </div>
               )}
-              {!valueValid && (
-                <span className="text-sm text-danger">{NUMBER_VALUE_ERROR}</span>
-              )}
+              {!valueValid && <ErrorText>{NUMBER_VALUE_ERROR}</ErrorText>}
             </>
           ))}
 
@@ -248,17 +246,9 @@ export default function BatchBar({
               />
             </div>
             {target ? (
-              <span className="flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-sm text-primary">
+              <Chip selected onRemove={() => setTarget(null)}>
                 {target.name}
-                <button
-                  type="button"
-                  aria-label="clear target"
-                  className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                  onClick={() => setTarget(null)}
-                >
-                  <IconX size={12} aria-hidden />
-                </button>
-              </span>
+              </Chip>
             ) : (
               <div className="w-48">
                 <Input
@@ -307,6 +297,6 @@ export default function BatchBar({
       <ErrorText>
         {batch.isError ? errorDetail(batch.error, 'Batch operation failed') : null}
       </ErrorText>
-    </div>
+    </Callout>
   )
 }

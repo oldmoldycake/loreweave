@@ -48,7 +48,7 @@ export default function TagPicker({
             <button
               type="button"
               aria-label={`remove ${t.name}`}
-              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               disabled={setTags.isPending}
               onClick={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
             >
@@ -57,7 +57,7 @@ export default function TagPicker({
           </Chip>
         ))}
         <input
-          className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs focus:border-primary focus:outline-none"
+          className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           placeholder="add tag…"
           value={draft}
           disabled={setTags.isPending}
