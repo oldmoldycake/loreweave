@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconArrowDown, IconArrowUp, IconTrash } from '@tabler/icons-react'
+import { Menu } from '@base-ui/react/menu'
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconCheck,
+  IconDotsVertical,
+  IconPhoto,
+  IconTrash,
+} from '@tabler/icons-react'
 import {
   deleteMediaMutation,
   listEntityMediaOptions,
@@ -12,10 +20,11 @@ import type { MediaOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
+  Card,
   ConfirmDialog,
+  EmptyState,
   ErrorText,
   FileInput,
-  IconButton,
   Label,
   SectionRule,
   Select,
@@ -38,6 +47,16 @@ const CONTROL_ROLE_ITEMS = [
   { value: 'map', label: 'map' },
   { value: 'gallery', label: 'gallery' },
 ]
+
+// Kebab-menu popup + item styling, matched to the Select popup idiom (same
+// tokens, positioning offset, and enter/exit transition) so the app's one
+// Menu pattern reads identically to its Selects.
+const MENU_POPUP =
+  'min-w-44 rounded border border-hairline bg-surface py-1 shadow-lg transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none'
+const MENU_ITEM =
+  'flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-sm text-ink outline-none select-none data-[highlighted]:bg-primary/10 data-[highlighted]:text-primary'
+// One figure frame shared by the wide map card and the gallery grid cells.
+const FIGURE_FRAME = 'space-y-2 rounded border border-hairline bg-surface p-2'
 
 export default function EntityMediaSection({
   worldId,
@@ -141,15 +160,20 @@ export default function EntityMediaSection({
       {media.isSuccess && items.length === 0 && !canEdit && (
         <p className="text-sm text-ink-muted">No media to show.</p>
       )}
+      {media.isSuccess && items.length === 0 && canEdit && !showUpload && (
+        <EmptyState icon={IconPhoto}>
+          No media yet — add the first image
+        </EmptyState>
+      )}
       {maps.map((m) => (
-        <figure key={m.id} className="rounded border border-hairline bg-surface p-2">
+        <figure key={m.id} className={FIGURE_FRAME}>
           <img
             src={mediaFileUrl(worldId, m.id)}
             alt={m.filename}
             className="w-full rounded"
           />
-          <figcaption className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
-            {m.filename} · map
+          <figcaption className="flex items-center gap-2 text-xs text-ink-muted">
+            <span className="truncate">{m.filename} · map</span>
             {canEdit && (
               <MediaControls
                 item={m}
@@ -172,7 +196,7 @@ export default function EntityMediaSection({
       ))}
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
         {gallery.map((m) => (
-          <figure key={m.id} className="space-y-1">
+          <figure key={m.id} className={FIGURE_FRAME}>
             {m.thumb_status === 'pending' ? (
               <div className="relative">
                 <Skeleton className="aspect-square w-full" />
@@ -223,7 +247,7 @@ export default function EntityMediaSection({
         ))}
       </div>
       {canEdit && showUpload && (
-        <div className="flex flex-wrap items-end gap-2 rounded bg-ink/5 p-3">
+        <Card padding="sm" className="flex flex-wrap items-end gap-2">
           <div>
             <Label htmlFor="media-role">Upload as</Label>
             <Select
@@ -248,7 +272,7 @@ export default function EntityMediaSection({
           {upload.isPending && (
             <span className="text-sm text-ink-faint">Uploading…</span>
           )}
-        </div>
+        </Card>
       )}
       <ConfirmDialog
         open={deleting !== null}
@@ -272,6 +296,9 @@ export default function EntityMediaSection({
   )
 }
 
+// A single per-item kebab replaces the old inline cluster (role Select + three
+// IconButtons) that overflowed grid cells on mobile. Every action it held —
+// set role, move earlier/later, delete — stays available inside the menu.
 function MediaControls({
   item,
   onRole,
@@ -286,33 +313,56 @@ function MediaControls({
   onDelete: () => void
 }) {
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1">
-      <Select
-        size="sm"
-        aria-label={`role ${item.filename}`}
-        items={CONTROL_ROLE_ITEMS}
-        value={item.media_role}
-        onValueChange={(v) => onRole(v as UploadRole)}
-      />
-      <IconButton
-        size="sm"
-        label={`move ${item.filename} earlier`}
-        icon={IconArrowUp}
-        onClick={onMoveEarlier}
-      />
-      <IconButton
-        size="sm"
-        label={`move ${item.filename} later`}
-        icon={IconArrowDown}
-        onClick={onMoveLater}
-      />
-      <IconButton
-        size="sm"
-        label={`delete ${item.filename}`}
-        icon={IconTrash}
-        variant="ghost-danger"
-        onClick={onDelete}
-      />
-    </span>
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label={`actions for ${item.filename}`}
+        className="ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <IconDotsVertical size={16} aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
+          <Menu.Popup className={MENU_POPUP}>
+            <Menu.RadioGroup
+              value={item.media_role}
+              onValueChange={(value) => onRole(value as UploadRole)}
+            >
+              <Menu.GroupLabel className="px-3 py-1 text-xs font-medium text-ink-faint">
+                Role
+              </Menu.GroupLabel>
+              {CONTROL_ROLE_ITEMS.map((r) => (
+                <Menu.RadioItem
+                  key={r.value}
+                  value={r.value}
+                  className={`${MENU_ITEM} justify-between`}
+                >
+                  {r.label}
+                  <Menu.RadioItemIndicator className="text-primary">
+                    <IconCheck size={14} aria-hidden />
+                  </Menu.RadioItemIndicator>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+            <Menu.Separator className="my-1 h-px bg-hairline" />
+            <Menu.Item className={MENU_ITEM} onClick={onMoveEarlier}>
+              <IconArrowUp size={14} aria-hidden />
+              Move earlier
+            </Menu.Item>
+            <Menu.Item className={MENU_ITEM} onClick={onMoveLater}>
+              <IconArrowDown size={14} aria-hidden />
+              Move later
+            </Menu.Item>
+            <Menu.Separator className="my-1 h-px bg-hairline" />
+            <Menu.Item
+              className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-sm text-danger outline-none select-none data-[highlighted]:bg-danger/10 data-[highlighted]:text-danger"
+              onClick={onDelete}
+            >
+              <IconTrash size={14} aria-hidden />
+              Delete
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   )
 }

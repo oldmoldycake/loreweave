@@ -73,8 +73,9 @@ describe('EntityMediaSection', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
     await userEvent.click(
-      await screen.findByRole('button', { name: /delete x.png/i }),
+      await screen.findByRole('button', { name: 'actions for x.png' }),
     )
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('alertdialog', { name: /Delete x\.png\?/ })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() =>
@@ -94,7 +95,8 @@ describe('EntityMediaSection', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
     await screen.findByRole('img', { name: 'a.png' })
-    await userEvent.click(screen.getByRole('button', { name: 'move a.png later' }))
+    await userEvent.click(screen.getByRole('button', { name: 'actions for a.png' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move later' }))
     const patches = fetchMock.mock.calls
       .map((c) => c[0])
       .filter((r): r is Request => r instanceof Request && r.method === 'PATCH')
@@ -123,7 +125,8 @@ describe('EntityMediaSection', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSection()
     await screen.findByRole('img', { name: 'a.png' })
-    await userEvent.click(screen.getByRole('button', { name: 'move b.png earlier' }))
+    await userEvent.click(screen.getByRole('button', { name: 'actions for b.png' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Move earlier' }))
 
     expect(await screen.findByText(/nope/i)).toBeInTheDocument()
     // The second write must not have gone out after the first failed.
@@ -131,9 +134,9 @@ describe('EntityMediaSection', () => {
   })
 
   it('re-fetches media after a role change', async () => {
-    // The role Select shares the same `patch` mutation as the reorder swap.
-    // Dropping patch's mutation-level onSuccess (to fix the swap) must not
-    // silently drop invalidation for this other caller too.
+    // The role radio (in the kebab menu) shares the same `patch` mutation as
+    // the reorder swap. Dropping patch's mutation-level onSuccess (to fix the
+    // swap) must not silently drop invalidation for this other caller too.
     const a = { ...BASE, id: 'm-a', filename: 'a.png', media_role: 'gallery', thumb_status: 'ready', sort_order: 0 }
     const fetchMock = stubApi([a], { 'PATCH /media/': () => jsonResponse({}) })
     vi.stubGlobal('fetch', fetchMock)
@@ -148,8 +151,10 @@ describe('EntityMediaSection', () => {
       ).length
     const before = getCount()
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'role a.png' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'portrait' }))
+    await userEvent.click(screen.getByRole('button', { name: 'actions for a.png' }))
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: 'portrait' }),
+    )
 
     await waitFor(() => expect(getCount()).toBeGreaterThan(before))
   })
@@ -159,6 +164,9 @@ describe('EntityMediaSection', () => {
     renderSection(false)
     await screen.findByRole('img', { name: 'x.png' })
     expect(screen.queryByLabelText('Upload image')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /actions for/i }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /delete/i }),
     ).not.toBeInTheDocument()
@@ -176,5 +184,16 @@ describe('EntityMediaSection', () => {
     renderSection()
     await screen.findByRole('button', { name: /add image/i })
     expect(screen.queryByText(/no media to show/i)).not.toBeInTheDocument()
+  })
+
+  it('nudges editors with an empty state that yields to the open upload form', async () => {
+    vi.stubGlobal('fetch', stubApi([]))
+    renderSection()
+    // Editors see an actionable empty state, not the viewer fallback copy.
+    expect(await screen.findByText(/no media yet/i)).toBeInTheDocument()
+    // Opening the upload form must replace the empty state, never sit beside it.
+    await userEvent.click(screen.getByRole('button', { name: /add image/i }))
+    expect(screen.getByLabelText('Upload image')).toBeInTheDocument()
+    expect(screen.queryByText(/no media yet/i)).not.toBeInTheDocument()
   })
 })
