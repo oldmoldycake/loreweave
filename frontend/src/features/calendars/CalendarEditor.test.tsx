@@ -102,7 +102,7 @@ describe('CalendarEditor — plain language', () => {
     expect(screen.getByText(/count its years down toward the epoch/i)).toBeInTheDocument()
     expect(screen.getByText(/outside the weekly cycle/i)).toBeInTheDocument()
     expect(screen.getByText(/picks up right where it paused/i)).toBeInTheDocument()
-    expect(screen.getByText(/multiple of its interval/i)).toBeInTheDocument()
+    expect(screen.getByText(/calendar's whole timeline/i)).toBeInTheDocument()
   })
 })
 

@@ -104,8 +104,9 @@ export default function CalendarEditor({
         <SectionRule>Eras</SectionRule>
         <p className="text-xs text-ink-faint">
           List eras from earliest to latest. The earliest era can count its years
-          down toward the epoch, the way BCE counts down to year 1. Leave an era's
-          length blank if it has no fixed end.
+          down toward the epoch, the way BCE counts down to year 1. Only the
+          calendar's last era, or a count-down first era, can be left
+          open-ended — every era in between needs a length.
         </p>
         {draft.eras.map((era, i) => (
           <div
@@ -299,7 +300,7 @@ export default function CalendarEditor({
           </Button>
           {draft.weekdays.length > 0 && (
             <div className="flex flex-col">
-              <Label htmlFor={`${uid}-epoch`}>The calendar's first day is a</Label>
+              <Label htmlFor={`${uid}-epoch`}>Year 1, day 1 falls on a</Label>
               <Select
                 id={`${uid}-epoch`}
                 size="sm"
@@ -317,10 +318,11 @@ export default function CalendarEditor({
       <div className="space-y-2">
         <SectionRule>Leap rules</SectionRule>
         <p className="text-xs text-ink-faint">
-          Add or drop days on a repeating cycle — this is how leap-days work. A
-          positive number lengthens the month, a negative one shortens it. Rules
-          stack, and a rule applies in any year whose number is a multiple of its
-          interval.
+          A rule adds or removes days on a repeating cycle — every 4th year, for
+          example. A positive number lengthens the month, a negative one shortens
+          it, and rules stack. Cycles are counted along the calendar's whole
+          timeline, not each era's own numbering — in an era that counts down, the
+          affected years won't be simple multiples.
         </p>
         {draft.rules.map((rule, i) => (
           <div
