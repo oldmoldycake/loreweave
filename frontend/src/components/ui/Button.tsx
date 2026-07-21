@@ -7,12 +7,13 @@ export type IconComponent = ComponentType<{
   className?: string
 }>
 
-export type ButtonVariant = 'primary' | 'ghost' | 'danger' | 'danger-solid'
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid'
 export type ButtonSize = 'sm' | 'md'
 
 export function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
   const styles = {
     primary: 'bg-primary text-on-accent hover:bg-primary-strong disabled:opacity-50',
+    secondary: 'text-ink border border-hairline hover:border-primary/50',
     ghost: 'text-ink-muted hover:bg-ink/10 hover:text-ink',
     danger: 'text-danger hover:bg-danger/10',
     'danger-solid': 'bg-danger text-on-accent hover:bg-danger/90 disabled:opacity-50',

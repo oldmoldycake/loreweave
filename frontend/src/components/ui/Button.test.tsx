@@ -28,6 +28,13 @@ describe('Button', () => {
     render(<Button size="sm">Small</Button>)
     expect(screen.getByRole('button').className).toContain('px-2.5')
   })
+
+  it('secondary variant renders an outline style', () => {
+    render(<Button variant="secondary">Cancel</Button>)
+    const btn = screen.getByRole('button', { name: 'Cancel' })
+    expect(btn.className).toContain('border-hairline')
+    expect(btn.className).toContain('hover:border-primary/50')
+  })
 })
 
 describe('LinkButton', () => {
