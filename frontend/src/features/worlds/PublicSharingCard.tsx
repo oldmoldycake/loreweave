@@ -70,6 +70,7 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
             />
             <Button
               type="button"
+              className="shrink-0 whitespace-nowrap"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(publicUrl)
