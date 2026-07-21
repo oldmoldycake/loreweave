@@ -126,8 +126,8 @@ describe('PublicEntitiesPage', () => {
     await screen.findByText('Frodo')
     const filters = document.querySelector('[data-slot="filters"]')
     expect(filters).not.toBeNull()
-    expect(within(filters as HTMLElement).getByRole('button', { name: 'legends' })).toBeInTheDocument()
-    expect(within(filters as HTMLElement).getByRole('button', { name: 'ruins' })).toBeInTheDocument()
+    expect(within(filters as HTMLElement).getByRole('button', { name: '#legends' })).toBeInTheDocument()
+    expect(within(filters as HTMLElement).getByRole('button', { name: '#ruins' })).toBeInTheDocument()
   })
 
   it('requests a tag-filtered list when a tag chip is clicked, and clears it on a second click', async () => {
@@ -136,7 +136,7 @@ describe('PublicEntitiesPage', () => {
     renderPage('/p/aria', { ...WORLD, tags: ['legends', 'ruins'] })
     await screen.findByText('Frodo')
 
-    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await userEvent.click(screen.getByRole('button', { name: '#legends' }))
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((c) =>
         String(c[0] instanceof Request ? c[0].url : c[0]),
@@ -147,7 +147,7 @@ describe('PublicEntitiesPage', () => {
     })
 
     fetchMock.mockClear()
-    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await userEvent.click(screen.getByRole('button', { name: '#legends' }))
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((c) =>
         String(c[0] instanceof Request ? c[0].url : c[0]),
@@ -164,7 +164,7 @@ describe('PublicEntitiesPage', () => {
     await screen.findByText('Frodo')
 
     await userEvent.click(screen.getByRole('button', { name: 'Person' }))
-    await userEvent.click(screen.getByRole('button', { name: 'legends' }))
+    await userEvent.click(screen.getByRole('button', { name: '#legends' }))
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((c) =>
         String(c[0] instanceof Request ? c[0].url : c[0]),

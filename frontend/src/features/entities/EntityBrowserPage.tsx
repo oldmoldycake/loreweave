@@ -271,19 +271,8 @@ export default function EntityBrowserPage() {
                   {items.map((e) => {
                     const type = typeById.get(e.entity_type_id)
                     return (
-                      <li key={e.id} className="relative">
-                        {canEdit && (
-                          <Checkbox
-                            aria-label={`select ${e.name}`}
-                            className="absolute top-3 left-3 z-10"
-                            checked={selectedIds.has(e.id)}
-                            onCheckedChange={() => toggleSelected(e.id)}
-                          />
-                        )}
-                        <Link
-                          to={`/worlds/${worldId}/entities/${e.id}`}
-                          className={canEdit ? 'block h-full pl-6' : 'block h-full'}
-                        >
+                      <li key={e.id}>
+                        <Link to={`/worlds/${worldId}/entities/${e.id}`} className="block h-full">
                           <Card className="h-full transition-colors hover:border-primary/50">
                             <div className="flex gap-3">
                               {e.portrait_media_id && (
@@ -299,7 +288,27 @@ export default function EntityBrowserPage() {
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <h2 className="font-display font-medium text-ink">{e.name}</h2>
-                                  {type && <Badge color={type.color}>{type.name}</Badge>}
+                                  <div className="flex shrink-0 items-center gap-2">
+                                    {type && <Badge color={type.color}>{type.name}</Badge>}
+                                    {canEdit && (
+                                      // The card's own Link handles click-to-navigate, so a
+                                      // click landing on the checkbox must never bubble to it
+                                      // (stop it reaching the anchor's navigation handler) or
+                                      // reach the anchor's native default action (prevent it too).
+                                      <span
+                                        onClick={(ev) => {
+                                          ev.preventDefault()
+                                          ev.stopPropagation()
+                                        }}
+                                      >
+                                        <Checkbox
+                                          aria-label={`select ${e.name}`}
+                                          checked={selectedIds.has(e.id)}
+                                          onCheckedChange={() => toggleSelected(e.id)}
+                                        />
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                                 {e.summary && (
                                   <p className="mt-1 line-clamp-2 font-prose text-sm text-ink-muted">
@@ -307,9 +316,11 @@ export default function EntityBrowserPage() {
                                   </p>
                                 )}
                                 {e.tags.length > 0 && (
-                                  <p className="mt-2 text-xs text-ink-faint">
-                                    {e.tags.map((t) => `#${t.name}`).join('  ')}
-                                  </p>
+                                  <div className="mt-2 flex flex-wrap gap-1">
+                                    {e.tags.map((t) => (
+                                      <Chip key={t.id}>#{t.name}</Chip>
+                                    ))}
+                                  </div>
                                 )}
                               </Selvage>
                             </div>

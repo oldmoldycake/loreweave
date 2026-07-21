@@ -146,7 +146,7 @@ export default function PublicEntitiesPage() {
             ))}
             {world.tags.map((t) => (
               <Chip key={t} selected={tagName === t} onClick={() => setTagName(tagName === t ? null : t)}>
-                {t}
+                #{t}
               </Chip>
             ))}
           </section>
