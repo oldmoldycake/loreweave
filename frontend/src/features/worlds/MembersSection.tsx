@@ -13,9 +13,11 @@ import { errorDetail } from '../../api/errors'
 import {
   Button,
   Card,
+  Chip,
   ConfirmDialog,
   ErrorText,
   IconButton,
+  SectionRule,
   Select,
   SkeletonRows,
   useToast,
@@ -67,7 +69,9 @@ export default function MembersSection({
 
   return (
     <Card>
-      <h2 className="mb-3 font-display font-medium text-ink">Members</h2>
+      <div className="mb-3">
+        <SectionRule>Members</SectionRule>
+      </div>
       {members.isError && (
         <ErrorText>{errorDetail(members.error, 'Could not load members')}</ErrorText>
       )}
@@ -78,9 +82,9 @@ export default function MembersSection({
             <span className="text-sm font-medium text-ink">{m.display_name}</span>
             <span className="text-xs text-ink-faint">{m.email}</span>
             {m.role === 'owner' ? (
-              <span className="rounded-full bg-note-wash px-2 py-0.5 text-xs font-medium text-note-ink">
+              <Chip>
                 <IconCrown size={12} aria-hidden className="inline" /> owner
-              </span>
+              </Chip>
             ) : isOwner ? (
               <Select
                 size="sm"
@@ -98,9 +102,7 @@ export default function MembersSection({
                 }
               />
             ) : (
-              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs text-ink-muted">
-                {m.role}
-              </span>
+              <Chip>{m.role}</Chip>
             )}
             {isOwner && m.role !== 'owner' && (
               <IconButton
