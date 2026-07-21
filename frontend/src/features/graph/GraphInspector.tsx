@@ -53,8 +53,8 @@ export function GraphInspector({
             />
           ) : (
             <div
-              className="size-12 rounded-full shrink-0 flex items-center justify-center font-display font-bold text-lg text-white border border-hairline"
-              style={{ backgroundColor: node.color }}
+              className="size-12 rounded-full shrink-0 flex items-center justify-center font-display font-bold text-lg bg-surface border-2"
+              style={{ borderColor: node.color, color: node.color }}
             >
               {node.name.charAt(0).toUpperCase()}
             </div>
