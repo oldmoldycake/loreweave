@@ -80,9 +80,49 @@ describe('WorldListPage', () => {
     expect(within(ariaCard).queryByText(/ago/i)).not.toBeInTheDocument()
   })
 
+  it('keeps the create-world form collapsed behind a dialog until opened', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse([WORLD('Middle Earth', 'middle-earth')])),
+    )
+    renderWithProviders(<WorldListPage />)
+
+    await screen.findByText('Middle Earth')
+    expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /new world/i }))
+    expect(await screen.findByLabelText(/^name$/i)).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: /create world/i })).toBeInTheDocument()
+  })
+
+  it('keeps world creation one click away when there are zero worlds', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
+    renderWithProviders(<WorldListPage />)
+
+    await screen.findByText(/no worlds yet/i)
+    expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /new world/i }))
+    expect(await screen.findByLabelText(/^name$/i)).toBeInTheDocument()
+  })
+
+  it('cancel closes the dialog and clears anything typed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
+    renderWithProviders(<WorldListPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
+    await userEvent.type(await screen.findByLabelText(/^name$/i), 'Aria')
+    await userEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /new world/i }))
+    expect(await screen.findByLabelText(/^name$/i)).toHaveValue('')
+  })
+
   it('has noValidate on the create-world form so the browser never shows native bubbles', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
     renderWithProviders(<WorldListPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
     const name = await screen.findByLabelText(/^name$/i)
     expect(name.closest('form')).toHaveAttribute('novalidate')
   })
@@ -92,6 +132,7 @@ describe('WorldListPage', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderWithProviders(<WorldListPage />)
 
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
     await screen.findByLabelText(/^name$/i)
     await userEvent.click(screen.getByRole('button', { name: /create world/i }))
 
@@ -108,6 +149,7 @@ describe('WorldListPage', () => {
   it('clears the inline error once the name field is edited', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
     renderWithProviders(<WorldListPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
     await userEvent.click(screen.getByRole('button', { name: /create world/i }))
     expect(await screen.findByText('Name is required.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^name$/i), 'A')
@@ -130,6 +172,7 @@ describe('WorldListPage', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderWithProviders(<WorldListPage />)
 
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
     await userEvent.type(await screen.findByLabelText(/^name$/i), 'Aria')
     await userEvent.click(screen.getByRole('button', { name: /create world/i }))
 
