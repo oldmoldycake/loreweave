@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
 import type { CalendarDraft, EraDraft, MonthDraft, RuleDraft } from './calendarDraft'
 import { moveItem } from './calendarDraft'
+import CalendarPreview from './CalendarPreview'
 import {
   Button,
   Checkbox,
@@ -391,8 +392,10 @@ export default function CalendarEditor({
         <Button type="submit" disabled={pending}>{submitLabel}</Button>
         <ErrorText>{error}</ErrorText>
       </div>
-      {/* T4.2 live-preview panel mounts here (below the form), or beside it via
-          a grid wrapper in CalendarsSection — layout above leaves room for both. */}
+      {/* T4.2 live-preview panel: engine-computed from the live draft, below the
+          submit row. CalendarsSection can still wrap the form + this panel in a
+          grid to place it beside the form — nothing here locks the layout. */}
+      <CalendarPreview draft={draft} />
     </form>
   )
 }
