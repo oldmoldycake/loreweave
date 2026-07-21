@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { IconCalendarTime } from '@tabler/icons-react'
@@ -9,17 +9,30 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { Badge, Checkbox, ErrorText, SectionRule, SegmentedControl, SkeletonRows } from '../../components/ui'
-import type { CalendarDef } from '../calendars/engine'
+import { baseYearLength, type CalendarDef } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
 import { fmtRange } from '../dates/dates'
 import {
   groupByEra,
   mergeItems,
+  sortKey,
   type TimelineItem,
   type Zoom,
 } from './timelineGroups'
 
 const ZOOMS: Zoom[] = ['era', 'century', 'decade', 'year']
+
+/** A year-gap wider than this (per active zoom) earns a compressed-gap
+ * marker between two groups: one "zoom unit's span". Year zoom flags any
+ * multi-year skip, decade flags decade-plus skips, century flags a century
+ * or more. Eras have no fixed span, so era zoom reuses the century cutoff —
+ * it is the coarsest zoom, where the largest jumps get collapsed. */
+const GAP_SPAN_YEARS: Record<Zoom, number> = {
+  era: 100,
+  century: 100,
+  decade: 10,
+  year: 1,
+}
 
 /** Which world/back-end surface to read from. A bare worldId string
  * (the implicit default below) is private, so every existing call site
@@ -122,16 +135,33 @@ export default function TimelinePage({
         </div>
       )}
 
-      {groups.map((group) => (
-        <section key={group.label}>
-          <SectionRule>{group.label}</SectionRule>
-          <ul className="mt-3 ml-2 space-y-3 border-l border-dashed border-hairline pl-5">
-            {group.items.map((item) => (
-              <TimelineRow key={itemKey(item)} item={item} entityHref={entityHref} typeById={typeById} calendar={calendar!} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {groups.length > 0 && calendar && (
+        <div className="ml-2 border-l border-dashed border-hairline pl-5">
+          {groups.map((group, i) => {
+            const gap = i > 0 ? yearGap(groups[i - 1], group, calendar) : 0
+            return (
+              <Fragment key={`${group.label}-${i}`}>
+                {gap > GAP_SPAN_YEARS[zoom] && <GapMarker years={gap} />}
+                <section className="pt-6 first:pt-1">
+                  {/* Era band: a milestone diamond sitting ON the spine. */}
+                  <div className="relative">
+                    <span
+                      aria-hidden
+                      className="absolute top-1.5 -left-[25px] h-2 w-2 rotate-45 border border-ink-faint bg-surface"
+                    />
+                    <SectionRule>{group.label}</SectionRule>
+                  </div>
+                  <ul className="mt-3 space-y-3">
+                    {group.items.map((item) => (
+                      <TimelineRow key={itemKey(item)} item={item} entityHref={entityHref} typeById={typeById} calendar={calendar} />
+                    ))}
+                  </ul>
+                </section>
+              </Fragment>
+            )
+          })}
+        </div>
+      )}
 
       {timeline.data?.truncated && (
         <p className="text-xs text-ink-faint">
@@ -151,6 +181,43 @@ function itemKey(item: TimelineItem): string {
  * stay untouched. */
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Floored whole-year distance between the end of one group and the start of
+ * the next, measured in engine world-days over the plain (leap-agnostic)
+ * year — this affordance is approximate by design and never O(years).
+ * Returns 0 when either side is undated (sortKey's nulls-last flag) or the
+ * calendar has no months, which naturally suppresses a marker. */
+function yearGap(
+  prev: { items: TimelineItem[] },
+  next: { items: TimelineItem[] },
+  cal: CalendarDef,
+): number {
+  const yearDays = baseYearLength(cal)
+  if (yearDays <= 0) return 0
+  const prevLast = sortKey(prev.items[prev.items.length - 1], cal)
+  const nextFirst = sortKey(next.items[0], cal)
+  if (prevLast[0] !== 0 || nextFirst[0] !== 0) return 0 // an undated side
+  return Math.floor((nextFirst[1] - prevLast[1]) / yearDays)
+}
+
+/** Compressed-gap affordance: an axis-break glyph masking the spine plus a
+ * mono distance label. Purely visual — grouping is untouched. */
+function GapMarker({ years }: { years: number }) {
+  return (
+    <div className="relative py-1.5">
+      <span
+        aria-hidden
+        className="absolute top-1/2 -left-[27px] flex h-3 w-3 -translate-y-1/2 flex-col justify-center gap-[3px] bg-ground"
+      >
+        <span className="h-px -rotate-12 bg-ink-faint" />
+        <span className="h-px -rotate-12 bg-ink-faint" />
+      </span>
+      <span className="font-mono text-xs text-ink-faint">
+        − {years} {years === 1 ? 'year' : 'years'} −
+      </span>
+    </div>
+  )
 }
 
 function TimelineRow({
@@ -194,9 +261,17 @@ function TimelineRow({
       </li>
     )
   }
+  // Relationship rows carry no color of their own (the payload's type_key is
+  // a bare string); like GraphCanvas edges, they take the source endpoint's
+  // entity-type color, filled to distinguish them from hollow entity dots.
+  const relColor = typeById.get(item.rel.source.entity_type_id)?.color
   return (
     <li className="relative">
-      <span aria-hidden className="thread-rule absolute top-2.5 -left-[25px] inline-block h-px w-4" />
+      <span
+        aria-hidden
+        className="absolute top-1.5 -left-[25px] h-2 w-2 rounded-full border border-hairline bg-surface"
+        style={relColor ? { backgroundColor: relColor, borderColor: relColor } : undefined}
+      />
       <div className="flex flex-wrap items-baseline gap-2 text-sm">
         <span
           className="font-mono text-xs text-ink-muted"

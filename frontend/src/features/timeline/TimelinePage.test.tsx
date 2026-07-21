@@ -117,6 +117,16 @@ describe('TimelinePage', () => {
     expect(urls.some((u) => u.includes('relationships=true'))).toBe(true)
   })
 
+  it('marks a compressed year-gap between distant groups', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await screen.findByText('The Sundering')
+    // The Sundering (BE 1) and the Siege of Port Amber (CE 521) sit ~521
+    // years apart; the spine surfaces that distance rather than abutting the
+    // two era bands as if adjacent. 372-day year → floor(193812 / 372) = 521.
+    expect(screen.getByText(/521 years/)).toBeInTheDocument()
+  })
+
   it('shows the empty state when nothing is dated', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input)
