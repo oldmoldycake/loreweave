@@ -235,6 +235,20 @@ describe('RelationshipsSection', () => {
     expect(tagEl.className).not.toContain('bg-ink/5')
   })
 
+  it('hides the empty state when the add form is open', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    // Wait for the empty state to appear
+    await screen.findByText(/no relationships yet — add the first connection/i)
+    // Click the Add button
+    await userEvent.click(screen.getByRole('button', { name: /add relationship/i }))
+    // Verify the empty state text is gone
+    expect(screen.queryByText(/no relationships yet — add the first connection/i)).not.toBeInTheDocument()
+    // Verify the form is visible
+    expect(screen.getByLabelText(/label/i)).toBeInTheDocument()
+  })
+
   it('labels the weight input visibly and pins the tie-strength hint copy', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

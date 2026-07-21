@@ -110,7 +110,7 @@ export default function RelationshipsSection({
       {groups.length === 0 && !rels.isPending && !canEdit && (
         <p className="text-sm text-ink-muted">No relationships to show.</p>
       )}
-      {groups.length === 0 && !rels.isPending && canEdit && (
+      {groups.length === 0 && !rels.isPending && canEdit && !adding && (
         <EmptyState icon={IconCirclesRelation}>
           No relationships yet — add the first connection
         </EmptyState>
