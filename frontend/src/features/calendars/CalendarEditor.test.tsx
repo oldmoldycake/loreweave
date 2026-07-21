@@ -23,18 +23,20 @@ const DRAFT: CalendarDraft = {
 
 function renderEditor(overrides: Partial<Parameters<typeof CalendarEditor>[0]> = {}) {
   const onChange = vi.fn()
+  const onCancel = vi.fn()
   render(
     <CalendarEditor
       draft={DRAFT}
       onChange={onChange}
       onSubmit={vi.fn()}
+      onCancel={onCancel}
       submitLabel="Save calendar"
       error={null}
       pending={false}
       {...overrides}
     />,
   )
-  return { onChange }
+  return { onChange, onCancel }
 }
 
 describe('CalendarEditor — structure', () => {
@@ -135,5 +137,20 @@ describe('CalendarEditor — behavior preserved', () => {
     renderEditor()
     const ids = Array.from(document.querySelectorAll('[id]')).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('CalendarEditor — exit affordance', () => {
+  it('offers a Cancel button beside Save that calls onCancel, not onSubmit', async () => {
+    const { onCancel } = renderEditor()
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' })
+    expect(cancelButton).toHaveAttribute('type', 'button') // never triggers form submit
+    await userEvent.click(cancelButton)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not disabled while a save is pending, so the user can still back out', () => {
+    renderEditor({ pending: true })
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled()
   })
 })

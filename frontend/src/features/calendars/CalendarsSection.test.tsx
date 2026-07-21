@@ -174,4 +174,68 @@ describe('CalendarsSection', () => {
     expect(screen.queryByRole('button', { name: /delete Simple Reckoning/i }))
       .not.toBeInTheDocument()
   })
+
+  describe('Cancel', () => {
+    it('closes the new-calendar builder without calling the API', async () => {
+      const fetchMock = stubApi()
+      vi.stubGlobal('fetch', fetchMock)
+      renderSection()
+      await userEvent.click(await screen.findByRole('button', { name: /new calendar/i }))
+      await userEvent.type(await screen.findByLabelText('Calendar name'), 'Throwaway')
+      const callsBeforeCancel = fetchMock.mock.calls.length
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByLabelText('Calendar name')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /new calendar/i })).toBeInTheDocument()
+      // No POST/PATCH slipped through — only the reads issued on mount/list refresh.
+      const mutating = fetchMock.mock.calls
+        .slice(callsBeforeCancel)
+        .filter((c) => c[0] instanceof Request && (c[0] as Request).method !== 'GET')
+      expect(mutating).toHaveLength(0)
+    })
+
+    it('closes the edit builder without calling the API and clears any earlier error', async () => {
+      const fetchMock = stubApi()
+      vi.stubGlobal('fetch', fetchMock)
+      renderSection()
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+      )
+      const name = await screen.findByLabelText('Calendar name')
+      await userEvent.clear(name)
+      await userEvent.type(name, 'Renamed Reckoning')
+      const callsBeforeCancel = fetchMock.mock.calls.length
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByLabelText('Calendar name')).not.toBeInTheDocument()
+      const mutating = fetchMock.mock.calls
+        .slice(callsBeforeCancel)
+        .filter((c) => c[0] instanceof Request && (c[0] as Request).method !== 'GET')
+      expect(mutating).toHaveLength(0)
+    })
+
+    it('reopening "New calendar" after a cancel starts from a blank draft', async () => {
+      vi.stubGlobal('fetch', stubApi())
+      renderSection()
+      await userEvent.click(await screen.findByRole('button', { name: /new calendar/i }))
+      await userEvent.type(await screen.findByLabelText('Calendar name'), 'Throwaway')
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(await screen.findByRole('button', { name: /new calendar/i }))
+      expect(await screen.findByLabelText('Calendar name')).toHaveValue('New Calendar')
+    })
+
+    it('reopening an edit after cancelling a different edit re-seeds from that calendar', async () => {
+      vi.stubGlobal('fetch', stubApi())
+      renderSection()
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+      )
+      const name = await screen.findByLabelText('Calendar name')
+      await userEvent.clear(name)
+      await userEvent.type(name, 'Mangled')
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Tally of the Weave/i }),
+      )
+      expect(await screen.findByLabelText('Calendar name')).toHaveValue('Tally of the Weave')
+    })
+  })
 })

@@ -115,6 +115,17 @@ export default function CalendarsSection({
     setDraft(cal ? draftFromCalendar(cal) : emptyDraft())
   }
 
+  // Draft state is lifted here, so closing the builder doesn't drop it on
+  // its own — reset explicitly (T4.3) so a later open never leaks a stale
+  // draft or a lingering save-failed message from the cancelled attempt.
+  const cancelEditor = () => {
+    setEditing(null)
+    setDraft(emptyDraft())
+    setFormError(null)
+    create.reset()
+    update.reset()
+  }
+
   const mutationError =
     [create, update, remove, activate].find((m) => m.isError)?.error ?? null
   const pending = create.isPending || update.isPending
@@ -191,6 +202,7 @@ export default function CalendarsSection({
               draft={draft}
               onChange={setDraft}
               onSubmit={submit}
+              onCancel={cancelEditor}
               submitLabel="Save calendar"
               error={formError}
               pending={pending}

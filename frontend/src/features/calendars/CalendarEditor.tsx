@@ -32,6 +32,7 @@ export default function CalendarEditor({
   draft,
   onChange,
   onSubmit,
+  onCancel,
   submitLabel,
   error,
   pending,
@@ -39,6 +40,7 @@ export default function CalendarEditor({
   draft: CalendarDraft
   onChange: (draft: CalendarDraft) => void
   onSubmit: () => void
+  onCancel: () => void
   submitLabel: string
   error: string | null
   pending: boolean
@@ -390,6 +392,9 @@ export default function CalendarEditor({
 
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={pending}>{submitLabel}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
         <ErrorText>{error}</ErrorText>
       </div>
       {/* T4.2 live-preview panel: engine-computed from the live draft, below the
