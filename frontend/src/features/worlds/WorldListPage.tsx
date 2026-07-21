@@ -105,6 +105,7 @@ function CreateWorldDialog({
     setName('')
     setDescription('')
     setNameError(null)
+    createWorld.reset()
   }
 
   const createWorld = useMutation({

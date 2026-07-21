@@ -184,4 +184,29 @@ describe('WorldListPage', () => {
       ).toBe(true),
     )
   })
+
+  it('clears mutation error on cancel and reopen', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : null
+      const method = (req ? req.method : init?.method) ?? 'GET'
+      if (method === 'POST')
+        return jsonResponse({ detail: 'World with this name already exists' }, 409)
+      return jsonResponse([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<WorldListPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /new world/i }))
+    await userEvent.type(await screen.findByLabelText(/^name$/i), 'Aria')
+    await userEvent.click(screen.getByRole('button', { name: /create world/i }))
+
+    expect(await screen.findByText('World with this name already exists')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByLabelText(/^name$/i)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /new world/i }))
+    expect(await screen.findByLabelText(/^name$/i)).toHaveValue('')
+    expect(screen.queryByText('World with this name already exists')).not.toBeInTheDocument()
+  })
 })
