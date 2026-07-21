@@ -135,7 +135,7 @@ function FieldRow({
         />
       </div>
       <span className="text-xs text-ink-faint">
-        {field.field_type} · {field.key}
+        {field.field_type.replace('_', ' ')} · <span className="font-mono text-ink-faint">{field.key}</span>
       </span>
       <Checkbox
         aria-label={`required at creation ${field.label}`}
