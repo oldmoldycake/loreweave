@@ -76,7 +76,7 @@ describe('Chip', () => {
     expect(removeBtn).toBeDisabled()
   })
 
-  it('clicking remove does not trigger the chip onClick', async () => {
+  it('clicking remove does not trigger the chip onClick, and the two buttons are siblings (not nested)', async () => {
     const onClick = vi.fn()
     const onRemove = vi.fn()
     render(
@@ -84,9 +84,31 @@ describe('Chip', () => {
         Alice
       </Chip>,
     )
+    const labelBtn = screen.getByRole('button', { name: 'Alice' })
     const removeBtn = screen.getByRole('button', { name: 'Remove Alice' })
+    // Guards against invalid DOM nesting (<button> inside <button>), which
+    // React 19 flags as a hydration error: the remove button's nearest
+    // ancestor button must be itself, not the label button.
+    expect(removeBtn.closest('button')).toBe(removeBtn)
+    expect(labelBtn.contains(removeBtn)).toBe(false)
     await userEvent.click(removeBtn)
     expect(onRemove).toHaveBeenCalledOnce()
     expect(onClick).not.toHaveBeenCalled()
+
+    await userEvent.click(labelBtn)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('disabled remove button does not invoke onRemove when clicked', async () => {
+    const onRemove = vi.fn()
+    render(
+      <Chip onRemove={onRemove} disabled>
+        Alice
+      </Chip>,
+    )
+    const removeBtn = screen.getByRole('button', { name: 'Remove Alice' })
+    expect(removeBtn).toBeDisabled()
+    await userEvent.click(removeBtn)
+    expect(onRemove).not.toHaveBeenCalled()
   })
 })
