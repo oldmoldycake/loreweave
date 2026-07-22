@@ -75,7 +75,7 @@ export default function PublicEntityPage() {
   const customFields = entity.data.custom_fields.filter((f) => f.value != null)
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
+    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <div className="flex items-start gap-4">
         {entity.data.media
           .filter((m) => m.media_role === 'portrait')

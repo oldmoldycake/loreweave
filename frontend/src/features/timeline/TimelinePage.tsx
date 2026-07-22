@@ -103,7 +103,7 @@ export default function TimelinePage({
   const groups = calendar ? groupByEra(items, zoom, calendar) : []
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
+    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-semibold text-ink">Timeline</h1>
         <div className="flex flex-wrap items-center gap-3">
