@@ -49,7 +49,7 @@ export default function PublicMapsPage() {
       <h1 className="font-display text-2xl font-semibold text-ink">Maps</h1>
 
       {maps.data.length === 0 ? (
-        <EmptyState icon={IconMap}>No maps to show yet.</EmptyState>
+        <EmptyState icon={IconMap}><span className="mx-auto block max-w-sm">No maps to show yet.</span></EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {maps.data.map((map) => (

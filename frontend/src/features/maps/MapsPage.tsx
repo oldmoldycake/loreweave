@@ -80,7 +80,7 @@ export default function MapsPage() {
             )
           }
         >
-          No maps yet — upload a map image. Wonderdraft/Inkarnate PNG exports work great.
+          <span className="mx-auto block max-w-sm">No maps yet — upload a map image. Wonderdraft/Inkarnate PNG exports work great.</span>
         </EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -162,7 +162,7 @@ function MapCard({
       } else {
         toast.success('Image replaced')
       }
-      setReplacing(false)
+      closeReplaceAndReset()
     },
   })
 
