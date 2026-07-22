@@ -177,6 +177,16 @@ export type BodyUploadEntityMedia = {
 };
 
 /**
+ * Body_upload_world_cover
+ */
+export type BodyUploadWorldCover = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * CalendarOut
  */
 export type CalendarOut = {
@@ -2173,6 +2183,10 @@ export type PublicWorldOut = {
      */
     tags: Array<string>;
     calendar?: PublicCalendarOut | null;
+    /**
+     * Cover Status
+     */
+    cover_status?: string | null;
 };
 
 /**
@@ -2943,6 +2957,10 @@ export type WorldOut = {
      */
     last_entity_edit: string | null;
     /**
+     * Cover Status
+     */
+    cover_status: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -3244,6 +3262,122 @@ export type UpdateWorldResponses = {
 };
 
 export type UpdateWorldResponse = UpdateWorldResponses[keyof UpdateWorldResponses];
+
+export type DeleteWorldCoverData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/cover';
+};
+
+export type DeleteWorldCoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteWorldCoverError = DeleteWorldCoverErrors[keyof DeleteWorldCoverErrors];
+
+export type DeleteWorldCoverResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWorldCoverResponse = DeleteWorldCoverResponses[keyof DeleteWorldCoverResponses];
+
+export type GetWorldCoverData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/cover';
+};
+
+export type GetWorldCoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetWorldCoverError = GetWorldCoverErrors[keyof GetWorldCoverErrors];
+
+export type GetWorldCoverResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UploadWorldCoverData = {
+    body: BodyUploadWorldCover;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/cover';
+};
+
+export type UploadWorldCoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadWorldCoverError = UploadWorldCoverErrors[keyof UploadWorldCoverErrors];
+
+export type UploadWorldCoverResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldOut;
+};
+
+export type UploadWorldCoverResponse = UploadWorldCoverResponses[keyof UploadWorldCoverResponses];
+
+export type GetWorldCoverThumbData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/cover/thumb';
+};
+
+export type GetWorldCoverThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetWorldCoverThumbError = GetWorldCoverThumbErrors[keyof GetWorldCoverThumbErrors];
+
+export type GetWorldCoverThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type ListEntityTypesData = {
     body?: never;
@@ -5618,6 +5752,62 @@ export type PublicGetWorldResponses = {
 };
 
 export type PublicGetWorldResponse = PublicGetWorldResponses[keyof PublicGetWorldResponses];
+
+export type GetPublicWorldCoverData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/cover';
+};
+
+export type GetPublicWorldCoverErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPublicWorldCoverError = GetPublicWorldCoverErrors[keyof GetPublicWorldCoverErrors];
+
+export type GetPublicWorldCoverResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetPublicWorldCoverThumbData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/cover/thumb';
+};
+
+export type GetPublicWorldCoverThumbErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPublicWorldCoverThumbError = GetPublicWorldCoverThumbErrors[keyof GetPublicWorldCoverThumbErrors];
+
+export type GetPublicWorldCoverThumbResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type PublicListEntitiesData = {
     body?: never;

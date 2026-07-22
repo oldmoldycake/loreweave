@@ -418,6 +418,174 @@
         }
       }
     },
+    "/api/worlds/{world_id}/cover": {
+      "post": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Upload World Cover",
+        "description": "Set (or replace) the world's cover. Same put -> commit -> enqueue flow\nas a map upload: the original is streamable immediately; a worker renders\nthe thumb. Every upload writes a fresh {rev} key, so the guarded worker\nUPDATE can tell a stale render from the current one. Replacing collects\nthe old keys and deletes their objects only AFTER the commit lands.",
+        "operationId": "upload_world_cover",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_world_cover"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Delete World Cover",
+        "operationId": "delete_world_cover",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Get World Cover",
+        "operationId": "get_world_cover",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/cover/thumb": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Get World Cover Thumb",
+        "operationId": "get_world_cover_thumb",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/entities/types": {
       "get": {
         "tags": [
@@ -4311,6 +4479,86 @@
         }
       }
     },
+    "/api/public/{world_slug}/cover": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public World Cover",
+        "operationId": "get_public_world_cover",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/cover/thumb": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public World Cover Thumb",
+        "operationId": "get_public_world_cover_thumb",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/{world_slug}/entities": {
       "get": {
         "tags": [
@@ -5365,6 +5613,20 @@
           "file"
         ],
         "title": "Body_upload_entity_media"
+      },
+      "Body_upload_world_cover": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_world_cover"
       },
       "CalendarOut": {
         "properties": {
@@ -8797,6 +9059,17 @@
                 "type": "null"
               }
             ]
+          },
+          "cover_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Status"
           }
         },
         "type": "object",
@@ -10207,6 +10480,17 @@
             ],
             "title": "Last Entity Edit"
           },
+          "cover_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Status"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -10230,6 +10514,7 @@
           "entity_count",
           "hidden_entity_count",
           "last_entity_edit",
+          "cover_status",
           "created_at",
           "updated_at"
         ],
