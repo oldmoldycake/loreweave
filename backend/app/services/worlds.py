@@ -10,6 +10,30 @@ from app.services.entity_types import seed_builtin_types
 from app.services.relationship_types import seed_builtin_relationship_types
 from app.services.slugs import slugify_key
 
+# Covers reuse the maps declared-type set (JPEG/PNG/WebP; GIF excluded — a
+# cover is a still hero image and the thumb pipeline re-encodes to WebP/JPEG).
+COVER_ALLOWED_TYPES: dict[str, str] = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+
+_COVER_EXT_TO_TYPE = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+def cover_original_key(world_id: uuid.UUID, rev: str, ext: str) -> str:
+    # World-scoped (no map id): worlds/{world_id}/cover/{rev}/original.{ext}.
+    # The {rev} segment exists for the same reason maps carry one — the
+    # ETag stream_media_object emits is key-derived.
+    return f"worlds/{world_id}/cover/{rev}/original.{ext}"
+
+
+def cover_content_type(object_key: str) -> str:
+    """Content-Type for a stored cover key from its extension. The World row
+    stores no filename/content_type for the cover (only key + status), so
+    both the private and public serve routes derive it here."""
+    return _COVER_EXT_TO_TYPE.get(object_key.rsplit(".", 1)[-1], "application/octet-stream")
+
 
 async def _unique_slug(db: AsyncSession, name: str) -> str:
     base = slugify_key(name, "world")[:200]

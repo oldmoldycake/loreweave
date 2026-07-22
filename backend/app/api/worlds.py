@@ -1,17 +1,30 @@
+import functools
+import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import anyio.to_thread
+import structlog
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import Response
 
+from app.api.media import stream_media_object
+from app.core.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import World
 from app.schemas.world import WorldCreate, WorldOut, WorldUpdate
+from app.services import media as media_svc
+from app.services import storage
 from app.services import worlds as worlds_service
+from app.services.jobs import Enqueuer
+
+log = structlog.get_logger()
 
 router = APIRouter(prefix="/worlds", tags=["worlds"])
 
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
+AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
 def world_out(
@@ -33,6 +46,7 @@ def world_out(
         entity_count=entity_count,
         hidden_entity_count=hidden_entity_count,
         last_entity_edit=last_entity_edit,
+        cover_status=world.cover_status,
         created_at=world.created_at,
         updated_at=world.updated_at,
     )
@@ -69,3 +83,123 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
     await db.refresh(ctx.world)
     ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
     return world_out(ctx.world, ctx.role, ec, hec, led)
+
+
+async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[bytes, str]:
+    """Sanitize + validate a cover upload → (clean bytes, content_type). Same
+    contract as maps' _read_validated_image, minus the intrinsic dimensions a
+    map needs for pin normalization (a cover is never pinned). Reuses the maps
+    byte/pixel caps — a cover runs as large as a map. Raises 415/413/422."""
+    content_type = (file.content_type or "").lower()
+    if content_type not in worlds_service.COVER_ALLOWED_TYPES:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            "Only JPEG, PNG and WebP images are accepted for covers",
+        )
+    data = await file.read(settings.map_max_bytes + 1)
+    if len(data) > settings.map_max_bytes:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            f"File exceeds the {settings.map_max_bytes}-byte limit",
+        )
+    if not data:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
+    try:
+        clean = await anyio.to_thread.run_sync(
+            functools.partial(
+                media_svc.sanitize_image, data, content_type, max_px=settings.map_max_px
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    return clean, content_type
+
+
+@router.post("/{world_id}/cover")
+async def upload_world_cover(
+    ctx: Editor,
+    db: DbSession,
+    settings: AppSettings,
+    enqueue: Enqueuer,
+    file: Annotated[UploadFile, File()],
+) -> WorldOut:
+    """Set (or replace) the world's cover. Same put -> commit -> enqueue flow
+    as a map upload: the original is streamable immediately; a worker renders
+    the thumb. Every upload writes a fresh {rev} key, so the guarded worker
+    UPDATE can tell a stale render from the current one. Replacing collects
+    the old keys and deletes their objects only AFTER the commit lands."""
+    clean, content_type = await _read_validated_cover(file, settings)
+    world = ctx.world
+    old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
+    object_key = worlds_service.cover_original_key(
+        world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
+    )
+    world.cover_object_key = object_key
+    world.cover_thumb_key = None
+    world.cover_status = "pending"
+    try:
+        await storage.put_object(object_key, clean, content_type)
+    except Exception:
+        await db.rollback()
+        log.exception("cover_upload_storage_failed", key=object_key)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    await db.commit()
+    await db.refresh(world)
+    enqueued = await enqueue("process_cover_image", str(world.id))
+    if not enqueued:
+        log.warning("cover_process_enqueue_failed", world_id=str(world.id))
+        world.cover_status = "failed"
+        await db.commit()
+        await db.refresh(world)
+    for key in old_keys:
+        try:  # AFTER commit — best-effort; an orphaned object beats a phantom key
+            await storage.delete_object(key)
+        except Exception:
+            log.warning("cover_object_delete_failed", key=key)
+    ec, hec, led = await worlds_service.world_stats(db, world.id)
+    return world_out(world, ctx.role, ec, hec, led)
+
+
+@router.delete("/{world_id}/cover", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
+    world = ctx.world
+    if world.cover_object_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
+    keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
+    world.cover_object_key = None
+    world.cover_thumb_key = None
+    world.cover_status = None
+    await db.commit()
+    for key in keys:
+        try:  # AFTER commit — same best-effort contract as map delete
+            await storage.delete_object(key)
+        except Exception:
+            log.warning("cover_object_delete_failed", key=key)
+
+
+@router.get("/{world_id}/cover")
+async def get_world_cover(ctx: Viewer, request: Request) -> Response:
+    world = ctx.world
+    if world.cover_object_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
+    # The original serves as the hero display (there is no separate render
+    # rendition) — streamable as soon as the key is stamped, like a map /file.
+    ext = world.cover_object_key.rsplit(".", 1)[-1]
+    return await stream_media_object(
+        request,
+        world.cover_object_key,
+        worlds_service.cover_content_type(world.cover_object_key),
+        f"cover.{ext}",
+    )
+
+
+@router.get("/{world_id}/cover/thumb")
+async def get_world_cover_thumb(ctx: Viewer, request: Request) -> Response:
+    world = ctx.world
+    if world.cover_status != "ready" or world.cover_thumb_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cover thumbnail not ready")
+    thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
+    ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
+    return await stream_media_object(
+        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
+    )

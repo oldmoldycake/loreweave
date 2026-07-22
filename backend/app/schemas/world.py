@@ -40,5 +40,9 @@ class WorldOut(BaseModel):
     entity_count: int
     hidden_entity_count: int
     last_entity_edit: datetime | None
+    # Cover-image pipeline state: None when no cover is set, else
+    # pending/ready/failed. The storage keys stay internal (like the maps
+    # schema) — clients fetch the image via /worlds/{id}/cover[/thumb].
+    cover_status: str | None
     created_at: datetime
     updated_at: datetime

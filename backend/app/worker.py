@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.models import Media, WorldMap
+from app.models import Media, World, WorldMap
 from app.services import media as media_svc
 from app.services import storage
 
@@ -156,6 +156,52 @@ async def process_map_image(ctx: dict, map_id: str) -> None:
             await db.commit()
 
 
+async def process_cover_image(ctx: dict, world_id: str) -> None:
+    """Thumb for a world cover. Cloned from process_map_image with the same
+    guarded-UPDATE and terminal-failure contract, minus the display rendition:
+    a cover has no cover_render_key column — its hero serves the original — so
+    the only rendition output is the thumb."""
+    sessionmaker = ctx["sessionmaker"]
+    async with sessionmaker() as db:
+        world = await db.scalar(select(World).where(World.id == uuid.UUID(world_id)))
+        # Deleted, or the cover was cleared/replaced-to-nothing before the job
+        # ran — nothing to render.
+        if world is None or world.cover_object_key is None:
+            return
+        expected_key = world.cover_object_key
+        try:
+            original = await storage.get_object_bytes(world.cover_object_key)
+            thumb, ext, thumb_type = await anyio.to_thread.run_sync(_render_thumbnail, original)
+            base = world.cover_object_key.rsplit("/", 1)[0]  # .../cover/{rev}
+            thumb_key = f"{base}/thumb.{ext}"
+            await storage.put_object(thumb_key, thumb, thumb_type)
+            # Guarded UPDATE: if a concurrent upload_world_cover swapped
+            # cover_object_key while we rendered, our thumb describes the OLD
+            # image — don't stamp it onto the new one (the replace already
+            # re-enqueued a job for it).
+            result = await db.execute(
+                update(World)
+                .where(World.id == uuid.UUID(world_id), World.cover_object_key == expected_key)
+                .values(cover_thumb_key=thumb_key, cover_status="ready")
+            )
+            await db.commit()
+            if result.rowcount == 0:
+                # Row replaced or cover cleared while we rendered: the thumb we
+                # just uploaded is referenced by nothing — no later delete path
+                # can find it, so clean it back out here.
+                log.info("cover_render_stale_rev_skipped", world_id=world_id, keys=[thumb_key])
+                await media_svc.delete_objects([thumb_key])
+        except Exception:
+            log.exception("cover_render_failed", world_id=world_id)
+            await db.rollback()
+            await db.execute(
+                update(World)
+                .where(World.id == uuid.UUID(world_id), World.cover_object_key == expected_key)
+                .values(cover_status="failed")
+            )
+            await db.commit()
+
+
 async def startup(ctx: dict) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -169,7 +215,7 @@ async def shutdown(ctx: dict) -> None:
 
 
 class WorkerSettings:
-    functions = [generate_thumbnail, process_map_image]
+    functions = [generate_thumbnail, process_map_image, process_cover_image]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)

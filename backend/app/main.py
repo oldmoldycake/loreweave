@@ -42,17 +42,22 @@ def _client_key(request: Request) -> str:
 
 def _is_public_media_path(path: str) -> bool:
     """True for the image-streaming routes in app/api/public.py — entity
-    media (`/{world_slug}/media/{media_id}/file|thumb`) and map images
-    (`/{world_slug}/maps/{map_id}/render|thumb`) — given a path already known
-    to start with _PUBLIC_PREFIX.
+    media (`/{world_slug}/media/{media_id}/file|thumb`), map images
+    (`/{world_slug}/maps/{map_id}/render|thumb`) and the world cover
+    (`/{world_slug}/cover[/thumb]`) — given a path already known to start
+    with _PUBLIC_PREFIX.
 
     Identifiers are single path segments (routing never lets them contain
     '/'), so checking the exact segment POSITIONS avoids misclassifying a
-    world whose slug happens to be "media" or "maps"."""
+    world whose slug happens to be "media", "maps" or "cover"."""
     _, _, remainder = path.removeprefix(_PUBLIC_PREFIX).partition("/")
     if remainder.startswith("media/"):
         return True
     parts = remainder.split("/")
+    # World cover: the image resource is the first segment under the world
+    # slug (cover or cover/thumb), so an exact first-segment match is enough.
+    if parts[0] == "cover":
+        return True
     return len(parts) == 3 and parts[0] == "maps" and parts[2] in ("render", "thumb")
 
 

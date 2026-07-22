@@ -75,6 +75,10 @@ class PublicWorldOut(BaseModel):
     types: list[PublicTypeOut]
     tags: list[str]
     calendar: PublicCalendarOut | None = None
+    # Additive cover exposure: the pipeline STATUS only (pending/ready/failed
+    # or None), never the storage keys. The public frontend fetches the image
+    # via /public/{slug}/cover[/thumb]; a published world's cover is public.
+    cover_status: str | None = None
 
 
 class PublicEntityListPage(BaseModel):

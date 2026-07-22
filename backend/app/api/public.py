@@ -50,6 +50,7 @@ from app.services import entities as entities_svc
 from app.services import public as public_svc
 from app.services import relationships as relationships_svc
 from app.services import timeline as timeline_svc
+from app.services import worlds as worlds_svc
 from app.services.graph import build_graph, build_overview
 from app.services.search import search_entities
 from app.services.tags import normalize_tag_filters
@@ -205,6 +206,33 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
         ],
         tags=list(tag_names),
         calendar=_public_calendar_out(cal) if cal is not None else None,
+        cover_status=world.cover_status,
+    )
+
+
+@router.get("/{world_slug}/cover")
+async def get_public_world_cover(world: PublishedWorld, request: Request) -> Response:
+    # A published world's cover is public; the whole route family is already
+    # gated by _published_world (unpublished → 404, cover included).
+    if world.cover_object_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    ext = world.cover_object_key.rsplit(".", 1)[-1]
+    return await stream_media_object(
+        request,
+        world.cover_object_key,
+        worlds_svc.cover_content_type(world.cover_object_key),
+        f"cover.{ext}",
+    )
+
+
+@router.get("/{world_slug}/cover/thumb")
+async def get_public_world_cover_thumb(world: PublishedWorld, request: Request) -> Response:
+    if world.cover_status != "ready" or world.cover_thumb_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
+    ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
+    return await stream_media_object(
+        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
     )
 
 
