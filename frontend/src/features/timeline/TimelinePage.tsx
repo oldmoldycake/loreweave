@@ -8,7 +8,7 @@ import {
   publicTimelineOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Badge, Checkbox, ErrorText, SectionRule, SegmentedControl, SkeletonRows } from '../../components/ui'
+import { Badge, Checkbox, EmptyState, ErrorText, SectionRule, SegmentedControl, SkeletonRows } from '../../components/ui'
 import { baseYearLength, type CalendarDef } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
 import { fmtRange } from '../dates/dates'
@@ -126,13 +126,10 @@ export default function TimelinePage({
         <ErrorText>{errorDetail(timeline.error, 'Could not load the timeline')}</ErrorText>
       )}
       {timeline.isSuccess && calendar && items.length === 0 && (
-        <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
-          <IconCalendarTime size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-          <p className="text-sm text-ink-muted">
-            No dated entries yet — give events (or any entity) a start year and they will
-            appear here in order.
-          </p>
-        </div>
+        <EmptyState icon={IconCalendarTime}>
+          No dated entries yet — give events (or any entity) a start year and they will
+          appear here in order.
+        </EmptyState>
       )}
 
       {groups.length > 0 && calendar && (

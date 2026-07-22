@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   Chip,
+  EmptyState,
   ErrorText,
   Input,
   Selvage,
@@ -155,10 +156,7 @@ export default function PublicEntitiesPage() {
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
             (items.length === 0 ? (
-              <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
-                <IconSparkles size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-                <p className="text-sm text-ink-muted">Nothing here yet.</p>
-              </div>
+              <EmptyState icon={IconSparkles}>Nothing here yet.</EmptyState>
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">

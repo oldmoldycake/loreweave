@@ -15,6 +15,7 @@ import {
   Card,
   Checkbox,
   Chip,
+  EmptyState,
   ErrorText,
   Input,
   SegmentedControl,
@@ -259,12 +260,9 @@ export default function EntityBrowserPage() {
           {entities.isError && <ErrorText>{errorDetail(entities.error)}</ErrorText>}
           {entities.isSuccess &&
             (items.length === 0 ? (
-              <div className="rounded border border-dashed border-hairline px-6 py-10 text-center">
-                <IconSparkles size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-                <p className="text-sm text-ink-muted">
-                  No entities yet — press "New entity" to add your first person, place or thing.
-                </p>
-              </div>
+              <EmptyState icon={IconSparkles}>
+                No entities yet — press "New entity" to add your first person, place or thing.
+              </EmptyState>
             ) : (
               <>
                 <ul className="grid gap-3 sm:grid-cols-2">

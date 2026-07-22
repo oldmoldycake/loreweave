@@ -4,7 +4,7 @@ import { Link, Navigate } from 'react-router'
 import { IconMap } from '@tabler/icons-react'
 import { listPublicMapsOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { Badge, Card, ErrorText, Skeleton, SkeletonCards } from '../../components/ui'
+import { Badge, Card, EmptyState, ErrorText, Skeleton, SkeletonCards } from '../../components/ui'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { publicMapThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
@@ -49,10 +49,7 @@ export default function PublicMapsPage() {
       <h1 className="font-display text-2xl font-semibold text-ink">Maps</h1>
 
       {maps.data.length === 0 ? (
-        <div className="rounded border border-dashed border-hairline px-6 py-16 text-center">
-          <IconMap size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-          <p className="mx-auto max-w-sm text-sm text-ink-muted">No maps to show yet.</p>
-        </div>
+        <EmptyState icon={IconMap}>No maps to show yet.</EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {maps.data.map((map) => (

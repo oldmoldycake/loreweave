@@ -18,6 +18,7 @@ import {
   Card,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   ErrorText,
   FileInput,
   Input,
@@ -69,17 +70,18 @@ export default function MapsPage() {
       </div>
 
       {maps.data.length === 0 ? (
-        <div className="rounded border border-dashed border-hairline px-6 py-16 text-center">
-          <IconMap size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-          <p className="mx-auto max-w-sm text-sm text-ink-muted">
-            No maps yet — upload a map image. Wonderdraft/Inkarnate PNG exports work great.
-          </p>
-          {canEdit && (
-            <Button className="mt-4" icon={IconPlus} onClick={() => setAddOpen(true)}>
-              Add map
-            </Button>
-          )}
-        </div>
+        <EmptyState
+          icon={IconMap}
+          action={
+            canEdit && (
+              <Button icon={IconPlus} onClick={() => setAddOpen(true)}>
+                Add map
+              </Button>
+            )
+          }
+        >
+          No maps yet — upload a map image. Wonderdraft/Inkarnate PNG exports work great.
+        </EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {maps.data.map((map) => (

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { ErrorText, SkeletonRows } from '../../components/ui'
+import { EmptyState, ErrorText, SkeletonRows } from '../../components/ui'
 import { errorDetail } from '../../api/errors'
 import { IconTopologyStar3 } from '@tabler/icons-react'
 import { toRenderModel, type RenderNode } from './graphData'
@@ -160,20 +160,22 @@ export default function GraphPage({ source, buildEntityHref, buildMediaUrl, enti
         </div>
       )}
       {!data.isPending && data.mode.kind === 'overview' && data.graph?.nodes.length === 0 && (
-        <div className="absolute inset-x-0 top-1/3 mx-auto max-w-sm rounded border border-dashed border-hairline px-6 py-10 text-center">
-          <IconTopologyStar3 size={28} aria-hidden className="mx-auto mb-2 text-ink-faint" />
-          <p className="text-sm text-ink-muted">
-            Nothing to weave yet — create entities and relationships to see the web.
-          </p>
-          {resolvedEntitiesHref && (
-            <Link
-              className="mt-2 inline-block text-sm text-primary hover:underline"
-              to={resolvedEntitiesHref}
-            >
-              Entities
-            </Link>
-          )}
-        </div>
+        <EmptyState
+          icon={IconTopologyStar3}
+          className="absolute inset-x-0 top-1/3 mx-auto max-w-sm"
+          action={
+            resolvedEntitiesHref && (
+              <Link
+                className="inline-block text-sm text-primary hover:underline"
+                to={resolvedEntitiesHref}
+              >
+                Entities
+              </Link>
+            )
+          }
+        >
+          Nothing to weave yet — create entities and relationships to see the web.
+        </EmptyState>
       )}
     </div>
   )
