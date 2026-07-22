@@ -80,7 +80,12 @@ async def test_public_media_path_classifier():
     assert _is_public_media_path("/api/public/aria/media/123/thumb")
     assert _is_public_media_path("/api/public/aria/maps/123/render")
     assert _is_public_media_path("/api/public/aria/maps/123/thumb")
+    assert _is_public_media_path("/api/public/aria/cover")
+    assert _is_public_media_path("/api/public/aria/cover/thumb")
     assert not _is_public_media_path("/api/public/aria/maps/123/pins")
     assert not _is_public_media_path("/api/public/aria/maps")
     assert not _is_public_media_path("/api/public/maps/entities")  # world slug "maps"
     assert not _is_public_media_path("/api/public/media/maps")  # world slug "media"
+    # World slug "cover" hitting a non-cover resource must NOT be misclassified.
+    assert not _is_public_media_path("/api/public/cover/entities")
+    assert not _is_public_media_path("/api/public/cover")  # world root, not the cover resource

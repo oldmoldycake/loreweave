@@ -21,7 +21,9 @@ Adapted from the task-6 brief against the real code:
 """
 
 import pytest
+from sqlalchemy import text
 
+from tests.test_covers import _upload_cover
 from tests.test_maps import _upload_map
 
 DEV_NOTE = "SECRET-DEV-NOTE-93af"
@@ -247,6 +249,30 @@ async def test_hidden_entity_pin_leaks_nothing_via_maps(client, world, anon, act
     assert HIDDEN_NAME not in text
     assert hidden["slug"] not in text
     assert str(PIN_X) not in text
+
+
+async def test_cover_additive_field_leaks_no_keys(
+    client, world, anon, active_eras, database_engine
+):
+    """PublicWorldOut's additive cover field (v1.10) is a STATUS only — the
+    storage keys (and the {rev} they carry) must never reach the public
+    payload. Runs the full _setup marker sweep with a cover present, then
+    confirms the key layout and private markers stay out of the world root."""
+    await _setup(client, world, active_eras)  # publishes + private markers
+    await _upload_cover(client, world)
+    async with database_engine.connect() as conn:
+        object_key = (
+            await conn.execute(
+                text("SELECT cover_object_key FROM worlds WHERE id = :i"), {"i": world["id"]}
+            )
+        ).scalar_one()
+    resp = await anon.get(f"/api/public/{world['slug']}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["cover_status"] == "pending"
+    assert "cover_object_key" not in body and "cover_thumb_key" not in body
+    assert object_key not in resp.text
+    assert DEV_NOTE not in resp.text and MEMBER_EMAIL not in resp.text
 
 
 async def test_unpublishing_closes_map_routes(client, world, anon) -> None:
