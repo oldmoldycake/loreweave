@@ -34,7 +34,12 @@ describe('TagPicker', () => {
     renderWithProviders(
       <TagPicker worldId="w1" entityId="e1" currentTags={[{ id: '1', name: 'hobbit' }]} />,
     )
-    await userEvent.click(screen.getByRole('button', { name: /remove hobbit/i }))
+    // The Chip's onRemove button gets an explicit removeLabel (children is
+    // `#{name}`, a non-string node, so Chip's derived "Remove #hobbit"
+    // fallback would miss this query) — assert the exact accessible name.
+    const removeButton = screen.getByRole('button', { name: 'remove hobbit' })
+    expect(removeButton).toHaveAccessibleName('remove hobbit')
+    await userEvent.click(removeButton)
     const put = fetchMock.mock.calls
       .map((c) => c[0])
       .find((r) => r instanceof Request && r.method === 'PUT') as Request

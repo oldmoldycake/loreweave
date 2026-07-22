@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { IconX } from '@tabler/icons-react'
 import {
   getEntityQueryKey,
   listTagsQueryKey,
@@ -43,17 +42,14 @@ export default function TagPicker({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         {currentTags.map((t) => (
-          <Chip key={t.id} className="gap-1">
+          <Chip
+            key={t.id}
+            className="gap-1"
+            disabled={setTags.isPending}
+            removeLabel={`remove ${t.name}`}
+            onRemove={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
+          >
             #{t.name}
-            <button
-              type="button"
-              aria-label={`remove ${t.name}`}
-              className="rounded text-ink-faint hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              disabled={setTags.isPending}
-              onClick={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
-            >
-              <IconX size={12} aria-hidden />
-            </button>
           </Chip>
         ))}
         <input
