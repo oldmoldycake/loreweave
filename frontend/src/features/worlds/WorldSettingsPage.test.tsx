@@ -148,4 +148,18 @@ describe('WorldSettingsPage', () => {
     renderPage()
     expect(await screen.findByText('Calendars')).toBeInTheDocument()
   })
+
+  it('mounts the cover card for an editor', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'editor', meId: 'u2' }))
+    renderPage()
+    expect(await screen.findByText('Cover image')).toBeInTheDocument()
+    expect(screen.getByLabelText('Upload cover')).toBeInTheDocument()
+  })
+
+  it('does not mount the cover card for a viewer', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
+    renderPage()
+    await screen.findByText('Aria — settings')
+    expect(screen.queryByText('Cover image')).not.toBeInTheDocument()
+  })
 })

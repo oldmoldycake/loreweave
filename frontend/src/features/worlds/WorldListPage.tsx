@@ -19,6 +19,7 @@ import {
   SkeletonCards,
 } from '../../components/ui'
 import { formatRelativeTime } from './relativeTime'
+import { worldCoverThumbUrl } from './urls'
 import { requiredError } from '../forms/validation'
 
 export default function WorldListPage() {
@@ -57,11 +58,17 @@ export default function WorldListPage() {
                 return (
                   <li key={world.id}>
                     <Link to={`/worlds/${world.id}`} className="block h-full">
-                      {/* T5.2 cover strip slots in here, as the first child
-                          above the name (Card padding="sm" + a rounded
-                          aspect-video image, matching MapsPage's MapCard) —
-                          no restructuring needed when covers land. */}
                       <Card className="h-full transition-colors hover:border-primary/50">
+                        {/* Cover strip: only once the worker has a thumb.
+                            No cover (or still pending/failed) keeps the card
+                            exactly as T3.1 built it — no gray placeholder. */}
+                        {world.cover_status === 'ready' && (
+                          <img
+                            src={worldCoverThumbUrl(world.id)}
+                            alt=""
+                            className="mb-3 aspect-video w-full rounded object-cover"
+                          />
+                        )}
                         <h2 className="font-display font-medium text-ink">{world.name}</h2>
                         {world.description && (
                           <p className="mt-1 line-clamp-2 text-sm text-ink-muted">

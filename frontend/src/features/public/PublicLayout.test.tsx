@@ -96,6 +96,31 @@ describe('PublicLayout', () => {
     expect(shellRoot).not.toHaveClass('min-h-screen')
   })
 
+  it('renders the cover hero in the header from the original once ready', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input)
+        if (url.includes('/api/worlds')) return jsonResponse([])
+        return jsonResponse({ ...WORLD, cover_status: 'ready' })
+      }),
+    )
+    const { container } = renderLayout('/p/emberfall')
+
+    await screen.findByText('Emberfall')
+    const hero = container.querySelector('header img')
+    expect(hero).not.toBeNull()
+    expect(hero).toHaveAttribute('src', '/api/public/emberfall/cover')
+  })
+
+  it('degrades to the plain title bar — no hero, no placeholder — without a ready cover', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    const { container } = renderLayout('/p/emberfall')
+
+    await screen.findByText('Emberfall')
+    expect(container.querySelector('header img')).toBeNull()
+  })
+
   it('sets the document title and meta description from the world', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')

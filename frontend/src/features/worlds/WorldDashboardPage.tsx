@@ -19,6 +19,7 @@ import { Badge, Card, PageError, Skeleton, SkeletonCards } from '../../component
 import type { IconComponent } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
 import { formatRelativeTime } from './relativeTime'
+import { worldCoverUrl } from './urls'
 
 // The "Recently edited" strip: the five most-recently-touched entities via the
 // same `sort: 'updated'` the entity browser exposes as "Recently edited" (v1.8).
@@ -110,9 +111,16 @@ export default function WorldDashboardPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <header>
-        {/* T5.2 cover hero slots in here, above the name — a rounded
-            aspect-[3/1] image matching WorldListPage's card cover. The header
-            layout below stays as-is when it lands; no restructuring needed. */}
+        {/* Cover hero: original art (the cover has no display rendition), only
+            once ready. No cover — or still pending/failed — degrades to the
+            plain header below, never a gray placeholder. */}
+        {world.data.cover_status === 'ready' && (
+          <img
+            src={worldCoverUrl(worldId!)}
+            alt=""
+            className="mb-4 aspect-[3/1] w-full rounded object-cover"
+          />
+        )}
         <h1 className="font-display text-2xl font-semibold text-ink">{world.data.name}</h1>
         {world.data.description && (
           <p className="mt-1 text-sm text-ink-muted">{world.data.description}</p>

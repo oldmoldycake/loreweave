@@ -9,6 +9,7 @@ import ThemeToggle from '../../components/ThemeToggle'
 import MemberBanner from './MemberBanner'
 import { PublicHeadContext, type PublicHeadOverride } from './publicHead'
 import { PublicWorldContext } from './publicWorld'
+import { publicWorldCoverUrl } from './urls'
 
 /** Thrown by the world query's custom queryFn below, carrying the HTTP
  * status so the render path can tell a real 404 (unpublished/nonexistent —
@@ -145,6 +146,18 @@ export default function PublicLayout() {
             <div className="flex h-screen flex-col bg-ground">
               <MemberBanner worldSlug={worldSlug!} />
               <header className="shrink-0 border-b border-hairline bg-surface">
+                {/* Cover hero: original art, only once the worker has it ready.
+                    No cover (or still pending/failed) degrades to the plain
+                    title bar below — never a gray placeholder. */}
+                {world.data.cover_status === 'ready' && (
+                  <div className="mx-auto max-w-4xl px-4 pt-3">
+                    <img
+                      src={publicWorldCoverUrl(worldSlug!)}
+                      alt=""
+                      className="aspect-[3/1] w-full rounded object-cover"
+                    />
+                  </div>
+                )}
                 <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
                   <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
                     {world.data.name}

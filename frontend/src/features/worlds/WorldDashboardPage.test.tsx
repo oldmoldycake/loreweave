@@ -145,6 +145,23 @@ describe('WorldDashboardPage', () => {
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
+  it('renders the cover hero from the original once ready, and nothing otherwise', async () => {
+    stubApi({ world: WORLD({ cover_status: 'ready' }) })
+    const { container } = renderPage()
+    await screen.findByRole('heading', { name: 'Aria', level: 1 })
+    // Hero uses the original (a cover has no display rendition), inside <header>.
+    const hero = container.querySelector('header img')
+    expect(hero).not.toBeNull()
+    expect(hero).toHaveAttribute('src', '/api/worlds/w1/cover')
+  })
+
+  it('degrades to the plain header — no hero, no placeholder — when the cover is pending', async () => {
+    stubApi({ world: WORLD({ cover_status: 'pending' }) })
+    const { container } = renderPage()
+    await screen.findByRole('heading', { name: 'Aria', level: 1 })
+    expect(container.querySelector('header img')).toBeNull()
+  })
+
   it('lists recently-edited entities with portraits and type badges', async () => {
     stubApi({
       world: WORLD({ entity_count: 2 }),
