@@ -225,4 +225,77 @@ describe('MapsPage', () => {
     }
     expect(listCallCount()).toBe(settledCount)
   })
+
+  it('clears the add-map mutation error on close and reopen', async () => {
+    const fetchMock = stubApi([], {
+      'POST /api/worlds/w1/maps': () => jsonResponse({ detail: 'A map named this already exists' }, 409),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: /add map/i }))
+    await userEvent.type(screen.getByLabelText('new map name'), 'Continent')
+    const file = new File(['png-bytes'], 'continent.png', { type: 'image/png' })
+    await userEvent.upload(screen.getByLabelText('Choose image'), file)
+
+    expect(await screen.findByText('A map named this already exists')).toBeInTheDocument()
+
+    // AddMapDialog has no explicit Cancel button — only Esc/backdrop close it.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByLabelText('new map name')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: /add map/i }))
+    expect(await screen.findByLabelText('new map name')).toHaveValue('')
+    expect(screen.queryByText('A map named this already exists')).not.toBeInTheDocument()
+  })
+
+  it('clears the rename mutation error on cancel and reopen', async () => {
+    const fetchMock = stubApi([OVERWORLD], {
+      'PATCH /api/worlds/w1/maps/m1': () => jsonResponse({ detail: 'Could not rename map' }, 409),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: /rename/i }))
+    const nameInput = await screen.findByLabelText('map name')
+    await userEvent.clear(nameInput)
+    await userEvent.type(nameInput, 'New Name')
+    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    expect(await screen.findByText('Could not rename map')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByLabelText('map name')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /rename/i }))
+    expect(await screen.findByLabelText('map name')).toHaveValue('Overworld')
+    expect(screen.queryByText('Could not rename map')).not.toBeInTheDocument()
+  })
+
+  it('clears the replace-image mutation error on close and reopen', async () => {
+    const fetchMock = stubApi([OVERWORLD], {
+      'POST /api/worlds/w1/maps/m1/image': () => jsonResponse({ detail: 'Could not replace image' }, 422),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: /replace image/i }))
+    const dialog = await screen.findByRole('dialog', { name: /replace image for overworld/i })
+    const file = new File(['png-bytes'], 'new.png', { type: 'image/png' })
+    await userEvent.upload(within(dialog).getByLabelText('Choose image'), file)
+
+    expect(await screen.findByText('Could not replace image')).toBeInTheDocument()
+
+    // ReplaceImageDialog has no explicit Cancel button either — Esc closes it.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /replace image for overworld/i })).not.toBeInTheDocument(),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: /replace image/i }))
+    expect(
+      await screen.findByRole('dialog', { name: /replace image for overworld/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Could not replace image')).not.toBeInTheDocument()
+  })
 })

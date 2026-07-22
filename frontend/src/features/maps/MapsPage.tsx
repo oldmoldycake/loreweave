@@ -125,12 +125,23 @@ function MapCard({
       queryKey: listWorldMapsQueryKey({ path: { world_id: worldId } }),
     })
 
+  const closeRenameAndReset = () => {
+    setRenaming(false)
+    setName(map.name)
+    rename.reset()
+  }
+
+  const closeReplaceAndReset = () => {
+    setReplacing(false)
+    replace.reset()
+  }
+
   const rename = useMutation({
     ...updateWorldMapMutation(),
     onSuccess: async () => {
       await invalidate()
       toast.success('Map renamed')
-      setRenaming(false)
+      closeRenameAndReset()
     },
   })
 
@@ -204,7 +215,11 @@ function MapCard({
         </div>
       )}
 
-      <Dialog open={renaming} onOpenChange={setRenaming} title={`Rename ${map.name}`}>
+      <Dialog
+        open={renaming}
+        onOpenChange={(next) => (next ? setRenaming(true) : closeRenameAndReset())}
+        title={`Rename ${map.name}`}
+      >
         <div className="space-y-3">
           <Input
             aria-label="map name"
@@ -215,7 +230,7 @@ function MapCard({
             {rename.isError ? errorDetail(rename.error, 'Could not rename map') : null}
           </ErrorText>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setRenaming(false)}>
+            <Button variant="ghost" onClick={closeRenameAndReset}>
               Cancel
             </Button>
             <Button
@@ -235,7 +250,7 @@ function MapCard({
 
       <Dialog
         open={replacing}
-        onOpenChange={setReplacing}
+        onOpenChange={(next) => (next ? setReplacing(true) : closeReplaceAndReset())}
         title={`Replace image for ${map.name}`}
       >
         <div className="space-y-3">
@@ -281,6 +296,12 @@ function AddMapDialog({
   const navigate = useNavigate()
   const [name, setName] = useState('')
 
+  const closeAndReset = () => {
+    onOpenChange(false)
+    setName('')
+    create.reset()
+  }
+
   const create = useMutation({
     ...createWorldMapMutation(),
     onSuccess: async (created) => {
@@ -288,8 +309,7 @@ function AddMapDialog({
         queryKey: listWorldMapsQueryKey({ path: { world_id: worldId } }),
       })
       toast.success('Map added')
-      setName('')
-      onOpenChange(false)
+      closeAndReset()
       navigate(`/worlds/${worldId}/maps/${created.id}`)
     },
   })
@@ -297,10 +317,7 @@ function AddMapDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next)
-        if (!next) setName('')
-      }}
+      onOpenChange={(next) => (next ? onOpenChange(true) : closeAndReset())}
       title="Add map"
     >
       <div className="space-y-3">
