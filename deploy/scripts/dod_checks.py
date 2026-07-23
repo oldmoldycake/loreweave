@@ -60,12 +60,12 @@ def main() -> int:
     check("migrate Job succeeded (or was hook-deleted after success)",
           job_succeeded in ("", "1"), job_succeeded)
     # ...and the schema must actually be at head, proven from inside a pod.
-    current = kubectl("exec", "deploy/loreweave-backend", "--", "alembic", "current")
+    current = kubectl("exec", "deploy/loreweave-web", "--", "alembic", "current")
     check("alembic current reports head inside the backend pod",
           "(head)" in current, current)
 
     check("backend pods run with RUN_MIGRATIONS=0 (the Job owns migrations)",
-          kubectl("exec", "deploy/loreweave-backend", "--",
+          kubectl("exec", "deploy/loreweave-web", "--",
                   "printenv", "RUN_MIGRATIONS") == "0")
 
     # TLS: the certificate served for SNI `localhost` on 9443 must be the

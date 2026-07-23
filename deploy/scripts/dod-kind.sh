@@ -40,12 +40,10 @@ for _ in $(seq 1 12); do
   sleep 5
 done
 
-# Build the release images and side-load them into kind (chart defaults:
-# loreweave-backend:1.0.0 / loreweave-frontend:1.0.0, pullPolicy IfNotPresent).
-docker build -t loreweave-backend:1.0.0 "$ROOT/backend"
-docker build -t loreweave-frontend:1.0.0 "$ROOT/frontend"
-kind load docker-image --name "$CLUSTER" \
-  loreweave-backend:1.0.0 loreweave-frontend:1.0.0
+# Build the release image and side-load it into kind (values-kind.yaml pins
+# repository=loreweave tag=1.0.0, pullPolicy IfNotPresent).
+docker build -t loreweave:1.0.0 "$ROOT"
+kind load docker-image --name "$CLUSTER" loreweave:1.0.0
 
 # --wait covers Deployments/StatefulSets AND blocks on the post-install
 # migrate Job hook (its OnFailure/backoffLimit absorbs postgres startup).
@@ -56,7 +54,7 @@ helm upgrade --install loreweave "$ROOT/deploy/helm/loreweave" \
   --set postgres.password="$(openssl rand -hex 24)" \
   --wait --timeout 10m
 
-for d in backend frontend worker; do
+for d in web worker; do
   kubectl rollout status "deploy/loreweave-$d" --timeout=300s
 done
 kubectl wait --for=condition=Ready certificate/loreweave-tls --timeout=180s
