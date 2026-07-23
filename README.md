@@ -82,6 +82,29 @@ image, so there's no separate backend port to configure.
 > command). The old backend-only host port 8800 is gone — the API is
 > same-origin under `/api` on the app's 5173 port.
 
+## Container images
+
+Loreweave publishes a single image to the GitHub Container Registry:
+**`ghcr.io/oldmoldycake/loreweave`**.
+
+| Tag | What it is | Use it for |
+| --- | --- | --- |
+| `:latest` | newest stable release | production (simplest) |
+| `:1.10.0`, `:1.10`, `:1` | pinned stable release (exact / minor / major) | production, controlled upgrades |
+| `:main` | rolling build of the default branch | trying the latest changes |
+| `:sha-<short>` | one exact commit | debugging / reproducible pins |
+
+**In production, pin a released version** (`:1.10.0`) or use `:latest` — don't
+run `:main`, which moves with every merge. In the Helm chart, `image.tag`
+defaults to the chart's `appVersion`, which tracks the latest release; set it
+explicitly to pin.
+
+Releases are automated with
+[release-please](https://github.com/googleapis/release-please): it reads the
+`feat:` / `fix:` Conventional Commits on `main`, opens a **release PR** that
+bumps the version and updates `CHANGELOG.md`, and merging that PR tags
+`vX.Y.Z`, publishes the stable image tags above, and cuts a GitHub Release.
+
 ## Self-host on Kubernetes (Helm)
 
 For a cluster deployment, the Helm chart lives at
