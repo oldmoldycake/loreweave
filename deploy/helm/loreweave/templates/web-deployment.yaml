@@ -1,28 +1,28 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "loreweave.fullname" . }}-backend
+  name: {{ include "loreweave.fullname" . }}-web
   labels:
     {{- include "loreweave.labels" . | nindent 4 }}
-    app.kubernetes.io/component: backend
+    app.kubernetes.io/component: web
 spec:
   {{- if not .Values.hpa.enabled }}
-  replicas: {{ .Values.backend.replicas }}
+  replicas: {{ .Values.web.replicas }}
   {{- end }}
   selector:
     matchLabels:
       {{- include "loreweave.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: backend
+      app.kubernetes.io/component: web
   template:
     metadata:
       labels:
         {{- include "loreweave.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: backend
+        app.kubernetes.io/component: web
     spec:
       containers:
-        - name: backend
-          image: {{ include "loreweave.backendImage" . }}
-          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+        - name: web
+          image: {{ include "loreweave.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - containerPort: 8000
               name: http
@@ -40,4 +40,4 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 20
           resources:
-            {{- toYaml .Values.backend.resources | nindent 12 }}
+            {{- toYaml .Values.web.resources | nindent 12 }}

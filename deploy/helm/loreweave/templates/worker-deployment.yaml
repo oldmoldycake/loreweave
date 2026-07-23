@@ -19,8 +19,8 @@ spec:
     spec:
       containers:
         - name: worker
-          image: {{ include "loreweave.backendImage" . }}
-          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+          image: {{ include "loreweave.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["arq", "app.worker.WorkerSettings"]
           {{- include "loreweave.appEnvFrom" . | nindent 10 }}
           resources:

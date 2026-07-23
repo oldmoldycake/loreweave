@@ -22,8 +22,8 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: migrate
-          image: {{ include "loreweave.backendImage" . }}
-          imagePullPolicy: {{ .Values.image.backend.pullPolicy }}
+          image: {{ include "loreweave.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["alembic", "upgrade", "head"]
           {{- include "loreweave.appEnvFrom" . | nindent 10 }}
 {{- end }}

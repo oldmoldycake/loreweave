@@ -1,6 +1,6 @@
 apiVersion: v2
 name: loreweave
-description: Self-hosted collaborative worldbuilding — backend API, frontend, worker, and optional in-cluster Postgres/MinIO/Redis.
+description: Self-hosted collaborative worldbuilding — single web image (SPA + API), worker, and optional in-cluster Postgres/MinIO/Redis.
 type: application
-version: 1.0.0
+version: 2.0.0
 appVersion: "1.0.0"

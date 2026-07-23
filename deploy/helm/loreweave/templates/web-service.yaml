@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "loreweave.fullname" . }}-frontend
+  name: {{ include "loreweave.fullname" . }}-web
   labels:
     {{- include "loreweave.labels" . | nindent 4 }}
 spec:
   selector:
     {{- include "loreweave.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/component: frontend
+    app.kubernetes.io/component: web
   ports:
-    - port: 8080
+    - port: 8000
       targetPort: http
       name: http
