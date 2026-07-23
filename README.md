@@ -72,10 +72,15 @@ Once the stack is healthy, open <http://localhost:5173>, register an
 account, and create your first world — **the first account registered
 becomes the instance admin.**
 
-The interactive API docs are served at <http://localhost:8800/api/docs>
-(the API's host port is controlled by the `BACKEND_PORT` variable in
-`.env`; the frontend itself always proxies `/api` to the backend
-internally, regardless of that port).
+The interactive API docs are served at <http://localhost:5173/api/docs>
+— the SPA and the API are same-origin behind the single `loreweave`
+image, so there's no separate backend port to configure.
+
+> **Breaking change:** the two separate images this project used to
+> publish were replaced by one `loreweave` image (`app` container serves
+> the SPA and the API; the worker runs the same image with a different
+> command). The old backend-only host port 8800 is gone — the API is
+> same-origin under `/api` on the app's 5173 port.
 
 ## Self-host on Kubernetes (Helm)
 
@@ -93,10 +98,9 @@ helm install loreweave deploy/helm/loreweave \
   --set config.appBaseUrl=https://loreweave.example.com
 ```
 
-You'll need the backend and frontend images built and reachable by your
-cluster first (pushed to a registry it can pull from, or `kind load
-docker-image` for a local `kind` cluster) — see the chart README for
-details.
+You'll need the `loreweave` image built and reachable by your cluster
+first (pushed to a registry it can pull from, or `kind load docker-image`
+for a local `kind` cluster) — see the chart README for details.
 
 By default this gives you the whole stack in-cluster: a single-node
 PostgreSQL StatefulSet, a single-node MinIO StatefulSet for media, Redis

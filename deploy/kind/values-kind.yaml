@@ -2,6 +2,10 @@
 # MinIO, Redis, migration Job) except host/TLS wiring for localhost:9443.
 config:
   appBaseUrl: https://localhost:9443
+# Use the side-loaded local image, not the ghcr.io default from values.yaml.
+image:
+  repository: loreweave
+  tag: "1.0.0"
 ingress:
   className: nginx
   host: localhost

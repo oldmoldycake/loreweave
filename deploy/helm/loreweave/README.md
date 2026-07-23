@@ -1,8 +1,8 @@
 # Loreweave Helm chart
 
-Deploys the full Loreweave stack — backend API, frontend, arq worker, and
-(optionally) in-cluster PostgreSQL, MinIO and Redis — to a Kubernetes
-cluster.
+Deploys the full Loreweave stack — a single `web` image serving the SPA and
+`/api`, the arq `worker` (same image, different command), and (optionally)
+in-cluster PostgreSQL, MinIO and Redis — to a Kubernetes cluster.
 
 ## Quick install
 
@@ -12,16 +12,14 @@ Optional: install user-local `kubectl`/`helm`/`kind` (no sudo):
 bash deploy/scripts/install-k8s-tools.sh
 ```
 
-Pre-built images publish automatically to `ghcr.io/oldmoldycake/loreweave-backend`
-and `ghcr.io/oldmoldycake/loreweave-frontend` (tagged `main` and
-`sha-<short-sha>`) on every push to `main` — point `image.backend.repository`
-/ `image.frontend.repository` at those **and set `image.backend.tag` /
-`image.frontend.tag` to `main` or a `sha-<short-sha>` tag** (the chart's
-default tag falls back to the chart's `appVersion`, which is not one of the
-published tags). Or build your own and get them into your cluster: push to
-a registry the cluster can pull from, or for a local `kind` cluster, `kind
-load docker-image loreweave-backend:1.0.0` / `kind load docker-image
-loreweave-frontend:1.0.0` after `docker build`. Then install the chart:
+A pre-built image publishes automatically to `ghcr.io/oldmoldycake/loreweave`
+(tagged `main` and `sha-<short-sha>`) on every push to `main` — this is
+already the chart's default `image.repository`, so you only need to **set
+`image.tag` to `main` or a `sha-<short-sha>` tag** (the chart's default tag
+falls back to the chart's `appVersion`, which is not one of the published
+tags). Or build your own and get it into your cluster: push to a registry
+the cluster can pull from, or for a local `kind` cluster, `kind load
+docker-image loreweave:1.0.0` after `docker build`. Then install the chart:
 
 ```bash
 helm install loreweave deploy/helm/loreweave \
@@ -46,19 +44,14 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `fullnameOverride` | `""` | Override the computed release name used to prefix all resource names. |
-| `image.backend.repository` | `loreweave-backend` | Backend/worker/migration-job image repository. |
-| `image.backend.tag` | `""` | Backend image tag; defaults to `.Chart.AppVersion` when empty. |
-| `image.backend.pullPolicy` | `IfNotPresent` | Backend image pull policy. |
-| `image.frontend.repository` | `loreweave-frontend` | Frontend image repository. |
-| `image.frontend.tag` | `""` | Frontend image tag; defaults to `.Chart.AppVersion` when empty. |
-| `image.frontend.pullPolicy` | `IfNotPresent` | Frontend image pull policy. |
-| `backend.replicas` | `1` | Backend Deployment replica count (ignored when `hpa.enabled`). |
-| `backend.resources` | `{}` | Backend container resource requests/limits. |
+| `image.repository` | `ghcr.io/oldmoldycake/loreweave` | Image repository, shared by the `web` Deployment, `worker` Deployment, and migration Job. |
+| `image.tag` | `""` | Image tag; defaults to `.Chart.AppVersion` when empty. |
+| `image.pullPolicy` | `IfNotPresent` | Image pull policy. |
+| `web.replicas` | `1` | Web Deployment replica count (ignored when `hpa.enabled`). |
+| `web.resources` | `{}` | Web container resource requests/limits. |
 | `worker.replicas` | `1` | arq worker Deployment replica count. |
 | `worker.resources` | `{}` | Worker container resource requests/limits. |
-| `frontend.replicas` | `1` | Frontend Deployment replica count. |
-| `frontend.resources` | `{}` | Frontend container resource requests/limits. |
-| `hpa.enabled` | `false` | Enable a HorizontalPodAutoscaler for the backend (requires metrics-server). |
+| `hpa.enabled` | `false` | Enable a HorizontalPodAutoscaler for the web Deployment (requires metrics-server). |
 | `hpa.minReplicas` | `2` | HPA minimum replicas. |
 | `hpa.maxReplicas` | `5` | HPA maximum replicas. |
 | `hpa.targetCPUUtilizationPercentage` | `80` | HPA target average CPU utilization. |
@@ -117,10 +110,11 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `redis.image` | `redis:7-alpine` | Redis image. |
 | `redis.resources` | `{}` | Redis container resource requests/limits. |
 | `externalRedis.url` | `""` | `redis://` URL, used when `redis.enabled=false`. |
-| `ingress.enabled` | `true` | Render an Ingress routing `/api` to the backend and `/` to the frontend. |
+| `ingress.enabled` | `true` | Render an Ingress routing a single `/` path to the `web` service (which serves both the SPA and `/api`). |
 | `ingress.className` | `""` | `ingressClassName` on the Ingress (empty = cluster default). |
-| `ingress.annotations` | `{}` | Extra Ingress annotations (e.g. `cert-manager.io/cluster-issuer`). |
+| `ingress.annotations` | `{}` | Extra Ingress annotations (e.g. `cert-manager.io/cluster-issuer`), merged after the chart's own `proxy-body-size` annotation. |
 | `ingress.host` | `loreweave.example.com` | Hostname the Ingress routes. |
+| `ingress.maxBodySize` | `"55m"` | `nginx.ingress.kubernetes.io/proxy-body-size` value set on the Ingress, so map/media uploads aren't rejected by the controller's default 1 MiB body limit. |
 | `ingress.tls.enabled` | `true` | Request TLS on the Ingress. |
 | `ingress.tls.secretName` | `loreweave-tls` | Secret name holding the TLS cert (populated by cert-manager or manually). |
 
@@ -220,33 +214,34 @@ spec:
 
 ## Upload size limits
 
-`ingress.enabled` renders an Ingress routing `/api` straight to the backend
-Service — but ingress-nginx (and most other controllers) default to a **1 MB**
-request body limit, well under both `config.mediaMaxBytes` (20 MiB default)
-and `config.mapMaxBytes` (50 MiB default, the larger of the two). Without an
-explicit override, any map or media upload past 1 MB gets a generic 413 from
-the ingress controller before it ever reaches the backend. Set the
-ingress-nginx annotation to at least the map cap plus headroom for multipart
-overhead, e.g.:
+`ingress.enabled` renders an Ingress routing a single `/` path straight to the
+`web` Service — but ingress-nginx (and most other controllers) default to a
+**1 MB** request body limit, well under both `config.mediaMaxBytes` (20 MiB
+default) and `config.mapMaxBytes` (50 MiB default, the larger of the two).
+Without an override, any map or media upload past 1 MB would get a generic
+413 from the ingress controller before it ever reaches the app. The chart
+sets the ingress-nginx `proxy-body-size` annotation from `ingress.maxBodySize`
+(default `55m`, comfortably above the map cap plus headroom for multipart
+overhead) automatically — override it if you raise `config.mapMaxBytes`:
 
 ```bash
---set ingress.annotations."nginx\.ingress\.kubernetes\.io/proxy-body-size"=55m
+--set ingress.maxBodySize=110m
 ```
 
-(Other controllers expose an equivalent knob — e.g. Traefik's
-`traefik.ingress.kubernetes.io/router.middlewares` wired to a `buffering`
-middleware — check yours if you're not on ingress-nginx.)
+If you're not on ingress-nginx, `ingress.maxBodySize` has no effect; set the
+equivalent knob for your controller via `ingress.annotations` instead — e.g.
+Traefik's `traefik.ingress.kubernetes.io/router.middlewares` wired to a
+`buffering` middleware.
 
 ## Rate limiting
 
-The backend's `/api/public/*` rate limiter keys off the first hop of the
-`X-Forwarded-For` header. The chart's Ingress (`ingress.yaml`) routes `/api`
-straight to the backend Service — the bundled frontend nginx is never in
-that request path, so its `X-Forwarded-For` handling doesn't apply here.
-Your cluster's ingress controller (nginx-ingress, Traefik, etc.) must set
-or sanitize `X-Forwarded-For` on the way in, or a caller can spoof the
-header to evade the per-IP limits. Most controllers do this by default;
-verify yours does before relying on the limiter under adversarial traffic.
+The app's `/api/public/*` rate limiter keys off the first hop of the
+`X-Forwarded-For` header. The chart's Ingress (`ingress.yaml`) routes `/`
+straight to the `web` Service, so your cluster's ingress controller
+(nginx-ingress, Traefik, etc.) must set or sanitize `X-Forwarded-For` on the
+way in, or a caller can spoof the header to evade the per-IP limits. Most
+controllers do this by default; verify yours does before relying on the
+limiter under adversarial traffic.
 
 There are actually two independent per-IP buckets, both keyed the same way:
 the main one for `/api/public/*` (`PUBLIC_RATE_LIMIT_RPM`,
@@ -284,10 +279,10 @@ of its own. The Secret must contain these keys:
 
 ## Scaling
 
-The backend can autoscale on CPU via `hpa.enabled=true` (needs
+The `web` Deployment can autoscale on CPU via `hpa.enabled=true` (needs
 metrics-server in the cluster); tune `hpa.minReplicas`, `hpa.maxReplicas`
 and `hpa.targetCPUUtilizationPercentage`. When `hpa.enabled`, the chart
-omits `replicas` from the backend Deployment spec so the HPA owns it.
+omits `replicas` from the `web` Deployment spec so the HPA owns it.
 
 The arq worker scales independently via `worker.replicas` — it has no HTTP
 probes (it's a queue-consuming process, not a server); a crashed worker
@@ -298,10 +293,11 @@ pod just restarts under the normal Deployment restart policy.
 Alembic migrations run as a Helm hook Job (`migrate-job.yaml`,
 `helm.sh/hook: post-install,pre-upgrade`) so schema upgrades happen exactly
 once per install/upgrade, before application pods can race each other
-against the database. The backend and worker get `RUN_MIGRATIONS: "0"` so
-their entrypoints skip migrations and defer to the Job.
+against the database. The `web` and `worker` Deployments get
+`RUN_MIGRATIONS: "0"` so their entrypoints skip migrations and defer to the
+Job.
 
 Set `migrations.runAsJob=false` to fall back to the old behavior instead —
-the entrypoint runs `alembic upgrade head` on every backend pod start. This
-is simpler for a single-replica backend but is not safe with multiple
-backend replicas racing to migrate concurrently.
+the entrypoint runs `alembic upgrade head` on every `web` pod start. This
+is simpler for a single-replica `web` Deployment but is not safe with
+multiple `web` replicas racing to migrate concurrently.

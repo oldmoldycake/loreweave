@@ -4,16 +4,11 @@
 fullnameOverride: ""
 
 image:
-  backend:
-    repository: loreweave-backend
-    tag: ""            # defaults to .Chart.appVersion
-    pullPolicy: IfNotPresent
-  frontend:
-    repository: loreweave-frontend
-    tag: ""
-    pullPolicy: IfNotPresent
+  repository: ghcr.io/oldmoldycake/loreweave
+  tag: ""            # defaults to .Chart.appVersion
+  pullPolicy: IfNotPresent
 
-backend:
+web:
   replicas: 1
   resources: {}
   # resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
@@ -22,11 +17,7 @@ worker:
   replicas: 1
   resources: {}
 
-frontend:
-  replicas: 1
-  resources: {}
-
-# Optional HPA for the backend (requires metrics-server).
+# Optional HPA for the web deployment (requires metrics-server).
 hpa:
   enabled: false
   minReplicas: 2
@@ -35,7 +26,7 @@ hpa:
 
 # Alembic migrations run as a Helm-hook Job (post-install,pre-upgrade).
 # Set runAsJob=false to fall back to the image entrypoint running
-# `alembic upgrade head` on every backend pod start instead.
+# `alembic upgrade head` on every web pod start instead.
 migrations:
   runAsJob: true
 
@@ -134,6 +125,9 @@ ingress:
   annotations: {}
   #   cert-manager.io/cluster-issuer: letsencrypt-prod
   host: loreweave.example.com
+  # Map uploads default to 50 MiB; size the proxy above that (nginx-ingress
+  # defaults to 1 MiB and would 413 uploads otherwise).
+  maxBodySize: "55m"
   tls:
     enabled: true
     secretName: loreweave-tls

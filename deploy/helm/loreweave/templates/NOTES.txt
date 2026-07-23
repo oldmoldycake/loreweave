@@ -3,8 +3,8 @@ Loreweave {{ .Chart.AppVersion }} deployed.
 {{- if .Values.ingress.enabled }}
 Open: http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}
 {{- else }}
-No Ingress — port-forward the frontend:
-  kubectl port-forward svc/{{ include "loreweave.fullname" . }}-frontend 8080:8080
+No Ingress — port-forward the web service:
+  kubectl port-forward svc/{{ include "loreweave.fullname" . }}-web 8000:8000
 {{- end }}
 
 {{- if and (not .Values.ingress.tls.enabled) (eq (toString .Values.config.cookieSecure) "true") }}

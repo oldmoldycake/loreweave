@@ -31,3 +31,6 @@ frontend/dist/
 # Local-only: agent instructions and build plans (untracked by choice)
 CLAUDE.md
 docs/
+
+# Baked SPA build (single-image Docker build only; never committed)
+backend/app/static/

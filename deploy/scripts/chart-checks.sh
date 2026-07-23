@@ -14,9 +14,13 @@ echo "$DEFAULT" | grep -q 'RUN_MIGRATIONS: "0"'          || fail "migrations dis
 echo "$DEFAULT" | grep -q 'kind: StatefulSet'            || fail "in-cluster postgres statefulset"
 echo "$DEFAULT" | grep -q 'helm.sh/hook: post-install,pre-upgrade' || fail "migration job hook"
 echo "$DEFAULT" | grep -q 'alembic'                      || fail "migration job runs alembic"
-echo "$DEFAULT" | grep -q 'API_UPSTREAM'                 || fail "frontend API_UPSTREAM env"
 echo "$DEFAULT" | grep -q 'kind: Ingress'                || fail "ingress rendered by default"
 echo "$DEFAULT" | grep -q 'secretName: loreweave-tls'    || fail "ingress TLS secret"
+echo "$DEFAULT" | grep -q 'name: rel-loreweave-web'      || fail "web service/deployment named -web"
+echo "$DEFAULT" | grep -q 'proxy-body-size'              || fail "ingress body-size for map uploads"
+echo "$DEFAULT" | grep -q 'component: frontend'          && fail "frontend component should be gone"
+# exactly one ingress path (single Service serves SPA + /api)
+[ "$(echo "$DEFAULT" | grep -c 'pathType: Prefix')" = "1" ] || fail "ingress should have exactly one path"
 
 EXTERNAL="$(helm template rel "$CHART" \
   --set secrets.secretKey=x \

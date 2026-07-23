@@ -21,13 +21,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- .Values.secrets.existingSecret | default (printf "%s" (include "loreweave.fullname" .)) -}}
 {{- end }}
 
-{{- define "loreweave.backendImage" -}}
-{{ .Values.image.backend.repository }}:{{ .Values.image.backend.tag | default .Chart.AppVersion }}
-{{- end }}
-
-{{- define "loreweave.frontendImage" -}}
-{{ .Values.image.frontend.repository }}:{{ .Values.image.frontend.tag | default .Chart.AppVersion }}
-{{- end }}
+{{- define "loreweave.image" -}}
+{{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
+{{- printf "%s:%s" .Values.image.repository $tag -}}
+{{- end -}}
 
 {{- define "loreweave.databaseUrl" -}}
 {{- if .Values.postgres.enabled -}}

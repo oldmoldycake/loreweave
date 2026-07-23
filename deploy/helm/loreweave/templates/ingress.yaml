@@ -5,10 +5,11 @@ metadata:
   name: {{ include "loreweave.fullname" . }}
   labels:
     {{- include "loreweave.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
   annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.ingress.maxBodySize | quote }}
+    {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- end }}
 spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
@@ -23,18 +24,11 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "loreweave.fullname" . }}-backend
-                port:
-                  name: http
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: {{ include "loreweave.fullname" . }}-frontend
+                name: {{ include "loreweave.fullname" . }}-web
                 port:
                   name: http
 {{- end }}
