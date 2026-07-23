@@ -187,7 +187,7 @@ async def test_real_arq_worker_end_to_end(client, world, database_engine) -> Non
     from arq.worker import Worker
 
     from app.core.config import get_settings
-    from app.worker import shutdown, startup
+    from app.worker import WorkerSettings, shutdown, startup
 
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     person = next(t["id"] for t in types if t["key"] == "person")
@@ -206,7 +206,13 @@ async def test_real_arq_worker_end_to_end(client, world, database_engine) -> Non
         "real.png",
     )
     worker = Worker(
-        functions=[generate_thumbnail],
+        # Mirror the production worker's full function set, not just
+        # generate_thumbnail: this burst worker drains the *shared* Redis
+        # queue, which also holds process_map_image/process_cover_image jobs
+        # that other tests enqueued through the real enqueuer. Registering a
+        # subset makes run_check() raise FailedJobs("function ... not found")
+        # on those leftovers; their rows are truncated, so they no-op here.
+        functions=WorkerSettings.functions,
         redis_settings=RedisSettings.from_dsn(get_settings().redis_url),
         on_startup=startup,
         on_shutdown=shutdown,
