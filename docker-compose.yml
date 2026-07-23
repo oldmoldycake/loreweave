@@ -138,7 +138,7 @@ services:
       MAP_MAX_BYTES: ${MAP_MAX_BYTES:-52428800}
       MAP_RENDER_MAX_PX: ${MAP_RENDER_MAX_PX:-4096}
       MAP_MAX_PX: ${MAP_MAX_PX:-16384}
-      RUN_MIGRATIONS: "0" # the backend owns migrations (entrypoint skips)
+      RUN_MIGRATIONS: "0" # the app service owns migrations (entrypoint skips)
     depends_on:
       postgres:
         condition: service_healthy

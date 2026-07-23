@@ -1,4 +1,4 @@
-"""v1.5 DoD against the LIVE stack (compose, port 8800): define a bespoke
+"""v1.5 DoD against the LIVE stack (compose, port 5173): define a bespoke
 calendar (backward first era, uneven months, intercalary, leap rule),
 activate it with conversion on a world that already has dated content,
 place events on it, and verify timeline order across era boundaries and
@@ -11,7 +11,7 @@ import sys
 
 import httpx
 
-API = "http://127.0.0.1:8800/api"
+API = "http://127.0.0.1:5173/api"
 CSRF = {"X-Requested-With": "XMLHttpRequest"}
 
 TALLY = {

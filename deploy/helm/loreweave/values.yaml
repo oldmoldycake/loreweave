@@ -26,7 +26,7 @@ hpa:
 
 # Alembic migrations run as a Helm-hook Job (post-install,pre-upgrade).
 # Set runAsJob=false to fall back to the image entrypoint running
-# `alembic upgrade head` on every backend pod start instead.
+# `alembic upgrade head` on every web pod start instead.
 migrations:
   runAsJob: true
 

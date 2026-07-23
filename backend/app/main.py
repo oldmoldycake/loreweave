@@ -28,11 +28,10 @@ _AUTH_LIMITED_PATHS = ("/api/auth/login", "/api/auth/register")
 
 
 def _client_key(request: Request) -> str:
-    # In compose, every request is proxied through the frontend nginx, so the
-    # first X-Forwarded-For hop is trustworthy — the backend port is
-    # loopback-published, so a spoofed XFF only lets a caller throttle
-    # themselves harder. In Helm, the Ingress routes /api directly to the
-    # backend Service (frontend nginx is never in that path — see
+    # In compose the app is published on loopback (127.0.0.1:5173 -> :8000),
+    # so a spoofed X-Forwarded-For only lets a caller throttle themselves
+    # harder. In Helm the Ingress routes a single "/" to the web Service
+    # (SPA and /api served from one origin — see
     # deploy/helm/loreweave/templates/ingress.yaml); there, XFF trust depends
     # on the cluster's ingress controller setting/sanitizing the header (see
     # the chart README).
