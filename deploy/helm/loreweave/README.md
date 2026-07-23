@@ -12,11 +12,14 @@ Optional: install user-local `kubectl`/`helm`/`kind` (no sudo):
 bash deploy/scripts/install-k8s-tools.sh
 ```
 
-Build the backend and frontend images and get them into your cluster —
-push to a registry the cluster can pull from, or for a local `kind`
-cluster, `kind load docker-image loreweave-backend:1.0.0` /
-`kind load docker-image loreweave-frontend:1.0.0` after `docker build`.
-Then install the chart:
+Pre-built images publish automatically to `ghcr.io/oldmoldycake/loreweave-backend`
+and `ghcr.io/oldmoldycake/loreweave-frontend` (tagged `main` and
+`sha-<short-sha>`) on every push to `main` — point `image.backend.repository`
+/ `image.frontend.repository` at those and set the tag you want, or build
+your own and get them into your cluster: push to a registry the cluster can
+pull from, or for a local `kind` cluster, `kind load docker-image
+loreweave-backend:1.0.0` / `kind load docker-image
+loreweave-frontend:1.0.0` after `docker build`. Then install the chart:
 
 ```bash
 helm install loreweave deploy/helm/loreweave \
