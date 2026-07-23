@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request, status
@@ -11,6 +12,7 @@ from app.api import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.ratelimit import TokenBucketLimiter
+from app.spa import mount_spa
 
 log = structlog.get_logger()
 
@@ -196,6 +198,12 @@ def create_app() -> FastAPI:
             return await call_next(request)
 
     app.include_router(api_router, prefix="/api")
+
+    # Single-image mode: serve the baked SPA build when present. Absent in
+    # local dev (Vite serves the SPA and proxies /api), so this is a no-op.
+    static_dir = Path(__file__).resolve().parent / "static"
+    if (static_dir / "index.html").is_file():
+        mount_spa(app, static_dir)
     return app
 
 
