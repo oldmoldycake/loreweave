@@ -49,8 +49,9 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-loreweave-dev-secret}
       S3_BUCKET: ${S3_BUCKET:-loreweave-media}
 
-  backend:
-    build: ./backend
+  app:
+    build:
+      context: .
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-loreweave}:${POSTGRES_PASSWORD:-loreweave-dev-password}@postgres:5432/${POSTGRES_DB:-loreweave}
       SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
@@ -93,8 +94,8 @@ services:
       redis:
         condition: service_healthy
     ports:
-      # Direct API access for debugging (the frontend proxies /api internally).
-      - "127.0.0.1:${BACKEND_PORT:-8800}:8000"
+      # Browser app + API, same origin. (Old split :8800 backend port removed.)
+      - "127.0.0.1:5173:8000"
     healthcheck:
       test:
         [
@@ -106,16 +107,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-  frontend:
-    build: ./frontend
-    environment:
-      API_UPSTREAM: http://backend:8000
-    depends_on:
-      backend:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:5173:8080"
 
   redis:
     image: redis:7-alpine
@@ -130,7 +121,8 @@ services:
       retries: 10
 
   worker:
-    build: ./backend
+    build:
+      context: .
     command: ["arq", "app.worker.WorkerSettings"]
     restart: unless-stopped
     environment:
@@ -154,7 +146,7 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-      backend:
+      app:
         condition: service_healthy # migrations applied before jobs run
 
 volumes:
