@@ -15,10 +15,12 @@ bash deploy/scripts/install-k8s-tools.sh
 Pre-built images publish automatically to `ghcr.io/oldmoldycake/loreweave-backend`
 and `ghcr.io/oldmoldycake/loreweave-frontend` (tagged `main` and
 `sha-<short-sha>`) on every push to `main` — point `image.backend.repository`
-/ `image.frontend.repository` at those and set the tag you want, or build
-your own and get them into your cluster: push to a registry the cluster can
-pull from, or for a local `kind` cluster, `kind load docker-image
-loreweave-backend:1.0.0` / `kind load docker-image
+/ `image.frontend.repository` at those **and set `image.backend.tag` /
+`image.frontend.tag` to `main` or a `sha-<short-sha>` tag** (the chart's
+default tag falls back to the chart's `appVersion`, which is not one of the
+published tags). Or build your own and get them into your cluster: push to
+a registry the cluster can pull from, or for a local `kind` cluster, `kind
+load docker-image loreweave-backend:1.0.0` / `kind load docker-image
 loreweave-frontend:1.0.0` after `docker build`. Then install the chart:
 
 ```bash
