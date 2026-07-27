@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -749,5 +750,55 @@ describe('MapViewerPage drawing', () => {
 
     fireEvent.keyDown(window, { key: 'r' }) // same tool again, not a switch
     expect(document.querySelector('[data-draft]')).not.toBeNull()
+  })
+
+  it('does not re-render the page when the snap preview lands on the same point', async () => {
+    // Nothing in this file mocks components (no vi.mock anywhere in the
+    // suite), so the render counter is React's own Profiler rather than a
+    // module-spied FeatureLayer: it wraps the real render tree exactly like
+    // renderPage/renderWithProviders already do, and its onRender fires once
+    // per commit of the profiled subtree. A setState updater that bails out
+    // (returns the SAME reference as the current state) skips the commit
+    // entirely — that bailout is exactly what the fix below is supposed to
+    // produce, so a stable call count is direct evidence of it.
+    mockRoutes()
+    const renderCountSpy = vi.fn()
+    renderWithProviders(
+      <Profiler id="map-viewer" onRender={renderCountSpy}>
+        <Routes>
+          <Route path="/worlds/:worldId/maps/:mapId" element={<MapViewerPage />} />
+        </Routes>
+      </Profiler>,
+      { route: '/worlds/w1/maps/m1' },
+    )
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    const surface = screen.getByTestId('map-canvas')
+
+    // (0.505, 0.5) sits near the middle of the neighbour's LEFT EDGE (x=0.5
+    // from y=0.2 to y=0.8), far from both its corners — an edge hit, not a
+    // vertex hit, so the snapped point comes out of projectOnSegment (a
+    // freshly allocated array every call) rather than the neighbour's own
+    // stable vertex array.
+    const move = () =>
+      fireEvent.pointerMove(surface, {
+        clientX: FIT_TX + FIT_K * 0.505 * 1000,
+        clientY: FIT_TY + FIT_K * 0.5 * 500,
+      })
+    // Two priming moves, not one: the FIRST move is a genuine transition
+    // (snapPreview null -> the hit) and always re-renders, fix or no fix.
+    // React's own state-bailout fast path only engages once the fiber is
+    // fully idle, so the move immediately after that real change still
+    // commits once more before the fast path kicks in — an unrelated
+    // one-time cost, not the bug under test. Capturing the baseline only
+    // once both have settled isolates the two moves that follow, which are
+    // the ones that actually exercise the fix.
+    move()
+    move()
+    const before = renderCountSpy.mock.calls.length
+    move()
+    move()
+    expect(renderCountSpy.mock.calls.length).toBe(before)
   })
 })

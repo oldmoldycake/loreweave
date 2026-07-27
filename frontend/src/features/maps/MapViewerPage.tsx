@@ -311,7 +311,17 @@ export default function MapViewerPage() {
 
   function handleDrawMove(pt: Pt, ctx: { altKey: boolean; scale: number }) {
     if (tool !== 'region' && tool !== 'path') return
-    setSnapPreview(snapPoint(pt, snapCandidates, sizeCtxFor(ctx.scale), ctx.altKey)?.pt ?? null)
+    const next = snapPoint(pt, snapCandidates, sizeCtxFor(ctx.scale), ctx.altKey)?.pt ?? null
+    // An EDGE hit's pt comes out of projectOnSegment freshly allocated every
+    // call, so plain setState never bails and every pointermove re-rendered the
+    // page — canvas, every region path, and the whole sidebar. A vertex hit
+    // returns the neighbour's own stable array, which is why this only ever
+    // bit near edges.
+    setSnapPreview((prev) => {
+      if (prev === next) return prev
+      if (prev !== null && next !== null && prev[0] === next[0] && prev[1] === next[1]) return prev
+      return next
+    })
   }
 
   // MapSidebar owns the V/P/R/L/T tool shortcuts, so they are deliberately
