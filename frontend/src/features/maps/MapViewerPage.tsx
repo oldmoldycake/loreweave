@@ -8,7 +8,6 @@ import {
   listMapFeatureGroupsOptions,
   listMapFeaturesOptions,
   listMapFeaturesQueryKey,
-  listWorldMapsOptions,
   updateMapFeatureMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { MapFeatureOut } from '../../api/generated/types.gen'
@@ -23,7 +22,6 @@ import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
 import { MapTypeFilter } from './MapTypeFilter'
-import { PinEditor } from './PinEditor'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { mapRenderUrl } from './urls'
@@ -46,7 +44,6 @@ export default function MapViewerPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [placing, setPlacing] = useState(false)
   const [draft, setDraft] = useState<{ x: number; y: number } | null>(null)
-  const [editing, setEditing] = useState(false)
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set())
 
   const path = { world_id: worldId!, map_id: mapId! }
@@ -64,7 +61,6 @@ export default function MapViewerPage() {
   )
   const features = useQuery(listMapFeaturesOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
-  const maps = useQuery(listWorldMapsOptions({ path: { world_id: worldId! } }))
   const groups = useQuery(listMapFeatureGroupsOptions({ path: { world_id: worldId! } }))
 
   const typesById = useMemo(
@@ -85,10 +81,6 @@ export default function MapViewerPage() {
         ]),
       ),
     [groups.data],
-  )
-  const otherMaps = useMemo(
-    () => (maps.data ?? []).filter((m) => m.id !== mapId).map((m) => ({ id: m.id, name: m.name })),
-    [maps.data, mapId],
   )
 
   // The type filter only ever hides entity-linked features (map/label ones
@@ -159,7 +151,6 @@ export default function MapViewerPage() {
       setPlacing(false)
       setDraft(null)
       setSelectedId(null)
-      setEditing(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -193,20 +184,17 @@ export default function MapViewerPage() {
 
   function handleSelect(id: string | null) {
     setSelectedId(id)
-    setEditing(false)
     if (id !== DRAFT_PIN_ID) setDraft(null)
   }
 
   function handleJump(id: string) {
     setSelectedId(id)
-    setEditing(false)
     setDraft(null)
     glideTo(id)
   }
 
   function handlePlace(pos: { x: number; y: number }) {
     setDraft(pos)
-    setEditing(false)
     setPlacing(false)
     setSelectedId(DRAFT_PIN_ID)
   }
@@ -229,37 +217,11 @@ export default function MapViewerPage() {
   }
 
   function renderPopoverContent(pin: CanvasPin) {
-    if (pin.id === DRAFT_PIN_ID) {
-      return (
-        <PinEditor
-          worldId={worldId!}
-          mapId={mapId!}
-          mode="create"
-          draft={draft!}
-          otherMaps={otherMaps}
-          onDone={() => {
-            setDraft(null)
-            setSelectedId(null)
-          }}
-        />
-      )
-    }
+    // Editing now lives in the sidebar inspector, so the popover is
+    // view-only. Task 14 replaces draft placement with the pin tool; until
+    // then a placed draft has nothing to show.
+    if (pin.id === DRAFT_PIN_ID) return null
     const raw = rawFeaturesById.get(pin.id)
-    if (editing && raw) {
-      return (
-        <PinEditor
-          worldId={worldId!}
-          mapId={mapId!}
-          mode="edit"
-          pin={raw}
-          otherMaps={otherMaps}
-          onDone={() => {
-            setEditing(false)
-            setSelectedId(null)
-          }}
-        />
-      )
-    }
     const typeName = raw?.entity ? (typesById.get(raw.entity.entity_type_id)?.name ?? null) : null
     return (
       <PinPopover
@@ -268,13 +230,6 @@ export default function MapViewerPage() {
         buildEntityHref={(p) => `/worlds/${worldId}/entities/${p.entity!.id}`}
         buildPortraitUrl={(mediaId) => mediaThumbUrl(worldId!, mediaId)}
         onOpenMap={openMap}
-        editorSlot={
-          canEdit ? (
-            <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-              Edit pin
-            </Button>
-          ) : undefined
-        }
       />
     )
   }

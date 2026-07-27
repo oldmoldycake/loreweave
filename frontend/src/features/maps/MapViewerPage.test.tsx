@@ -247,71 +247,10 @@ describe('MapViewerPage', () => {
     expect(screen.queryByRole('button', { name: 'Gondor' })).not.toBeInTheDocument()
   })
 
-  it('keeps the draft PinEditor open while its real controls are clicked', async () => {
-    // Regression: the editor renders inside MapCanvas's click surface, so
-    // clicking its own fields read as a background click and dismissed it —
-    // taking the unsaved draft pin with it. Uses the real Loom Checkbox/Input
-    // (not stand-ins) because the failure depended on how they render.
-    vi.stubGlobal('fetch', stubApi())
-    renderPage()
-    await screen.findByRole('button', { name: 'Frodo' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-    const draftDialog = await screen.findByRole('dialog', { name: 'New pin' })
-
-    fireEvent.click(within(draftDialog).getByLabelText('pin label'))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    fireEvent.click(within(draftDialog).getByLabelText('find an entity'))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    fireEvent.click(within(draftDialog).getByRole('checkbox', { name: /hidden from public/i }))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-  })
-
-  it('"Add pin" then a canvas click opens PinEditor in create mode with the placed coords', async () => {
-    const fetchMock = stubApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByRole('button', { name: 'Frodo' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    // d3-zoom attaches its own mousedown-based pan/drag listener to the
-    // canvas container — userEvent.click's full pointer-event sequence
-    // trips it up in jsdom (same reason MapCanvas.test.tsx's own background-
-    // click cases use fireEvent.click, not userEvent.click).
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-
-    const draftDialog = await screen.findByRole('dialog', { name: 'New pin' })
-    // The popover (and this PinEditor) renders INSIDE MapCanvas's own zoom
-    // container, which has d3-zoom's mousedown listener attached — userEvent's
-    // full pointer-event sequence bubbles a mousedown up into it and crashes
-    // in jsdom (d3-drag's nodrag() reads a null ownerDocument). fireEvent
-    // sidesteps that by dispatching only the event each helper needs.
-    fireEvent.change(within(draftDialog).getByLabelText('pin label'), {
-      target: { value: 'Watchtower' },
-    })
-    fireEvent.click(within(draftDialog).getByRole('button', { name: 'Add pin' }))
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(
-        (c) =>
-          c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/features'),
-      )
-      expect(call).toBeTruthy()
-    })
-    const postReq = fetchMock.mock.calls
-      .map((c) => c[0])
-      .find((r): r is Request => r instanceof Request && r.method === 'POST' && r.url.endsWith('/features'))!
-    const body = await postReq.clone().json()
-    expect(body.label).toBe('Watchtower')
-    expect(body.kind).toBe('pin')
-    expect(typeof body.geometry.x).toBe('number')
-    expect(typeof body.geometry.y).toBe('number')
-    expect(body.geometry.x).toBeGreaterThanOrEqual(0)
-    expect(body.geometry.x).toBeLessThanOrEqual(1)
-  })
+  // The two PinEditor form cases that stood here are gone with the component:
+  // creating a pin is now the pin tool clicking, covered by "places a pin in
+  // one click with the pin tool" below, and its fields by FeatureInspector's
+  // own tests.
 
   it('offers no editor chrome to viewers', async () => {
     vi.stubGlobal('fetch', stubApi({ role: 'viewer' }))
