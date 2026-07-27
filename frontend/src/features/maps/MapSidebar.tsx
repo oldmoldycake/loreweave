@@ -23,6 +23,24 @@ import { GroupTree, type SidebarGroup } from './GroupTree'
 
 export const SIDEBAR_COLLAPSED_KEY = 'loreweave.mapSidebar.collapsed'
 
+/** Anything that owns the keyboard. Base UI portals its listboxes and dialogs
+ * onto document.body as divs with ARIA roles — none of them are native form
+ * controls, so a tag-name selector misses every one and a single letter both
+ * kills the component's own typeahead and switches tools behind the overlay. */
+export const KEYBOARD_OWNERS = [
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable]',
+  '[role="combobox"]',
+  '[role="listbox"]',
+  '[role="option"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="menuitem"]',
+].join(', ')
+
 export const MAP_TOOLS = [
   { tool: 'select', key: 'v', label: 'Select', Icon: IconPointer },
   { tool: 'pin', key: 'p', label: 'Pin', Icon: IconMapPin },
@@ -63,8 +81,8 @@ export function MapSidebar({
       // instanceof, not a bare cast: a keydown dispatched on `window` has a
       // target with no `closest` at all, and calling it would throw.
       const el = e.target
-      if (el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable]'))
-        return // naming a region must not switch tools mid-word
+      if (el instanceof HTMLElement && el.closest(KEYBOARD_OWNERS))
+        return // naming a region, or picking from a dropdown, must not switch tools
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const match = MAP_TOOLS.find((t) => t.key === e.key.toLowerCase())
       if (!match) return

@@ -801,4 +801,38 @@ describe('MapViewerPage drawing', () => {
     move()
     expect(renderCountSpy.mock.calls.length).toBe(before)
   })
+
+  it('ignores Escape/Backspace/Enter for the draw session while a dialog owns the keyboard', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3)
+
+    // Simulate the delete ConfirmDialog (or any Base UI portal) owning focus:
+    // a role="dialog" div appended straight to body, like Base UI portals its
+    // own overlays, with a focused control inside it.
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const inner = document.createElement('button')
+    dialog.appendChild(inner)
+    document.body.appendChild(dialog)
+    inner.focus()
+
+    fireEvent.keyDown(inner, { key: 'Escape' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3) // not abandoned
+
+    fireEvent.keyDown(inner, { key: 'Backspace' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3) // not dropped
+
+    fireEvent.keyDown(inner, { key: 'Enter' })
+    expect(posted).toHaveLength(0) // not committed
+
+    // the real handler still works from the canvas once the dialog is gone
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+  })
 })

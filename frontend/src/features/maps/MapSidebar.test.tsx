@@ -85,6 +85,32 @@ describe('MapSidebar', () => {
     expect(onToolChange).not.toHaveBeenCalled()
   })
 
+  it('ignores tool shortcuts while a listbox or dialog is open', async () => {
+    const { onToolChange } = renderSidebar()
+
+    const combobox = document.createElement('button')
+    combobox.setAttribute('role', 'combobox')
+    document.body.appendChild(combobox)
+    combobox.focus()
+    fireEvent.keyDown(combobox, { key: 'p' })
+    expect(onToolChange).not.toHaveBeenCalled()
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const inner = document.createElement('button')
+    dialog.appendChild(inner)
+    document.body.appendChild(dialog)
+    inner.focus()
+    fireEvent.keyDown(inner, { key: 'r' })
+    expect(onToolChange).not.toHaveBeenCalled()
+  })
+
+  it('still switches tools from the canvas', () => {
+    const { onToolChange } = renderSidebar()
+    fireEvent.keyDown(window, { key: 'r' })
+    expect(onToolChange).toHaveBeenCalledWith('region')
+  })
+
   it('collapses to an icon rail and remembers it', () => {
     const { unmount } = renderSidebar()
     expect(screen.getByText('Groups')).toBeInTheDocument()

@@ -35,7 +35,7 @@ import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from './mapTrail'
 import { MapCanvas, type MapCanvasHandle, type MapTool } from './MapCanvas'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
-import { MapSidebar } from './MapSidebar'
+import { KEYBOARD_OWNERS, MapSidebar } from './MapSidebar'
 import { MapTypeFilter } from './MapTypeFilter'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
@@ -328,9 +328,10 @@ export default function MapViewerPage() {
   // absent here — this handler only drives the shape in progress.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // instanceof, not a bare cast: a keydown dispatched on `window` has a
+      // target with no `closest` at all, and calling it would throw.
       const el = e.target
-      if (el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable]'))
-        return
+      if (el instanceof HTMLElement && el.closest(KEYBOARD_OWNERS)) return
       if (e.key === 'Escape') {
         setDraw(null)
         lastHitRef.current = null
