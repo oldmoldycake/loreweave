@@ -1,11 +1,13 @@
 import io
 import uuid
 
+from fastapi import HTTPException, status
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import MapPin, WorldMap
+from app.models import MapFeature, MapFeatureGroup, WorldMap
+from app.services.map_geometry import KIND_Z_ORDER, geometry_error, style_error
 
 # Maps exclude GIF (animation is meaningless for a map; the rendition
 # pipeline re-encodes to WebP). Same declared-type -> extension shape as
@@ -43,11 +45,53 @@ async def next_map_sort_order(db: AsyncSession, world_id: uuid.UUID) -> int:
     return (highest if highest is not None else -1) + 1
 
 
-async def pin_counts(db: AsyncSession, world_id: uuid.UUID) -> dict[uuid.UUID, int]:
+async def get_group_in_world(
+    db: AsyncSession, world_id: uuid.UUID, group_id: uuid.UUID
+) -> MapFeatureGroup | None:
+    return await db.scalar(
+        select(MapFeatureGroup).where(
+            MapFeatureGroup.id == group_id, MapFeatureGroup.world_id == world_id
+        )
+    )
+
+
+async def next_group_sort_order(db: AsyncSession, world_id: uuid.UUID) -> int:
+    highest = await db.scalar(
+        select(func.max(MapFeatureGroup.sort_order)).where(MapFeatureGroup.world_id == world_id)
+    )
+    return (highest if highest is not None else -1) + 1
+
+
+async def feature_counts(db: AsyncSession, world_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """map_id -> feature count, ALL kinds (see WorldMapListItem.feature_count)."""
     rows = await db.execute(
-        select(MapPin.map_id, func.count())
-        .join(WorldMap, WorldMap.id == MapPin.map_id)
+        select(MapFeature.map_id, func.count())
+        .join(WorldMap, WorldMap.id == MapFeature.map_id)
         .where(WorldMap.world_id == world_id)
-        .group_by(MapPin.map_id)
+        .group_by(MapFeature.map_id)
     )
     return dict(rows.all())
+
+
+def feature_kind_rank():
+    """SQL for the derived kind half of z-order: regions at the back, pins on
+    top so they stay clickable. Never stored (spec section 1, Z-order)."""
+    return case(*[(MapFeature.kind == k, v) for k, v in KIND_Z_ORDER.items()], else_=99)
+
+
+def validate_geometry(kind: str, geometry: object) -> None:
+    """Service-layer geometry gate. Raises HTTPException 422.
+
+    The Pydantic boundary checks this too, but only on CREATE — a PATCH body
+    has no `kind`, and no DB CHECK can cover coordinates inside JSONB, so this
+    is the authoritative site."""
+    err = geometry_error(kind, geometry)
+    if err is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, err)
+
+
+def validate_style(kind: str, style: object) -> None:
+    """Service-layer style gate. Raises HTTPException 422."""
+    err = style_error(kind, style)
+    if err is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, err)

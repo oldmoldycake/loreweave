@@ -28,9 +28,12 @@ from sqlalchemy import select
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
-from app.models import Entity, MapPin, Media, WorldMap
+from app.models import Entity, MapFeatureGroup, MapPin, Media, WorldMap
 from app.schemas.world_map import (
     EntityMapPinOut,
+    MapFeatureGroupCreate,
+    MapFeatureGroupOut,
+    MapFeatureGroupUpdate,
     MapPinCreate,
     MapPinOut,
     MapPinUpdate,
@@ -53,6 +56,64 @@ router = APIRouter(prefix="/worlds/{world_id}/maps", tags=["maps"])
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 AppSettings = Annotated[Settings, Depends(get_settings)]
+
+# Groups are WORLD-scoped, not map-scoped (spec decision 9): defined once with
+# one colour and one default fill, then shown on whichever maps use them. Own
+# router because the prefix differs from this module's /worlds/{id}/maps.
+groups_router = APIRouter(prefix="/worlds/{world_id}/map-groups", tags=["maps"])
+
+
+@groups_router.post("", status_code=status.HTTP_201_CREATED)
+async def create_map_feature_group(
+    payload: MapFeatureGroupCreate, ctx: Editor, db: DbSession
+) -> MapFeatureGroupOut:
+    data = payload.model_dump()
+    if not data["sort_order"]:
+        data["sort_order"] = await svc.next_group_sort_order(db, ctx.world.id)
+    group = MapFeatureGroup(world_id=ctx.world.id, **data)
+    db.add(group)
+    await db.commit()
+    await db.refresh(group)
+    return MapFeatureGroupOut.model_validate(group)
+
+
+@groups_router.get("")
+async def list_map_feature_groups(ctx: Viewer, db: DbSession) -> list[MapFeatureGroupOut]:
+    rows = await db.scalars(
+        select(MapFeatureGroup)
+        .where(MapFeatureGroup.world_id == ctx.world.id)
+        .order_by(MapFeatureGroup.sort_order, MapFeatureGroup.created_at)
+    )
+    return [MapFeatureGroupOut.model_validate(g) for g in rows.all()]
+
+
+async def _require_group(db, world_id: uuid.UUID, group_id: uuid.UUID) -> MapFeatureGroup:
+    group = await svc.get_group_in_world(db, world_id, group_id)
+    if group is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Group not found")
+    return group
+
+
+@groups_router.patch("/{group_id}")
+async def update_map_feature_group(
+    group_id: uuid.UUID, payload: MapFeatureGroupUpdate, ctx: Editor, db: DbSession
+) -> MapFeatureGroupOut:
+    group = await _require_group(db, ctx.world.id, group_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(group, field, value)
+    await db.commit()
+    await db.refresh(group)
+    return MapFeatureGroupOut.model_validate(group)
+
+
+@groups_router.delete("/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_map_feature_group(group_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
+    """Features survive with group_id NULL — the FK is ON DELETE SET NULL, so
+    deleting a legend entry ungroups its features instead of destroying
+    hand-drawn geometry."""
+    group = await _require_group(db, ctx.world.id, group_id)
+    await db.delete(group)
+    await db.commit()
 
 
 async def _read_validated_image(
