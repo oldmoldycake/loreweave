@@ -44,6 +44,17 @@ export function EntityPicker({
   })
   const createEntity = useMutation({ ...createEntityMutation() })
 
+  /** One exit for the sub-form. The error text lives outside the create/search
+   * branch, so leaving the form without clearing it stranded a create-time
+   * validation message under the search box — and a surviving newTypeId made
+   * the next inline creation silently reuse the last type. */
+  function closeCreateForm() {
+    setCreatingNew(false)
+    setFormError(null)
+    setNewName('')
+    setNewTypeId(null)
+  }
+
   async function createAndPick() {
     setFormError(null)
     if (newName.trim() === '' || newTypeId === null) {
@@ -56,8 +67,7 @@ export function EntityPicker({
         body: { name: newName.trim(), entity_type_id: newTypeId },
       })
       onChange({ id: created.id, name: created.name })
-      setCreatingNew(false)
-      setNewName('')
+      closeCreateForm()
     } catch {
       // errorDetail below already surfaces the failure.
     }
@@ -82,7 +92,10 @@ export function EntityPicker({
             aria-label="new entity name"
             value={newName}
             disabled={disabled}
-            onChange={(e) => setNewName(e.target.value)}
+            onChange={(e) => {
+              setNewName(e.target.value)
+              if (formError) setFormError(null)
+            }}
           />
           <Select
             aria-label="new entity type"
@@ -94,7 +107,7 @@ export function EntityPicker({
             <Button size="sm" onClick={createAndPick} disabled={disabled || createEntity.isPending}>
               Create
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setCreatingNew(false)}>
+            <Button size="sm" variant="ghost" onClick={closeCreateForm}>
               Back to search
             </Button>
           </div>

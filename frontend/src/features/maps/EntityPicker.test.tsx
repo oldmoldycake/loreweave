@@ -92,4 +92,33 @@ describe('EntityPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
     expect(await screen.findByText(/needs a name and a type/i)).toBeInTheDocument()
   })
+
+  it('clears the inline-create error and the selected type when leaving the create form', async () => {
+    renderWithProviders(<EntityPicker worldId="w1" value={null} onChange={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /new entity/i }))
+
+    // Pick a type so there is something for it to (fail to) survive leaving the form.
+    await userEvent.click(screen.getByRole('combobox', { name: 'new entity type' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Nation' }))
+
+    await userEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    expect(screen.getByText('New entity needs a name and a type')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /back to search/i }))
+    expect(screen.queryByText('New entity needs a name and a type')).not.toBeInTheDocument()
+
+    // and the previously selected type does not survive into the next inline creation
+    await userEvent.click(screen.getByRole('button', { name: /new entity/i }))
+    expect(screen.getByRole('combobox', { name: 'new entity type' })).toHaveTextContent('Select…')
+  })
+
+  it('clears the inline-create error as soon as the user starts typing a name', async () => {
+    renderWithProviders(<EntityPicker worldId="w1" value={null} onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /new entity/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    expect(await screen.findByText(/needs a name and a type/i)).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText(/new entity name/i), 'T')
+    expect(screen.queryByText(/needs a name and a type/i)).not.toBeInTheDocument()
+  })
 })
