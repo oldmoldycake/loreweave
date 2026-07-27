@@ -68,7 +68,9 @@ async def create_map_feature_group(
     payload: MapFeatureGroupCreate, ctx: Editor, db: DbSession
 ) -> MapFeatureGroupOut:
     data = payload.model_dump()
-    if not data["sort_order"]:
+    # `model_fields_set`, not truthiness: sort_order 0 means "first in the
+    # legend" and is a legal explicit request, not an absent field.
+    if "sort_order" not in payload.model_fields_set:
         data["sort_order"] = await svc.next_group_sort_order(db, ctx.world.id)
     group = MapFeatureGroup(world_id=ctx.world.id, **data)
     db.add(group)

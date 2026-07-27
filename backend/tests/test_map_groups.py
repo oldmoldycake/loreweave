@@ -80,3 +80,20 @@ async def test_group_role_matrix(maps_env, bob, grant_role):  # noqa: F811
     patched = await bob_client.patch(f"{url}/{group['id']}", json={"name": "Nope"})
     assert patched.status_code == 403
     assert (await bob_client.delete(f"{url}/{group['id']}")).status_code == 403
+
+
+async def test_explicit_sort_order_zero_is_honoured(maps_env):  # noqa: F811
+    """0 is a legal position ('first in the legend'), not 'unset'. The falsy
+    test that used to guard this pushed it to the end instead."""
+    client, _, world = maps_env
+    url = _groups_url(world)
+    assert (await client.post(url, json={"name": "Political"})).json()["sort_order"] == 0
+    assert (await client.post(url, json={"name": "Trade"})).json()["sort_order"] == 1
+
+    first = await client.post(url, json={"name": "Terrain", "sort_order": 0})
+    assert first.status_code == 201
+    assert first.json()["sort_order"] == 0
+
+    # omitting the field still auto-assigns past the end
+    appended = await client.post(url, json={"name": "Religions"})
+    assert appended.json()["sort_order"] == 2
