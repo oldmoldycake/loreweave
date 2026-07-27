@@ -66,6 +66,17 @@ async function patchBody(): Promise<unknown> {
   return await lastRequest('PATCH')!.clone().json()
 }
 
+/** `waitFor(() => expect(x).toBeUndefined())` proves nothing when a mutation
+ * really did fire: its first synchronous check can pass before the mutation's
+ * fetch call — dispatched a microtask later — ever lands, so it resolves
+ * before there is anything to see. Elsewhere in this file that idiom is safe
+ * because `save()` returns before calling `mutate` at all when nothing
+ * changed. Here the buggy code under test *does* call `mutate`, so proving
+ * its absence needs an actual turn of the event loop first. */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('FeatureInspector', () => {
@@ -213,5 +224,30 @@ describe('FeatureInspector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Band' }))
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
     expect(await patchBody()).toEqual({ style: { fill: 'band' } })
+  })
+
+  it('treats an emptied number field as untouched, not as zero', async () => {
+    renderInspector({ style: { opacity: 0.5 } })
+    await userEvent.clear(screen.getByLabelText(/fill opacity/i))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await settle()
+    expect(lastRequest('PATCH')).toBeUndefined()
+  })
+
+  it('rejects a blanked width rather than sending 0', async () => {
+    renderInspector({
+      kind: 'path',
+      geometry: {
+        pts: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      style: { width: 3 },
+    })
+    await userEvent.clear(screen.getByLabelText(/line width/i))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await settle()
+    expect(lastRequest('PATCH')).toBeUndefined()
   })
 })

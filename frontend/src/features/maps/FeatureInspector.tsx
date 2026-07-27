@@ -63,6 +63,16 @@ const STYLE_DEFAULTS: Record<string, unknown> = {
   rotation: 0,
 }
 
+/** An emptied <input type="number"> reports '' and Number('') is 0 — which the
+ * backend rejects for width/size and, worse, ACCEPTS for opacity, silently
+ * saving an invisible region. A blank field means "unchanged", so fall back to
+ * the baseline and let the diff drop it. */
+function numberOrBaseline(raw: string, fallback: unknown): unknown {
+  if (raw.trim() === '') return fallback
+  const value = Number(raw)
+  return Number.isFinite(value) ? value : fallback
+}
+
 function vertexCount(feature: MapFeatureOut): number {
   const geometry = feature.geometry as { rings?: unknown[][]; pts?: unknown[] }
   if (geometry.rings) return geometry.rings.reduce((sum, ring) => sum + ring.length, 0)
@@ -150,14 +160,14 @@ export function FeatureInspector({
     if (feature.kind === 'region') {
       candidate.fill = fill
       candidate.stroke = stroke
-      candidate.opacity = Number(opacity)
+      candidate.opacity = numberOrBaseline(opacity, baseline('opacity'))
       candidate.showLabel = showLabel
     } else if (feature.kind === 'path') {
-      candidate.width = Number(width)
+      candidate.width = numberOrBaseline(width, baseline('width'))
       candidate.arrow = arrow
     } else if (feature.kind === 'label') {
-      candidate.size = Number(size)
-      candidate.rotation = Number(rotation)
+      candidate.size = numberOrBaseline(size, baseline('size'))
+      candidate.rotation = numberOrBaseline(rotation, baseline('rotation'))
     }
     // Drop keys still sitting at the value the form opened with — a field the
     // user never touched is not a change, whether or not it was stored.
