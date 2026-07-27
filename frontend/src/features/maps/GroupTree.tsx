@@ -161,6 +161,10 @@ function GroupForm({
   const toast = useToast()
   const [name, setName] = useState(group?.name ?? '')
   const [color, setColor] = useState(group?.color ?? '#c94f4f')
+  /** null colour is a real, documented state ('inherit the neutral token'), not
+   * an unset field. Track it separately so opening the form to rename a group
+   * does not silently paint every feature in it red. */
+  const [colorSet, setColorSet] = useState(group?.color != null)
   const [fill, setFill] = useState<SidebarGroup['fill']>(group?.fill ?? 'band')
   const [hidden, setHidden] = useState(group?.hidden_from_public ?? false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -204,10 +208,20 @@ function GroupForm({
   const busy = create.isPending || update.isPending || remove.isPending
 
   function submit() {
-    const body = { name: name.trim(), color, fill, hidden_from_public: hidden }
-    if (!body.name) return
-    if (group) update.mutate({ path: { world_id: worldId, group_id: group.id }, body })
-    else create.mutate({ path: { world_id: worldId }, body })
+    const trimmed = name.trim()
+    if (!trimmed) return
+    const body = { name: trimmed, fill, hidden_from_public: hidden }
+    if (group) {
+      // An explicit null clears the colour; omitting the key leaves it alone.
+      const changed = colorSet ? color : null
+      const patch = changed !== (group.color ?? null) ? { ...body, color: changed } : body
+      update.mutate({ path: { world_id: worldId, group_id: group.id }, body: patch })
+      return
+    }
+    create.mutate({
+      path: { world_id: worldId },
+      body: colorSet ? { ...body, color } : body,
+    })
   }
 
   return (
@@ -218,7 +232,18 @@ function GroupForm({
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <ColorSwatchPicker value={color} onChange={setColor} />
+      <ColorSwatchPicker
+        value={color}
+        onChange={(hex) => {
+          setColor(hex)
+          setColorSet(true)
+        }}
+      />
+      {colorSet && (
+        <Button size="sm" variant="ghost" onClick={() => setColorSet(false)}>
+          Use the default colour
+        </Button>
+      )}
       <SegmentedControl
         aria-label="default region fill"
         options={FILL_OPTIONS}
@@ -255,7 +280,11 @@ function GroupForm({
           onOpenChange={setConfirmingDelete}
           title={`Delete ${group.name}?`}
           // ConfirmDialog takes copy as a prop, not children.
-          description="Its features stay on the map, just ungrouped."
+          description={
+            group.hidden_from_public
+              ? 'Its features stay on the map and are marked hidden from the public, so deleting this group cannot publish them by accident.'
+              : 'Its features stay on the map, just ungrouped.'
+          }
           confirmLabel="Delete group"
           danger
           busy={remove.isPending}

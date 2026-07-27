@@ -177,4 +177,36 @@ describe('GroupTree', () => {
     // session memory of ids it just created.
     expect(await screen.findByText('Religions')).toBeInTheDocument()
   })
+
+  it('does not assign a colour when renaming a group that had none', async () => {
+    // g2 ("Trade") has color: null in GROUPS above.
+    renderTree({ groupIdsOnMap: new Set(['g2']) })
+    fireEvent.click(screen.getByRole('button', { name: /edit Trade/i }))
+    fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: 'Commerce' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(lastRequest('PATCH')).toBeDefined())
+    const patch = lastRequest('PATCH')!
+    expect(patch.url).toContain('/map-groups/g2')
+    const body = (await patch.clone().json()) as Record<string, unknown>
+    expect(body).not.toHaveProperty('color')
+  })
+
+  it('can clear a colour back to the default', async () => {
+    // g1 ("Political") has color: '#c94f4f' in GROUPS above.
+    renderTree()
+    fireEvent.click(screen.getByRole('button', { name: /edit Political/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use the default colour/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(lastRequest('PATCH')).toBeDefined())
+    const patch = lastRequest('PATCH')!
+    const body = (await patch.clone().json()) as Record<string, unknown>
+    expect(body).toMatchObject({ color: null })
+  })
+
+  it("warns that a hidden group's features are marked hidden, not republished, on delete", () => {
+    renderTree()
+    fireEvent.click(screen.getByRole('button', { name: /edit GM only/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    expect(screen.getByText(/marked hidden from the public/i)).toBeInTheDocument()
+  })
 })
