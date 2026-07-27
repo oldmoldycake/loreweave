@@ -56,6 +56,25 @@ describe('MapCanvas', () => {
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 
+  it('drops a vertex on a click that lands on a pin while a drawing tool is active', () => {
+    // A pin marker is SCREEN-space and covers real map area when zoomed out;
+    // with a drawing tool active it must be scenery, not a selectable target,
+    // or a border can never be traced through the populated part of a map.
+    const onDrawClick = vi.fn()
+    const onSelect = vi.fn()
+    renderCanvas({ tool: 'region', onDrawClick, onSelect })
+    fireEvent.click(screen.getByRole('button', { name: 'Frodo' }))
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('still selects a pin when no drawing tool is active', () => {
+    const onSelect = vi.fn()
+    renderCanvas({ onSelect })
+    fireEvent.click(screen.getByRole('button', { name: 'Frodo' }))
+    expect(onSelect).toHaveBeenCalledWith('p1')
+  })
+
   it('the pin tool reports normalized coords instead of clearing', () => {
     // Pin placement is no longer its own `placing` flag: it is the pin tool
     // clicking, on the same path every other drawing tool uses.

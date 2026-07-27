@@ -300,7 +300,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     //    document.body but still bubble through the React tree — so they
     //    fail an ancestor-class test and have to be caught by containment.
     if (!containerRef.current?.contains(target)) return
-    if (target.closest('.map-pin, .map-popover')) return
+    // While a drawing tool is active a pin is just scenery: its marker is
+    // SCREEN-space and covers real map area when zoomed out, so refusing the
+    // click there would make the populated part of the map undrawable. The
+    // popover still swallows clicks — it is a form, not scenery.
+    if (target.closest('.map-popover')) return
+    if (!drawing && target.closest('.map-pin')) return
     const pt = toPt(e.clientX, e.clientY)
     const ctx = { altKey: e.altKey, scale: transformRef.current.k }
     if (drawing) {
@@ -339,7 +344,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handleSurfacePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!drawing || (e.target as Element).closest('.map-pin, .map-popover')) return
+    if (!drawing) return
+    if ((e.target as Element).closest('.map-popover')) return
     // Capture, same as a pin drag: a trace that wanders off the canvas edge
     // still lands its pointerup here, so the run commits instead of stranding.
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -413,6 +419,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handlePinClick(id: string) {
+    if (drawing) return // the vertex was handled by handleBackgroundClick
     const state = dragState.current
     if (state.moved) {
       state.moved = false
