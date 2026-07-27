@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { toCanvasModel, FREE_PIN_COLOR, MAP_PIN_COLOR, NEUTRAL_SHAPE_COLOR } from './mapData'
+import {
+  toCanvasModel,
+  resolveColor,
+  resolveFill,
+  FREE_PIN_COLOR,
+  MAP_PIN_COLOR,
+  NEUTRAL_SHAPE_COLOR,
+} from './mapData'
 
 const types = new Map([['t1', { name: 'Nation', color: '#3e5ba9' }]])
 const groups = new Map([['g1', { name: 'Political', color: '#c94f4f', fill: 'band' as const }]])
@@ -156,5 +163,24 @@ describe('toCanvasModel', () => {
     expect(pins[0].name).toBe('Dragon lair')
     expect(pins[0].color).toBe(FREE_PIN_COLOR)
     expect(pins[1].name).toBe('Map link')
+  })
+})
+
+describe('resolveFill', () => {
+  it('resolves fill as style -> group -> band', () => {
+    expect(resolveFill({}, undefined)).toBe('band')
+    expect(resolveFill({}, { name: 'P', color: null, fill: 'none' })).toBe('none')
+    expect(resolveFill({ fill: 'flat' }, { name: 'P', color: null, fill: 'none' })).toBe('flat')
+  })
+})
+
+describe('resolveColor', () => {
+  it('resolves colour as style -> entity type -> group -> null', () => {
+    expect(resolveColor({}, null, undefined)).toBeNull()
+    expect(resolveColor({}, null, { name: 'P', color: '#123456', fill: 'band' })).toBe('#123456')
+    expect(resolveColor({}, '#abcdef', { name: 'P', color: '#123456', fill: 'band' })).toBe(
+      '#abcdef',
+    )
+    expect(resolveColor({ color: '#0f0f0f' }, '#abcdef', undefined)).toBe('#0f0f0f')
   })
 })

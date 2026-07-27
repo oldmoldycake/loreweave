@@ -198,4 +198,20 @@ describe('FeatureInspector', () => {
     expect(screen.getByText(/dates arrive with the timeline/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/start year/i)).not.toBeInTheDocument()
   })
+
+  it('shows the group fill a region actually renders with, and saving it writes nothing', async () => {
+    renderInspector(
+      { style: {}, group_id: 'g1' },
+      { group: { name: 'Political', color: '#123456', fill: 'none' as const } },
+    )
+    // the control agrees with the map: outline-only, not the bare 'band' default
+    expect(screen.getByRole('button', { name: 'None', pressed: true })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(lastRequest('PATCH')).toBeUndefined()) // nothing changed
+
+    fireEvent.click(screen.getByRole('button', { name: 'Band' }))
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(await patchBody()).toEqual({ style: { fill: 'band' } })
+  })
 })

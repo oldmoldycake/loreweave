@@ -30,6 +30,7 @@ import {
 } from '../../components/ui'
 import { EntityPicker } from './EntityPicker'
 import type { SidebarGroup } from './GroupTree'
+import { resolveColor, resolveFill, type GroupInfo } from './mapData'
 
 const KIND_NAMES: Record<string, string> = {
   pin: 'Pin',
@@ -75,6 +76,8 @@ export function FeatureInspector({
   feature,
   groups,
   otherMaps,
+  group,
+  typeColor,
   onDeleted,
 }: {
   worldId: string
@@ -82,12 +85,23 @@ export function FeatureInspector({
   feature: MapFeatureOut
   groups: SidebarGroup[]
   otherMaps: { id: string; name: string }[]
+  group?: GroupInfo
+  typeColor?: string | null
   onDeleted(): void
 }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const style = (feature.style ?? {}) as Record<string, unknown>
-  const baseline = (key: string) => style[key] ?? STYLE_DEFAULTS[key]
+  /** The value this feature RENDERS with — style, then the group, then the
+   * shared default. It is both the form's initial value and its diff baseline,
+   * so the control agrees with the map and re-picking what is already on screen
+   * writes nothing. Seeding from STYLE_DEFAULTS alone did the opposite on both
+   * counts for every grouped feature. */
+  const baseline = (key: string) => {
+    if (key === 'fill') return resolveFill(style, group)
+    return style[key] ?? STYLE_DEFAULTS[key]
+  }
+  const effectiveColor = resolveColor(style, typeColor ?? null, group)
 
   const [label, setLabel] = useState(feature.label ?? '')
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(
@@ -96,7 +110,7 @@ export function FeatureInspector({
   const [targetMapId, setTargetMapId] = useState<string | null>(feature.target_map?.id ?? null)
   const [groupId, setGroupId] = useState<string | null>(feature.group_id ?? null)
   const [hidden, setHidden] = useState(feature.hidden_from_public)
-  const [color, setColor] = useState((style.color as string | undefined) ?? '#c94f4f')
+  const [color, setColor] = useState(effectiveColor ?? '#c94f4f')
   const [colorSet, setColorSet] = useState(typeof style.color === 'string')
   const [fill, setFill] = useState(String(baseline('fill')))
   const [stroke, setStroke] = useState(String(baseline('stroke')))

@@ -101,6 +101,28 @@ function asPoint(geometry: Record<string, unknown>): Pt | null {
   return typeof x === 'number' && typeof y === 'number' ? [x, y] : null
 }
 
+/** Region fill: the feature's own style, then its group's default, then 'band'
+ * (spec decision 8). Exported because the inspector must open on the value the
+ * canvas is actually painting — a form seeded from the bare default shows the
+ * wrong answer for every grouped feature, and then diffs against it. */
+export function resolveFill(
+  style: Record<string, unknown>,
+  group?: GroupInfo,
+): CanvasShape['fill'] {
+  return (style.fill as CanvasShape['fill'] | undefined) ?? group?.fill ?? 'band'
+}
+
+/** Colour: the feature's own style, then its entity type's colour, then the
+ * group's. Null means "nothing concrete resolved" — the canvas substitutes the
+ * neutral token, the inspector substitutes a picker default. */
+export function resolveColor(
+  style: Record<string, unknown>,
+  typeColor: string | null,
+  group?: GroupInfo,
+): string | null {
+  return (style.color as string | undefined) ?? typeColor ?? group?.color ?? null
+}
+
 export function toCanvasModel(
   features: WireFeature[],
   typesById: Map<string, { name: string; color: string }>,
@@ -152,9 +174,8 @@ export function toCanvasModel(
       id: feature.id,
       kind: feature.kind as CanvasShape['kind'],
       name,
-      color:
-        (style.color as string | undefined) ?? typeColor ?? group?.color ?? NEUTRAL_SHAPE_COLOR,
-      fill: (style.fill as CanvasShape['fill'] | undefined) ?? group?.fill ?? 'band',
+      color: resolveColor(style, typeColor, group) ?? NEUTRAL_SHAPE_COLOR,
+      fill: resolveFill(style, group),
       dashed: style.stroke === 'dashed' || style.dash === true,
       opacity: typeof style.opacity === 'number' ? style.opacity : null,
       width: typeof style.width === 'number' ? style.width : null,

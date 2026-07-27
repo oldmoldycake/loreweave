@@ -483,6 +483,12 @@ export default function MapViewerPage() {
                 feature={selectedFeature}
                 groups={(groups.data ?? []) as SidebarGroup[]}
                 otherMaps={otherMaps}
+                group={selectedFeature.group_id ? groupsById.get(selectedFeature.group_id) : undefined}
+                typeColor={
+                  selectedFeature.entity
+                    ? (typesById.get(selectedFeature.entity.entity_type_id)?.color ?? null)
+                    : null
+                }
                 onDeleted={() => setSelectedId(null)}
               />
             ) : undefined
