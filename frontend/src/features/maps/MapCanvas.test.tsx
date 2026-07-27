@@ -75,6 +75,21 @@ describe('MapCanvas', () => {
     expect(onSelect).toHaveBeenCalledWith('p1')
   })
 
+  it('a drag starting on a pin draws instead of moving the pin while a drawing tool is active', () => {
+    // Same scenery rule as the click case above, for the drag gesture: a pin
+    // must not be draggable out from under a stroke being traced through it.
+    const onPinMoved = vi.fn()
+    const onDrawRun = vi.fn()
+    renderCanvas({ tool: 'region', draggable: true, onPinMoved, onDrawRun })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(btn, { clientX: 200, clientY: 150, pointerId: 1 }) // past MOVE_THRESHOLD
+    fireEvent.pointerUp(btn, { clientX: 200, clientY: 150, pointerId: 1 })
+    fireEvent.click(btn)
+    expect(onDrawRun).toHaveBeenCalledTimes(1)
+    expect(onPinMoved).not.toHaveBeenCalled()
+  })
+
   it('the pin tool reports normalized coords instead of clearing', () => {
     // Pin placement is no longer its own `placing` flag: it is the pin tool
     // clicking, on the same path every other drawing tool uses.

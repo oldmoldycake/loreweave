@@ -380,6 +380,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
+    // Scenery while drawing, same as handlePinClick: never arm the drag, so
+    // the gesture falls through to handleSurfacePointerDown instead — a pin
+    // must not be draggable out from under a stroke traced through it.
+    if (drawing) return
     if (!draggable) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { id, moved: false, startX: e.clientX, startY: e.clientY }
