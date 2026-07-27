@@ -1366,6 +1366,11 @@ export const createMapFeatureGroupMutation = (options?: Partial<Options<CreateMa
  * Features survive with group_id NULL — the FK is ON DELETE SET NULL, so
  * deleting a legend entry ungroups its features instead of destroying
  * hand-drawn geometry.
+ *
+ * A HIDDEN group is the exception. Public visibility reads `group_id IS NULL`
+ * as visible, so dropping the group would republish exactly the features the
+ * group existed to hide. Carry the flag down first: fail closed, and let the
+ * editor re-publish deliberately.
  */
 export const deleteMapFeatureGroupMutation = (options?: Partial<Options<DeleteMapFeatureGroupData>>): UseMutationOptions<DeleteMapFeatureGroupResponse, DeleteMapFeatureGroupError, Options<DeleteMapFeatureGroupData>> => {
     const mutationOptions: UseMutationOptions<DeleteMapFeatureGroupResponse, DeleteMapFeatureGroupError, Options<DeleteMapFeatureGroupData>> = {
@@ -2039,8 +2044,14 @@ export const listPublicMapGroupsQueryKey = (options: Options<ListPublicMapGroups
  * List Public Map Groups
  *
  * The world's map legend. World-scoped like the private route (groups are
- * defined once per world), and hidden groups never appear — neither as a
- * legend entry nor via their features.
+ * defined once per world), and a group appears ONLY if it currently paints at
+ * least one publicly visible feature.
+ *
+ * Flagging the group hidden is not the only way its name is a secret: a group
+ * whose every feature is individually hidden, or which has been created but
+ * not yet drawn with, would otherwise leak its name to anyone who fetches this
+ * endpoint directly. Same reasoning as the feature_count rule above — a tally
+ * (or a legend entry) that only secrets could have produced still leaks.
  */
 export const listPublicMapGroupsOptions = (options: Options<ListPublicMapGroupsData>) => queryOptions<ListPublicMapGroupsResponse, ListPublicMapGroupsError, ListPublicMapGroupsResponse, ReturnType<typeof listPublicMapGroupsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

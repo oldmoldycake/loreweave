@@ -3501,7 +3501,7 @@
           "maps"
         ],
         "summary": "Delete Map Feature Group",
-        "description": "Features survive with group_id NULL \u2014 the FK is ON DELETE SET NULL, so\ndeleting a legend entry ungroups its features instead of destroying\nhand-drawn geometry.",
+        "description": "Features survive with group_id NULL \u2014 the FK is ON DELETE SET NULL, so\ndeleting a legend entry ungroups its features instead of destroying\nhand-drawn geometry.\n\nA HIDDEN group is the exception. Public visibility reads `group_id IS NULL`\nas visible, so dropping the group would republish exactly the features the\ngroup existed to hide. Carry the flag down first: fail closed, and let the\neditor re-publish deliberately.",
         "operationId": "delete_map_feature_group",
         "parameters": [
           {
@@ -5442,7 +5442,7 @@
           "public"
         ],
         "summary": "List Public Map Groups",
-        "description": "The world's map legend. World-scoped like the private route (groups are\ndefined once per world), and hidden groups never appear \u2014 neither as a\nlegend entry nor via their features.",
+        "description": "The world's map legend. World-scoped like the private route (groups are\ndefined once per world), and a group appears ONLY if it currently paints at\nleast one publicly visible feature.\n\nFlagging the group hidden is not the only way its name is a secret: a group\nwhose every feature is individually hidden, or which has been created but\nnot yet drawn with, would otherwise leak its name to anyone who fetches this\nendpoint directly. Same reasoning as the feature_count rule above \u2014 a tally\n(or a legend entry) that only secrets could have produced still leaks.",
         "operationId": "list_public_map_groups",
         "parameters": [
           {

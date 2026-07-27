@@ -555,6 +555,11 @@ export const createMapFeatureGroup = <ThrowOnError extends boolean = false>(opti
  * Features survive with group_id NULL — the FK is ON DELETE SET NULL, so
  * deleting a legend entry ungroups its features instead of destroying
  * hand-drawn geometry.
+ *
+ * A HIDDEN group is the exception. Public visibility reads `group_id IS NULL`
+ * as visible, so dropping the group would republish exactly the features the
+ * group existed to hide. Carry the flag down first: fail closed, and let the
+ * editor re-publish deliberately.
  */
 export const deleteMapFeatureGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteMapFeatureGroupData, ThrowOnError>): RequestResult<DeleteMapFeatureGroupResponses, DeleteMapFeatureGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMapFeatureGroupResponses, DeleteMapFeatureGroupErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/map-groups/{group_id}', ...options });
 
@@ -799,8 +804,14 @@ export const listPublicMapFeatures = <ThrowOnError extends boolean = false>(opti
  * List Public Map Groups
  *
  * The world's map legend. World-scoped like the private route (groups are
- * defined once per world), and hidden groups never appear — neither as a
- * legend entry nor via their features.
+ * defined once per world), and a group appears ONLY if it currently paints at
+ * least one publicly visible feature.
+ *
+ * Flagging the group hidden is not the only way its name is a secret: a group
+ * whose every feature is individually hidden, or which has been created but
+ * not yet drawn with, would otherwise leak its name to anyone who fetches this
+ * endpoint directly. Same reasoning as the feature_count rule above — a tally
+ * (or a legend entry) that only secrets could have produced still leaks.
  */
 export const listPublicMapGroups = <ThrowOnError extends boolean = false>(options: Options<ListPublicMapGroupsData, ThrowOnError>): RequestResult<ListPublicMapGroupsResponses, ListPublicMapGroupsErrors, ThrowOnError> => (options.client ?? client).get<ListPublicMapGroupsResponses, ListPublicMapGroupsErrors, ThrowOnError>({ url: '/api/public/{world_slug}/map-groups', ...options });
 
