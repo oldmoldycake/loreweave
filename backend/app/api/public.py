@@ -657,13 +657,32 @@ async def list_public_map_features(
 @router.get("/{world_slug}/map-groups")
 async def list_public_map_groups(world: PublishedWorld, db: DbSession) -> list[PublicMapGroupOut]:
     """The world's map legend. World-scoped like the private route (groups are
-    defined once per world), and hidden groups never appear — neither as a
-    legend entry nor via their features."""
+    defined once per world), and a group appears ONLY if it currently paints at
+    least one publicly visible feature.
+
+    Flagging the group hidden is not the only way its name is a secret: a group
+    whose every feature is individually hidden, or which has been created but
+    not yet drawn with, would otherwise leak its name to anyone who fetches this
+    endpoint directly. Same reasoning as the feature_count rule above — a tally
+    (or a legend entry) that only secrets could have produced still leaks."""
+    visible_group_ids = (
+        select(MapFeature.group_id)
+        .join(WorldMap, WorldMap.id == MapFeature.map_id)
+        .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
+        .where(
+            WorldMap.world_id == world.id,
+            MapFeature.group_id.is_not(None),
+            *_visible_feature_conditions(),
+        )
+        .scalar_subquery()
+    )
     rows = await db.scalars(
         select(MapFeatureGroup)
         .where(
             MapFeatureGroup.world_id == world.id,
             MapFeatureGroup.hidden_from_public.is_(False),
+            MapFeatureGroup.id.in_(visible_group_ids),
         )
         .order_by(MapFeatureGroup.sort_order, MapFeatureGroup.created_at)
     )

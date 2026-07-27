@@ -454,3 +454,48 @@ async def test_unpublishing_closes_the_group_route(client, world, anon):
         await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
     ).status_code == 200
     assert (await anon.get(url)).status_code == 404
+
+
+async def test_public_legend_omits_groups_with_no_visible_features(
+    client, world, anon, active_eras
+):
+    """A group name is a secret in its own right. 'Cult of the Drowned God' must
+    not appear in the legend just because the group row itself is unflagged."""
+    await _setup(client, world, active_eras)
+    map_ = (await _upload_map(client, world)).json()
+    groups_url = f"/api/worlds/{world['id']}/map-groups"
+    empty = (await client.post(groups_url, json={"name": "Cult of the Drowned God"})).json()
+    all_hidden = (await client.post(groups_url, json={"name": "Assassin routes"})).json()
+    used = (await client.post(groups_url, json={"name": "Political"})).json()
+
+    url = f"/api/worlds/{world['id']}/maps/{map_['id']}/features"
+    assert (
+        await client.post(
+            url,
+            json={
+                "kind": "label",
+                "geometry": {"x": 0.4, "y": 0.4},
+                "label": "Safehouse",
+                "group_id": all_hidden["id"],
+                "hidden_from_public": True,
+            },
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            url,
+            json={
+                "kind": "label",
+                "geometry": {"x": 0.5, "y": 0.5},
+                "label": "Kingdom",
+                "group_id": used["id"],
+            },
+        )
+    ).status_code == 201
+
+    resp = await anon.get(f"/api/public/{world['slug']}/map-groups")
+    assert resp.status_code == 200
+    assert [g["name"] for g in resp.json()] == ["Political"]
+    assert "Cult of the Drowned God" not in resp.text
+    assert "Assassin routes" not in resp.text
+    assert empty["id"] not in resp.text
