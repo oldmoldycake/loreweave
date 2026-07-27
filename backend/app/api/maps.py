@@ -23,7 +23,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
@@ -110,8 +110,19 @@ async def update_map_feature_group(
 async def delete_map_feature_group(group_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
     """Features survive with group_id NULL — the FK is ON DELETE SET NULL, so
     deleting a legend entry ungroups its features instead of destroying
-    hand-drawn geometry."""
+    hand-drawn geometry.
+
+    A HIDDEN group is the exception. Public visibility reads `group_id IS NULL`
+    as visible, so dropping the group would republish exactly the features the
+    group existed to hide. Carry the flag down first: fail closed, and let the
+    editor re-publish deliberately."""
     group = await _require_group(db, ctx.world.id, group_id)
+    if group.hidden_from_public:
+        await db.execute(
+            update(MapFeature)
+            .where(MapFeature.group_id == group.id)
+            .values(hidden_from_public=True)
+        )
     await db.delete(group)
     await db.commit()
 

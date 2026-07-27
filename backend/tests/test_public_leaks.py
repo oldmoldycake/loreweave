@@ -394,6 +394,55 @@ async def test_public_feature_payload_carries_no_private_markers(client, world, 
         assert "hidden_from_public" not in resp.text, path
 
 
+async def test_deleting_a_hidden_group_does_not_publish_its_features(
+    client, world, anon, active_eras
+):
+    """ON DELETE SET NULL turns 'grouped, therefore hidden' into 'ungrouped,
+    therefore visible'. Deleting the group must carry the hiding down onto the
+    features instead of dropping it on the floor."""
+    await _setup(client, world, active_eras)
+    map_ = (await _upload_map(client, world)).json()
+    group = (
+        await client.post(
+            f"/api/worlds/{world['id']}/map-groups",
+            json={"name": "GM only", "hidden_from_public": True},
+        )
+    ).json()
+    url = f"/api/worlds/{world['id']}/maps/{map_['id']}/features"
+    assert (
+        await client.post(
+            url,
+            json={
+                "kind": "region",
+                "geometry": {"rings": [[[0.11, 0.11], [0.9, 0.1], [0.9, 0.9]]]},
+                "label": "Cult stronghold",
+                "group_id": group["id"],
+            },
+        )
+    ).status_code == 201
+
+    public_url = f"/api/public/{world['slug']}/maps/{map_['id']}/features"
+    assert (await anon.get(public_url)).json() == []
+
+    assert (
+        await client.delete(f"/api/worlds/{world['id']}/map-groups/{group['id']}")
+    ).status_code == 204
+
+    after = await anon.get(public_url)
+    assert after.json() == []
+    assert "Cult stronghold" not in after.text
+    assert "0.11" not in after.text  # geometry leaks even without the label
+    # and the map's advertised feature count must not jump either
+    listed = (await anon.get(f"/api/public/{world['slug']}/maps")).json()
+    assert [m["feature_count"] for m in listed] == [0]
+
+    # The feature survives, ungrouped but now individually hidden.
+    private = (await client.get(f"/api/worlds/{world['id']}/maps/{map_['id']}/features")).json()
+    assert len(private) == 1
+    assert private[0]["group_id"] is None
+    assert private[0]["hidden_from_public"] is True
+
+
 async def test_unpublishing_closes_the_group_route(client, world, anon):
     await client.post(f"/api/worlds/{world['id']}/map-groups", json={"name": "Political"})
     assert (
