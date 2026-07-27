@@ -266,6 +266,19 @@ class PublicMapFeatureOut(BaseModel):
     target_map_id: uuid.UUID | None
 
 
+class PublicMapGroupOut(BaseModel):
+    """The map legend, for groups that are not hidden. Hand-written allowlist —
+    `hidden_from_public` is deliberately absent: every group in this response
+    is visible by construction, and echoing the flag would tell a visitor the
+    concept exists."""
+
+    id: uuid.UUID
+    name: str
+    color: str | None
+    fill: str
+    sort_order: int
+
+
 class PublicEntityOut(BaseModel):
     id: uuid.UUID
     slug: str

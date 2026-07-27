@@ -289,3 +289,119 @@ async def test_unpublishing_closes_map_routes(client, world, anon) -> None:
         await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
     ).status_code == 200
     assert (await anon.get(url)).status_code == 404
+
+
+REGION_X = 0.4173  # distinctive JSON literal; must not survive into the public payload
+
+
+async def test_hidden_entity_region_leaks_neither_name_nor_geometry(
+    client, world, anon, active_eras
+):
+    """A hidden nation's territory must take its GEOMETRY with it. A bare ring
+    surviving with no name attached still tells a scraper where the secret sits
+    — and unlike a pin, a border outlines it."""
+    setup = await _setup(client, world, active_eras)
+    map_ = (await _upload_map(client, world)).json()
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/maps/{map_['id']}/features",
+        json={
+            "kind": "region",
+            "geometry": {"rings": [[[REGION_X, 0.1], [0.9, 0.1], [0.9, 0.9]]]},
+            "entity_id": setup["hidden"]["id"],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    public = await anon.get(f"/api/public/{world['slug']}/maps/{map_['id']}/features")
+    assert public.status_code == 200
+    assert public.json() == []
+    assert HIDDEN_NAME not in public.text
+    assert setup["hidden"]["slug"] not in public.text
+    assert str(REGION_X) not in public.text
+
+
+async def test_hidden_group_and_hidden_flag_both_remove_features(client, world, anon, active_eras):
+    await _setup(client, world, active_eras)
+    map_ = (await _upload_map(client, world)).json()
+    secret_group = (
+        await client.post(
+            f"/api/worlds/{world['id']}/map-groups",
+            json={"name": "GM only", "hidden_from_public": True},
+        )
+    ).json()
+    url = f"/api/worlds/{world['id']}/maps/{map_['id']}/features"
+    assert (
+        await client.post(
+            url,
+            json={
+                "kind": "label",
+                "geometry": {"x": 0.5, "y": 0.5},
+                "label": "Grouped secret",
+                "group_id": secret_group["id"],
+            },
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            url,
+            json={
+                "kind": "label",
+                "geometry": {"x": 0.6, "y": 0.6},
+                "label": "Flagged secret",
+                "hidden_from_public": True,
+            },
+        )
+    ).status_code == 201
+    assert (
+        await client.post(
+            url,
+            json={"kind": "label", "geometry": {"x": 0.7, "y": 0.7}, "label": "Public landmark"},
+        )
+    ).status_code == 201
+
+    resp = await anon.get(f"/api/public/{world['slug']}/maps/{map_['id']}/features")
+    assert [f["label"] for f in resp.json()] == ["Public landmark"]
+    assert "Grouped secret" not in resp.text and "Flagged secret" not in resp.text
+    # the group itself never appears in the legend either
+    assert "GM only" not in (await anon.get(f"/api/public/{world['slug']}/map-groups")).text
+
+
+async def test_public_feature_payload_carries_no_private_markers(client, world, anon, active_eras):
+    """dev_notes, the member's email and the uploader id must not ride along on
+    the feature or group payloads — the schemas are allowlists, and this is the
+    assertion that keeps them honest."""
+    setup = await _setup(client, world, active_eras)
+    map_ = (await _upload_map(client, world)).json()
+    group = (
+        await client.post(f"/api/worlds/{world['id']}/map-groups", json={"name": "Political"})
+    ).json()
+    assert (
+        await client.post(
+            f"/api/worlds/{world['id']}/maps/{map_['id']}/features",
+            json={
+                "kind": "pin",
+                "geometry": {"x": 0.3, "y": 0.3},
+                "entity_id": setup["visible"]["id"],
+                "group_id": group["id"],
+            },
+        )
+    ).status_code == 201
+    for path in (f"/maps/{map_['id']}/features", "/map-groups"):
+        resp = await anon.get(f"/api/public/{world['slug']}{path}")
+        assert resp.status_code == 200, path
+        assert DEV_NOTE not in resp.text, path
+        assert MEMBER_EMAIL not in resp.text, path
+        assert "uploader" not in resp.text, path
+        assert "hidden_from_public" not in resp.text, path
+
+
+async def test_unpublishing_closes_the_group_route(client, world, anon):
+    await client.post(f"/api/worlds/{world['id']}/map-groups", json={"name": "Political"})
+    assert (
+        await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    ).status_code == 200
+    url = f"/api/public/{world['slug']}/map-groups"
+    assert (await anon.get(url)).status_code == 200
+    assert (
+        await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
+    ).status_code == 200
+    assert (await anon.get(url)).status_code == 404

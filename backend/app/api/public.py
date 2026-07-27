@@ -15,6 +15,7 @@ from app.models import (
     EntityType,
     FieldDefinition,
     MapFeature,
+    MapFeatureGroup,
     Media,
     RelationshipType,
     Tag,
@@ -33,6 +34,7 @@ from app.schemas.public import (
     PublicLeapRuleOut,
     PublicLinkOut,
     PublicMapFeatureOut,
+    PublicMapGroupOut,
     PublicMapOut,
     PublicMediaOut,
     PublicMonthOut,
@@ -50,6 +52,7 @@ from app.services import entities as entities_svc
 from app.services import public as public_svc
 from app.services import relationships as relationships_svc
 from app.services import timeline as timeline_svc
+from app.services import world_maps as maps_svc
 from app.services import worlds as worlds_svc
 from app.services.graph import build_graph, build_overview
 from app.services.search import search_entities
@@ -554,13 +557,17 @@ async def _visible_map(db: DbSession, world: World, map_id: uuid.UUID) -> WorldM
 
 
 def _visible_feature_conditions():
-    """Shared visibility filter for ALL public feature queries — a feature
-    ships only when neither it nor its linked entity is hidden. One source of
-    truth so a future rule change can't be applied to two queries and missed in
-    a third. Callers must already outerjoin Entity on MapFeature.entity_id."""
+    """Shared visibility filter for ALL public feature queries. A feature ships
+    only when THREE things hold: it isn't flagged hidden, its linked entity
+    isn't hidden, and its group isn't hidden. One source of truth so a future
+    rule change can't be applied to two queries and missed in a third.
+
+    Callers must already outerjoin BOTH Entity (on MapFeature.entity_id) and
+    MapFeatureGroup (on MapFeature.group_id)."""
     return (
         MapFeature.hidden_from_public.is_(False),
         (MapFeature.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+        (MapFeature.group_id.is_(None)) | (MapFeatureGroup.hidden_from_public.is_(False)),
     )
 
 
@@ -591,6 +598,7 @@ async def list_public_maps(world: PublishedWorld, db: DbSession) -> list[PublicM
         select(MapFeature.map_id, func.count())
         .join(WorldMap, WorldMap.id == MapFeature.map_id)
         .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
         .where(WorldMap.world_id == world.id, *_visible_feature_conditions())
         .group_by(MapFeature.map_id)
     )
@@ -605,6 +613,7 @@ async def get_public_map(world: PublishedWorld, map_id: uuid.UUID, db: DbSession
         select(func.count())
         .select_from(MapFeature)
         .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
         .where(MapFeature.map_id == map_id, *_visible_feature_conditions())
     )
     return _public_map_out(world_map, rows.scalar_one())
@@ -619,8 +628,14 @@ async def list_public_map_features(
         await db.execute(
             select(MapFeature, Entity)
             .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+            .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
             .where(MapFeature.map_id == map_id, *_visible_feature_conditions())
-            .order_by(MapFeature.created_at)
+            .order_by(
+                maps_svc.feature_kind_rank(),
+                func.coalesce(MapFeatureGroup.sort_order, 0),
+                MapFeature.sort_order,
+                MapFeature.created_at,
+            )
         )
     ).all()
     portraits = await _portrait_map(db, [e.id for _, e in rows if e is not None])
@@ -636,6 +651,25 @@ async def list_public_map_features(
             target_map_id=feature.target_map_id,
         )
         for feature, entity in rows
+    ]
+
+
+@router.get("/{world_slug}/map-groups")
+async def list_public_map_groups(world: PublishedWorld, db: DbSession) -> list[PublicMapGroupOut]:
+    """The world's map legend. World-scoped like the private route (groups are
+    defined once per world), and hidden groups never appear — neither as a
+    legend entry nor via their features."""
+    rows = await db.scalars(
+        select(MapFeatureGroup)
+        .where(
+            MapFeatureGroup.world_id == world.id,
+            MapFeatureGroup.hidden_from_public.is_(False),
+        )
+        .order_by(MapFeatureGroup.sort_order, MapFeatureGroup.created_at)
+    )
+    return [
+        PublicMapGroupOut(id=g.id, name=g.name, color=g.color, fill=g.fill, sort_order=g.sort_order)
+        for g in rows.all()
     ]
 
 
