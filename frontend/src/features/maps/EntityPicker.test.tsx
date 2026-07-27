@@ -79,7 +79,7 @@ describe('EntityPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: /new entity/i }))
     fireEvent.change(screen.getByLabelText(/new entity name/i), { target: { value: 'Thalassine' } })
     // Base UI's Select is a combobox with a portaled listbox, not a native
-    // <select> — the same interaction PinEditor's tests used.
+    // select element — the same interaction PinEditor's tests used.
     await userEvent.click(screen.getByRole('combobox', { name: 'new entity type' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Nation' }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
