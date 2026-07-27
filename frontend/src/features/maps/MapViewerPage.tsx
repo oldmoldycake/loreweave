@@ -236,6 +236,7 @@ export default function MapViewerPage() {
    * path clicks accumulate into a stale region ring — `handleDrawClick` reads
    * `draw ?? beginDraw(kind)`, so a surviving session wins over the new kind. */
   function changeTool(next: MapTool) {
+    if (next === tool) return
     setDraw(null)
     lastHitRef.current = null
     setSnapPreview(null)

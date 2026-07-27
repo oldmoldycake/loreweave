@@ -736,4 +736,18 @@ describe('MapViewerPage drawing', () => {
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(posted).toHaveLength(0)
   })
+
+  it('re-pressing the active tool mid-draw does not abandon the shape', async () => {
+    mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+
+    fireEvent.keyDown(window, { key: 'r' }) // same tool again, not a switch
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+  })
 })
