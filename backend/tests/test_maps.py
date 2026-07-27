@@ -93,7 +93,7 @@ async def test_list_get_patch_delete_map(maps_env):
     created = (await _upload_map(client, world)).json()
     listed = (await client.get(f"/api/worlds/{world['id']}/maps")).json()
     assert [m["id"] for m in listed] == [created["id"]]
-    assert listed[0]["pin_count"] == 0
+    assert listed[0]["feature_count"] == 0
     got = await client.get(f"/api/worlds/{world['id']}/maps/{created['id']}")
     assert got.status_code == 200
     renamed = await client.patch(

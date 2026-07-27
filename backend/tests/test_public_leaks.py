@@ -239,11 +239,11 @@ async def test_hidden_entity_pin_leaks_nothing_via_maps(client, world, anon, act
     assert map_resp.status_code == 201, map_resp.text
     map_ = map_resp.json()
     pin = await client.post(
-        f"/api/worlds/{world['id']}/maps/{map_['id']}/pins",
-        json={"x": PIN_X, "y": 0.5, "entity_id": hidden["id"]},
+        f"/api/worlds/{world['id']}/maps/{map_['id']}/features",
+        json={"kind": "pin", "geometry": {"x": PIN_X, "y": 0.5}, "entity_id": hidden["id"]},
     )
     assert pin.status_code == 201, pin.text
-    resp = await anon.get(f"/api/public/{world['slug']}/maps/{map_['id']}/pins")
+    resp = await anon.get(f"/api/public/{world['slug']}/maps/{map_['id']}/features")
     assert resp.status_code == 200
     text = resp.text
     assert HIDDEN_NAME not in text
@@ -276,14 +276,14 @@ async def test_cover_additive_field_leaks_no_keys(
 
 
 async def test_unpublishing_closes_map_routes(client, world, anon) -> None:
-    """publish -> pins reachable -> unpublish -> same URL 404s. Mirrors
+    """publish -> features reachable -> unpublish -> same URL 404s. Mirrors
     test_everything_404s_when_unpublished for the maps sub-surface, which
     PUBLIC_PATHS predates and doesn't cover."""
     map_ = (await _upload_map(client, world)).json()
     assert (
         await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
     ).status_code == 200
-    url = f"/api/public/{world['slug']}/maps/{map_['id']}/pins"
+    url = f"/api/public/{world['slug']}/maps/{map_['id']}/features"
     assert (await anon.get(url)).status_code == 200
     assert (
         await client.patch(f"/api/worlds/{world['id']}", json={"published": False})

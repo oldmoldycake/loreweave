@@ -244,17 +244,24 @@ class PublicMapOut(BaseModel):
     image_status: str
     width: int
     height: int
-    pin_count: int
+    feature_count: int
 
 
-class PublicMapPinOut(BaseModel):
-    """Pins surviving the visibility filter only. target_map_id stays an id —
-    the public viewer navigates by id and the map list already names it."""
+class PublicMapFeatureOut(BaseModel):
+    """Features surviving the visibility filter only — hand-written allowlist,
+    never a subclass of the private MapFeatureOut.
+
+    `target_map_id` stays an id: the public viewer navigates by id and the map
+    list already names it. `hidden_from_public` is absent (its value is always
+    False here, and echoing the flag would advertise that the concept exists),
+    and so are the release-B date columns."""
 
     id: uuid.UUID
-    x: float
-    y: float
+    kind: str
     label: str | None
+    geometry: dict[str, Any]
+    style: dict[str, Any]
+    group_id: uuid.UUID | None
     entity: PublicEntityCard | None
     target_map_id: uuid.UUID | None
 
