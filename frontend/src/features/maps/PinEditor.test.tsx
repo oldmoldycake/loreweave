@@ -3,18 +3,21 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { PinEditor } from './PinEditor'
-import type { MapPinOut } from '../../api/generated/types.gen'
+import type { MapFeatureOut } from '../../api/generated/types.gen'
 
 const TYPES = [
   { id: 't-person', key: 'person', name: 'Person', icon: '', color: '', is_builtin: true, sort_order: 0 },
   { id: 't-place', key: 'place', name: 'Place', icon: '', color: '', is_builtin: true, sort_order: 1 },
 ]
 
-const PIN: MapPinOut = {
+const PIN: MapFeatureOut = {
   id: 'p1',
   map_id: 'm1',
-  x: 0.5,
-  y: 0.5,
+  kind: 'pin',
+  geometry: { x: 0.5, y: 0.5 },
+  style: {},
+  group_id: null,
+  sort_order: 0,
   label: null,
   hidden_from_public: false,
   entity: {
@@ -42,7 +45,7 @@ function stubApi({
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
-    if (req?.method === 'POST' && url.endsWith('/pins')) return jsonResponse({ ...PIN, id: 'pin-new' }, 201)
+    if (req?.method === 'POST' && url.endsWith('/features')) return jsonResponse({ ...PIN, id: 'pin-new' }, 201)
     if (req?.method === 'POST' && url.endsWith('/entities')) return jsonResponse(createdEntity, 201)
     if (req?.method === 'PATCH') return jsonResponse({ ...PIN })
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
@@ -81,10 +84,14 @@ describe('PinEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())
-    const post = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/pins'))
+    const post = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/features'))
     expect(post).toBeDefined()
     const body = JSON.parse(await post!.clone().text())
-    expect(body).toMatchObject({ x: 0.4, y: 0.6, entity_id: 'e-frodo' })
+    expect(body).toMatchObject({
+      kind: 'pin',
+      geometry: { x: 0.4, y: 0.6 },
+      entity_id: 'e-frodo',
+    })
   })
 
   it('create mode: a free pin with just a label POSTs label with no entity/map link', async () => {
@@ -106,12 +113,12 @@ describe('PinEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())
-    const post = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/pins'))
+    const post = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/features'))
     expect(post).toBeDefined()
     const body = JSON.parse(await post!.clone().text())
     expect(body).toMatchObject({
-      x: 0.1,
-      y: 0.2,
+      kind: 'pin',
+      geometry: { x: 0.1, y: 0.2 },
       label: 'Old Forest',
       entity_id: null,
       target_map_id: null,
@@ -148,7 +155,7 @@ describe('PinEditor', () => {
       name: 'Mordor',
       entity_type_id: 't-place',
     })
-    const pinPost = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/pins'))
+    const pinPost = requests(fetchMock).find((r) => r.method === 'POST' && r.url.endsWith('/features'))
     expect(pinPost).toBeDefined()
     expect(JSON.parse(await pinPost!.clone().text())).toMatchObject({ entity_id: 'e-mordor' })
   })
@@ -186,7 +193,7 @@ describe('PinEditor', () => {
 
     expect(await screen.findByText('Name already taken')).toBeInTheDocument()
     expect(
-      requests(fetchMock).some((r) => r.method === 'POST' && r.url.endsWith('/pins')),
+      requests(fetchMock).some((r) => r.method === 'POST' && r.url.endsWith('/features')),
     ).toBe(false)
     expect(onDone).not.toHaveBeenCalled()
   })
@@ -205,7 +212,7 @@ describe('PinEditor', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     const patch = requests(fetchMock).find((r) => r.method === 'PATCH')
     expect(patch).toBeDefined()
-    expect(patch!.url).toContain('/pins/p1')
+    expect(patch!.url).toContain('/features/p1')
     expect(JSON.parse(await patch!.clone().text())).toEqual({ label: 'Bag End' })
   })
 
@@ -213,7 +220,7 @@ describe('PinEditor', () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)
     const onDone = vi.fn()
-    const pinWithLabel: MapPinOut = { ...PIN, label: 'Bag End' }
+    const pinWithLabel: MapFeatureOut = { ...PIN, label: 'Bag End' }
     renderWithProviders(
       <PinEditor worldId="w1" mapId="m1" mode="edit" pin={pinWithLabel} otherMaps={[]} onDone={onDone} />,
     )
@@ -224,7 +231,7 @@ describe('PinEditor', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     const patch = requests(fetchMock).find((r) => r.method === 'PATCH')
     expect(patch).toBeDefined()
-    expect(patch!.url).toContain('/pins/p1')
+    expect(patch!.url).toContain('/features/p1')
     // Equality-based diff: entity_id explicitly nulled, label untouched and
     // therefore absent — pins this against a future truthiness refactor
     // (`if (entityId)` would wrongly skip sending `null`).
@@ -248,7 +255,7 @@ describe('PinEditor', () => {
     await waitFor(() => {
       const del = requests(fetchMock).find((r) => r.method === 'DELETE')
       expect(del).toBeDefined()
-      expect(del!.url).toContain('/pins/p1')
+      expect(del!.url).toContain('/features/p1')
     })
     expect(onDone).toHaveBeenCalled()
   })

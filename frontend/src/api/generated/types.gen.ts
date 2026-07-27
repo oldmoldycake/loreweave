@@ -374,28 +374,25 @@ export type EntityListPage = {
 };
 
 /**
- * EntityMapPinOut
+ * EntityMapFeatureOut
  *
- * Reverse lookup row for the entity page's 'On maps' section.
+ * Reverse lookup row, feeding both the entity page's 'On maps' list and
+ * the new Territory list (regions).
  */
-export type EntityMapPinOut = {
+export type EntityMapFeatureOut = {
     /**
      * Id
      */
     id: string;
     /**
-     * X
+     * Kind
      */
-    x: number;
-    /**
-     * Y
-     */
-    y: number;
+    kind: string;
     /**
      * Label
      */
     label: string | null;
-    map: PinMapRef;
+    map: MapRef;
 };
 
 /**
@@ -704,6 +701,44 @@ export type EraOut = {
      * Counts Backward
      */
     counts_backward: boolean;
+};
+
+/**
+ * FeatureEntityOut
+ *
+ * Entity preview embedded in a feature — same fields the graph node
+ * carries. Renamed from PinEntityOut; the shape is unchanged, so the
+ * frontend's popover/inspector enrichment keeps working.
+ */
+export type FeatureEntityOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Portrait Media Id
+     */
+    portrait_media_id: string | null;
+    /**
+     * Portrait Thumb Ready
+     */
+    portrait_thumb_ready: boolean;
 };
 
 /**
@@ -1085,17 +1120,33 @@ export type LoginRequest = {
 };
 
 /**
- * MapPinCreate
+ * MapFeatureCreate
+ *
+ * Geometry and style are validated against `kind` here AND again in the
+ * service layer — JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so
+ * neither site is redundant (spec section 1, Accepted regression).
  */
-export type MapPinCreate = {
+export type MapFeatureCreate = {
     /**
-     * X
+     * Kind
      */
-    x: number;
+    kind: 'pin' | 'region' | 'path' | 'label';
     /**
-     * Y
+     * Geometry
      */
-    y: number;
+    geometry: {
+        [key: string]: unknown;
+    };
+    /**
+     * Style
+     */
+    style?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Group Id
+     */
+    group_id?: string | null;
     /**
      * Entity Id
      */
@@ -1109,15 +1160,104 @@ export type MapPinCreate = {
      */
     label?: string | null;
     /**
+     * Sort Order
+     */
+    sort_order?: number;
+    /**
      * Hidden From Public
      */
     hidden_from_public?: boolean;
 };
 
 /**
- * MapPinOut
+ * MapFeatureGroupCreate
  */
-export type MapPinOut = {
+export type MapFeatureGroupCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Color
+     */
+    color?: string | null;
+    /**
+     * Fill
+     */
+    fill?: 'band' | 'flat' | 'none';
+    /**
+     * Sort Order
+     */
+    sort_order?: number;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean;
+};
+
+/**
+ * MapFeatureGroupOut
+ */
+export type MapFeatureGroupOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Color
+     */
+    color: string | null;
+    /**
+     * Fill
+     */
+    fill: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public: boolean;
+};
+
+/**
+ * MapFeatureGroupUpdate
+ *
+ * `color` accepts explicit null (back to the neutral token); everything
+ * else rejects it.
+ */
+export type MapFeatureGroupUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Color
+     */
+    color?: string | null;
+    /**
+     * Fill
+     */
+    fill?: 'band' | 'flat' | 'none' | null;
+    /**
+     * Sort Order
+     */
+    sort_order?: number | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean | null;
+};
+
+/**
+ * MapFeatureOut
+ */
+export type MapFeatureOut = {
     /**
      * Id
      */
@@ -1127,41 +1267,69 @@ export type MapPinOut = {
      */
     map_id: string;
     /**
-     * X
+     * Kind
      */
-    x: number;
+    kind: string;
     /**
-     * Y
+     * Group Id
      */
-    y: number;
+    group_id: string | null;
     /**
      * Label
      */
     label: string | null;
     /**
+     * Geometry
+     */
+    geometry: {
+        [key: string]: unknown;
+    };
+    /**
+     * Style
+     */
+    style: {
+        [key: string]: unknown;
+    };
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
      * Hidden From Public
      */
     hidden_from_public: boolean;
-    entity: PinEntityOut | null;
-    target_map: PinMapRef | null;
+    entity: FeatureEntityOut | null;
+    target_map: MapRef | null;
 };
 
 /**
- * MapPinUpdate
+ * MapFeatureUpdate
  *
- * Partial update. x/y/hidden_from_public reject explicit null; the three
- * anchor fields ACCEPT explicit null (clearing a link) — the route re-checks
- * that at least one anchor remains after merging.
+ * Partial update. `kind` is deliberately absent — it is a discriminator,
+ * not a property, and changing it would strand the geometry.
+ *
+ * geometry/style/sort_order/hidden_from_public reject explicit null; the four
+ * anchor-ish fields ACCEPT it (clearing a link), and the route re-checks that
+ * at least one anchor remains after merging. The geometry SHAPE is checked by
+ * the route against the stored kind, which this schema cannot see.
  */
-export type MapPinUpdate = {
+export type MapFeatureUpdate = {
     /**
-     * X
+     * Geometry
      */
-    x?: number | null;
+    geometry?: {
+        [key: string]: unknown;
+    } | null;
     /**
-     * Y
+     * Style
      */
-    y?: number | null;
+    style?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Group Id
+     */
+    group_id?: string | null;
     /**
      * Entity Id
      */
@@ -1175,9 +1343,27 @@ export type MapPinUpdate = {
      */
     label?: string | null;
     /**
+     * Sort Order
+     */
+    sort_order?: number | null;
+    /**
      * Hidden From Public
      */
     hidden_from_public?: boolean | null;
+};
+
+/**
+ * MapRef
+ */
+export type MapRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -1328,56 +1514,6 @@ export type OidcConfigOut = {
      * Provider Name
      */
     provider_name: string;
-};
-
-/**
- * PinEntityOut
- *
- * Entity preview embedded in a pin — same fields the graph node carries.
- */
-export type PinEntityOut = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Slug
-     */
-    slug: string;
-    /**
-     * Entity Type Id
-     */
-    entity_type_id: string;
-    /**
-     * Summary
-     */
-    summary: string;
-    /**
-     * Portrait Media Id
-     */
-    portrait_media_id: string | null;
-    /**
-     * Portrait Thumb Ready
-     */
-    portrait_thumb_ready: boolean;
-};
-
-/**
- * PinMapRef
- */
-export type PinMapRef = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
 };
 
 /**
@@ -1767,6 +1903,84 @@ export type PublicLinkOut = {
 };
 
 /**
+ * PublicMapFeatureOut
+ *
+ * Features surviving the visibility filter only — hand-written allowlist,
+ * never a subclass of the private MapFeatureOut.
+ *
+ * `target_map_id` stays an id: the public viewer navigates by id and the map
+ * list already names it. `hidden_from_public` is absent (its value is always
+ * False here, and echoing the flag would advertise that the concept exists),
+ * and so are the release-B date columns.
+ */
+export type PublicMapFeatureOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Geometry
+     */
+    geometry: {
+        [key: string]: unknown;
+    };
+    /**
+     * Style
+     */
+    style: {
+        [key: string]: unknown;
+    };
+    /**
+     * Group Id
+     */
+    group_id: string | null;
+    entity: PublicEntityCard | null;
+    /**
+     * Target Map Id
+     */
+    target_map_id: string | null;
+};
+
+/**
+ * PublicMapGroupOut
+ *
+ * The map legend, for groups that are not hidden. Hand-written allowlist —
+ * `hidden_from_public` is deliberately absent: every group in this response
+ * is visible by construction, and echoing the flag would tell a visitor the
+ * concept exists.
+ */
+export type PublicMapGroupOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Color
+     */
+    color: string | null;
+    /**
+     * Fill
+     */
+    fill: string;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+};
+
+/**
  * PublicMapOut
  *
  * Hand-written allowlist — no uploader, no storage keys, no filename.
@@ -1797,39 +2011,9 @@ export type PublicMapOut = {
      */
     height: number;
     /**
-     * Pin Count
+     * Feature Count
      */
-    pin_count: number;
-};
-
-/**
- * PublicMapPinOut
- *
- * Pins surviving the visibility filter only. target_map_id stays an id —
- * the public viewer navigates by id and the map list already names it.
- */
-export type PublicMapPinOut = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * X
-     */
-    x: number;
-    /**
-     * Y
-     */
-    y: number;
-    /**
-     * Label
-     */
-    label: string | null;
-    entity: PublicEntityCard | null;
-    /**
-     * Target Map Id
-     */
-    target_map_id: string | null;
+    feature_count: number;
 };
 
 /**
@@ -2843,9 +3027,9 @@ export type WorldMapListItem = {
      */
     updated_at: string;
     /**
-     * Pin Count
+     * Feature Count
      */
-    pin_count: number;
+    feature_count: number;
 };
 
 /**
@@ -5045,6 +5229,136 @@ export type AcceptInvitationRouteResponses = {
 
 export type AcceptInvitationRouteResponse = AcceptInvitationRouteResponses[keyof AcceptInvitationRouteResponses];
 
+export type ListMapFeatureGroupsData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/map-groups';
+};
+
+export type ListMapFeatureGroupsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListMapFeatureGroupsError = ListMapFeatureGroupsErrors[keyof ListMapFeatureGroupsErrors];
+
+export type ListMapFeatureGroupsResponses = {
+    /**
+     * Response List Map Feature Groups
+     *
+     * Successful Response
+     */
+    200: Array<MapFeatureGroupOut>;
+};
+
+export type ListMapFeatureGroupsResponse = ListMapFeatureGroupsResponses[keyof ListMapFeatureGroupsResponses];
+
+export type CreateMapFeatureGroupData = {
+    body: MapFeatureGroupCreate;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/map-groups';
+};
+
+export type CreateMapFeatureGroupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateMapFeatureGroupError = CreateMapFeatureGroupErrors[keyof CreateMapFeatureGroupErrors];
+
+export type CreateMapFeatureGroupResponses = {
+    /**
+     * Successful Response
+     */
+    201: MapFeatureGroupOut;
+};
+
+export type CreateMapFeatureGroupResponse = CreateMapFeatureGroupResponses[keyof CreateMapFeatureGroupResponses];
+
+export type DeleteMapFeatureGroupData = {
+    body?: never;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/map-groups/{group_id}';
+};
+
+export type DeleteMapFeatureGroupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteMapFeatureGroupError = DeleteMapFeatureGroupErrors[keyof DeleteMapFeatureGroupErrors];
+
+export type DeleteMapFeatureGroupResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteMapFeatureGroupResponse = DeleteMapFeatureGroupResponses[keyof DeleteMapFeatureGroupResponses];
+
+export type UpdateMapFeatureGroupData = {
+    body: MapFeatureGroupUpdate;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/map-groups/{group_id}';
+};
+
+export type UpdateMapFeatureGroupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMapFeatureGroupError = UpdateMapFeatureGroupErrors[keyof UpdateMapFeatureGroupErrors];
+
+export type UpdateMapFeatureGroupResponses = {
+    /**
+     * Successful Response
+     */
+    200: MapFeatureGroupOut;
+};
+
+export type UpdateMapFeatureGroupResponse = UpdateMapFeatureGroupResponses[keyof UpdateMapFeatureGroupResponses];
+
 export type ListWorldMapsData = {
     body?: never;
     path: {
@@ -5339,7 +5653,7 @@ export type GetMapFileResponses = {
     200: unknown;
 };
 
-export type ListMapPinsData = {
+export type ListMapFeaturesData = {
     body?: never;
     path: {
         /**
@@ -5352,31 +5666,31 @@ export type ListMapPinsData = {
         world_id: string;
     };
     query?: never;
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins';
+    url: '/api/worlds/{world_id}/maps/{map_id}/features';
 };
 
-export type ListMapPinsErrors = {
+export type ListMapFeaturesErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type ListMapPinsError = ListMapPinsErrors[keyof ListMapPinsErrors];
+export type ListMapFeaturesError = ListMapFeaturesErrors[keyof ListMapFeaturesErrors];
 
-export type ListMapPinsResponses = {
+export type ListMapFeaturesResponses = {
     /**
-     * Response List Map Pins
+     * Response List Map Features
      *
      * Successful Response
      */
-    200: Array<MapPinOut>;
+    200: Array<MapFeatureOut>;
 };
 
-export type ListMapPinsResponse = ListMapPinsResponses[keyof ListMapPinsResponses];
+export type ListMapFeaturesResponse = ListMapFeaturesResponses[keyof ListMapFeaturesResponses];
 
-export type CreateMapPinData = {
-    body: MapPinCreate;
+export type CreateMapFeatureData = {
+    body: MapFeatureCreate;
     path: {
         /**
          * Map Id
@@ -5388,28 +5702,28 @@ export type CreateMapPinData = {
         world_id: string;
     };
     query?: never;
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins';
+    url: '/api/worlds/{world_id}/maps/{map_id}/features';
 };
 
-export type CreateMapPinErrors = {
+export type CreateMapFeatureErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type CreateMapPinError = CreateMapPinErrors[keyof CreateMapPinErrors];
+export type CreateMapFeatureError = CreateMapFeatureErrors[keyof CreateMapFeatureErrors];
 
-export type CreateMapPinResponses = {
+export type CreateMapFeatureResponses = {
     /**
      * Successful Response
      */
-    201: MapPinOut;
+    201: MapFeatureOut;
 };
 
-export type CreateMapPinResponse = CreateMapPinResponses[keyof CreateMapPinResponses];
+export type CreateMapFeatureResponse = CreateMapFeatureResponses[keyof CreateMapFeatureResponses];
 
-export type DeleteMapPinData = {
+export type DeleteMapFeatureData = {
     body?: never;
     path: {
         /**
@@ -5417,75 +5731,75 @@ export type DeleteMapPinData = {
          */
         map_id: string;
         /**
-         * Pin Id
+         * Feature Id
          */
-        pin_id: string;
+        feature_id: string;
         /**
          * World Id
          */
         world_id: string;
     };
     query?: never;
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}';
+    url: '/api/worlds/{world_id}/maps/{map_id}/features/{feature_id}';
 };
 
-export type DeleteMapPinErrors = {
+export type DeleteMapFeatureErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type DeleteMapPinError = DeleteMapPinErrors[keyof DeleteMapPinErrors];
+export type DeleteMapFeatureError = DeleteMapFeatureErrors[keyof DeleteMapFeatureErrors];
 
-export type DeleteMapPinResponses = {
+export type DeleteMapFeatureResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type DeleteMapPinResponse = DeleteMapPinResponses[keyof DeleteMapPinResponses];
+export type DeleteMapFeatureResponse = DeleteMapFeatureResponses[keyof DeleteMapFeatureResponses];
 
-export type UpdateMapPinData = {
-    body: MapPinUpdate;
+export type UpdateMapFeatureData = {
+    body: MapFeatureUpdate;
     path: {
         /**
          * Map Id
          */
         map_id: string;
         /**
-         * Pin Id
+         * Feature Id
          */
-        pin_id: string;
+        feature_id: string;
         /**
          * World Id
          */
         world_id: string;
     };
     query?: never;
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}';
+    url: '/api/worlds/{world_id}/maps/{map_id}/features/{feature_id}';
 };
 
-export type UpdateMapPinErrors = {
+export type UpdateMapFeatureErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type UpdateMapPinError = UpdateMapPinErrors[keyof UpdateMapPinErrors];
+export type UpdateMapFeatureError = UpdateMapFeatureErrors[keyof UpdateMapFeatureErrors];
 
-export type UpdateMapPinResponses = {
+export type UpdateMapFeatureResponses = {
     /**
      * Successful Response
      */
-    200: MapPinOut;
+    200: MapFeatureOut;
 };
 
-export type UpdateMapPinResponse = UpdateMapPinResponses[keyof UpdateMapPinResponses];
+export type UpdateMapFeatureResponse = UpdateMapFeatureResponses[keyof UpdateMapFeatureResponses];
 
-export type ListEntityMapPinsData = {
+export type ListEntityMapFeaturesData = {
     body?: never;
     path: {
         /**
@@ -5498,28 +5812,28 @@ export type ListEntityMapPinsData = {
         world_id: string;
     };
     query?: never;
-    url: '/api/worlds/{world_id}/entities/{entity_id}/map-pins';
+    url: '/api/worlds/{world_id}/entities/{entity_id}/map-features';
 };
 
-export type ListEntityMapPinsErrors = {
+export type ListEntityMapFeaturesErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type ListEntityMapPinsError = ListEntityMapPinsErrors[keyof ListEntityMapPinsErrors];
+export type ListEntityMapFeaturesError = ListEntityMapFeaturesErrors[keyof ListEntityMapFeaturesErrors];
 
-export type ListEntityMapPinsResponses = {
+export type ListEntityMapFeaturesResponses = {
     /**
-     * Response List Entity Map Pins
+     * Response List Entity Map Features
      *
      * Successful Response
      */
-    200: Array<EntityMapPinOut>;
+    200: Array<EntityMapFeatureOut>;
 };
 
-export type ListEntityMapPinsResponse = ListEntityMapPinsResponses[keyof ListEntityMapPinsResponses];
+export type ListEntityMapFeaturesResponse = ListEntityMapFeaturesResponses[keyof ListEntityMapFeaturesResponses];
 
 export type ListEntityMediaData = {
     body?: never;
@@ -6174,7 +6488,7 @@ export type GetPublicMapResponses = {
 
 export type GetPublicMapResponse = GetPublicMapResponses[keyof GetPublicMapResponses];
 
-export type ListPublicMapPinsData = {
+export type ListPublicMapFeaturesData = {
     body?: never;
     path: {
         /**
@@ -6187,28 +6501,60 @@ export type ListPublicMapPinsData = {
         world_slug: string;
     };
     query?: never;
-    url: '/api/public/{world_slug}/maps/{map_id}/pins';
+    url: '/api/public/{world_slug}/maps/{map_id}/features';
 };
 
-export type ListPublicMapPinsErrors = {
+export type ListPublicMapFeaturesErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type ListPublicMapPinsError = ListPublicMapPinsErrors[keyof ListPublicMapPinsErrors];
+export type ListPublicMapFeaturesError = ListPublicMapFeaturesErrors[keyof ListPublicMapFeaturesErrors];
 
-export type ListPublicMapPinsResponses = {
+export type ListPublicMapFeaturesResponses = {
     /**
-     * Response List Public Map Pins
+     * Response List Public Map Features
      *
      * Successful Response
      */
-    200: Array<PublicMapPinOut>;
+    200: Array<PublicMapFeatureOut>;
 };
 
-export type ListPublicMapPinsResponse = ListPublicMapPinsResponses[keyof ListPublicMapPinsResponses];
+export type ListPublicMapFeaturesResponse = ListPublicMapFeaturesResponses[keyof ListPublicMapFeaturesResponses];
+
+export type ListPublicMapGroupsData = {
+    body?: never;
+    path: {
+        /**
+         * World Slug
+         */
+        world_slug: string;
+    };
+    query?: never;
+    url: '/api/public/{world_slug}/map-groups';
+};
+
+export type ListPublicMapGroupsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListPublicMapGroupsError = ListPublicMapGroupsErrors[keyof ListPublicMapGroupsErrors];
+
+export type ListPublicMapGroupsResponses = {
+    /**
+     * Response List Public Map Groups
+     *
+     * Successful Response
+     */
+    200: Array<PublicMapGroupOut>;
+};
+
+export type ListPublicMapGroupsResponse = ListPublicMapGroupsResponses[keyof ListPublicMapGroupsResponses];
 
 export type GetPublicMapRenderData = {
     body?: never;

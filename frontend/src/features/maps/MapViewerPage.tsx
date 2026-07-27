@@ -5,20 +5,21 @@ import { IconPlus, IconX } from '@tabler/icons-react'
 import {
   getWorldMapOptions,
   listEntityTypesOptions,
-  listMapPinsOptions,
-  listMapPinsQueryKey,
+  listMapFeatureGroupsOptions,
+  listMapFeaturesOptions,
+  listMapFeaturesQueryKey,
   listWorldMapsOptions,
-  updateMapPinMutation,
+  updateMapFeatureMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
-import type { MapPinOut } from '../../api/generated/types.gen'
+import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
 import { useWorldRole } from '../worlds/useWorldRole'
 import { FindInMap } from './FindInMap'
-import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from './mapTrail'
+import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from './mapTrail'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
-import { toCanvasPins, type CanvasPin } from './mapData'
+import { toCanvasModel, type CanvasPin, type GroupInfo } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
 import { MapTypeFilter } from './MapTypeFilter'
 import { PinEditor } from './PinEditor'
@@ -60,36 +61,48 @@ export default function MapViewerPage() {
     map.dataUpdatedAt,
     map.data?.image_status === 'pending',
   )
-  const pins = useQuery(listMapPinsOptions({ path }))
+  const features = useQuery(listMapFeaturesOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const maps = useQuery(listWorldMapsOptions({ path: { world_id: worldId! } }))
+  const groups = useQuery(listMapFeatureGroupsOptions({ path: { world_id: worldId! } }))
 
   const typesById = useMemo(
     () => new Map((types.data ?? []).map((t) => [t.id, { name: t.name, color: t.color }])),
     [types.data],
   )
-  const rawPinsById = useMemo(
-    () => new Map((pins.data ?? []).map((p) => [p.id, p])),
-    [pins.data],
+  const rawFeaturesById = useMemo(
+    () => new Map((features.data ?? []).map((f) => [f.id, f])),
+    [features.data],
+  )
+  const groupsById = useMemo(
+    () =>
+      new Map(
+        (groups.data ?? []).map((g) => [
+          g.id,
+          // fill arrives as `str` on the wire; a DB CHECK fixes the vocabulary.
+          { name: g.name, color: g.color, fill: g.fill as GroupInfo['fill'] },
+        ]),
+      ),
+    [groups.data],
   )
   const otherMaps = useMemo(
     () => (maps.data ?? []).filter((m) => m.id !== mapId).map((m) => ({ id: m.id, name: m.name })),
     [maps.data, mapId],
   )
 
-  // The type filter only ever hides entity pins (map/label pins have no
-  // entity_type_id to match against) — filter the RAW pins before the
-  // CanvasPin conversion, since CanvasPin itself doesn't carry the type id.
-  const filteredRawPins = useMemo(
+  // The type filter only ever hides entity-linked features (map/label ones
+  // have no entity_type_id to match against) — filter the RAW features before
+  // the canvas conversion, since the view models don't carry the type id.
+  const filteredFeatures = useMemo(
     () =>
-      (pins.data ?? []).filter(
-        (p) => !p.entity || activeTypes.size === 0 || activeTypes.has(p.entity.entity_type_id),
+      (features.data ?? []).filter(
+        (f) => !f.entity || activeTypes.size === 0 || activeTypes.has(f.entity.entity_type_id),
       ),
-    [pins.data, activeTypes],
+    [features.data, activeTypes],
   )
   const canvasPins = useMemo(
-    () => toCanvasPins(filteredRawPins, typesById),
-    [filteredRawPins, typesById],
+    () => toCanvasModel(filteredFeatures, typesById, groupsById).pins,
+    [filteredFeatures, typesById, groupsById],
   )
   const canvasPinsWithDraft = useMemo(() => {
     if (!draft) return canvasPins
@@ -113,11 +126,11 @@ export default function MapViewerPage() {
     mapName: map.data?.name,
   })
 
-  useDeepLinkPin({
-    pins: pins.data,
-    onArrive: (pinId) => {
-      setSelectedId(pinId)
-      canvasRef.current?.glideToPin(pinId)
+  useDeepLinkFeature({
+    features: features.data,
+    onArrive: (featureId) => {
+      setSelectedId(featureId)
+      canvasRef.current?.glideToPin(featureId)
     },
   })
 
@@ -135,19 +148,19 @@ export default function MapViewerPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const updatePin = useMutation({
-    ...updateMapPinMutation(),
-    // Optimistic: patch the cached pin to the drop coords immediately, so the
-    // model already agrees with the drop point when MapCanvas clears its live
-    // dragPos on pointerup — no snap-back to the stale stored position.
+  const updateFeature = useMutation({
+    ...updateMapFeatureMutation(),
+    // Optimistic: patch the cached feature to the drop coords immediately, so
+    // the model already agrees with the drop point when MapCanvas clears its
+    // live dragPos on pointerup — no snap-back to the stale stored position.
     onMutate: async (variables) => {
-      const key = listMapPinsQueryKey({ path })
+      const key = listMapFeaturesQueryKey({ path })
       await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<MapPinOut[]>(key)
-      const { pin_id } = variables.path
-      const { x, y } = variables.body
-      queryClient.setQueryData<MapPinOut[]>(key, (old) =>
-        old?.map((p) => (p.id === pin_id ? { ...p, x: x ?? p.x, y: y ?? p.y } : p)),
+      const previous = queryClient.getQueryData<MapFeatureOut[]>(key)
+      const { feature_id } = variables.path
+      const geometry = variables.body.geometry
+      queryClient.setQueryData<MapFeatureOut[]>(key, (old) =>
+        old?.map((f) => (f.id === feature_id ? { ...f, geometry: geometry ?? f.geometry } : f)),
       )
       return { previous, key }
     },
@@ -158,7 +171,7 @@ export default function MapViewerPage() {
     onSuccess: () => {
       toast.success('Pin moved')
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: listMapPinsQueryKey({ path }) }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) }),
   })
 
   function handleSelect(id: string | null) {
@@ -186,7 +199,7 @@ export default function MapViewerPage() {
       setDraft(pos)
       return
     }
-    updatePin.mutate({ path: { ...path, pin_id: id }, body: pos })
+    updateFeature.mutate({ path: { ...path, feature_id: id }, body: { geometry: pos } })
   }
 
   function toggleType(id: string) {
@@ -214,7 +227,7 @@ export default function MapViewerPage() {
         />
       )
     }
-    const raw = rawPinsById.get(pin.id)
+    const raw = rawFeaturesById.get(pin.id)
     if (editing && raw) {
       return (
         <PinEditor

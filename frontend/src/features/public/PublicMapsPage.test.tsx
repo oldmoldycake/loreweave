@@ -17,8 +17,8 @@ const WORLD: PublicWorldOut = {
   calendar: null,
 }
 
-const OVERWORLD = { id: 'm1', name: 'Overworld', sort_order: 0, image_status: 'ready', width: 1000, height: 500, pin_count: 3 }
-const UNDERDARK = { id: 'm2', name: 'Underdark', sort_order: 1, image_status: 'pending', width: 800, height: 800, pin_count: 0 }
+const OVERWORLD = { id: 'm1', name: 'Overworld', sort_order: 0, image_status: 'ready', width: 1000, height: 500, feature_count: 3 }
+const UNDERDARK = { id: 'm2', name: 'Underdark', sort_order: 1, image_status: 'pending', width: 800, height: 800, feature_count: 0 }
 
 function ViewerStub() {
   const { mapId } = useParams()
@@ -61,8 +61,8 @@ describe('PublicMapsPage', () => {
     const overworldThumb = await screen.findByRole('img', { name: 'Overworld' })
     expect(overworldThumb).toHaveAttribute('src', '/api/public/aria/maps/m1/thumb')
     expect(overworldThumb.closest('a')).toHaveAttribute('href', '/p/aria/maps/m1')
-    expect(screen.getByText('3 pins')).toBeInTheDocument()
-    expect(screen.getByText('0 pins')).toBeInTheDocument()
+    expect(screen.getByText('3 features')).toBeInTheDocument()
+    expect(screen.getByText('0 features')).toBeInTheDocument()
     expect(screen.getByText('Processing')).toBeInTheDocument()
     // Underdark is still processing — no ready thumb to show yet.
     expect(screen.queryByRole('img', { name: 'Underdark' })).not.toBeInTheDocument()

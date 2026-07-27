@@ -3,14 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router'
 import {
   getPublicMapOptions,
-  listPublicMapPinsOptions,
+  listPublicMapFeaturesOptions,
+  listPublicMapGroupsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell } from '../../components/ui'
 import { FindInMap } from '../maps/FindInMap'
-import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from '../maps/mapTrail'
+import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
-import { toCanvasPins, type CanvasPin } from '../maps/mapData'
+import { toCanvasModel, type CanvasPin, type GroupInfo } from '../maps/mapData'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { PinPopover } from '../maps/PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
@@ -43,7 +44,8 @@ export default function PublicMapViewerPage() {
     map.dataUpdatedAt,
     map.data?.image_status === 'pending',
   )
-  const pins = useQuery(listPublicMapPinsOptions({ path }))
+  const features = useQuery(listPublicMapFeaturesOptions({ path }))
+  const groups = useQuery(listPublicMapGroupsOptions({ path: { world_slug: world.slug } }))
 
   // world.types is already the whole world's type roster (fetched once by
   // PublicLayout) — no separate entity-types query needed, unlike the
@@ -52,10 +54,24 @@ export default function PublicMapViewerPage() {
     () => new Map(world.types.map((t) => [t.id, { name: t.name, color: t.color }])),
     [world.types],
   )
-  const rawPinsById = useMemo(() => new Map((pins.data ?? []).map((p) => [p.id, p])), [pins.data])
+  const rawFeaturesById = useMemo(
+    () => new Map((features.data ?? []).map((f) => [f.id, f])),
+    [features.data],
+  )
+  const groupsById = useMemo(
+    () =>
+      new Map(
+        (groups.data ?? []).map((g) => [
+          g.id,
+          // fill arrives as `str` on the wire; a DB CHECK fixes the vocabulary.
+          { name: g.name, color: g.color, fill: g.fill as GroupInfo['fill'] },
+        ]),
+      ),
+    [groups.data],
+  )
   const canvasPins = useMemo(
-    () => toCanvasPins(pins.data ?? [], typesById),
-    [pins.data, typesById],
+    () => toCanvasModel(features.data ?? [], typesById, groupsById).pins,
+    [features.data, typesById, groupsById],
   )
 
   const { trail, openMap, crumbLinkFor } = useMapTrail({
@@ -64,11 +80,11 @@ export default function PublicMapViewerPage() {
     mapName: map.data?.name,
   })
 
-  useDeepLinkPin({
-    pins: pins.data,
-    onArrive: (pinId) => {
-      setSelectedId(pinId)
-      canvasRef.current?.glideToPin(pinId)
+  useDeepLinkFeature({
+    features: features.data,
+    onArrive: (featureId) => {
+      setSelectedId(featureId)
+      canvasRef.current?.glideToPin(featureId)
     },
   })
 
@@ -88,7 +104,7 @@ export default function PublicMapViewerPage() {
   }
 
   function renderPopoverContent(pin: CanvasPin) {
-    const raw = rawPinsById.get(pin.id)
+    const raw = rawFeaturesById.get(pin.id)
     const typeName = raw?.entity ? (typesById.get(raw.entity.entity_type_id)?.name ?? null) : null
     return (
       <PinPopover

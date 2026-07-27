@@ -6,26 +6,26 @@ import { OnMapsSection } from './OnMapsSection'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('OnMapsSection', () => {
-  it('renders a link per pin, with the pin id deep-linked', async () => {
+  it('renders a link per feature, with the feature id deep-linked', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async () =>
         jsonResponse([
-          { id: 'p1', x: 0.5, y: 0.5, label: null, map: { id: 'm1', name: 'Middle-earth' } },
+          { id: 'p1', kind: 'pin', label: null, map: { id: 'm1', name: 'Middle-earth' } },
         ]),
       ),
     )
     renderWithProviders(<OnMapsSection worldId="w1" entityId="e1" />)
     const link = await screen.findByRole('link', { name: /Middle-earth/i })
-    expect(link).toHaveAttribute('href', '/worlds/w1/maps/m1?pin=p1')
+    expect(link).toHaveAttribute('href', '/worlds/w1/maps/m1?feature=p1')
   })
 
-  it('shows the pin label after the map name when present', async () => {
+  it('shows the feature label after the map name when present', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async () =>
         jsonResponse([
-          { id: 'p1', x: 0.5, y: 0.5, label: 'Watchtower', map: { id: 'm1', name: 'Middle-earth' } },
+          { id: 'p1', kind: 'pin', label: 'Watchtower', map: { id: 'm1', name: 'Middle-earth' } },
         ]),
       ),
     )

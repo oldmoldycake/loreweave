@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { listMapPinsQueryKey } from '../../api/generated/@tanstack/react-query.gen'
-import type { MapPinOut } from '../../api/generated/types.gen'
+import { listMapFeaturesQueryKey } from '../../api/generated/@tanstack/react-query.gen'
+import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
@@ -27,7 +27,8 @@ const TYPES = [
     is_builtin: true, sort_order: 1 },
 ]
 const FRODO_PIN = {
-  id: 'p-frodo', map_id: 'm1', x: 0.3, y: 0.3, label: null, hidden_from_public: false,
+  id: 'p-frodo', map_id: 'm1', kind: 'pin', geometry: { x: 0.3, y: 0.3 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: {
     id: 'e-frodo', name: 'Frodo', slug: 'frodo', entity_type_id: 't-person',
     summary: 'A hobbit', portrait_media_id: null, portrait_thumb_ready: false,
@@ -35,7 +36,8 @@ const FRODO_PIN = {
   target_map: null,
 }
 const GONDOR_PIN = {
-  id: 'p-gondor', map_id: 'm1', x: 0.6, y: 0.6, label: null, hidden_from_public: false,
+  id: 'p-gondor', map_id: 'm1', kind: 'pin', geometry: { x: 0.6, y: 0.6 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: {
     id: 'e-gondor', name: 'Gondor', slug: 'gondor', entity_type_id: 't-place',
     summary: '', portrait_media_id: null, portrait_thumb_ready: false,
@@ -43,7 +45,8 @@ const GONDOR_PIN = {
   target_map: null,
 }
 const LABEL_PIN = {
-  id: 'p-label', map_id: 'm1', x: 0.9, y: 0.1, label: 'Old Forest',
+  id: 'p-label', map_id: 'm1', kind: 'pin', geometry: { x: 0.9, y: 0.1 }, style: {},
+  group_id: null, sort_order: 0, label: 'Old Forest',
   hidden_from_public: false, entity: null, target_map: null,
 }
 const ALL_PINS = [FRODO_PIN, GONDOR_PIN, LABEL_PIN]
@@ -56,7 +59,8 @@ const UNDERDARK_MAP = {
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
 const LINK_PIN = {
-  id: 'p-link', map_id: 'm1', x: 0.5, y: 0.5, label: null, hidden_from_public: false,
+  id: 'p-link', map_id: 'm1', kind: 'pin', geometry: { x: 0.5, y: 0.5 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: null, target_map: { id: 'm2', name: 'Underdark' },
 }
 
@@ -66,12 +70,12 @@ function stubApi({ role = 'owner', pins = ALL_PINS }: { role?: string; pins?: un
     const url = String(req ? req.url : input)
     const method = req?.method ?? 'GET'
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse(pins)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse(pins)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps')) return jsonResponse([{ ...MAP, pin_count: 3 }])
-    if (method === 'PATCH' && url.includes('/pins/')) return jsonResponse({ ...FRODO_PIN, x: 0.5, y: 0.5 })
-    if (method === 'POST' && url.endsWith('/pins')) return jsonResponse({ ...FRODO_PIN, id: 'p-new' }, 201)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps')) return jsonResponse([{ ...MAP, feature_count: 3 }])
+    if (method === 'PATCH' && url.includes('/features/')) return jsonResponse({ ...FRODO_PIN, geometry: { x: 0.5, y: 0.5 } })
+    if (method === 'POST' && url.endsWith('/features')) return jsonResponse({ ...FRODO_PIN, id: 'p-new' }, 201)
     return jsonResponse([])
   })
 }
@@ -84,14 +88,14 @@ function stubApiWithLinkedMap() {
     const url = String(req ? req.url : input)
     const method = req?.method ?? 'GET'
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features'))
       return jsonResponse([...ALL_PINS, LINK_PIN])
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/features')) return jsonResponse([])
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+      return jsonResponse([{ ...MAP, feature_count: 4 }, { ...UNDERDARK_MAP, feature_count: 0 }])
     return jsonResponse([])
   })
 }
@@ -110,14 +114,14 @@ function stubAppApi() {
       return jsonResponse({ id: 'u1', email: 'ana@example.com', display_name: 'Ana' })
     if (url.endsWith('/api/worlds')) return jsonResponse([{ ...WORLD_BASE, role: 'owner' }])
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features'))
       return jsonResponse([...ALL_PINS, LINK_PIN])
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/features')) return jsonResponse([])
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+      return jsonResponse([{ ...MAP, feature_count: 4 }, { ...UNDERDARK_MAP, feature_count: 0 }])
     return jsonResponse([])
   })
 }
@@ -156,7 +160,7 @@ function renderPageWithClient(route = '/worlds/w1/maps/m1') {
   return { queryClient, ...utils }
 }
 
-const PINS_KEY = listMapPinsQueryKey({ path: { world_id: 'w1', map_id: 'm1' } })
+const FEATURES_KEY = listMapFeaturesQueryKey({ path: { world_id: 'w1', map_id: 'm1' } })
 
 // Drag Frodo's pin to viewport (400,300). On the 800x600 jsdom fallback with
 // a 1000x500 map at fit zoom, toNormalized(400,300) is exactly {x:0.5,y:0.5}.
@@ -293,19 +297,20 @@ describe('MapViewerPage', () => {
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(
         (c) =>
-          c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/pins'),
+          c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/features'),
       )
       expect(call).toBeTruthy()
     })
     const postReq = fetchMock.mock.calls
       .map((c) => c[0])
-      .find((r): r is Request => r instanceof Request && r.method === 'POST' && r.url.endsWith('/pins'))!
+      .find((r): r is Request => r instanceof Request && r.method === 'POST' && r.url.endsWith('/features'))!
     const body = await postReq.clone().json()
     expect(body.label).toBe('Watchtower')
-    expect(typeof body.x).toBe('number')
-    expect(typeof body.y).toBe('number')
-    expect(body.x).toBeGreaterThanOrEqual(0)
-    expect(body.x).toBeLessThanOrEqual(1)
+    expect(body.kind).toBe('pin')
+    expect(typeof body.geometry.x).toBe('number')
+    expect(typeof body.geometry.y).toBe('number')
+    expect(body.geometry.x).toBeGreaterThanOrEqual(0)
+    expect(body.geometry.x).toBeLessThanOrEqual(1)
   })
 
   it('offers no editor chrome to viewers', async () => {
@@ -391,7 +396,7 @@ describe('MapViewerPage', () => {
     expect(screen.queryByRole('dialog', { name: 'New pin' })).not.toBeInTheDocument()
     const pinPosts = fetchMock.mock.calls.filter(
       ([input]) =>
-        input instanceof Request && input.method === 'POST' && input.url.includes('/pins'),
+        input instanceof Request && input.method === 'POST' && input.url.includes('/features'),
     )
     expect(pinPosts).toHaveLength(0)
   })
@@ -408,12 +413,12 @@ describe('MapViewerPage', () => {
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse(ALL_PINS)
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse(ALL_PINS)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
       if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...MAP, pin_count: 3 }])
-      if (method === 'PATCH' && url.includes('/pins/')) return patch
+        return jsonResponse([{ ...MAP, feature_count: 3 }])
+      if (method === 'PATCH' && url.includes('/features/')) return patch
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -423,41 +428,41 @@ describe('MapViewerPage', () => {
     dragFrodoToCenter()
 
     const frodo = () =>
-      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
-        (p) => p.id === 'p-frodo',
+      (queryClient.getQueryData(FEATURES_KEY) as MapFeatureOut[] | undefined)?.find(
+        (f) => f.id === 'p-frodo',
       )
     await waitFor(() => {
-      expect(frodo()?.x).toBeCloseTo(0.5)
-      expect(frodo()?.y).toBeCloseTo(0.5)
+      expect(frodo()?.geometry.x).toBeCloseTo(0.5)
+      expect(frodo()?.geometry.y).toBeCloseTo(0.5)
     })
 
     // Let the mutation settle; the invalidation refetch reconciles to the
     // (stubbed) stored coords.
     await act(async () => {
-      resolvePatch(jsonResponse({ ...FRODO_PIN, x: 0.5, y: 0.5 }))
+      resolvePatch(jsonResponse({ ...FRODO_PIN, geometry: { x: 0.5, y: 0.5 } }))
     })
-    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
+    await waitFor(() => expect(frodo()?.geometry.x).toBeCloseTo(0.3))
   })
 
   it('rolls the pin back in the cache and toasts when the move fails', async () => {
-    // First pins GET seeds the cache; the post-error invalidation refetch never
+    // First features GET seeds the cache; the post-error invalidation refetch never
     // resolves, so a reverted cache proves the onError rollback ran (not a
     // server reconcile).
-    let pinGets = 0
+    let featureGets = 0
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const req = input instanceof Request ? input : null
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) {
-        pinGets += 1
-        return pinGets === 1 ? jsonResponse(ALL_PINS) : new Promise<Response>(() => {})
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) {
+        featureGets += 1
+        return featureGets === 1 ? jsonResponse(ALL_PINS) : new Promise<Response>(() => {})
       }
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
       if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...MAP, pin_count: 3 }])
-      if (method === 'PATCH' && url.includes('/pins/')) return jsonResponse({ detail: 'no' }, 500)
+        return jsonResponse([{ ...MAP, feature_count: 3 }])
+      if (method === 'PATCH' && url.includes('/features/')) return jsonResponse({ detail: 'no' }, 500)
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -465,15 +470,15 @@ describe('MapViewerPage', () => {
     await screen.findByRole('button', { name: 'Frodo' })
 
     const frodo = () =>
-      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
-        (p) => p.id === 'p-frodo',
+      (queryClient.getQueryData(FEATURES_KEY) as MapFeatureOut[] | undefined)?.find(
+        (f) => f.id === 'p-frodo',
       )
 
     dragFrodoToCenter()
 
     expect(await screen.findByText('Move failed')).toBeInTheDocument()
-    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
-    expect(frodo()?.y).toBeCloseTo(0.3)
+    await waitFor(() => expect(frodo()?.geometry.x).toBeCloseTo(0.3))
+    expect(frodo()?.geometry.y).toBeCloseTo(0.3)
   })
 
   it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {
@@ -483,11 +488,11 @@ describe('MapViewerPage', () => {
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse([])
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse([])
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(pendingMap)
       if (url.endsWith('/entities/types')) return jsonResponse([])
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...pendingMap, pin_count: 0 }])
+        return jsonResponse([{ ...pendingMap, feature_count: 0 }])
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)

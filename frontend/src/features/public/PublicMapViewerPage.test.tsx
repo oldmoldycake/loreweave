@@ -29,16 +29,18 @@ const MAP = {
   image_status: 'ready',
   width: 1000,
   height: 500,
-  pin_count: 3,
+  feature_count: 3,
 }
 
-// Public wire shape (PublicMapPinOut): target_map_id, no hidden_from_public,
-// no nested target_map object — distinct from the private MapPinOut shape
-// exercised by MapViewerPage.test.tsx.
+// Public wire shape (PublicMapFeatureOut): target_map_id, no
+// hidden_from_public, no nested target_map object — distinct from the private
+// MapFeatureOut shape exercised by MapViewerPage.test.tsx.
 const FRODO_PIN = {
   id: 'p-frodo',
-  x: 0.3,
-  y: 0.3,
+  kind: 'pin',
+  geometry: { x: 0.3, y: 0.3 },
+  style: {},
+  group_id: null,
   label: null,
   entity: {
     id: 'e-frodo',
@@ -51,8 +53,14 @@ const FRODO_PIN = {
   },
   target_map_id: null,
 }
-const LABEL_PIN = { id: 'p-label', x: 0.9, y: 0.1, label: 'Old Forest', entity: null, target_map_id: null }
-const LINK_PIN = { id: 'p-link', x: 0.6, y: 0.6, label: null, entity: null, target_map_id: 'm2' }
+const LABEL_PIN = {
+  id: 'p-label', kind: 'pin', geometry: { x: 0.9, y: 0.1 }, style: {}, group_id: null,
+  label: 'Old Forest', entity: null, target_map_id: null,
+}
+const LINK_PIN = {
+  id: 'p-link', kind: 'pin', geometry: { x: 0.6, y: 0.6 }, style: {}, group_id: null,
+  label: null, entity: null, target_map_id: 'm2',
+}
 const ALL_PINS = [FRODO_PIN, LABEL_PIN, LINK_PIN]
 
 // A second public map — for the LINK_PIN's "Open map" navigation test below.
@@ -63,13 +71,13 @@ const UNDERDARK_MAP = {
   image_status: 'ready',
   width: 800,
   height: 800,
-  pin_count: 0,
+  feature_count: 0,
 }
 
 function stubApi({ pins = ALL_PINS }: { pins?: unknown[] } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.endsWith('/api/public/aria/maps/m1/pins')) return jsonResponse(pins)
+    if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(pins)
     if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
     return jsonResponse([])
   })
@@ -80,8 +88,8 @@ function stubApi({ pins = ALL_PINS }: { pins?: unknown[] } = {}) {
 function stubApiWithLinkedMap() {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.endsWith('/api/public/aria/maps/m1/pins')) return jsonResponse(ALL_PINS)
-    if (url.endsWith('/api/public/aria/maps/m2/pins')) return jsonResponse([])
+    if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(ALL_PINS)
+    if (url.endsWith('/api/public/aria/maps/m2/features')) return jsonResponse([])
     if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
     if (url.endsWith('/api/public/aria/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     return jsonResponse([])
@@ -142,7 +150,7 @@ describe('PublicMapViewerPage', () => {
     renderPage()
     expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Old Forest' })).toBeInTheDocument()
-    // LINK_PIN carries only target_map_id (no target_map.name) — toCanvasPins
+    // LINK_PIN carries only target_map_id (no target_map.name) — toCanvasModel
     // falls back to the generic "Map link" label for it.
     expect(screen.getByRole('button', { name: 'Map link' })).toBeInTheDocument()
   })

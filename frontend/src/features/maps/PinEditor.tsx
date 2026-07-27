@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createEntityMutation,
-  createMapPinMutation,
-  deleteMapPinMutation,
+  createMapFeatureMutation,
+  deleteMapFeatureMutation,
   listEntityTypesOptions,
-  listMapPinsQueryKey,
+  listMapFeaturesQueryKey,
   searchWorldOptions,
-  updateMapPinMutation,
+  updateMapFeatureMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
-import type { MapPinOut, MapPinUpdate } from '../../api/generated/types.gen'
+import type { MapFeatureOut, MapFeatureUpdate } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
@@ -40,7 +40,7 @@ export function PinEditor({
   worldId: string
   mapId: string
   mode: 'create' | 'edit'
-  pin?: MapPinOut
+  pin?: MapFeatureOut
   draft?: { x: number; y: number }
   otherMaps: { id: string; name: string }[]
   onDone(): void
@@ -71,12 +71,12 @@ export function PinEditor({
 
   const invalidate = () =>
     queryClient.invalidateQueries({
-      queryKey: listMapPinsQueryKey({ path: { world_id: worldId, map_id: mapId } }),
+      queryKey: listMapFeaturesQueryKey({ path: { world_id: worldId, map_id: mapId } }),
     })
 
   const createEntity = useMutation({ ...createEntityMutation() })
   const createPin = useMutation({
-    ...createMapPinMutation(),
+    ...createMapFeatureMutation(),
     onSuccess: async () => {
       await invalidate()
       toast.success('Pin added')
@@ -84,7 +84,7 @@ export function PinEditor({
     },
   })
   const updatePin = useMutation({
-    ...updateMapPinMutation(),
+    ...updateMapFeatureMutation(),
     onSuccess: async () => {
       await invalidate()
       toast.success('Pin updated')
@@ -92,7 +92,7 @@ export function PinEditor({
     },
   })
   const deletePin = useMutation({
-    ...deleteMapPinMutation(),
+    ...deleteMapFeatureMutation(),
     onSuccess: async () => {
       await invalidate()
       toast.success('Pin removed')
@@ -131,8 +131,8 @@ export function PinEditor({
       createPin.mutate({
         path: { world_id: worldId, map_id: mapId },
         body: {
-          x: draft!.x,
-          y: draft!.y,
+          kind: 'pin',
+          geometry: { x: draft!.x, y: draft!.y },
           hidden_from_public: hidden,
           entity_id: entityId,
           target_map_id: targetMapId,
@@ -141,14 +141,14 @@ export function PinEditor({
       })
       return
     }
-    // Edit: MapPinUpdate is a partial-update schema, and the route
+    // Edit: MapFeatureUpdate is a partial-update schema, and the route
     // re-validates "at least one anchor" against the merged result — so
     // only send the fields that actually changed, not a full resend.
     const originalEntityId = pin?.entity?.id ?? null
     const originalTargetMapId = pin?.target_map?.id ?? null
     const originalLabel = pin?.label ?? null
     const originalHidden = pin?.hidden_from_public ?? false
-    const body: MapPinUpdate = {}
+    const body: MapFeatureUpdate = {}
     if (entityId !== originalEntityId) body.entity_id = entityId
     if (targetMapId !== originalTargetMapId) body.target_map_id = targetMapId
     if (trimmedLabel !== originalLabel) body.label = trimmedLabel
@@ -158,7 +158,7 @@ export function PinEditor({
       return
     }
     updatePin.mutate({
-      path: { world_id: worldId, map_id: mapId, pin_id: pin!.id },
+      path: { world_id: worldId, map_id: mapId, feature_id: pin!.id },
       body,
     })
   }
@@ -275,7 +275,7 @@ export function PinEditor({
           danger
           busy={deletePin.isPending}
           onConfirm={() =>
-            deletePin.mutate({ path: { world_id: worldId, map_id: mapId, pin_id: pin.id } })
+            deletePin.mutate({ path: { world_id: worldId, map_id: mapId, feature_id: pin.id } })
           }
         />
       )}

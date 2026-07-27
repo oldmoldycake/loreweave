@@ -1,44 +1,160 @@
 import { describe, expect, it } from 'vitest'
-import { toCanvasPins } from './mapData'
+import { toCanvasModel, FREE_PIN_COLOR, MAP_PIN_COLOR, NEUTRAL_SHAPE_COLOR } from './mapData'
 
-const types = new Map([['t1', { name: 'Person', color: '#8b5cf6' }]])
+const types = new Map([['t1', { name: 'Nation', color: '#3e5ba9' }]])
+const groups = new Map([['g1', { name: 'Political', color: '#c94f4f', fill: 'band' as const }]])
 
-describe('toCanvasPins', () => {
-  it('maps an entity pin: name from entity, color from its type', () => {
-    const [pin] = toCanvasPins(
+const entity = {
+  id: 'e1',
+  name: 'Valdric',
+  slug: 'valdric',
+  entity_type_id: 't1',
+  summary: 'A nation',
+  portrait_media_id: null,
+  portrait_thumb_ready: false,
+}
+
+const RING = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+]
+
+describe('toCanvasModel', () => {
+  it('splits pins from shapes, keeping the wire order within each', () => {
+    const { pins, shapes } = toCanvasModel(
       [
         {
-          id: 'p1', x: 0.25, y: 0.5, label: null, hidden_from_public: false,
-          entity: {
-            id: 'e1', name: 'Frodo', slug: 'frodo', entity_type_id: 't1',
-            summary: 'A hobbit', portrait_media_id: null, portrait_thumb_ready: false,
-          },
+          id: 'r1',
+          kind: 'region',
+          geometry: { rings: [RING] },
+          style: {},
+          group_id: 'g1',
+          label: 'Valdric',
+          entity: null,
+          target_map: null,
+        },
+        {
+          id: 'l1',
+          kind: 'label',
+          geometry: { x: 0.5, y: 0.5 },
+          style: {},
+          group_id: null,
+          label: 'The Waste',
+          entity: null,
+          target_map: null,
+        },
+        {
+          id: 'p1',
+          kind: 'pin',
+          geometry: { x: 0.2, y: 0.3 },
+          style: {},
+          group_id: null,
+          label: null,
+          entity,
           target_map: null,
         },
       ],
       types,
+      groups,
     )
-    expect(pin).toMatchObject({ id: 'p1', name: 'Frodo', kind: 'entity', color: '#8b5cf6' })
-    expect(pin.entity?.slug).toBe('frodo')
+    expect(pins.map((p) => p.id)).toEqual(['p1'])
+    expect(shapes.map((s) => s.id)).toEqual(['r1', 'l1'])
+    expect(pins[0].x).toBe(0.2)
+    expect(pins[0].y).toBe(0.3)
+    expect(pins[0].color).toBe('#3e5ba9')
   })
 
-  it('label overrides entity name; free pins are kind label', () => {
-    const pins = toCanvasPins(
+  it('resolves colour style -> entity type -> group -> neutral', () => {
+    const shape = (over: Record<string, unknown>) => ({
+      id: 's',
+      kind: 'region',
+      geometry: { rings: [RING] },
+      style: {},
+      group_id: null,
+      label: 'X',
+      entity: null,
+      target_map: null,
+      ...over,
+    })
+    const colourOf = (over: Record<string, unknown>) =>
+      toCanvasModel([shape(over)], types, groups).shapes[0].color
+    expect(colourOf({ style: { color: '#111111' }, entity, group_id: 'g1' })).toBe('#111111')
+    expect(colourOf({ entity, group_id: 'g1' })).toBe('#3e5ba9')
+    expect(colourOf({ group_id: 'g1' })).toBe('#c94f4f')
+    expect(colourOf({})).toBe(NEUTRAL_SHAPE_COLOR)
+  })
+
+  it('takes fill from the style, else the group, else band', () => {
+    const region = (style: Record<string, unknown>, groupId: string | null) => ({
+      id: 's',
+      kind: 'region',
+      geometry: { rings: [RING] },
+      style,
+      group_id: groupId,
+      label: 'X',
+      entity: null,
+      target_map: null,
+    })
+    expect(toCanvasModel([region({ fill: 'none' }, 'g1')], types, groups).shapes[0].fill).toBe(
+      'none',
+    )
+    expect(toCanvasModel([region({}, 'g1')], types, groups).shapes[0].fill).toBe('band')
+    expect(toCanvasModel([region({}, null)], types, groups).shapes[0].fill).toBe('band')
+  })
+
+  it('serves the public wire shape too (target_map_id, no hidden flag)', () => {
+    const { pins } = toCanvasModel(
       [
-        { id: 'p2', x: 0, y: 0, label: 'Old mill', entity: null, target_map: null },
-        { id: 'p3', x: 1, y: 1, label: null, entity: null, target_map: { id: 'm2', name: 'City' } },
+        {
+          id: 'p1',
+          kind: 'pin',
+          geometry: { x: 0.1, y: 0.1 },
+          style: {},
+          group_id: null,
+          label: null,
+          entity: null,
+          target_map_id: 'm2',
+        },
       ],
       types,
+      groups,
     )
-    expect(pins[0]).toMatchObject({ name: 'Old mill', kind: 'label' })
-    expect(pins[1]).toMatchObject({ name: 'City', kind: 'map', targetMapId: 'm2' })
+    expect(pins[0].kind).toBe('map')
+    expect(pins[0].targetMapId).toBe('m2')
+    expect(pins[0].color).toBe(MAP_PIN_COLOR)
+    expect(pins[0].hidden).toBe(false)
   })
 
-  it('accepts the public shape (target_map_id, no hidden flag)', () => {
-    const [pin] = toCanvasPins(
-      [{ id: 'p4', x: 0.5, y: 0.5, label: null, entity: null, target_map_id: 'm9' }],
+  it('names a free pin by its label and falls back for an unnamed map link', () => {
+    const { pins } = toCanvasModel(
+      [
+        {
+          id: 'a',
+          kind: 'pin',
+          geometry: { x: 0, y: 0 },
+          style: {},
+          group_id: null,
+          label: 'Dragon lair',
+          entity: null,
+          target_map: null,
+        },
+        {
+          id: 'b',
+          kind: 'pin',
+          geometry: { x: 1, y: 1 },
+          style: {},
+          group_id: null,
+          label: null,
+          entity: null,
+          target_map: null,
+        },
+      ],
       types,
+      groups,
     )
-    expect(pin).toMatchObject({ kind: 'map', targetMapId: 'm9', hidden: false })
+    expect(pins[0].name).toBe('Dragon lair')
+    expect(pins[0].color).toBe(FREE_PIN_COLOR)
+    expect(pins[1].name).toBe('Map link')
   })
 })
