@@ -3,4 +3,4 @@ name: loreweave
 description: Self-hosted collaborative worldbuilding — single web image (SPA + API), worker, and optional in-cluster Postgres/MinIO/Redis.
 type: application
 version: 2.0.0
-appVersion: "1.10.0" # x-release-please-version
+appVersion: "2.0.0" # x-release-please-version
