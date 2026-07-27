@@ -54,6 +54,11 @@ export type MapCanvasProps = {
   /** Editors: drag a pin, get the drop position (PATCH upstream). */
   draggable?: boolean
   onPinMoved?(id: string, pos: { x: number; y: number }): void
+  /** Editors: draw vertex handles on the selected shape. The public canvas
+   * selects shapes too (clicking a region opens its card), so this must
+   * default false — chrome a visitor can't use, not just chrome they
+   * shouldn't have. */
+  editable?: boolean
   /** Popover content for the selected pin; the canvas anchors + positions it. */
   renderPopover?(pin: CanvasPin): ReactNode
 }
@@ -93,6 +98,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     onDrawMove,
     draggable = false,
     onPinMoved,
+    editable = false,
     renderPopover,
   },
   ref,
@@ -502,6 +508,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           shapes={shapes}
           selectedId={selectedId}
           draft={draft}
+          editable={editable}
         />
       </div>
       {/* Screen-space pin layer: markers never scale with zoom. */}

@@ -299,4 +299,24 @@ describe('PublicMapViewerPage shapes', () => {
     fireEvent.change(find, { target: { value: 'vald' } })
     expect(await screen.findByRole('button', { name: 'Valdric' })).toBeInTheDocument()
   })
+
+  it('never shows vertex handles, even after a click selects a feature', async () => {
+    // PUBLIC_REGION's ring is a diagonal triangle — a center click risks
+    // landing exactly on its hypotenuse, so this test's region is a plain
+    // full-bleed square instead, and a center click on the canvas
+    // unambiguously lands inside it and selects it (see MapCanvas.test.tsx's
+    // "selects a region by clicking inside it" for the same fit-transform
+    // math: a 1000x500 map on the jsdom-fallback 800x600 viewport fits at
+    // translate(48,124) scale(0.704), so a (400, 300) click is dead center).
+    mockPublicRoutes({
+      features: [{ ...PUBLIC_REGION, geometry: { rings: [[[0, 0], [1, 0], [1, 1], [0, 1]]] } }],
+    })
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 400, clientY: 300 })
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-selected')).toBe(
+      'true',
+    )
+    expect(document.querySelectorAll('[data-vertex-handle]')).toHaveLength(0)
+  })
 })

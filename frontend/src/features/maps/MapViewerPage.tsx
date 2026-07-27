@@ -403,6 +403,7 @@ export default function MapViewerPage() {
           onDrawRun={handleDrawRun}
           onDrawMove={handleDrawMove}
           draggable={canEdit}
+          editable={canEdit}
           onPinMoved={handlePinMoved}
           renderPopover={renderPopoverContent}
         />

@@ -188,12 +188,25 @@ describe('FeatureLayer', () => {
   })
 
   it('shows vertex handles for the selected shape only', () => {
-    renderLayer({ shapes: [shape(), shape({ id: 's2' })], selectedId: 's2' })
+    renderLayer({ shapes: [shape(), shape({ id: 's2' })], selectedId: 's2', editable: true })
     expect(document.querySelectorAll('[data-vertex-handle="s1"]')).toHaveLength(0)
     expect(document.querySelectorAll('[data-vertex-handle="s2"]')).toHaveLength(4)
     expect(document.querySelector('[data-feature-id="s2"]')!.getAttribute('data-selected')).toBe(
       'true',
     )
+  })
+
+  it('draws vertex handles only when editable — selection alone must not summon editor chrome', () => {
+    // Vertex handles are an EDITING affordance. The public canvas selects
+    // features too (clicking a region opens its card), so a selected shape
+    // with no `editable` prop must render no handles at all.
+    const { rerender } = renderLayer({ selectedId: 's1' })
+    expect(document.querySelectorAll('[data-vertex-handle]')).toHaveLength(0)
+
+    rerender(
+      <FeatureLayer width={1000} height={500} shapes={[shape()]} selectedId="s1" editable />,
+    )
+    expect(document.querySelectorAll('[data-vertex-handle]').length).toBeGreaterThan(0)
   })
 
   it('draws the in-progress shape with its vertices and the snap target', () => {

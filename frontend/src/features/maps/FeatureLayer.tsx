@@ -54,6 +54,7 @@ export function FeatureLayer({
   selectedId,
   draft = null,
   idPrefix = 'lw',
+  editable = false,
 }: {
   width: number
   height: number
@@ -61,6 +62,10 @@ export function FeatureLayer({
   selectedId: string | null
   draft?: DraftShape
   idPrefix?: string
+  /** Vertex handles are an EDITING affordance. The public canvas selects
+   * features too (clicking a region opens its card), so selection alone must
+   * not summon editor chrome a visitor can't use. */
+  editable?: boolean
 }) {
   return (
     <svg
@@ -184,6 +189,7 @@ export function FeatureLayer({
               </text>
             )}
             {selected &&
+              editable &&
               shape.rings.flatMap((ring, ringIndex) =>
                 ring.map((vertex, vertexIndex) => (
                   <rect
