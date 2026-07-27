@@ -345,6 +345,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   function handleSurfacePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (!drawing) return
+    // Only the primary button draws. A right-click opens the context menu and a
+    // middle-click autoscrolls; either would otherwise capture the pointer and
+    // commit a trail the user never intended.
+    if (e.button !== 0) return
     if ((e.target as Element).closest('.map-popover')) return
     // Capture, same as a pin drag: a trace that wanders off the canvas edge
     // still lands its pointerup here, so the run commits instead of stranding.
@@ -377,6 +381,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     state.active = false
     if (!state.moved) return // a click; handleBackgroundClick will place a vertex
     onDrawRun?.(state.pts, { altKey: e.altKey, scale: transformRef.current.k })
+  }
+
+  /** Capture loss / touch interruption. Without this the run stays `active`
+   * forever: pointermove keeps taking the run branch, so the snap preview
+   * freezes while pts grows on every move until the next pointerdown. */
+  function handleSurfacePointerCancel() {
+    runRef.current = { active: false, moved: false, startX: 0, startY: 0, pts: [] }
   }
 
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
@@ -484,6 +495,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
+      onPointerCancel={handleSurfacePointerCancel}
     >
       <div
         className="absolute left-0 top-0 origin-top-left"

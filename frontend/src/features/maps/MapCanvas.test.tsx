@@ -567,4 +567,26 @@ describe('MapCanvas shape layer', () => {
     renderCanvas({ pins: [], shapes: [] })
     expect(screen.getByTestId('map-canvas').className).not.toContain('cursor-crosshair')
   })
+
+  it('ignores a non-primary press while drawing', () => {
+    const onDrawRun = vi.fn()
+    renderCanvas({ tool: 'region', onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { button: 2, clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(canvas, { clientX: 60, clientY: 60 })
+    fireEvent.pointerUp(canvas, { clientX: 60, clientY: 60 })
+    expect(onDrawRun).not.toHaveBeenCalled()
+  })
+
+  it('resets the run when the gesture is cancelled', () => {
+    const onDrawMove = vi.fn()
+    renderCanvas({ tool: 'region', onDrawMove })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerCancel(canvas)
+    onDrawMove.mockClear()
+    fireEvent.pointerMove(canvas, { clientX: 40, clientY: 40 })
+    // hovering resumes: the snap preview is live again, not frozen
+    expect(onDrawMove).toHaveBeenCalled()
+  })
 })
