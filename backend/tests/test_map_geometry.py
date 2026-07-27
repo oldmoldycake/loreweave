@@ -4,7 +4,13 @@ the guarantee and get tested on their own rather than only through HTTP."""
 
 import pytest
 
-from app.services.map_geometry import geometry_error, style_error
+from app.services.map_geometry import (
+    MAX_POINTS_PER_RING,
+    MAX_RINGS,
+    MAX_TOTAL_POINTS,
+    geometry_error,
+    style_error,
+)
 
 
 @pytest.mark.parametrize(
@@ -103,3 +109,32 @@ def test_invalid_styles(kind, style, fragment):
     err = style_error(kind, style)
     assert err is not None
     assert fragment in err
+
+
+def _ring(n: int) -> list[list[float]]:
+    return [[i / (n * 2), 0.5] for i in range(n)]
+
+
+def test_ring_point_cap():
+    assert geometry_error("region", {"rings": [_ring(MAX_POINTS_PER_RING)]}) is None
+    err = geometry_error("region", {"rings": [_ring(MAX_POINTS_PER_RING + 1)]})
+    assert err is not None and "at most" in err
+
+
+def test_path_point_cap():
+    assert geometry_error("path", {"pts": _ring(MAX_POINTS_PER_RING)}) is None
+    err = geometry_error("path", {"pts": _ring(MAX_POINTS_PER_RING + 1)})
+    assert err is not None and "at most" in err
+
+
+def test_ring_count_cap():
+    assert geometry_error("region", {"rings": [_ring(3)] * MAX_RINGS}) is None
+    err = geometry_error("region", {"rings": [_ring(3)] * (MAX_RINGS + 1)})
+    assert err is not None and "at most" in err
+
+
+def test_total_point_cap_across_rings():
+    """Each ring is legal on its own; together they are not."""
+    rings = [_ring(9_000), _ring(9_000), _ring(9_000)]
+    err = geometry_error("region", {"rings": rings})
+    assert err is not None and str(MAX_TOTAL_POINTS) in err

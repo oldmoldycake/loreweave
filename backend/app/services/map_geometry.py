@@ -18,6 +18,14 @@ KIND_Z_ORDER: dict[str, int] = {"region": 0, "path": 1, "label": 2, "pin": 3}
 MIN_PATH_POINTS = 2
 MIN_RING_POINTS = 3
 
+# Upper bounds. JSONB cannot carry a CHECK, and one feature row is now what a
+# whole table of map_pins used to be — an uncapped ring is a single cell every
+# list, every public fetch and every create round-trip has to read back.
+# Hand-drawn regions run to hundreds of points; these are ceilings, not targets.
+MAX_POINTS_PER_RING = 10_000
+MAX_RINGS = 100
+MAX_TOTAL_POINTS = 20_000
+
 _HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 # Per-kind allowlist of style keys -> value checker name. Unknown keys are
@@ -52,6 +60,8 @@ def _points_error(pts: object, minimum: int, label: str) -> str | None:
         return f"{label} must be a list of [x, y] pairs"
     if len(pts) < minimum:
         return f"{label} needs at least {minimum} points"
+    if len(pts) > MAX_POINTS_PER_RING:
+        return f"{label} takes at most {MAX_POINTS_PER_RING} points"
     for index, point in enumerate(pts):
         if not isinstance(point, list | tuple) or len(point) != 2:
             return f"{label}[{index}] must be an [x, y] pair"
@@ -85,11 +95,17 @@ def geometry_error(kind: str, geometry: object) -> str | None:
         rings = geometry["rings"]
         if not isinstance(rings, list) or not rings:
             return "rings must be a non-empty list"
+        if len(rings) > MAX_RINGS:
+            return f"a region takes at most {MAX_RINGS} rings"
         # Outer ring first; every later ring is a hole and obeys the same rule.
+        total = 0
         for index, ring in enumerate(rings):
             err = _points_error(ring, MIN_RING_POINTS, f"rings[{index}]")
             if err is not None:
                 return err
+            total += len(ring)
+        if total > MAX_TOTAL_POINTS:
+            return f"a region takes at most {MAX_TOTAL_POINTS} points across all rings"
         return None
     return f"unknown feature kind {kind!r}"
 

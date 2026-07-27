@@ -356,3 +356,15 @@ async def test_role_matrix(maps_env, bob, grant_role):  # noqa: F811
     assert (
         await bob_client.get(f"/api/worlds/{world['id']}/entities/{uuid.uuid4()}/map-features")
     ).status_code == 404
+
+
+async def test_oversized_geometry_is_rejected_at_the_route(maps_env):  # noqa: F811
+    """The cap has to bite at the HTTP boundary, not just in the pure module."""
+    client, _, world = maps_env
+    map_ = (await _upload_map(client, world)).json()
+    pts = [[i / 40_000, 0.5] for i in range(20_001)]
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/maps/{map_['id']}/features",
+        json={"kind": "path", "geometry": {"pts": pts}, "label": "Too long"},
+    )
+    assert resp.status_code == 422
