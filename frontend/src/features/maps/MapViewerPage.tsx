@@ -231,6 +231,17 @@ export default function MapViewerPage() {
     onError: () => toast.error('Could not add that feature'),
   })
 
+  /** A tool switch abandons whatever was being drawn. Keeping the state alive
+   * across the switch let Enter commit a region under the label tool, and let
+   * path clicks accumulate into a stale region ring — `handleDrawClick` reads
+   * `draw ?? beginDraw(kind)`, so a surviving session wins over the new kind. */
+  function changeTool(next: MapTool) {
+    setDraw(null)
+    lastHitRef.current = null
+    setSnapPreview(null)
+    setTool(next)
+  }
+
   function commitDraw(state: DrawState) {
     const geometry = state.kind === 'region' ? { rings: [state.pts] } : { pts: state.pts }
     createFeature.mutate({
@@ -446,7 +457,7 @@ export default function MapViewerPage() {
           worldId={worldId!}
           mapId={mapId!}
           tool={tool}
-          onToolChange={setTool}
+          onToolChange={changeTool}
           groups={(groups.data ?? []) as SidebarGroup[]}
           groupIdsOnMap={groupIdsOnMap}
           ungroupedCount={ungroupedCount}

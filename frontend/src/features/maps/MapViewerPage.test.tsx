@@ -718,4 +718,22 @@ describe('MapViewerPage drawing', () => {
     )
     expect(posts).toHaveLength(0)
   })
+
+  it('abandons the shape in progress when the tool changes', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+
+    fireEvent.keyDown(window, { key: 'l' }) // switch to the path tool mid-region
+    expect(document.querySelector('[data-draft]')).toBeNull()
+
+    // Enter must not commit the abandoned region
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(posted).toHaveLength(0)
+  })
 })
