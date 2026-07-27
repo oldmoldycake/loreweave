@@ -17,9 +17,10 @@ import { Button, ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
 import { useWorldRole } from '../worlds/useWorldRole'
 import { FindInMap } from './FindInMap'
+import { centroid } from './geometry'
 import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from './mapTrail'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
-import { toCanvasModel, type CanvasPin, type GroupInfo } from './mapData'
+import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
 import { MapTypeFilter } from './MapTypeFilter'
 import { PinEditor } from './PinEditor'
@@ -100,8 +101,8 @@ export default function MapViewerPage() {
       ),
     [features.data, activeTypes],
   )
-  const canvasPins = useMemo(
-    () => toCanvasModel(filteredFeatures, typesById, groupsById).pins,
+  const { pins: canvasPins, shapes: canvasShapes } = useMemo(
+    () => toCanvasModel(filteredFeatures, typesById, groupsById),
     [filteredFeatures, typesById, groupsById],
   )
   const canvasPinsWithDraft = useMemo(() => {
@@ -126,11 +127,27 @@ export default function MapViewerPage() {
     mapName: map.data?.name,
   })
 
+  /** Where the camera should land for a feature id: a pin's coordinate, a
+   * label's anchor, or a region/path's centroid. */
+  function pointOf(id: string): Pt | null {
+    const pin = canvasPins.find((p) => p.id === id)
+    if (pin) return [pin.x, pin.y]
+    const shape = canvasShapes.find((s) => s.id === id)
+    if (!shape) return null
+    if (shape.point) return shape.point
+    return shape.rings[0]?.length ? centroid(shape.rings[0]) : null
+  }
+
+  function glideTo(id: string) {
+    const point = pointOf(id)
+    if (point) canvasRef.current?.glideTo(point[0], point[1])
+  }
+
   useDeepLinkFeature({
     features: features.data,
     onArrive: (featureId) => {
       setSelectedId(featureId)
-      canvasRef.current?.glideToPin(featureId)
+      glideTo(featureId)
     },
   })
 
@@ -184,7 +201,7 @@ export default function MapViewerPage() {
     setSelectedId(id)
     setEditing(false)
     setDraft(null)
-    canvasRef.current?.glideToPin(id)
+    glideTo(id)
   }
 
   function handlePlace(pos: { x: number; y: number }) {
@@ -279,10 +296,13 @@ export default function MapViewerPage() {
           height={map.data.height}
           imageUrl={mapRenderUrl(worldId!, mapId!)}
           pins={canvasPinsWithDraft}
+          shapes={canvasShapes}
           selectedId={selectedId}
           onSelect={handleSelect}
-          placing={placing}
-          onPlace={handlePlace}
+          // Task 14 replaces this with real sidebar tool state; until then the
+          // "Add pin" toggle is the only thing that leaves 'select'.
+          tool={placing ? 'pin' : 'select'}
+          onDrawClick={(pt) => handlePlace({ x: pt[0], y: pt[1] })}
           draggable={canEdit}
           onPinMoved={handlePinMoved}
           renderPopover={renderPopoverContent}

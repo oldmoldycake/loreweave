@@ -226,6 +226,28 @@ export function borrowRun(ring: Pt[], fromIndex: number, toIndex: number): Pt[] 
   return backward.length < forward.length ? backward : forward
 }
 
+/** Is `pt` on this shape? Closed shapes hit on their interior OR within
+ * `tolerancePx` of the boundary — the boundary clause matters because a
+ * `fill: none` region has no interior to click. Open shapes (paths) hit only
+ * near the line, and never across their imaginary end-to-start closure. */
+export function hitTestRings(
+  pt: Pt,
+  rings: Pt[][],
+  closed: boolean,
+  { width, height, scale }: SnapContext,
+  tolerancePx = 8,
+): boolean {
+  if (closed && pointInPolygon(pt, rings)) return true
+  for (const ring of rings) {
+    const edgeCount = closed ? ring.length : ring.length - 1
+    for (let i = 0; i < edgeCount; i++) {
+      const projected = projectOnSegment(pt, ring[i], ring[(i + 1) % ring.length])
+      if (screenDistance(pt, projected, width, height, scale) <= tolerancePx) return true
+    }
+  }
+  return false
+}
+
 export function ptsToPath(pts: Pt[], width: number, height: number, close = false): string {
   if (pts.length === 0) return ''
   const d = pts

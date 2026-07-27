@@ -3,6 +3,7 @@ import type { Pt } from './mapData'
 import {
   borrowRun,
   centroid,
+  hitTestRings,
   nearestSnap,
   pointInPolygon,
   ringsToPath,
@@ -362,5 +363,59 @@ describe('ringsToPath', () => {
 
   it('is empty for no rings', () => {
     expect(ringsToPath([], 100, 100)).toBe('')
+  })
+})
+
+describe('hitTestRings', () => {
+  const square: Pt[] = [
+    [0.2, 0.2],
+    [0.8, 0.2],
+    [0.8, 0.8],
+    [0.2, 0.8],
+  ]
+
+  it('hits the interior of a closed shape', () => {
+    expect(hitTestRings([0.5, 0.5], [square], true, CTX)).toBe(true)
+    expect(hitTestRings([0.05, 0.05], [square], true, CTX)).toBe(false)
+  })
+
+  it('hits the OUTLINE of a closed shape, so an outline-only region stays clickable', () => {
+    // 3px outside the top edge: outside the polygon, but on its border.
+    expect(hitTestRings([0.5, 0.197], [square], true, CTX)).toBe(true)
+  })
+
+  it('hits an open path only near the line', () => {
+    const road: Pt[] = [
+      [0.1, 0.5],
+      [0.9, 0.5],
+    ]
+    expect(hitTestRings([0.5, 0.503], [road], false, CTX)).toBe(true)
+    expect(hitTestRings([0.5, 0.6], [road], false, CTX)).toBe(false)
+    // never fills: a point "inside" the imaginary closure is not a hit
+    expect(
+      hitTestRings(
+        [0.5, 0.5],
+        [
+          [
+            [0.1, 0.4],
+            [0.9, 0.4],
+            [0.9, 0.6],
+          ],
+        ],
+        false,
+        CTX,
+      ),
+    ).toBe(false)
+  })
+
+  it('misses a hole', () => {
+    const hole: Pt[] = [
+      [0.4, 0.4],
+      [0.6, 0.4],
+      [0.6, 0.6],
+      [0.4, 0.6],
+    ]
+    expect(hitTestRings([0.5, 0.5], [square, hole], true, CTX)).toBe(false)
+    expect(hitTestRings([0.3, 0.3], [square, hole], true, CTX)).toBe(true)
   })
 })

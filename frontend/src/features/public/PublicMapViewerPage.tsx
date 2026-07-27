@@ -9,9 +9,10 @@ import {
 import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell } from '../../components/ui'
 import { FindInMap } from '../maps/FindInMap'
+import { centroid } from '../maps/geometry'
 import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
-import { toCanvasModel, type CanvasPin, type GroupInfo } from '../maps/mapData'
+import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from '../maps/mapData'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { PinPopover } from '../maps/PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
@@ -69,8 +70,8 @@ export default function PublicMapViewerPage() {
       ),
     [groups.data],
   )
-  const canvasPins = useMemo(
-    () => toCanvasModel(features.data ?? [], typesById, groupsById).pins,
+  const { pins: canvasPins, shapes: canvasShapes } = useMemo(
+    () => toCanvasModel(features.data ?? [], typesById, groupsById),
     [features.data, typesById, groupsById],
   )
 
@@ -80,11 +81,27 @@ export default function PublicMapViewerPage() {
     mapName: map.data?.name,
   })
 
+  /** Where the camera should land for a feature id: a pin's coordinate, a
+   * label's anchor, or a region/path's centroid. */
+  function pointOf(id: string): Pt | null {
+    const pin = canvasPins.find((p) => p.id === id)
+    if (pin) return [pin.x, pin.y]
+    const shape = canvasShapes.find((s) => s.id === id)
+    if (!shape) return null
+    if (shape.point) return shape.point
+    return shape.rings[0]?.length ? centroid(shape.rings[0]) : null
+  }
+
+  function glideTo(id: string) {
+    const point = pointOf(id)
+    if (point) canvasRef.current?.glideTo(point[0], point[1])
+  }
+
   useDeepLinkFeature({
     features: features.data,
     onArrive: (featureId) => {
       setSelectedId(featureId)
-      canvasRef.current?.glideToPin(featureId)
+      glideTo(featureId)
     },
   })
 
@@ -100,7 +117,7 @@ export default function PublicMapViewerPage() {
 
   function handleJump(id: string) {
     setSelectedId(id)
-    canvasRef.current?.glideToPin(id)
+    glideTo(id)
   }
 
   function renderPopoverContent(pin: CanvasPin) {
@@ -134,6 +151,7 @@ export default function PublicMapViewerPage() {
           height={map.data.height}
           imageUrl={publicMapRenderUrl(world.slug, mapId!)}
           pins={canvasPins}
+          shapes={canvasShapes}
           selectedId={selectedId}
           onSelect={setSelectedId}
           renderPopover={renderPopoverContent}
