@@ -474,6 +474,26 @@ async def _features_out(db, map_id: uuid.UUID) -> list[MapFeatureOut]:
     return [_feature_out(feature, entity, portraits, target_names) for feature, entity in rows]
 
 
+async def _feature_out_one(db, feature: MapFeature) -> MapFeatureOut:
+    """One feature, enriched exactly as `_features_out` would enrich it.
+
+    Create and update return a single row; rebuilding the whole map's list to
+    pick one out of it meant re-reading every region's geometry JSONB on every
+    pin drag. Ordering is the list's concern, not this one's."""
+    entity = (
+        await db.scalar(select(Entity).where(Entity.id == feature.entity_id))
+        if feature.entity_id is not None
+        else None
+    )
+    portraits = await _portrait_thumbs(db, [entity.id] if entity is not None else [])
+    target_names: dict[uuid.UUID, str] = {}
+    if feature.target_map_id is not None:
+        name = await db.scalar(select(WorldMap.name).where(WorldMap.id == feature.target_map_id))
+        if name is not None:
+            target_names[feature.target_map_id] = name
+    return _feature_out(feature, entity, portraits, target_names)
+
+
 @router.post("/{map_id}/features", status_code=status.HTTP_201_CREATED)
 async def create_map_feature(
     map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, db: DbSession
@@ -490,8 +510,7 @@ async def create_map_feature(
     feature = MapFeature(map_id=map_id, **payload.model_dump())
     db.add(feature)
     await db.commit()
-    features = await _features_out(db, map_id)
-    return next(f for f in features if f.id == feature.id)
+    return await _feature_out_one(db, feature)
 
 
 @router.get("/{map_id}/features")
@@ -546,8 +565,7 @@ async def update_map_feature(
     for field, value in changes.items():
         setattr(feature, field, value)
     await db.commit()
-    features = await _features_out(db, map_id)
-    return next(f for f in features if f.id == feature.id)
+    return await _feature_out_one(db, feature)
 
 
 @router.delete("/{map_id}/features/{feature_id}", status_code=status.HTTP_204_NO_CONTENT)

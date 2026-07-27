@@ -358,6 +358,39 @@ async def test_role_matrix(maps_env, bob, grant_role):  # noqa: F811
     ).status_code == 404
 
 
+async def test_create_and_update_return_the_same_enrichment_as_the_list(maps_env):  # noqa: F811
+    """The single-feature response must be byte-identical to that feature's
+    entry in the list — the whole point of not rebuilding the list is that
+    nothing about the payload changes."""
+    client, _, world = maps_env
+    map_ = await _mk_map(client, world)
+    other = await _mk_map(client, world, name="Underdark")
+    entity = await _mk_entity(client, world, name="Aldenmark")
+    group = await _mk_group(client, world)
+
+    url = _features_url(world, map_)
+    created = await client.post(
+        url,
+        json={
+            "kind": "region",
+            "geometry": {"rings": [[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9]]]},
+            "entity_id": entity["id"],
+            "group_id": group["id"],
+            "target_map_id": other["id"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    listed = (await client.get(url)).json()
+    assert created.json() == next(f for f in listed if f["id"] == created.json()["id"])
+
+    patched = await client.patch(f"{url}/{created.json()['id']}", json={"label": "Aldenmark"})
+    assert patched.status_code == 200
+    listed = (await client.get(url)).json()
+    assert patched.json() == next(f for f in listed if f["id"] == patched.json()["id"])
+    assert patched.json()["entity"]["name"] == "Aldenmark"
+    assert patched.json()["target_map"]["name"] == "Underdark"
+
+
 async def test_oversized_geometry_is_rejected_at_the_route(maps_env):  # noqa: F811
     """The cap has to bite at the HTTP boundary, not just in the pure module."""
     client, _, world = maps_env
