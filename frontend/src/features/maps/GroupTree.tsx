@@ -1,0 +1,254 @@
+/** The map's legend, and the deterministic path to any feature the canvas makes
+ * awkward to click. Groups are WORLD-scoped (spec decision 9), but a map's tree
+ * lists only the groups that actually have features on it — otherwise every
+ * nested city map would inherit the overworld's whole legend.
+ *
+ * Visibility toggling is LOCAL and ephemeral: it is a viewing aid, not a stored
+ * property. `hidden_from_public` is the stored, publishing-facing flag and is
+ * only ever changed in the group's edit form. */
+
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { IconEye, IconEyeOff, IconLock, IconPencil, IconPlus } from '@tabler/icons-react'
+import {
+  createMapFeatureGroupMutation,
+  deleteMapFeatureGroupMutation,
+  listMapFeatureGroupsQueryKey,
+  listMapFeaturesQueryKey,
+  updateMapFeatureGroupMutation,
+} from '../../api/generated/@tanstack/react-query.gen'
+import { errorDetail } from '../../api/errors'
+import {
+  Button,
+  Checkbox,
+  ColorSwatchPicker,
+  ConfirmDialog,
+  ErrorText,
+  Input,
+  SegmentedControl,
+  useToast,
+} from '../../components/ui'
+
+export type SidebarGroup = {
+  id: string
+  name: string
+  color: string | null
+  fill: 'band' | 'flat' | 'none'
+  hidden_from_public: boolean
+}
+
+const FILL_OPTIONS = [
+  { value: 'band', label: 'Band' },
+  { value: 'flat', label: 'Flat' },
+  { value: 'none', label: 'None' },
+]
+
+export function GroupTree({
+  worldId,
+  mapId,
+  groups,
+  groupIdsOnMap,
+  ungroupedCount,
+  hiddenGroupIds,
+  onToggleGroup,
+}: {
+  worldId: string
+  mapId: string
+  groups: SidebarGroup[]
+  groupIdsOnMap: Set<string>
+  ungroupedCount: number
+  hiddenGroupIds: Set<string>
+  onToggleGroup(groupId: string): void
+}) {
+  const [creating, setCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const onMap = groups.filter((g) => groupIdsOnMap.has(g.id))
+
+  return (
+    <div className="space-y-1">
+      {onMap.map((group) =>
+        editingId === group.id ? (
+          <GroupForm
+            key={group.id}
+            worldId={worldId}
+            mapId={mapId}
+            group={group}
+            onDone={() => setEditingId(null)}
+          />
+        ) : (
+          <div key={group.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-sm"
+              style={{ backgroundColor: group.color ?? 'var(--color-ink-faint)' }}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 truncate text-ink">{group.name}</span>
+            {group.hidden_from_public && (
+              <IconLock
+                size={13}
+                className="shrink-0 text-ink-faint"
+                aria-label={`${group.name} is hidden from the public`}
+              />
+            )}
+            <button
+              type="button"
+              className="shrink-0 text-ink-faint hover:text-ink"
+              aria-label={`Edit ${group.name}`}
+              onClick={() => setEditingId(group.id)}
+            >
+              <IconPencil size={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="shrink-0 text-ink-faint hover:text-ink"
+              aria-label={
+                hiddenGroupIds.has(group.id) ? `Show ${group.name}` : `Hide ${group.name}`
+              }
+              aria-pressed={!hiddenGroupIds.has(group.id)}
+              onClick={() => onToggleGroup(group.id)}
+            >
+              {hiddenGroupIds.has(group.id) ? (
+                <IconEyeOff size={15} aria-hidden />
+              ) : (
+                <IconEye size={15} aria-hidden />
+              )}
+            </button>
+          </div>
+        ),
+      )}
+      {ungroupedCount > 0 && (
+        <div className="flex items-center gap-2 rounded px-1 py-1 text-sm">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-ink-faint/40" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-ink-muted">Ungrouped</span>
+          <span className="shrink-0 text-xs text-ink-faint">{ungroupedCount}</span>
+        </div>
+      )}
+      {creating ? (
+        <GroupForm worldId={worldId} mapId={mapId} onDone={() => setCreating(false)} />
+      ) : (
+        <Button variant="ghost" size="sm" icon={IconPlus} onClick={() => setCreating(true)}>
+          New group
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function GroupForm({
+  worldId,
+  mapId,
+  group,
+  onDone,
+}: {
+  worldId: string
+  mapId: string
+  group?: SidebarGroup
+  onDone(): void
+}) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [name, setName] = useState(group?.name ?? '')
+  const [color, setColor] = useState(group?.color ?? '#c94f4f')
+  const [fill, setFill] = useState<SidebarGroup['fill']>(group?.fill ?? 'band')
+  const [hidden, setHidden] = useState(group?.hidden_from_public ?? false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
+  const invalidate = async () => {
+    // Both: the legend changed, and a delete/fill change alters how existing
+    // features render.
+    await queryClient.invalidateQueries({
+      queryKey: listMapFeatureGroupsQueryKey({ path: { world_id: worldId } }),
+    })
+    await queryClient.invalidateQueries({
+      queryKey: listMapFeaturesQueryKey({ path: { world_id: worldId, map_id: mapId } }),
+    })
+  }
+
+  const create = useMutation({
+    ...createMapFeatureGroupMutation(),
+    onSuccess: async () => {
+      await invalidate()
+      toast.success('Group added')
+      onDone()
+    },
+  })
+  const update = useMutation({
+    ...updateMapFeatureGroupMutation(),
+    onSuccess: async () => {
+      await invalidate()
+      toast.success('Group saved')
+      onDone()
+    },
+  })
+  const remove = useMutation({
+    ...deleteMapFeatureGroupMutation(),
+    onSuccess: async () => {
+      await invalidate()
+      toast.success('Group removed')
+      onDone()
+    },
+  })
+  const busy = create.isPending || update.isPending || remove.isPending
+
+  function submit() {
+    const body = { name: name.trim(), color, fill, hidden_from_public: hidden }
+    if (!body.name) return
+    if (group) update.mutate({ path: { world_id: worldId, group_id: group.id }, body })
+    else create.mutate({ path: { world_id: worldId }, body })
+  }
+
+  return (
+    <div className="space-y-2 rounded border border-hairline p-2">
+      <Input
+        aria-label="group name"
+        placeholder="group name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <ColorSwatchPicker value={color} onChange={setColor} />
+      <SegmentedControl
+        aria-label="default region fill"
+        options={FILL_OPTIONS}
+        value={fill}
+        onValueChange={(v) => setFill(v as SidebarGroup['fill'])}
+      />
+      <Checkbox label="Hidden from public" checked={hidden} onCheckedChange={setHidden} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={submit} disabled={busy}>
+          {group ? 'Save' : 'Add'}
+        </Button>
+        {group && (
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => setConfirmingDelete(true)}
+            disabled={busy}
+          >
+            Delete
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+      <ErrorText>
+        {(create.isError ? errorDetail(create.error, 'Could not add group') : null) ??
+          (update.isError ? errorDetail(update.error, 'Could not save group') : null) ??
+          (remove.isError ? errorDetail(remove.error, 'Could not remove group') : null)}
+      </ErrorText>
+      {group && (
+        <ConfirmDialog
+          open={confirmingDelete}
+          onOpenChange={setConfirmingDelete}
+          title={`Delete ${group.name}?`}
+          // ConfirmDialog takes copy as a prop, not children.
+          description="Its features stay on the map, just ungrouped."
+          confirmLabel="Delete group"
+          danger
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate({ path: { world_id: worldId, group_id: group.id } })}
+        />
+      )}
+    </div>
+  )
+}
