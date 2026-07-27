@@ -75,6 +75,14 @@ export default function PublicMapViewerPage() {
     [features.data, typesById, groupsById],
   )
 
+  const findTargets = useMemo(
+    () => [
+      ...canvasPins.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+      ...canvasShapes.map((s) => ({ id: s.id, name: s.name, color: s.color })),
+    ],
+    [canvasPins, canvasShapes],
+  )
+
   const { trail, openMap, crumbLinkFor } = useMapTrail({
     basePath: `/p/${world.slug}/maps`,
     mapId: mapId!,
@@ -171,7 +179,7 @@ export default function PublicMapViewerPage() {
         </div>
       )}
 
-      <FindInMap pins={canvasPins} onJump={handleJump} />
+      <FindInMap features={findTargets} onJump={handleJump} />
 
       <MapBreadcrumb
         trail={trail}

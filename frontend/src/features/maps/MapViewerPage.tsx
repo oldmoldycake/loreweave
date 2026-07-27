@@ -1,37 +1,55 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
-import { IconPlus, IconX } from '@tabler/icons-react'
 import {
+  createMapFeatureMutation,
   getWorldMapOptions,
   listEntityTypesOptions,
   listMapFeatureGroupsOptions,
   listMapFeaturesOptions,
   listMapFeaturesQueryKey,
+  listWorldMapsOptions,
   updateMapFeatureMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
-import { Button, ErrorText, SkeletonShell, useToast } from '../../components/ui'
+import { ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
 import { useWorldRole } from '../worlds/useWorldRole'
+import {
+  addVertex,
+  appendRun,
+  beginDraw,
+  closeRing,
+  commitPath,
+  isClosingClick,
+  removeLastVertex,
+  type DrawKind,
+  type DrawState,
+} from './drawController'
+import { FeatureInspector } from './FeatureInspector'
 import { FindInMap } from './FindInMap'
-import { centroid } from './geometry'
+import { borrowRun, centroid, snapPoint, type SnapCandidate, type SnapHit } from './geometry'
+import type { SidebarGroup } from './GroupTree'
 import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from './mapTrail'
-import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
+import { MapCanvas, type MapCanvasHandle, type MapTool } from './MapCanvas'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
+import { MapSidebar } from './MapSidebar'
 import { MapTypeFilter } from './MapTypeFilter'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { mapRenderUrl } from './urls'
 
-// A synthetic pin id for the in-progress "new pin" placement — never a real
-// server id, so it can never collide with one. Injected into the pins array
-// handed to MapCanvas so the canvas's own popover-anchoring logic (which
-// only knows how to anchor to a pin it already has) can position the
-// PinEditor at the placed coordinate, same as it would for a real pin.
-const DRAFT_PIN_ID = '__draft-pin__'
+/** A freshly drawn feature carries a placeholder name so the anchor CHECK
+ * (`entity_id OR target_map_id OR label`) is satisfied before the user has
+ * named anything — the inspector opens on it immediately for renaming. */
+const DRAFT_LABELS = {
+  region: 'New region',
+  path: 'New line',
+  pin: 'New pin',
+  label: 'New text',
+} as const
 
 export default function MapViewerPage() {
   const { worldId, mapId } = useParams()
@@ -42,9 +60,14 @@ export default function MapViewerPage() {
   const canvasRef = useRef<MapCanvasHandle>(null)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [placing, setPlacing] = useState(false)
-  const [draft, setDraft] = useState<{ x: number; y: number } | null>(null)
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set())
+  const [tool, setTool] = useState<MapTool>('select')
+  const [draw, setDraw] = useState<DrawState | null>(null)
+  const [snapPreview, setSnapPreview] = useState<Pt | null>(null)
+  const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<string>>(new Set())
+  // The snap hit that produced the PREVIOUS vertex. Two consecutive vertices on
+  // the same neighbouring ring is the signal to borrow the run between them.
+  const lastHitRef = useRef<SnapHit | null>(null)
 
   const path = { world_id: worldId!, map_id: mapId! }
 
@@ -61,6 +84,7 @@ export default function MapViewerPage() {
   )
   const features = useQuery(listMapFeaturesOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
+  const maps = useQuery(listWorldMapsOptions({ path: { world_id: worldId! } }))
   const groups = useQuery(listMapFeatureGroupsOptions({ path: { world_id: worldId! } }))
 
   const typesById = useMemo(
@@ -82,36 +106,62 @@ export default function MapViewerPage() {
       ),
     [groups.data],
   )
+  const otherMaps = useMemo(
+    () => (maps.data ?? []).filter((m) => m.id !== mapId).map((m) => ({ id: m.id, name: m.name })),
+    [maps.data, mapId],
+  )
 
-  // The type filter only ever hides entity-linked features (map/label ones
-  // have no entity_type_id to match against) — filter the RAW features before
-  // the canvas conversion, since the view models don't carry the type id.
-  const filteredFeatures = useMemo(
+  // Two independent axes, both applied before the canvas conversion because the
+  // view models carry neither the entity's type id nor the raw group id in the
+  // form these filters need: group visibility (the sidebar tree, local and
+  // ephemeral) and entity type (the floating filter, for every role).
+  const visibleFeatures = useMemo(
     () =>
       (features.data ?? []).filter(
-        (f) => !f.entity || activeTypes.size === 0 || activeTypes.has(f.entity.entity_type_id),
+        (f) =>
+          (f.group_id === null || !hiddenGroupIds.has(f.group_id)) &&
+          (!f.entity || activeTypes.size === 0 || activeTypes.has(f.entity.entity_type_id)),
       ),
-    [features.data, activeTypes],
+    [features.data, hiddenGroupIds, activeTypes],
   )
   const { pins: canvasPins, shapes: canvasShapes } = useMemo(
-    () => toCanvasModel(filteredFeatures, typesById, groupsById),
-    [filteredFeatures, typesById, groupsById],
+    () => toCanvasModel(visibleFeatures, typesById, groupsById),
+    [visibleFeatures, typesById, groupsById],
   )
-  const canvasPinsWithDraft = useMemo(() => {
-    if (!draft) return canvasPins
-    const draftPin: CanvasPin = {
-      id: DRAFT_PIN_ID,
-      x: draft.x,
-      y: draft.y,
-      name: 'New pin',
-      color: 'var(--color-primary)',
-      kind: 'label',
-      hidden: false,
-      entity: null,
-      targetMapId: null,
-    }
-    return [...canvasPins, draftPin]
-  }, [canvasPins, draft])
+  const groupIdsOnMap = useMemo(
+    () =>
+      new Set(
+        (features.data ?? []).map((f) => f.group_id).filter((id): id is string => id !== null),
+      ),
+    [features.data],
+  )
+  const ungroupedCount = useMemo(
+    () => (features.data ?? []).filter((f) => f.group_id === null).length,
+    [features.data],
+  )
+  const selectedFeature = (features.data ?? []).find((f) => f.id === selectedId) ?? null
+
+  const sizeCtxFor = (scale: number) => ({
+    width: map.data?.width ?? 1,
+    height: map.data?.height ?? 1,
+    scale,
+  })
+  // Labels are single points with no run to borrow, so they are not snap
+  // targets; regions and paths are.
+  const snapCandidates = useMemo<SnapCandidate[]>(
+    () =>
+      canvasShapes
+        .filter((s) => s.kind !== 'label')
+        .map((s) => ({ id: s.id, rings: s.rings, closed: s.kind === 'region' })),
+    [canvasShapes],
+  )
+  const findTargets = useMemo(
+    () => [
+      ...canvasPins.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+      ...canvasShapes.map((s) => ({ id: s.id, name: s.name, color: s.color })),
+    ],
+    [canvasPins, canvasShapes],
+  )
 
   const { trail, openMap, crumbLinkFor } = useMapTrail({
     basePath: `/worlds/${worldId}/maps`,
@@ -143,19 +193,6 @@ export default function MapViewerPage() {
     },
   })
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const el = e.target as HTMLElement
-      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return
-      if (e.key !== 'Escape') return
-      setPlacing(false)
-      setDraft(null)
-      setSelectedId(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   const updateFeature = useMutation({
     ...updateMapFeatureMutation(),
     // Optimistic: patch the cached feature to the drop coords immediately, so
@@ -182,28 +219,128 @@ export default function MapViewerPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) }),
   })
 
-  function handleSelect(id: string | null) {
-    setSelectedId(id)
-    if (id !== DRAFT_PIN_ID) setDraft(null)
+  const createFeature = useMutation({
+    ...createMapFeatureMutation(),
+    onSuccess: async (created) => {
+      await queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) })
+      // Land on the new feature with the inspector open — drawing something and
+      // then hunting for it in the tree to name it would be absurd.
+      setSelectedId(created.id)
+      setTool('select')
+    },
+    onError: () => toast.error('Could not add that feature'),
+  })
+
+  function commitDraw(state: DrawState) {
+    const geometry = state.kind === 'region' ? { rings: [state.pts] } : { pts: state.pts }
+    createFeature.mutate({
+      path,
+      body: { kind: state.kind, geometry, label: DRAFT_LABELS[state.kind] },
+    })
+    setDraw(null)
+    lastHitRef.current = null
+    setSnapPreview(null)
   }
+
+  function handleDrawClick(pt: Pt, ctx: { altKey: boolean; scale: number }) {
+    const size = sizeCtxFor(ctx.scale)
+    if (tool === 'pin' || tool === 'label') {
+      // Single-click kinds: no accumulation, no commit step. The placeholder
+      // label is what satisfies the anchor CHECK before the user names it.
+      createFeature.mutate({
+        path,
+        body: { kind: tool, geometry: { x: pt[0], y: pt[1] }, label: DRAFT_LABELS[tool] },
+      })
+      return
+    }
+    const kind: DrawKind = tool === 'region' ? 'region' : 'path'
+    const state = draw ?? beginDraw(kind)
+    const hit = snapPoint(pt, snapCandidates, size, ctx.altKey)
+    const point = hit?.pt ?? pt
+    if (isClosingClick(state, point, size)) {
+      commitDraw(closeRing(state))
+      return
+    }
+    const previous = lastHitRef.current
+    const borrowing =
+      hit !== null &&
+      hit.onVertex &&
+      previous !== null &&
+      previous.onVertex &&
+      previous.featureId === hit.featureId &&
+      previous.ringIndex === hit.ringIndex &&
+      state.pts.length > 0
+    let next = state
+    if (borrowing) {
+      // Copy the neighbour's own vertices between the two snapped corners, so
+      // the shared border is traced ONCE and both sides hold identical points.
+      // Only vertex-to-vertex borrows: an edge hit has no run to copy, it is
+      // just a point on a line.
+      const ring = canvasShapes.find((s) => s.id === hit.featureId)?.rings[hit.ringIndex]
+      const run = ring ? borrowRun(ring, previous.vertexIndex, hit.vertexIndex) : [point]
+      next = run.slice(1).reduce((acc, p) => addVertex(acc, p), state)
+      if (run.length <= 1) next = addVertex(state, point)
+    } else {
+      next = addVertex(state, point)
+    }
+    lastHitRef.current = hit
+    setDraw(next)
+    setSnapPreview(null)
+  }
+
+  function handleDrawRun(raw: Pt[], ctx: { altKey: boolean; scale: number }) {
+    if (tool !== 'region' && tool !== 'path') return
+    const kind: DrawKind = tool
+    setDraw((prev) => appendRun(prev ?? beginDraw(kind), raw, sizeCtxFor(ctx.scale)))
+    // A freehand run ends on a simplified point of the trail, not on a
+    // neighbour's vertex, so there is nothing to borrow from next click.
+    lastHitRef.current = null
+  }
+
+  function handleDrawMove(pt: Pt, ctx: { altKey: boolean; scale: number }) {
+    if (tool !== 'region' && tool !== 'path') return
+    setSnapPreview(snapPoint(pt, snapCandidates, sizeCtxFor(ctx.scale), ctx.altKey)?.pt ?? null)
+  }
+
+  // MapSidebar owns the V/P/R/L/T tool shortcuts, so they are deliberately
+  // absent here — this handler only drives the shape in progress.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const el = e.target
+      if (el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable]'))
+        return
+      if (e.key === 'Escape') {
+        setDraw(null)
+        lastHitRef.current = null
+        setSnapPreview(null)
+        setSelectedId(null)
+        setTool('select')
+        return
+      }
+      if (draw === null) return
+      if (e.key === 'Backspace') {
+        e.preventDefault()
+        setDraw(removeLastVertex(draw))
+        lastHitRef.current = null
+        return
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        const committed = draw.kind === 'region' ? closeRing(draw) : commitPath(draw)
+        if (committed.status === 'committed') commitDraw(committed)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draw])
 
   function handleJump(id: string) {
     setSelectedId(id)
-    setDraft(null)
     glideTo(id)
   }
 
-  function handlePlace(pos: { x: number; y: number }) {
-    setDraft(pos)
-    setPlacing(false)
-    setSelectedId(DRAFT_PIN_ID)
-  }
-
   function handlePinMoved(id: string, pos: { x: number; y: number }) {
-    if (id === DRAFT_PIN_ID) {
-      setDraft(pos)
-      return
-    }
     updateFeature.mutate({ path: { ...path, feature_id: id }, body: { geometry: pos } })
   }
 
@@ -216,11 +353,17 @@ export default function MapViewerPage() {
     })
   }
 
+  function toggleGroup(id: string) {
+    setHiddenGroupIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  /** View-only: editing lives in the sidebar inspector now. */
   function renderPopoverContent(pin: CanvasPin) {
-    // Editing now lives in the sidebar inspector, so the popover is
-    // view-only. Task 14 replaces draft placement with the pin tool; until
-    // then a placed draft has nothing to show.
-    if (pin.id === DRAFT_PIN_ID) return null
     const raw = rawFeaturesById.get(pin.id)
     const typeName = raw?.entity ? (typesById.get(raw.entity.entity_type_id)?.name ?? null) : null
     return (
@@ -250,14 +393,15 @@ export default function MapViewerPage() {
           width={map.data.width}
           height={map.data.height}
           imageUrl={mapRenderUrl(worldId!, mapId!)}
-          pins={canvasPinsWithDraft}
+          pins={canvasPins}
           shapes={canvasShapes}
           selectedId={selectedId}
-          onSelect={handleSelect}
-          // Task 14 replaces this with real sidebar tool state; until then the
-          // "Add pin" toggle is the only thing that leaves 'select'.
-          tool={placing ? 'pin' : 'select'}
-          onDrawClick={(pt) => handlePlace({ x: pt[0], y: pt[1] })}
+          onSelect={setSelectedId}
+          tool={canEdit ? tool : 'select'}
+          draft={draw ? { kind: draw.kind, pts: draw.pts, snap: snapPreview } : null}
+          onDrawClick={handleDrawClick}
+          onDrawRun={handleDrawRun}
+          onDrawMove={handleDrawMove}
           draggable={canEdit}
           onPinMoved={handlePinMoved}
           renderPopover={renderPopoverContent}
@@ -285,7 +429,7 @@ export default function MapViewerPage() {
         </div>
       )}
 
-      <FindInMap pins={canvasPins} onJump={handleJump} />
+      <FindInMap features={findTargets} onJump={handleJump} />
       <MapTypeFilter
         types={(types.data ?? []).map((t) => ({ id: t.id, name: t.name }))}
         active={activeTypes}
@@ -294,17 +438,34 @@ export default function MapViewerPage() {
 
       <div className="absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
         <MapBreadcrumb trail={trail} currentName={map.data.name} crumbLinkFor={crumbLinkFor} />
-        {canEdit && (
-          <Button
-            variant={placing ? 'danger' : 'primary'}
-            size="sm"
-            icon={placing ? IconX : IconPlus}
-            onClick={() => setPlacing((p) => !p)}
-          >
-            {placing ? 'Cancel' : 'Add pin'}
-          </Button>
-        )}
       </div>
+
+      {canEdit && (
+        <MapSidebar
+          worldId={worldId!}
+          mapId={mapId!}
+          tool={tool}
+          onToolChange={setTool}
+          groups={(groups.data ?? []) as SidebarGroup[]}
+          groupIdsOnMap={groupIdsOnMap}
+          ungroupedCount={ungroupedCount}
+          hiddenGroupIds={hiddenGroupIds}
+          onToggleGroup={toggleGroup}
+          inspector={
+            selectedFeature ? (
+              <FeatureInspector
+                key={selectedFeature.id}
+                worldId={worldId!}
+                mapId={mapId!}
+                feature={selectedFeature}
+                groups={(groups.data ?? []) as SidebarGroup[]}
+                otherMaps={otherMaps}
+                onDeleted={() => setSelectedId(null)}
+              />
+            ) : undefined
+          }
+        />
+      )}
 
       <ZoomControls
         onZoomIn={() => canvasRef.current?.zoomIn()}

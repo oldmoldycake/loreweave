@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { listMapFeaturesQueryKey } from '../../api/generated/@tanstack/react-query.gen'
@@ -288,57 +288,10 @@ describe('MapViewerPage', () => {
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
   })
 
-  it('does not carry a draft pin across a map change', async () => {
-    // Placing a draft on m2 and navigating back to m1 must not leave the
-    // draft (or its open editor) attached to m1 — creating it there would
-    // POST m2's coordinates to m1, which normalizes them against a
-    // different aspect ratio. Reproduces the verified repro from the task
-    // brief: open a map-link pin on m1, "Open map" to m2, place a draft,
-    // then press browser Back to m1.
-    //
-    // Renders the REAL App (not MapViewerPage directly, unlike every other
-    // test in this file) so the test has an actual runtime dependency on
-    // App.tsx's key={mapId} route wrapper — the fix under test. A render
-    // that bypasses App.tsx (as a bare <MapViewerPage/> under a hand-rolled
-    // <Routes> would) can't prove App.tsx's keying is what's guarding this
-    // behavior; reverting key={mapId} in App.tsx would leave such a test
-    // green. Same pattern App.test.tsx already uses for MembersRedirect
-    // (another route-local, non-exported wrapper): render <App/> at the
-    // target route and assert on the DOM.
-    const fetchMock = stubAppApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderWithProviders(
-      <>
-        <GoBack />
-        <App />
-      </>,
-      { route: '/worlds/w1/maps/m1' },
-    )
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
-    const linkDialog = await screen.findByRole('dialog', { name: 'Underdark' })
-    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Open map' }))
-
-    // Breadcrumb only renders once the CURRENT map's data has loaded, so its
-    // appearance is a reliable "we're on m2 now" signal.
-    await screen.findByRole('navigation', { name: 'Map breadcrumb' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-    expect(await screen.findByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'go back' }))
-
-    // Frodo only exists on m1's pin list (m2 has none) — its reappearance
-    // confirms we're back on m1 with m1's data loaded.
-    expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'New pin' })).not.toBeInTheDocument()
-    const pinPosts = fetchMock.mock.calls.filter(
-      ([input]) =>
-        input instanceof Request && input.method === 'POST' && input.url.includes('/features'),
-    )
-    expect(pinPosts).toHaveLength(0)
-  })
+  // The route-keying regression guard moved to "does not carry a half-drawn
+  // shape across a map change" in the drawing suite below — same App.tsx
+  // key={mapId} dependency, now expressed through the tool that replaced the
+  // draft pin.
 
   it('optimistically moves the pin in the listMapPins cache before the server responds', async () => {
     // Hold the PATCH open so the optimistic cache write can be observed with
@@ -482,5 +435,287 @@ describe('MapViewerPage', () => {
       })
     }
     expect(mapGetCallCount()).toBe(settledCount)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v2.0 drawing: tools, snapping, border borrowing, groups, the inspector.
+// ---------------------------------------------------------------------------
+
+// A neighbouring region whose left edge runs down x=0.5, with corners at
+// (0.5, 0.2) and (0.5, 0.8) — the border a second nation should borrow.
+const NEIGHBOUR = {
+  id: 'f-neighbour',
+  map_id: 'm1',
+  kind: 'region',
+  group_id: 'g1',
+  label: 'Valdric',
+  geometry: {
+    rings: [
+      [
+        [0.5, 0.2],
+        [0.9, 0.2],
+        [0.9, 0.8],
+        [0.5, 0.8],
+      ],
+    ],
+  },
+  style: {},
+  sort_order: 0,
+  hidden_from_public: false,
+  entity: null,
+  target_map: null,
+}
+const GROUP = {
+  id: 'g1',
+  name: 'Political',
+  color: '#c94f4f',
+  fill: 'band',
+  sort_order: 0,
+  hidden_from_public: false,
+}
+
+/** Collects mutating requests as they happen. The generated client calls
+ * `fetch(new Request(...))`, so both url and method come off the Request. */
+function mockRoutes({ features = [NEIGHBOUR] as unknown[], groups = [GROUP] as unknown[], role = 'owner' } = {}) {
+  const posted: { url: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      const method = req?.method ?? 'GET'
+      if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
+        posted.push({ url, body: req ? await req.clone().json().catch(() => null) : null })
+        return jsonResponse({ ...NEIGHBOUR, id: 'f-new' }, 201)
+      }
+      if (url.includes('/maps/m1/features')) return jsonResponse(features)
+      if (url.includes('/map-groups')) return jsonResponse(groups)
+      if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role })
+      if (url.includes('/maps/m1')) return jsonResponse(MAP)
+      if (url.endsWith('/maps')) return jsonResponse([{ ...MAP, feature_count: 1 }])
+      if (url.includes('/entities/types')) return jsonResponse(TYPES)
+      return jsonResponse([])
+    }),
+  )
+  return posted
+}
+
+// jsdom gives the canvas a zero-sized bounding rect, so MapCanvas falls back to
+// an 800x600 viewport: this 1000x500 map fits at k=0.704 offset by (48, 124).
+// Project through that rather than through getBoundingClientRect (all zeros),
+// inverting exactly what MapCanvas.toNormalized does.
+const FIT_K = Math.min(1, Math.min((800 - 96) / 1000, (600 - 96) / 500))
+const FIT_TX = 400 - (FIT_K * 1000) / 2
+const FIT_TY = 300 - (FIT_K * 500) / 2
+
+function clickAt(normX: number, normY: number, opts: MouseEventInit = {}) {
+  fireEvent.click(screen.getByTestId('map-canvas'), {
+    clientX: FIT_TX + FIT_K * normX * 1000,
+    clientY: FIT_TY + FIT_K * normY * 500,
+    ...opts,
+  })
+}
+
+describe('MapViewerPage drawing', () => {
+  it('shows the sidebar to an editor and not to a viewer', async () => {
+    mockRoutes({ role: 'owner' })
+    renderPage()
+    expect(await screen.findByRole('complementary', { name: /map tools/i })).toBeInTheDocument()
+    // the type filter stays for BOTH roles — different axis from group visibility
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    cleanup()
+    mockRoutes({ role: 'viewer' })
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: /map tools/i })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+  })
+
+  it('draws a region: R, three clicks, Enter — one POST with three ring points', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const body = posted[0].body as { kind: string; geometry: { rings: number[][][] } }
+    expect(posted[0].url).toContain('/maps/m1/features')
+    expect(body.kind).toBe('region')
+    expect(body.geometry.rings[0]).toHaveLength(3)
+  })
+
+  it('Escape abandons the shape without POSTing', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(posted).toHaveLength(0)
+    expect(document.querySelector('[data-draft-path]')).toBeNull()
+  })
+
+  it('Backspace drops the last vertex', async () => {
+    mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(2)
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(1)
+  })
+
+  it('snaps a vertex onto the neighbour it lands near, borrowing the exact coordinate', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.5, { altKey: true }) // far from anything, unsnapped
+    clickAt(0.505, 0.205) // ~4 screen px off the neighbour's top-left corner
+    clickAt(0.1, 0.2, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    // the snapped vertex is the neighbour's, exactly — that is what makes the
+    // shared border watertight rather than merely close
+    expect(ring).toContainEqual([0.5, 0.2])
+  })
+
+  it('Alt suppresses snapping, so a vertex lands where the pointer was', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.5, { altKey: true })
+    clickAt(0.505, 0.205, { altKey: true }) // the SAME point that snapped above
+    clickAt(0.1, 0.2, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    expect(ring).not.toContainEqual([0.5, 0.2])
+    expect(ring[1][0]).toBeCloseTo(0.505, 5)
+    expect(ring[1][1]).toBeCloseTo(0.205, 5)
+  })
+
+  it('borrows the whole run when two vertices land on the same neighbouring border', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.2, { altKey: true })
+    clickAt(0.505, 0.205) // snaps to the neighbour's (0.5, 0.2)
+    clickAt(0.505, 0.805) // snaps to the neighbour's (0.5, 0.8) — same ring
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    expect(ring).toContainEqual([0.5, 0.2])
+    expect(ring).toContainEqual([0.5, 0.8])
+    // both endpoints are the neighbour's own vertices, so the two borders share
+    // them identically and leave no hairline gap
+  })
+
+  it('places a pin in one click with the pin tool', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'p' })
+    clickAt(0.4, 0.6)
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const body = posted[0].body as { kind: string; geometry: { x: number }; label: string }
+    expect(body.kind).toBe('pin')
+    expect(typeof body.geometry.x).toBe('number')
+    expect(body.label).toBe('New pin') // an anchor, so the CHECK is satisfied
+  })
+
+  it('hides a group’s features locally without a request', async () => {
+    mockRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    const calls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: /hide Political/i }))
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).toBeNull())
+    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls)
+  })
+
+  it('opens the inspector in the sidebar for the selected feature', async () => {
+    mockRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    clickAt(0.7, 0.5) // inside the neighbour region
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+    expect(screen.getByLabelText(/region fill/i)).toBeInTheDocument()
+  })
+
+  it('honours ?feature= and still honours ?pin=', async () => {
+    mockRoutes()
+    renderPage('/worlds/w1/maps/m1?feature=f-neighbour')
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+    cleanup()
+    mockRoutes()
+    renderPage('/worlds/w1/maps/m1?pin=f-neighbour')
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+  })
+
+  it('finds regions, not only pins', async () => {
+    mockRoutes()
+    renderPage()
+    const find = await screen.findByLabelText(/find a feature/i)
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.change(find, { target: { value: 'vald' } })
+    expect(await screen.findByRole('button', { name: 'Valdric' })).toBeInTheDocument()
+  })
+
+  it('does not carry a half-drawn shape across a map change', async () => {
+    // Regression guard on App.tsx's key={mapId} route wrapper: per-map local
+    // state (previously a draft pin, now an in-progress shape) must not leak
+    // into the next map — committing it there would POST m2's coordinates
+    // against m1's aspect ratio.
+    const fetchMock = stubAppApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <>
+        <GoBack />
+        <App />
+      </>,
+      { route: '/worlds/w1/maps/m1' },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
+    const linkDialog = await screen.findByRole('dialog', { name: 'Underdark' })
+    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Open map' }))
+
+    // Breadcrumb only renders once the CURRENT map's data has loaded, so its
+    // appearance is a reliable "we're on m2 now" signal.
+    await screen.findByRole('navigation', { name: 'Map breadcrumb' })
+
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.2, 0.2, { altKey: true })
+    clickAt(0.4, 0.2, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]').length).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByRole('button', { name: 'go back' }))
+
+    // Frodo only exists on m1's feature list (m2 has none) — its reappearance
+    // confirms we're back on m1 with m1's data loaded.
+    expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
+    expect(document.querySelector('[data-draft-vertex]')).toBeNull()
+    const posts = fetchMock.mock.calls.filter(
+      ([input]) =>
+        input instanceof Request && input.method === 'POST' && input.url.includes('/features'),
+    )
+    expect(posts).toHaveLength(0)
   })
 })
