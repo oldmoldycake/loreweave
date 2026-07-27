@@ -12,6 +12,7 @@ import { FindInMap } from '../maps/FindInMap'
 import { centroid } from '../maps/geometry'
 import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
+import { MapLegend } from '../maps/MapLegend'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from '../maps/mapData'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { PinPopover } from '../maps/PinPopover'
@@ -180,6 +181,23 @@ export default function PublicMapViewerPage() {
       )}
 
       <FindInMap features={findTargets} onJump={handleJump} />
+      {/* The public counterpart of the sidebar's group tree: what the colours
+          mean, with nothing to click. */}
+      <MapLegend
+        groups={(groups.data ?? []).map((g) => ({
+          id: g.id,
+          name: g.name,
+          color: g.color,
+          fill: g.fill as 'band' | 'flat' | 'none',
+        }))}
+        groupIdsOnMap={
+          new Set(
+            (features.data ?? [])
+              .map((f) => f.group_id)
+              .filter((id): id is string => id !== null && id !== undefined),
+          )
+        }
+      />
 
       <MapBreadcrumb
         trail={trail}

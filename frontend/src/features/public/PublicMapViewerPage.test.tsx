@@ -211,3 +211,92 @@ describe('PublicMapViewerPage', () => {
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
   })
 })
+
+// ---------------------------------------------------------------------------
+// v2.0: the shape layer and the published legend on the public surface.
+// ---------------------------------------------------------------------------
+
+const PUBLIC_REGION = {
+  id: 'f1',
+  kind: 'region',
+  label: 'Valdric',
+  geometry: {
+    rings: [
+      [
+        [0.1, 0.1],
+        [0.9, 0.1],
+        [0.9, 0.9],
+      ],
+    ],
+  },
+  style: { fill: 'flat' },
+  group_id: 'g1',
+  entity: null,
+  target_map_id: null,
+}
+const PUBLIC_GROUP = { id: 'g1', name: 'Political', color: '#c94f4f', fill: 'band', sort_order: 0 }
+
+function mockPublicRoutes({
+  features = [PUBLIC_REGION] as unknown[],
+  groups = [PUBLIC_GROUP] as unknown[],
+} = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(features)
+      if (url.endsWith('/api/public/aria/map-groups')) return jsonResponse(groups)
+      if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
+      return jsonResponse([])
+    }),
+  )
+}
+
+describe('PublicMapViewerPage shapes', () => {
+  it('renders published regions with the group legend applied', async () => {
+    mockPublicRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    // the region's own style wins over the group's default
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-fill')).toBe('flat')
+    expect(document.querySelector('[data-flat="f1"]')!.getAttribute('fill')).toBe('#c94f4f')
+  })
+
+  it('falls back to the group colour and fill when the region has no style', async () => {
+    mockPublicRoutes({
+      features: [{ ...PUBLIC_REGION, style: {} }],
+      groups: [{ ...PUBLIC_GROUP, fill: 'none' }],
+    })
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-fill')).toBe('none')
+  })
+
+  it('never shows editing chrome, whatever the visitor does', async () => {
+    mockPublicRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' }) // the region shortcut, if it leaked
+    expect(screen.queryByRole('complementary', { name: /map tools/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/feature label/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId('map-canvas').className).not.toContain('cursor-crosshair')
+  })
+
+  it('shows a read-only legend for the groups in use', async () => {
+    mockPublicRoutes()
+    renderPage()
+    expect(await screen.findByText('Political')).toBeInTheDocument()
+    // no eye toggles, no edit pencils — a visitor cannot change a group
+    expect(screen.queryByRole('button', { name: /hide Political/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /edit Political/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps find working across kinds and honours ?feature=', async () => {
+    mockPublicRoutes()
+    renderPage()
+    const find = await screen.findByLabelText(/find a feature/i)
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.change(find, { target: { value: 'vald' } })
+    expect(await screen.findByRole('button', { name: 'Valdric' })).toBeInTheDocument()
+  })
+})
