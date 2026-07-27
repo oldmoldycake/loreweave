@@ -481,3 +481,47 @@ async def test_activate_unrepresentable_409(client, world, active_eras):
     assert "1 stored date" in resp.json()["detail"]
     # nothing changed: Simple Reckoning is still active
     assert (await _get_calendars(client, world["id"]))[0]["name"] == "Simple Reckoning"
+
+
+async def test_breaking_edit_count_includes_map_features(
+    client, world, active_eras, database_engine
+):
+    """MapFeature carries era FKs with ON DELETE RESTRICT from v2.0 onward.
+    The columns are inert until release B, but calendar_store's affected-date
+    count must already include the model: a guard that misses it would let a
+    breaking edit through and surface the FK as a 500 instead of a 409.
+
+    Rows go in by raw SQL because the feature ROUTES arrive later and the date
+    columns are never written by the API this release."""
+    map_id, feature_id = uuid.uuid4(), uuid.uuid4()
+    eras = await active_eras(world["id"])
+    async with database_engine.begin() as conn:
+        owner_id = (
+            await conn.execute(
+                text("SELECT owner_id FROM worlds WHERE id = :w"), {"w": world["id"]}
+            )
+        ).scalar_one()
+        await conn.execute(
+            text(
+                "INSERT INTO maps (id, world_id, uploader_id, name, sort_order, filename,"
+                " content_type, size_bytes, width, height, object_key)"
+                " VALUES (:i, :w, :u, 'Coast', 0, 'c.png', 'image/png', 10, 800, 600, 'k/cal')"
+            ),
+            {"i": map_id, "w": world["id"], "u": owner_id},
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO map_features (id, map_id, kind, label, geometry, start_era_id,"
+                " start_year, start_month, start_day)"
+                " VALUES (:i, :m, 'pin', 'Coronation site', '{\"x\": 0.5, \"y\": 0.5}'::jsonb,"
+                " :e, 521, 12, 31)"
+            ),
+            {"i": feature_id, "m": map_id, "e": eras["CE"]},
+        )
+
+    active = (await _get_calendars(client, world["id"]))[0]
+    payload = _as_payload(active)
+    payload["months"][11]["day_count"] = 30  # strands day 31
+    resp = await client.patch(f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload)
+    assert resp.status_code == 409
+    assert "1 stored dates" in resp.json()["detail"]

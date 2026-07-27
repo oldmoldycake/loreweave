@@ -53,7 +53,8 @@ APP_TABLES = [
     "media",
     "identities",
     "maps",
-    "map_pins",
+    "map_feature_groups",
+    "map_features",
 ]
 
 
