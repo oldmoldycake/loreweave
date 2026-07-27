@@ -1,6 +1,8 @@
 import uuid
+from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, String, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -45,11 +47,39 @@ class WorldMap(TimestampMixin, Base):
     )
 
 
-class MapPin(TimestampMixin, Base):
-    __tablename__ = "map_pins"
+class MapFeatureGroup(TimestampMixin, Base):
+    """A world-scoped legend entry — defined once with one colour and one
+    default fill, like an entity type, and shown on whichever maps use it.
+    World-scoped rather than map-scoped so "Political" isn't re-created with a
+    drifting colour on every nested map (v2.0 decision 9)."""
+
+    __tablename__ = "map_feature_groups"
+    __table_args__ = (CheckConstraint("fill IN ('band', 'flat', 'none')", name="fill"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    world_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("worlds.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    # #rrggbb or #rrggbbaa; NULL means "inherit the neutral token".
+    color: Mapped[str | None] = mapped_column(String(9), default=None)
+    fill: Mapped[str] = mapped_column(String(10), default="band", server_default="band")
+    sort_order: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    hidden_from_public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+
+class MapFeature(TimestampMixin, Base):
+    """Pins, regions, paths and labels in one table, discriminated by `kind`.
+    One table rather than a parallel map_shapes so validity, grouping, styling,
+    entity linking and public hiding are written exactly once (v2.0 decision 4).
+
+    Absorbs and replaces the v1.9 `map_pins` table; the migration carries pin
+    ids across unchanged because `?pin=` deep links are already in the wild."""
+
+    __tablename__ = "map_features"
     __table_args__ = (
-        CheckConstraint("x >= 0 AND x <= 1 AND y >= 0 AND y <= 1", name="xy_normalized"),
-        # A pin must point at or say something.
+        CheckConstraint("kind IN ('pin', 'region', 'path', 'label')", name="kind"),
+        # A feature must point at or say something — same rule map_pins had.
         CheckConstraint(
             "entity_id IS NOT NULL OR target_map_id IS NOT NULL OR label IS NOT NULL",
             name="anchor_present",
@@ -58,7 +88,14 @@ class MapPin(TimestampMixin, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     map_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("maps.id", ondelete="CASCADE"), index=True)
-    # Pin dies with its entity — mirrors relationships/mentions.
+    kind: Mapped[str] = mapped_column(String(10))
+    # SET NULL, not CASCADE: deleting a group ungroups its features rather than
+    # destroying hand-drawn geometry.
+    group_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("map_feature_groups.id", ondelete="SET NULL"), index=True, default=None
+    )
+    # Feature dies with its entity — mirrors relationships, mentions, and the
+    # pins this table replaces.
     entity_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True, default=None
     )
@@ -66,11 +103,40 @@ class MapPin(TimestampMixin, Base):
     target_map_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("maps.id", ondelete="CASCADE"), default=None
     )
-    # Display override for entity/map pins; the whole identity of a free pin.
+    # Display override for anchored features, the whole identity of a free one,
+    # and the text of a `label` feature.
     label: Mapped[str | None] = mapped_column(String(200), default=None)
-    # Normalized [0,1] against the map's ORIGINAL intrinsic width/height —
+    # Normalized [0,1] against the map's ORIGINAL intrinsic width/height, so
     # image replacement at a new resolution and future tiling need no
-    # coordinate migration. Python float maps to double precision.
-    x: Mapped[float] = mapped_column()
-    y: Mapped[float] = mapped_column()
+    # coordinate migration. Shape per kind: pin/label {x,y}; path
+    # {pts:[[x,y],...]}; region {rings:[[[x,y],...]]} with the outer ring first
+    # and later rings as holes.
+    #
+    # ACCEPTED REGRESSION: map_pins carried a DB CHECK enforcing 0<=x,y<=1.
+    # Coordinates inside JSONB cannot be constrained that cheaply, so bounds
+    # enforcement lives in the Pydantic schema at the boundary PLUS a
+    # service-layer check (app/services/map_geometry.py). Both sites are tested
+    # directly because the DB no longer backstops them.
+    geometry: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    style: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    sort_order: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     hidden_from_public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Validity range, matching DATE_FIELDS in app/services/dates.py. INERT in
+    # v2.0 — never written, never read — so release B adds behaviour without a
+    # schema retrofit. RESTRICT is a DB backstop only; the calendars API blocks
+    # breaking edits with 409 + an affected count first, and calendar_store's
+    # DATED_MODELS includes this model so that guard stays complete.
+    start_era_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("calendar_eras.id", ondelete="RESTRICT"), default=None
+    )
+    start_year: Mapped[int | None] = mapped_column(default=None)
+    start_month: Mapped[int | None] = mapped_column(default=None)
+    start_day: Mapped[int | None] = mapped_column(default=None)
+    end_era_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("calendar_eras.id", ondelete="RESTRICT"), default=None
+    )
+    end_year: Mapped[int | None] = mapped_column(default=None)
+    end_month: Mapped[int | None] = mapped_column(default=None)
+    end_day: Mapped[int | None] = mapped_column(default=None)

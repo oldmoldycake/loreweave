@@ -13,14 +13,24 @@ import { IconPhotoOff } from '@tabler/icons-react'
 import { EmptyState } from '../../components/ui'
 import { motionSafe } from '../graph/graphStyles'
 import { clusterPins } from './clustering'
-import type { CanvasPin } from './mapData'
+import { isDragGesture } from './drawController'
+import { FeatureLayer, type DraftShape } from './FeatureLayer'
+import { hitTestRings, screenDistance, MOVE_THRESHOLD } from './geometry'
+import type { CanvasPin, CanvasShape, Pt } from './mapData'
+
+export type MapTool = 'select' | 'pin' | 'region' | 'path' | 'label'
 
 export type MapCanvasHandle = {
   zoomIn(): void
   zoomOut(): void
   fit(): void
-  glideToPin(pinId: string): void
+  /** Glide to a normalized point. Replaces glideToPin: FindInMap and the
+   * ?feature= deep link now target regions and paths too, so the caller
+   * resolves the point (a pin's coords, a region's centroid). */
+  glideTo(x: number, y: number): void
 }
+
+export type DrawGestureContext = { altKey: boolean; scale: number }
 
 export type MapCanvasProps = {
   /** Intrinsic pixel dimensions of the ORIGINAL image — the canvas's world
@@ -29,15 +39,26 @@ export type MapCanvasProps = {
   height: number
   imageUrl: string
   pins: CanvasPin[]
+  /** World-space shapes, painted inside the zoom transform BELOW the pins. */
+  shapes: CanvasShape[]
   selectedId: string | null
   onSelect(id: string | null): void
-  /** Placement mode: crosshair cursor; background click reports normalized
-   * coords instead of clearing the selection. */
-  placing?: boolean
-  onPlace?(pos: { x: number; y: number }): void
+  /** 'select' hit-tests and selects; every other tool reports draw gestures
+   * instead. Replaces the old `placing` flag — pin placement is just the pin
+   * tool clicking, so one mechanism serves all five tools. */
+  tool?: MapTool
+  draft?: DraftShape
+  onDrawClick?(pt: Pt, ctx: DrawGestureContext): void
+  onDrawRun?(pts: Pt[], ctx: DrawGestureContext): void
+  onDrawMove?(pt: Pt, ctx: DrawGestureContext): void
   /** Editors: drag a pin, get the drop position (PATCH upstream). */
   draggable?: boolean
   onPinMoved?(id: string, pos: { x: number; y: number }): void
+  /** Editors: draw vertex handles on the selected shape. The public canvas
+   * selects shapes too (clicking a region opens its card), so this must
+   * default false — chrome a visitor can't use, not just chrome they
+   * shouldn't have. */
+  editable?: boolean
   /** Popover content for the selected pin; the canvas anchors + positions it. */
   renderPopover?(pin: CanvasPin): ReactNode
 }
@@ -46,12 +67,14 @@ const SCALE_MIN = 0.02
 const SCALE_MAX = 8
 const ZOOM_STEP = 1.4
 const FIT_PADDING = 48
-const GLIDE_SCALE = 1 // glideToPin zooms to at least 1:1
+const GLIDE_SCALE = 1 // glideTo zooms to at least 1:1
 const GLIDE_DURATION_MS = 600
 /** Labels fade in once the user zooms ~1.4x past the fitted view — the map
  * analog of the graph's near/far semantic zoom. Hover/selection always label. */
 const LABEL_FIT_FACTOR = 1.4
-const MOVE_THRESHOLD = 3
+/** A `label` feature has no rings to hit-test, so it is picked by proximity to
+ * its anchor point instead. */
+const LABEL_HIT_PX = 12
 const POPOVER_W = 288 // matches Tailwind's `w-72` (18rem @ 16px root)
 /** No ref-measuring: a reasonable overflow-safe estimate for typical popover
  * content (title + summary blurb + actions), just enough to decide whether
@@ -65,12 +88,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     height,
     imageUrl,
     pins,
+    shapes,
     selectedId,
     onSelect,
-    placing = false,
-    onPlace,
+    tool = 'select',
+    draft,
+    onDrawClick,
+    onDrawRun,
+    onDrawMove,
     draggable = false,
     onPinMoved,
+    editable = false,
     renderPopover,
   },
   ref,
@@ -104,6 +132,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     startX: 0,
     startY: 0,
   })
+
+  const drawing = tool !== 'select'
+  // d3 binds its zoom filter ONCE, in the [width, height] effect, so reading
+  // `drawing` there directly would capture whatever it was on mount. The ref
+  // is re-pointed every render instead.
+  const drawingRef = useRef(drawing)
+  drawingRef.current = drawing
+  // Raw pointer trail of a freehand run in progress; simplified by the caller's
+  // draw controller on release.
+  const runRef = useRef<{
+    active: boolean
+    moved: boolean
+    startX: number
+    startY: number
+    pts: Pt[]
+  }>({ active: false, moved: false, startX: 0, startY: 0, pts: [] })
 
   // jsdom fallback, same as GraphCanvas.
   function viewportSize(): [number, number] {
@@ -152,6 +196,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     }
   }
 
+  /** The same projection as a tuple — geometry.ts speaks in `Pt`. */
+  function toPt(clientX: number, clientY: number): Pt {
+    const { x, y } = toNormalized(clientX, clientY)
+    return [x, y]
+  }
+
   useEffect(() => {
     const el = containerRef.current!
     const sel = select(el)
@@ -176,9 +226,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       // No containment check needed here, unlike handleBackgroundClick: d3
       // binds a NATIVE listener, and a portaled node on document.body isn't
       // a DOM descendant, so its events never reach this element at all.
-      .filter(
-        (event: Event) => !(event.target as Element).closest('.map-pin, .map-popover'),
-      )
+      .filter((event: Event) => {
+        if ((event.target as Element).closest('.map-pin, .map-popover')) return false
+        // While a drawing tool is active, a primary-button drag is a freehand
+        // trace, not a pan — but the wheel must still zoom.
+        if (drawingRef.current && event.type !== 'wheel') return false
+        return true
+      })
       .on('zoom', (e: { transform: ZoomTransform }) => {
         transformRef.current = e.transform
         setTransform(e.transform)
@@ -223,16 +277,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     fit() {
       applyTransform(fitTransform())
     },
-    glideToPin(pinId: string) {
-      const pin = pins.find((p) => p.id === pinId)
-      if (!pin) return
+    glideTo(x: number, y: number) {
       const [w, h] = viewportSize()
       const k = Math.min(SCALE_MAX, Math.max(transformRef.current.k, GLIDE_SCALE))
       applyTransform(
         zoomIdentity
           .translate(w / 2, h / 2)
           .scale(k)
-          .translate(-pin.x * width, -pin.y * height),
+          .translate(-x * width, -y * height),
       )
     },
   }))
@@ -248,15 +300,101 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     //    document.body but still bubble through the React tree — so they
     //    fail an ancestor-class test and have to be caught by containment.
     if (!containerRef.current?.contains(target)) return
-    if (target.closest('.map-pin, .map-popover')) return
-    if (placing && onPlace) {
-      onPlace(toNormalized(e.clientX, e.clientY))
+    // While a drawing tool is active a pin is just scenery: its marker is
+    // SCREEN-space and covers real map area when zoomed out, so refusing the
+    // click there would make the populated part of the map undrawable. The
+    // popover still swallows clicks — it is a form, not scenery.
+    if (target.closest('.map-popover')) return
+    if (!drawing && target.closest('.map-pin')) return
+    const pt = toPt(e.clientX, e.clientY)
+    const ctx = { altKey: e.altKey, scale: transformRef.current.k }
+    if (drawing) {
+      // A drag already reported itself as a run on pointerup; the browser fires
+      // click on the same gesture, and it must not also drop a vertex.
+      if (runRef.current.moved) {
+        runRef.current.moved = false
+        return
+      }
+      onDrawClick?.(pt, ctx)
+      return
+    }
+    // Front-to-back cycling through whatever sits under the pointer. Shapes
+    // arrive in paint order (back first), so reverse to test the topmost first;
+    // clicking again steps one layer down and wraps. The group tree is the
+    // deterministic path when this gets tiresome.
+    const hits = shapes
+      .filter(
+        (shape) =>
+          hitTestRings(pt, shape.rings, shape.kind === 'region', {
+            width,
+            height,
+            scale: transformRef.current.k,
+          }) ||
+          (shape.point !== null &&
+            screenDistance(pt, shape.point, width, height, transformRef.current.k) <=
+              LABEL_HIT_PX),
+      )
+      .reverse()
+    if (hits.length > 0) {
+      const current = hits.findIndex((shape) => shape.id === selectedId)
+      onSelect(hits[(current + 1) % hits.length].id)
       return
     }
     onSelect(null)
   }
 
+  function handleSurfacePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!drawing) return
+    // Only the primary button draws. A right-click opens the context menu and a
+    // middle-click autoscrolls; either would otherwise capture the pointer and
+    // commit a trail the user never intended.
+    if (e.button !== 0) return
+    if ((e.target as Element).closest('.map-popover')) return
+    // Capture, same as a pin drag: a trace that wanders off the canvas edge
+    // still lands its pointerup here, so the run commits instead of stranding.
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    runRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      pts: [toPt(e.clientX, e.clientY)],
+    }
+  }
+
+  function handleSurfacePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!drawing) return
+    const ctx = { altKey: e.altKey, scale: transformRef.current.k }
+    const state = runRef.current
+    if (!state.active) {
+      onDrawMove?.(toPt(e.clientX, e.clientY), ctx) // snap preview while hovering
+      return
+    }
+    if (!state.moved && !isDragGesture(state.startX, state.startY, e.clientX, e.clientY)) return
+    state.moved = true
+    state.pts.push(toPt(e.clientX, e.clientY))
+  }
+
+  function handleSurfacePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const state = runRef.current
+    if (!drawing || !state.active) return
+    state.active = false
+    if (!state.moved) return // a click; handleBackgroundClick will place a vertex
+    onDrawRun?.(state.pts, { altKey: e.altKey, scale: transformRef.current.k })
+  }
+
+  /** Capture loss / touch interruption. Without this the run stays `active`
+   * forever: pointermove keeps taking the run branch, so the snap preview
+   * freezes while pts grows on every move until the next pointerdown. */
+  function handleSurfacePointerCancel() {
+    runRef.current = { active: false, moved: false, startX: 0, startY: 0, pts: [] }
+  }
+
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
+    // Scenery while drawing, same as handlePinClick: never arm the drag, so
+    // the gesture falls through to handleSurfacePointerDown instead — a pin
+    // must not be draggable out from under a stroke traced through it.
+    if (drawing) return
     if (!draggable) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { id, moved: false, startX: e.clientX, startY: e.clientY }
@@ -296,6 +434,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handlePinClick(id: string) {
+    if (drawing) return // the vertex was handled by handleBackgroundClick
     const state = dragState.current
     if (state.moved) {
       state.moved = false
@@ -350,9 +489,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // The zoom surface: a plain div, so pins/popovers are ordinary DOM.
     <div
       ref={containerRef}
-      className={`relative h-full w-full touch-none overflow-hidden bg-ground ${placing ? 'cursor-crosshair' : ''}`}
+      className={`relative h-full w-full touch-none overflow-hidden bg-ground ${drawing ? 'cursor-crosshair' : ''}`}
       data-testid="map-canvas"
       onClick={handleBackgroundClick}
+      onPointerDown={handleSurfacePointerDown}
+      onPointerMove={handleSurfacePointerMove}
+      onPointerUp={handleSurfacePointerUp}
+      onPointerCancel={handleSurfacePointerCancel}
     >
       <div
         className="absolute left-0 top-0 origin-top-left"
@@ -380,6 +523,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
             onError={() => setImageFailed(true)}
           />
         )}
+        {/* World-space shape layer: regions/paths/labels pan and scale with
+            the art, under the screen-space pins below. */}
+        <FeatureLayer
+          width={width}
+          height={height}
+          shapes={shapes}
+          selectedId={selectedId}
+          draft={draft}
+          editable={editable}
+        />
       </div>
       {/* Screen-space pin layer: markers never scale with zoom. */}
       {visiblePins.map((pin) => {

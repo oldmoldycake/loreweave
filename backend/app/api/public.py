@@ -14,7 +14,8 @@ from app.models import (
     EntityTag,
     EntityType,
     FieldDefinition,
-    MapPin,
+    MapFeature,
+    MapFeatureGroup,
     Media,
     RelationshipType,
     Tag,
@@ -32,8 +33,9 @@ from app.schemas.public import (
     PublicGraphOverviewOut,
     PublicLeapRuleOut,
     PublicLinkOut,
+    PublicMapFeatureOut,
+    PublicMapGroupOut,
     PublicMapOut,
-    PublicMapPinOut,
     PublicMediaOut,
     PublicMonthOut,
     PublicRelationshipOut,
@@ -50,6 +52,7 @@ from app.services import entities as entities_svc
 from app.services import public as public_svc
 from app.services import relationships as relationships_svc
 from app.services import timeline as timeline_svc
+from app.services import world_maps as maps_svc
 from app.services import worlds as worlds_svc
 from app.services.graph import build_graph, build_overview
 from app.services.search import search_entities
@@ -553,18 +556,22 @@ async def _visible_map(db: DbSession, world: World, map_id: uuid.UUID) -> WorldM
     return world_map
 
 
-def _visible_pin_conditions():
-    """Shared visibility filter for ALL public pin queries — a pin ships only
-    when neither it nor its linked entity is hidden. One source of truth so a
-    future rule change can't be applied to two queries and missed in a third.
-    Callers must already outerjoin Entity on MapPin.entity_id."""
+def _visible_feature_conditions():
+    """Shared visibility filter for ALL public feature queries. A feature ships
+    only when THREE things hold: it isn't flagged hidden, its linked entity
+    isn't hidden, and its group isn't hidden. One source of truth so a future
+    rule change can't be applied to two queries and missed in a third.
+
+    Callers must already outerjoin BOTH Entity (on MapFeature.entity_id) and
+    MapFeatureGroup (on MapFeature.group_id)."""
     return (
-        MapPin.hidden_from_public.is_(False),
-        (MapPin.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+        MapFeature.hidden_from_public.is_(False),
+        (MapFeature.entity_id.is_(None)) | (Entity.hidden_from_public.is_(False)),
+        (MapFeature.group_id.is_(None)) | (MapFeatureGroup.hidden_from_public.is_(False)),
     )
 
 
-def _public_map_out(world_map: WorldMap, pin_count: int) -> PublicMapOut:
+def _public_map_out(world_map: WorldMap, feature_count: int) -> PublicMapOut:
     return PublicMapOut(
         id=world_map.id,
         name=world_map.name,
@@ -572,7 +579,7 @@ def _public_map_out(world_map: WorldMap, pin_count: int) -> PublicMapOut:
         image_status=world_map.image_status,
         width=world_map.width,
         height=world_map.height,
-        pin_count=pin_count,
+        feature_count=feature_count,
     )
 
 
@@ -585,14 +592,15 @@ async def list_public_maps(world: PublishedWorld, db: DbSession) -> list[PublicM
             .order_by(WorldMap.sort_order, WorldMap.created_at)
         )
     ).all()
-    # Public pin_count counts VISIBLE pins only — a hidden-pin tally would
-    # leak that secrets exist.
+    # Public feature_count counts VISIBLE features only — a hidden-feature
+    # tally would leak that secrets exist.
     counts_rows = await db.execute(
-        select(MapPin.map_id, func.count())
-        .join(WorldMap, WorldMap.id == MapPin.map_id)
-        .outerjoin(Entity, Entity.id == MapPin.entity_id)
-        .where(WorldMap.world_id == world.id, *_visible_pin_conditions())
-        .group_by(MapPin.map_id)
+        select(MapFeature.map_id, func.count())
+        .join(WorldMap, WorldMap.id == MapFeature.map_id)
+        .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
+        .where(WorldMap.world_id == world.id, *_visible_feature_conditions())
+        .group_by(MapFeature.map_id)
     )
     counts = dict(counts_rows.all())
     return [_public_map_out(m, counts.get(m.id, 0)) for m in rows]
@@ -603,37 +611,84 @@ async def get_public_map(world: PublishedWorld, map_id: uuid.UUID, db: DbSession
     world_map = await _visible_map(db, world, map_id)
     rows = await db.execute(
         select(func.count())
-        .select_from(MapPin)
-        .outerjoin(Entity, Entity.id == MapPin.entity_id)
-        .where(MapPin.map_id == map_id, *_visible_pin_conditions())
+        .select_from(MapFeature)
+        .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
+        .where(MapFeature.map_id == map_id, *_visible_feature_conditions())
     )
     return _public_map_out(world_map, rows.scalar_one())
 
 
-@router.get("/{world_slug}/maps/{map_id}/pins")
-async def list_public_map_pins(
+@router.get("/{world_slug}/maps/{map_id}/features")
+async def list_public_map_features(
     world: PublishedWorld, map_id: uuid.UUID, db: DbSession
-) -> list[PublicMapPinOut]:
+) -> list[PublicMapFeatureOut]:
     await _visible_map(db, world, map_id)
     rows = (
         await db.execute(
-            select(MapPin, Entity)
-            .outerjoin(Entity, Entity.id == MapPin.entity_id)
-            .where(MapPin.map_id == map_id, *_visible_pin_conditions())
-            .order_by(MapPin.created_at)
+            select(MapFeature, Entity)
+            .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+            .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
+            .where(MapFeature.map_id == map_id, *_visible_feature_conditions())
+            .order_by(
+                maps_svc.feature_kind_rank(),
+                func.coalesce(MapFeatureGroup.sort_order, 0),
+                MapFeature.sort_order,
+                MapFeature.created_at,
+            )
         )
     ).all()
     portraits = await _portrait_map(db, [e.id for _, e in rows if e is not None])
     return [
-        PublicMapPinOut(
-            id=pin.id,
-            x=pin.x,
-            y=pin.y,
-            label=pin.label,
+        PublicMapFeatureOut(
+            id=feature.id,
+            kind=feature.kind,
+            label=feature.label,
+            geometry=feature.geometry,
+            style=feature.style,
+            group_id=feature.group_id,
             entity=_entity_card(entity, portraits.get(entity.id)) if entity else None,
-            target_map_id=pin.target_map_id,
+            target_map_id=feature.target_map_id,
         )
-        for pin, entity in rows
+        for feature, entity in rows
+    ]
+
+
+@router.get("/{world_slug}/map-groups")
+async def list_public_map_groups(world: PublishedWorld, db: DbSession) -> list[PublicMapGroupOut]:
+    """The world's map legend. World-scoped like the private route (groups are
+    defined once per world), and a group appears ONLY if it currently paints at
+    least one publicly visible feature.
+
+    Flagging the group hidden is not the only way its name is a secret: a group
+    whose every feature is individually hidden, or which has been created but
+    not yet drawn with, would otherwise leak its name to anyone who fetches this
+    endpoint directly. Same reasoning as the feature_count rule above — a tally
+    (or a legend entry) that only secrets could have produced still leaks."""
+    visible_group_ids = (
+        select(MapFeature.group_id)
+        .join(WorldMap, WorldMap.id == MapFeature.map_id)
+        .outerjoin(Entity, Entity.id == MapFeature.entity_id)
+        .outerjoin(MapFeatureGroup, MapFeatureGroup.id == MapFeature.group_id)
+        .where(
+            WorldMap.world_id == world.id,
+            MapFeature.group_id.is_not(None),
+            *_visible_feature_conditions(),
+        )
+        .scalar_subquery()
+    )
+    rows = await db.scalars(
+        select(MapFeatureGroup)
+        .where(
+            MapFeatureGroup.world_id == world.id,
+            MapFeatureGroup.hidden_from_public.is_(False),
+            MapFeatureGroup.id.in_(visible_group_ids),
+        )
+        .order_by(MapFeatureGroup.sort_order, MapFeatureGroup.created_at)
+    )
+    return [
+        PublicMapGroupOut(id=g.id, name=g.name, color=g.color, fill=g.fill, sort_order=g.sort_order)
+        for g in rows.all()
     ]
 
 

@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Card, Input } from '../../components/ui'
 import { IconSearch } from '@tabler/icons-react'
-import type { CanvasPin } from './mapData'
 
-/** Type-to-find over the map's pins, at parity with FindInGraph: a leading
- * search icon, a Card dropdown of matches with a per-row type-color dot, an
- * empty-state line when nothing matches, and focus-visible rings on each row.
- * The `/` shortcut lives in a kbd hint at the trailing edge rather than in the
- * placeholder. Keeps the map's 2-character match threshold. */
+/** Type-to-find over everything on the map — pins, regions, paths and labels —
+ * at parity with FindInGraph: a leading search icon, a Card dropdown of matches
+ * with a per-row type-color dot, an empty-state line when nothing matches, and
+ * focus-visible rings on each row. The `/` shortcut lives in a kbd hint at the
+ * trailing edge rather than in the placeholder. Keeps the map's 2-character
+ * match threshold. */
 export function FindInMap({
-  pins,
+  features,
   onJump,
 }: {
-  pins: CanvasPin[]
-  onJump(pinId: string): void
+  features: { id: string; name: string; color: string }[]
+  onJump(featureId: string): void
 }) {
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -32,7 +32,7 @@ export function FindInMap({
   const trimmed = query.trim()
   const hasQuery = trimmed.length >= 2
   const matches = hasQuery
-    ? pins.filter((p) => p.name.toLowerCase().includes(trimmed.toLowerCase())).slice(0, 8)
+    ? features.filter((f) => f.name.toLowerCase().includes(trimmed.toLowerCase())).slice(0, 8)
     : []
 
   const handleJump = (id: string) => {
@@ -51,8 +51,8 @@ export function FindInMap({
           <Input
             ref={inputRef}
             type="text"
-            placeholder="Find a pin…"
-            aria-label="Find a pin"
+            placeholder="Find a feature…"
+            aria-label="Find a feature"
             value={query}
             className="pl-10 pr-9"
             onChange={(e) => setQuery(e.target.value)}
@@ -97,7 +97,7 @@ export function FindInMap({
                   ))}
                 </div>
               ) : (
-                <div className="text-sm text-ink-muted py-2">No pins by that name.</div>
+                <div className="text-sm text-ink-muted py-2">No features by that name.</div>
               )}
             </Card>
           </div>

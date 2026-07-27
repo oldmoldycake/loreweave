@@ -29,16 +29,18 @@ const MAP = {
   image_status: 'ready',
   width: 1000,
   height: 500,
-  pin_count: 3,
+  feature_count: 3,
 }
 
-// Public wire shape (PublicMapPinOut): target_map_id, no hidden_from_public,
-// no nested target_map object — distinct from the private MapPinOut shape
-// exercised by MapViewerPage.test.tsx.
+// Public wire shape (PublicMapFeatureOut): target_map_id, no
+// hidden_from_public, no nested target_map object — distinct from the private
+// MapFeatureOut shape exercised by MapViewerPage.test.tsx.
 const FRODO_PIN = {
   id: 'p-frodo',
-  x: 0.3,
-  y: 0.3,
+  kind: 'pin',
+  geometry: { x: 0.3, y: 0.3 },
+  style: {},
+  group_id: null,
   label: null,
   entity: {
     id: 'e-frodo',
@@ -51,8 +53,14 @@ const FRODO_PIN = {
   },
   target_map_id: null,
 }
-const LABEL_PIN = { id: 'p-label', x: 0.9, y: 0.1, label: 'Old Forest', entity: null, target_map_id: null }
-const LINK_PIN = { id: 'p-link', x: 0.6, y: 0.6, label: null, entity: null, target_map_id: 'm2' }
+const LABEL_PIN = {
+  id: 'p-label', kind: 'pin', geometry: { x: 0.9, y: 0.1 }, style: {}, group_id: null,
+  label: 'Old Forest', entity: null, target_map_id: null,
+}
+const LINK_PIN = {
+  id: 'p-link', kind: 'pin', geometry: { x: 0.6, y: 0.6 }, style: {}, group_id: null,
+  label: null, entity: null, target_map_id: 'm2',
+}
 const ALL_PINS = [FRODO_PIN, LABEL_PIN, LINK_PIN]
 
 // A second public map — for the LINK_PIN's "Open map" navigation test below.
@@ -63,13 +71,13 @@ const UNDERDARK_MAP = {
   image_status: 'ready',
   width: 800,
   height: 800,
-  pin_count: 0,
+  feature_count: 0,
 }
 
 function stubApi({ pins = ALL_PINS }: { pins?: unknown[] } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.endsWith('/api/public/aria/maps/m1/pins')) return jsonResponse(pins)
+    if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(pins)
     if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
     return jsonResponse([])
   })
@@ -80,8 +88,8 @@ function stubApi({ pins = ALL_PINS }: { pins?: unknown[] } = {}) {
 function stubApiWithLinkedMap() {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.endsWith('/api/public/aria/maps/m1/pins')) return jsonResponse(ALL_PINS)
-    if (url.endsWith('/api/public/aria/maps/m2/pins')) return jsonResponse([])
+    if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(ALL_PINS)
+    if (url.endsWith('/api/public/aria/maps/m2/features')) return jsonResponse([])
     if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
     if (url.endsWith('/api/public/aria/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     return jsonResponse([])
@@ -142,7 +150,7 @@ describe('PublicMapViewerPage', () => {
     renderPage()
     expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Old Forest' })).toBeInTheDocument()
-    // LINK_PIN carries only target_map_id (no target_map.name) — toCanvasPins
+    // LINK_PIN carries only target_map_id (no target_map.name) — toCanvasModel
     // falls back to the generic "Map link" label for it.
     expect(screen.getByRole('button', { name: 'Map link' })).toBeInTheDocument()
   })
@@ -201,5 +209,114 @@ describe('PublicMapViewerPage', () => {
       '/p/aria/maps/m1',
     )
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v2.0: the shape layer and the published legend on the public surface.
+// ---------------------------------------------------------------------------
+
+const PUBLIC_REGION = {
+  id: 'f1',
+  kind: 'region',
+  label: 'Valdric',
+  geometry: {
+    rings: [
+      [
+        [0.1, 0.1],
+        [0.9, 0.1],
+        [0.9, 0.9],
+      ],
+    ],
+  },
+  style: { fill: 'flat' },
+  group_id: 'g1',
+  entity: null,
+  target_map_id: null,
+}
+const PUBLIC_GROUP = { id: 'g1', name: 'Political', color: '#c94f4f', fill: 'band', sort_order: 0 }
+
+function mockPublicRoutes({
+  features = [PUBLIC_REGION] as unknown[],
+  groups = [PUBLIC_GROUP] as unknown[],
+} = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.endsWith('/api/public/aria/maps/m1/features')) return jsonResponse(features)
+      if (url.endsWith('/api/public/aria/map-groups')) return jsonResponse(groups)
+      if (url.endsWith('/api/public/aria/maps/m1')) return jsonResponse(MAP)
+      return jsonResponse([])
+    }),
+  )
+}
+
+describe('PublicMapViewerPage shapes', () => {
+  it('renders published regions with the group legend applied', async () => {
+    mockPublicRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    // the region's own style wins over the group's default
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-fill')).toBe('flat')
+    expect(document.querySelector('[data-flat="f1"]')!.getAttribute('fill')).toBe('#c94f4f')
+  })
+
+  it('falls back to the group colour and fill when the region has no style', async () => {
+    mockPublicRoutes({
+      features: [{ ...PUBLIC_REGION, style: {} }],
+      groups: [{ ...PUBLIC_GROUP, fill: 'none' }],
+    })
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-fill')).toBe('none')
+  })
+
+  it('never shows editing chrome, whatever the visitor does', async () => {
+    mockPublicRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' }) // the region shortcut, if it leaked
+    expect(screen.queryByRole('complementary', { name: /map tools/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/feature label/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId('map-canvas').className).not.toContain('cursor-crosshair')
+  })
+
+  it('shows a read-only legend for the groups in use', async () => {
+    mockPublicRoutes()
+    renderPage()
+    expect(await screen.findByText('Political')).toBeInTheDocument()
+    // no eye toggles, no edit pencils — a visitor cannot change a group
+    expect(screen.queryByRole('button', { name: /hide Political/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /edit Political/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps find working across kinds and honours ?feature=', async () => {
+    mockPublicRoutes()
+    renderPage()
+    const find = await screen.findByLabelText(/find a feature/i)
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.change(find, { target: { value: 'vald' } })
+    expect(await screen.findByRole('button', { name: 'Valdric' })).toBeInTheDocument()
+  })
+
+  it('never shows vertex handles, even after a click selects a feature', async () => {
+    // PUBLIC_REGION's ring is a diagonal triangle — a center click risks
+    // landing exactly on its hypotenuse, so this test's region is a plain
+    // full-bleed square instead, and a center click on the canvas
+    // unambiguously lands inside it and selects it (see MapCanvas.test.tsx's
+    // "selects a region by clicking inside it" for the same fit-transform
+    // math: a 1000x500 map on the jsdom-fallback 800x600 viewport fits at
+    // translate(48,124) scale(0.704), so a (400, 300) click is dead center).
+    mockPublicRoutes({
+      features: [{ ...PUBLIC_REGION, geometry: { rings: [[[0, 0], [1, 0], [1, 1], [0, 1]]] } }],
+    })
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id="f1"]')).not.toBeNull())
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 400, clientY: 300 })
+    expect(document.querySelector('[data-feature-id="f1"]')!.getAttribute('data-selected')).toBe(
+      'true',
+    )
+    expect(document.querySelectorAll('[data-vertex-handle]')).toHaveLength(0)
   })
 })

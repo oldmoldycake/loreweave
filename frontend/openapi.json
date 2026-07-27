@@ -3336,6 +3336,212 @@
         }
       }
     },
+    "/api/worlds/{world_id}/map-groups": {
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Create Map Feature Group",
+        "operationId": "create_map_feature_group",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapFeatureGroupCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapFeatureGroupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "List Map Feature Groups",
+        "operationId": "list_map_feature_groups",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MapFeatureGroupOut"
+                  },
+                  "title": "Response List Map Feature Groups"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{world_id}/map-groups/{group_id}": {
+      "patch": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Update Map Feature Group",
+        "operationId": "update_map_feature_group",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapFeatureGroupUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapFeatureGroupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Delete Map Feature Group",
+        "description": "Features survive with group_id NULL \u2014 the FK is ON DELETE SET NULL, so\ndeleting a legend entry ungroups its features instead of destroying\nhand-drawn geometry.\n\nA HIDDEN group is the exception. Public visibility reads `group_id IS NULL`\nas visible, so dropping the group would republish exactly the features the\ngroup existed to hide. Carry the flag down first: fail closed, and let the\neditor re-publish deliberately.",
+        "operationId": "delete_map_feature_group",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/maps": {
       "post": {
         "tags": [
@@ -3808,13 +4014,13 @@
         }
       }
     },
-    "/api/worlds/{world_id}/maps/{map_id}/pins": {
+    "/api/worlds/{world_id}/maps/{map_id}/features": {
       "post": {
         "tags": [
           "maps"
         ],
-        "summary": "Create Map Pin",
-        "operationId": "create_map_pin",
+        "summary": "Create Map Feature",
+        "operationId": "create_map_feature",
         "parameters": [
           {
             "name": "map_id",
@@ -3842,7 +4048,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapPinCreate"
+                "$ref": "#/components/schemas/MapFeatureCreate"
               }
             }
           }
@@ -3853,7 +4059,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapPinOut"
+                  "$ref": "#/components/schemas/MapFeatureOut"
                 }
               }
             }
@@ -3874,8 +4080,8 @@
         "tags": [
           "maps"
         ],
-        "summary": "List Map Pins",
-        "operationId": "list_map_pins",
+        "summary": "List Map Features",
+        "operationId": "list_map_features",
         "parameters": [
           {
             "name": "map_id",
@@ -3906,9 +4112,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MapPinOut"
+                    "$ref": "#/components/schemas/MapFeatureOut"
                   },
-                  "title": "Response List Map Pins"
+                  "title": "Response List Map Features"
                 }
               }
             }
@@ -3926,13 +4132,13 @@
         }
       }
     },
-    "/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}": {
+    "/api/worlds/{world_id}/maps/{map_id}/features/{feature_id}": {
       "patch": {
         "tags": [
           "maps"
         ],
-        "summary": "Update Map Pin",
-        "operationId": "update_map_pin",
+        "summary": "Update Map Feature",
+        "operationId": "update_map_feature",
         "parameters": [
           {
             "name": "map_id",
@@ -3945,13 +4151,13 @@
             }
           },
           {
-            "name": "pin_id",
+            "name": "feature_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid",
-              "title": "Pin Id"
+              "title": "Feature Id"
             }
           },
           {
@@ -3970,7 +4176,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapPinUpdate"
+                "$ref": "#/components/schemas/MapFeatureUpdate"
               }
             }
           }
@@ -3981,7 +4187,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapPinOut"
+                  "$ref": "#/components/schemas/MapFeatureOut"
                 }
               }
             }
@@ -4002,8 +4208,8 @@
         "tags": [
           "maps"
         ],
-        "summary": "Delete Map Pin",
-        "operationId": "delete_map_pin",
+        "summary": "Delete Map Feature",
+        "operationId": "delete_map_feature",
         "parameters": [
           {
             "name": "map_id",
@@ -4016,13 +4222,13 @@
             }
           },
           {
-            "name": "pin_id",
+            "name": "feature_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
               "format": "uuid",
-              "title": "Pin Id"
+              "title": "Feature Id"
             }
           },
           {
@@ -4053,13 +4259,14 @@
         }
       }
     },
-    "/api/worlds/{world_id}/entities/{entity_id}/map-pins": {
+    "/api/worlds/{world_id}/entities/{entity_id}/map-features": {
       "get": {
         "tags": [
           "maps"
         ],
-        "summary": "List Entity Map Pins",
-        "operationId": "list_entity_map_pins",
+        "summary": "List Entity Map Features",
+        "description": "This entity's features across the world's maps. Feeds the entity page's\n'On maps' list and the new Territory list (its regions).",
+        "operationId": "list_entity_map_features",
         "parameters": [
           {
             "name": "entity_id",
@@ -4090,9 +4297,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EntityMapPinOut"
+                    "$ref": "#/components/schemas/EntityMapFeatureOut"
                   },
-                  "title": "Response List Entity Map Pins"
+                  "title": "Response List Entity Map Features"
                 }
               }
             }
@@ -5173,13 +5380,13 @@
         }
       }
     },
-    "/api/public/{world_slug}/maps/{map_id}/pins": {
+    "/api/public/{world_slug}/maps/{map_id}/features": {
       "get": {
         "tags": [
           "public"
         ],
-        "summary": "List Public Map Pins",
-        "operationId": "list_public_map_pins",
+        "summary": "List Public Map Features",
+        "operationId": "list_public_map_features",
         "parameters": [
           {
             "name": "map_id",
@@ -5209,9 +5416,56 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PublicMapPinOut"
+                    "$ref": "#/components/schemas/PublicMapFeatureOut"
                   },
-                  "title": "Response List Public Map Pins"
+                  "title": "Response List Public Map Features"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/{world_slug}/map-groups": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "List Public Map Groups",
+        "description": "The world's map legend. World-scoped like the private route (groups are\ndefined once per world), and a group appears ONLY if it currently paints at\nleast one publicly visible feature.\n\nFlagging the group hidden is not the only way its name is a secret: a group\nwhose every feature is individually hidden, or which has been created but\nnot yet drawn with, would otherwise leak its name to anyone who fetches this\nendpoint directly. Same reasoning as the feature_count rule above \u2014 a tally\n(or a legend entry) that only secrets could have produced still leaks.",
+        "operationId": "list_public_map_groups",
+        "parameters": [
+          {
+            "name": "world_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "World Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicMapGroupOut"
+                  },
+                  "title": "Response List Public Map Groups"
                 }
               }
             }
@@ -5960,20 +6214,16 @@
         ],
         "title": "EntityListPage"
       },
-      "EntityMapPinOut": {
+      "EntityMapFeatureOut": {
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
           },
-          "x": {
-            "type": "number",
-            "title": "X"
-          },
-          "y": {
-            "type": "number",
-            "title": "Y"
+          "kind": {
+            "type": "string",
+            "title": "Kind"
           },
           "label": {
             "anyOf": [
@@ -5987,19 +6237,18 @@
             "title": "Label"
           },
           "map": {
-            "$ref": "#/components/schemas/PinMapRef"
+            "$ref": "#/components/schemas/MapRef"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "x",
-          "y",
+          "kind",
           "label",
           "map"
         ],
-        "title": "EntityMapPinOut",
-        "description": "Reverse lookup row for the entity page's 'On maps' section."
+        "title": "EntityMapFeatureOut",
+        "description": "Reverse lookup row, feeding both the entity page's 'On maps' list and\nthe new Territory list (regions)."
       },
       "EntityOut": {
         "properties": {
@@ -6614,6 +6863,60 @@
         ],
         "title": "EraOut"
       },
+      "FeatureEntityOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "entity_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Entity Type Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "portrait_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Media Id"
+          },
+          "portrait_thumb_ready": {
+            "type": "boolean",
+            "title": "Portrait Thumb Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "entity_type_id",
+          "summary",
+          "portrait_media_id",
+          "portrait_thumb_ready"
+        ],
+        "title": "FeatureEntityOut",
+        "description": "Entity preview embedded in a feature \u2014 same fields the graph node\ncarries. Renamed from PinEntityOut; the shape is unchanged, so the\nfrontend's popover/inspector enrichment keeps working."
+      },
       "FieldDefinitionCreate": {
         "properties": {
           "label": {
@@ -7180,19 +7483,39 @@
         ],
         "title": "LoginRequest"
       },
-      "MapPinCreate": {
+      "MapFeatureCreate": {
         "properties": {
-          "x": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "X"
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pin",
+              "region",
+              "path",
+              "label"
+            ],
+            "title": "Kind"
           },
-          "y": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Y"
+          "geometry": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Geometry"
+          },
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
           },
           "entity_id": {
             "anyOf": [
@@ -7230,6 +7553,12 @@
               }
             ],
             "title": "Label"
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "default": 0
           },
           "hidden_from_public": {
             "type": "boolean",
@@ -7239,32 +7568,72 @@
         },
         "type": "object",
         "required": [
-          "x",
-          "y"
+          "kind",
+          "geometry"
         ],
-        "title": "MapPinCreate"
+        "title": "MapFeatureCreate",
+        "description": "Geometry and style are validated against `kind` here AND again in the\nservice layer \u2014 JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so\nneither site is redundant (spec section 1, Accepted regression)."
       },
-      "MapPinOut": {
+      "MapFeatureGroupCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "fill": {
+            "type": "string",
+            "enum": [
+              "band",
+              "flat",
+              "none"
+            ],
+            "title": "Fill",
+            "default": "band"
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "default": 0
+          },
+          "hidden_from_public": {
+            "type": "boolean",
+            "title": "Hidden From Public",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "MapFeatureGroupCreate"
+      },
+      "MapFeatureGroupOut": {
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
           },
-          "map_id": {
+          "name": {
             "type": "string",
-            "format": "uuid",
-            "title": "Map Id"
+            "title": "Name"
           },
-          "x": {
-            "type": "number",
-            "title": "X"
-          },
-          "y": {
-            "type": "number",
-            "title": "Y"
-          },
-          "label": {
+          "color": {
             "anyOf": [
               {
                 "type": "string"
@@ -7273,110 +7642,86 @@
                 "type": "null"
               }
             ],
-            "title": "Label"
+            "title": "Color"
+          },
+          "fill": {
+            "type": "string",
+            "title": "Fill"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
           },
           "hidden_from_public": {
             "type": "boolean",
             "title": "Hidden From Public"
-          },
-          "entity": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PinEntityOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "target_map": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PinMapRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",
         "required": [
           "id",
-          "map_id",
-          "x",
-          "y",
-          "label",
-          "hidden_from_public",
-          "entity",
-          "target_map"
+          "name",
+          "color",
+          "fill",
+          "sort_order",
+          "hidden_from_public"
         ],
-        "title": "MapPinOut"
+        "title": "MapFeatureGroupOut"
       },
-      "MapPinUpdate": {
+      "MapFeatureGroupUpdate": {
         "properties": {
-          "x": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "X"
-          },
-          "y": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Y"
-          },
-          "entity_id": {
+          "name": {
             "anyOf": [
               {
                 "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entity Id"
-          },
-          "target_map_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Map Id"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200,
+                "maxLength": 80,
                 "minLength": 1
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Label"
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "fill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "band",
+                  "flat",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
           },
           "hidden_from_public": {
             "anyOf": [
@@ -7391,8 +7736,224 @@
           }
         },
         "type": "object",
-        "title": "MapPinUpdate",
-        "description": "Partial update. x/y/hidden_from_public reject explicit null; the three\nanchor fields ACCEPT explicit null (clearing a link) \u2014 the route re-checks\nthat at least one anchor remains after merging."
+        "title": "MapFeatureGroupUpdate",
+        "description": "`color` accepts explicit null (back to the neutral token); everything\nelse rejects it."
+      },
+      "MapFeatureOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "map_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Map Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "geometry": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Geometry"
+          },
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "hidden_from_public": {
+            "type": "boolean",
+            "title": "Hidden From Public"
+          },
+          "entity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureEntityOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_map": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MapRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "map_id",
+          "kind",
+          "group_id",
+          "label",
+          "geometry",
+          "style",
+          "sort_order",
+          "hidden_from_public",
+          "entity",
+          "target_map"
+        ],
+        "title": "MapFeatureOut"
+      },
+      "MapFeatureUpdate": {
+        "properties": {
+          "geometry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geometry"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "target_map_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Map Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "hidden_from_public": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden From Public"
+          }
+        },
+        "type": "object",
+        "title": "MapFeatureUpdate",
+        "description": "Partial update. `kind` is deliberately absent \u2014 it is a discriminator,\nnot a property, and changing it would strand the geometry.\n\ngeometry/style/sort_order/hidden_from_public reject explicit null; the four\nanchor-ish fields ACCEPT it (clearing a link), and the route re-checks that\nat least one anchor remains after merging. The geometry SHAPE is checked by\nthe route against the stored kind, which this schema cannot see."
+      },
+      "MapRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MapRef"
       },
       "MediaOut": {
         "properties": {
@@ -7613,79 +8174,6 @@
           "provider_name"
         ],
         "title": "OidcConfigOut"
-      },
-      "PinEntityOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "slug": {
-            "type": "string",
-            "title": "Slug"
-          },
-          "entity_type_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Entity Type Id"
-          },
-          "summary": {
-            "type": "string",
-            "title": "Summary"
-          },
-          "portrait_media_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Portrait Media Id"
-          },
-          "portrait_thumb_ready": {
-            "type": "boolean",
-            "title": "Portrait Thumb Ready"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "entity_type_id",
-          "summary",
-          "portrait_media_id",
-          "portrait_thumb_ready"
-        ],
-        "title": "PinEntityOut",
-        "description": "Entity preview embedded in a pin \u2014 same fields the graph node carries."
-      },
-      "PinMapRef": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "PinMapRef"
       },
       "PublicCalendarOut": {
         "properties": {
@@ -8307,65 +8795,16 @@
         ],
         "title": "PublicLinkOut"
       },
-      "PublicMapOut": {
+      "PublicMapFeatureOut": {
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
           },
-          "name": {
+          "kind": {
             "type": "string",
-            "title": "Name"
-          },
-          "sort_order": {
-            "type": "integer",
-            "title": "Sort Order"
-          },
-          "image_status": {
-            "type": "string",
-            "title": "Image Status"
-          },
-          "width": {
-            "type": "integer",
-            "title": "Width"
-          },
-          "height": {
-            "type": "integer",
-            "title": "Height"
-          },
-          "pin_count": {
-            "type": "integer",
-            "title": "Pin Count"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "sort_order",
-          "image_status",
-          "width",
-          "height",
-          "pin_count"
-        ],
-        "title": "PublicMapOut",
-        "description": "Hand-written allowlist \u2014 no uploader, no storage keys, no filename."
-      },
-      "PublicMapPinOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "x": {
-            "type": "number",
-            "title": "X"
-          },
-          "y": {
-            "type": "number",
-            "title": "Y"
+            "title": "Kind"
           },
           "label": {
             "anyOf": [
@@ -8377,6 +8816,28 @@
               }
             ],
             "title": "Label"
+          },
+          "geometry": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Geometry"
+          },
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
           },
           "entity": {
             "anyOf": [
@@ -8404,14 +8865,103 @@
         "type": "object",
         "required": [
           "id",
-          "x",
-          "y",
+          "kind",
           "label",
+          "geometry",
+          "style",
+          "group_id",
           "entity",
           "target_map_id"
         ],
-        "title": "PublicMapPinOut",
-        "description": "Pins surviving the visibility filter only. target_map_id stays an id \u2014\nthe public viewer navigates by id and the map list already names it."
+        "title": "PublicMapFeatureOut",
+        "description": "Features surviving the visibility filter only \u2014 hand-written allowlist,\nnever a subclass of the private MapFeatureOut.\n\n`target_map_id` stays an id: the public viewer navigates by id and the map\nlist already names it. `hidden_from_public` is absent (its value is always\nFalse here, and echoing the flag would advertise that the concept exists),\nand so are the release-B date columns."
+      },
+      "PublicMapGroupOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "fill": {
+            "type": "string",
+            "title": "Fill"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "fill",
+          "sort_order"
+        ],
+        "title": "PublicMapGroupOut",
+        "description": "The map legend, for groups that are not hidden. Hand-written allowlist \u2014\n`hidden_from_public` is deliberately absent: every group in this response\nis visible by construction, and echoing the flag would tell a visitor the\nconcept exists."
+      },
+      "PublicMapOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "image_status": {
+            "type": "string",
+            "title": "Image Status"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "feature_count": {
+            "type": "integer",
+            "title": "Feature Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "image_status",
+          "width",
+          "height",
+          "feature_count"
+        ],
+        "title": "PublicMapOut",
+        "description": "Hand-written allowlist \u2014 no uploader, no storage keys, no filename."
       },
       "PublicMediaOut": {
         "properties": {
@@ -10309,9 +10859,9 @@
             "format": "date-time",
             "title": "Updated At"
           },
-          "pin_count": {
+          "feature_count": {
             "type": "integer",
-            "title": "Pin Count"
+            "title": "Feature Count"
           }
         },
         "type": "object",
@@ -10327,7 +10877,7 @@
           "image_status",
           "created_at",
           "updated_at",
-          "pin_count"
+          "feature_count"
         ],
         "title": "WorldMapListItem"
       },

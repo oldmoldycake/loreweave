@@ -15,7 +15,9 @@ from app.models import (
     CalendarMonth,
     CalendarWeekday,
     Entity,
+    MapFeature,
     Relationship,
+    WorldMap,
 )
 from app.services import calendars as engine
 from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
@@ -237,18 +239,35 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
     )
 
 
+# Every model carrying the eight-column date seam from app/services/dates.py.
+# A model added here without also being reachable by dated_rows_stmt below
+# would silently count zero — and its ON DELETE RESTRICT era FK would then
+# surface as a 500 instead of the 409 this guard exists to raise.
+DATED_MODELS: tuple[type, ...] = (Entity, Relationship, MapFeature)
+
+
+def dated_rows_stmt(model: type, world_id: uuid.UUID):
+    """Rows of `model` in this world with at least one date side set.
+
+    Entity and Relationship are world-scoped and filter directly. MapFeature is
+    MAP-scoped — it has no world_id — so it reaches its world through `maps`.
+    One builder, used by both the 409 affected-count guard and the activation
+    converter, so the two can't drift apart."""
+    stmt = select(model).where((model.start_era_id.is_not(None)) | (model.end_era_id.is_not(None)))
+    if model is MapFeature:
+        return stmt.join(WorldMap, WorldMap.id == MapFeature.map_id).where(
+            WorldMap.world_id == world_id
+        )
+    return stmt.where(model.world_id == world_id)
+
+
 async def count_invalid_dates(db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef) -> int:
     """How many stored date SIDES would be invalid under the candidate
     definition (deleted era, out-of-range year, missing month, day past the
     leap-adjusted month length). O(dated rows) — fine at world scale."""
     count = 0
-    for model in (Entity, Relationship):
-        rows = await db.scalars(
-            select(model).where(
-                model.world_id == world_id,
-                (model.start_era_id.is_not(None)) | (model.end_era_id.is_not(None)),
-            )
-        )
+    for model in DATED_MODELS:
+        rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
             for side in ("start", "end"):
                 era_id = getattr(row, f"{side}_era_id")
@@ -364,13 +383,8 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
     era_id_at = {e.position: e.id for e in dst.eras}
     converted = 0
     failures = 0
-    for model in (Entity, Relationship):
-        rows = await db.scalars(
-            select(model).where(
-                model.world_id == world_id,
-                (model.start_era_id.is_not(None)) | (model.end_era_id.is_not(None)),
-            )
-        )
+    for model in DATED_MODELS:
+        rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
             for side in ("start", "end"):
                 era_id = getattr(row, f"{side}_era_id")

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
-import type { CanvasPin } from './mapData'
+import type { CanvasPin, CanvasShape } from './mapData'
 
 const pin = (over: Partial<CanvasPin> = {}): CanvasPin => ({
   id: 'p1',
@@ -30,6 +30,7 @@ function renderCanvas(props: Partial<React.ComponentProps<typeof MapCanvas>> = {
         height={500}
         imageUrl="/api/worlds/w1/maps/m1/render"
         pins={[pin()]}
+        shapes={[]}
         selectedId={null}
         onSelect={onSelect}
         {...props}
@@ -55,14 +56,50 @@ describe('MapCanvas', () => {
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 
-  it('placing mode reports normalized coords instead of clearing', () => {
-    const onPlace = vi.fn()
-    const { onSelect } = renderCanvas({ placing: true, onPlace })
+  it('drops a vertex on a click that lands on a pin while a drawing tool is active', () => {
+    // A pin marker is SCREEN-space and covers real map area when zoomed out;
+    // with a drawing tool active it must be scenery, not a selectable target,
+    // or a border can never be traced through the populated part of a map.
+    const onDrawClick = vi.fn()
+    const onSelect = vi.fn()
+    renderCanvas({ tool: 'region', onDrawClick, onSelect })
+    fireEvent.click(screen.getByRole('button', { name: 'Frodo' }))
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('still selects a pin when no drawing tool is active', () => {
+    const onSelect = vi.fn()
+    renderCanvas({ onSelect })
+    fireEvent.click(screen.getByRole('button', { name: 'Frodo' }))
+    expect(onSelect).toHaveBeenCalledWith('p1')
+  })
+
+  it('a drag starting on a pin draws instead of moving the pin while a drawing tool is active', () => {
+    // Same scenery rule as the click case above, for the drag gesture: a pin
+    // must not be draggable out from under a stroke being traced through it.
+    const onPinMoved = vi.fn()
+    const onDrawRun = vi.fn()
+    renderCanvas({ tool: 'region', draggable: true, onPinMoved, onDrawRun })
+    const btn = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.pointerDown(btn, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(btn, { clientX: 200, clientY: 150, pointerId: 1 }) // past MOVE_THRESHOLD
+    fireEvent.pointerUp(btn, { clientX: 200, clientY: 150, pointerId: 1 })
+    fireEvent.click(btn)
+    expect(onDrawRun).toHaveBeenCalledTimes(1)
+    expect(onPinMoved).not.toHaveBeenCalled()
+  })
+
+  it('the pin tool reports normalized coords instead of clearing', () => {
+    // Pin placement is no longer its own `placing` flag: it is the pin tool
+    // clicking, on the same path every other drawing tool uses.
+    const onDrawClick = vi.fn()
+    const { onSelect } = renderCanvas({ tool: 'pin', onDrawClick })
     fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 0, clientY: 0 })
-    expect(onPlace).toHaveBeenCalledTimes(1)
-    const pos = onPlace.mock.calls[0][0]
-    expect(pos.x).toBeGreaterThanOrEqual(0)
-    expect(pos.x).toBeLessThanOrEqual(1)
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+    const [pt] = onDrawClick.mock.calls[0]
+    expect(pt[0]).toBeGreaterThanOrEqual(0)
+    expect(pt[0]).toBeLessThanOrEqual(1)
     expect(onSelect).not.toHaveBeenCalled()
   })
 
@@ -268,6 +305,7 @@ describe('MapCanvas', () => {
           height={500}
           imageUrl="/api/worlds/w1/maps/m1/render"
           pins={pins}
+          shapes={[]}
           selectedId={null}
           onSelect={vi.fn()}
           draggable
@@ -330,6 +368,7 @@ describe('MapCanvas', () => {
           height={500}
           imageUrl="x"
           pins={[pin()]}
+          shapes={[]}
           selectedId={null}
           onSelect={() => {}}
         />
@@ -338,9 +377,216 @@ describe('MapCanvas', () => {
     render(<Host />)
     expect(handle.current).not.toBeNull() // populated after mount
     expect(() => {
-      handle.current!.glideToPin('p1')
+      handle.current!.glideTo(0.5, 0.5)
       handle.current!.zoomIn()
       handle.current!.fit()
     }).not.toThrow()
+  })
+})
+
+const region = (over: Partial<CanvasShape> = {}): CanvasShape => ({
+  id: 'r1',
+  kind: 'region',
+  name: 'Valdric',
+  color: '#c94f4f',
+  fill: 'band',
+  dashed: false,
+  opacity: null,
+  width: null,
+  arrow: false,
+  size: null,
+  rotation: 0,
+  showLabel: true,
+  labelOffset: [0, 0],
+  rings: [
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+  ],
+  point: null,
+  groupId: null,
+  hidden: false,
+  entityId: null,
+  targetMapId: null,
+  ...over,
+})
+
+describe('MapCanvas shape layer', () => {
+  it('mounts the feature layer inside the zoom transform, not the screen layer', () => {
+    renderCanvas({ shapes: [region()] })
+    const layer = document.querySelector('[data-testid="feature-layer"]')!
+    const transformed = layer.closest('[style*="scale"]')
+    expect(transformed).not.toBeNull()
+    // the pin layer is a SIBLING of the transformed div, so pins never scale
+    expect(screen.getByRole('button', { name: 'Frodo' }).closest('[style*="scale"]')).toBeNull()
+  })
+
+  it('selects a region by clicking inside it', () => {
+    const { onSelect } = renderCanvas({ shapes: [region()], pins: [] })
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 400, clientY: 300 })
+    expect(onSelect).toHaveBeenCalledWith('r1')
+  })
+
+  it('cycles front-to-back through overlapping regions on repeated clicks', () => {
+    // Shapes arrive in paint order (back first), so the FIRST click takes the
+    // topmost — then each click steps one layer down and wraps.
+    const shapes = [region({ id: 'back' }), region({ id: 'middle' }), region({ id: 'front' })]
+    const onSelect = vi.fn()
+    const { rerender } = render(
+      <div style={{ width: 800, height: 600 }}>
+        <MapCanvas
+          width={1000}
+          height={500}
+          imageUrl="/i"
+          pins={[]}
+          shapes={shapes}
+          selectedId={null}
+          onSelect={onSelect}
+        />
+      </div>,
+    )
+    const click = () =>
+      fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 400, clientY: 300 })
+    click()
+    expect(onSelect).toHaveBeenLastCalledWith('front')
+    for (const [selected, expected] of [
+      ['front', 'middle'],
+      ['middle', 'back'],
+      ['back', 'front'],
+    ]) {
+      rerender(
+        <div style={{ width: 800, height: 600 }}>
+          <MapCanvas
+            width={1000}
+            height={500}
+            imageUrl="/i"
+            pins={[]}
+            shapes={shapes}
+            selectedId={selected}
+            onSelect={onSelect}
+          />
+        </div>,
+      )
+      click()
+      expect(onSelect).toHaveBeenLastCalledWith(expected)
+    }
+  })
+
+  it('clears the selection when the click misses every shape', () => {
+    const { onSelect } = renderCanvas({
+      shapes: [
+        region({
+          rings: [
+            [
+              [0, 0],
+              [0.1, 0],
+              [0.1, 0.1],
+            ],
+          ],
+        }),
+      ],
+      pins: [],
+    })
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 700, clientY: 500 })
+    expect(onSelect).toHaveBeenLastCalledWith(null)
+  })
+
+  it('a drawing tool reports clicks instead of selecting, with altKey and scale', () => {
+    const onDrawClick = vi.fn()
+    const { onSelect } = renderCanvas({
+      shapes: [region()],
+      pins: [],
+      tool: 'region',
+      onDrawClick,
+    })
+    fireEvent.click(screen.getByTestId('map-canvas'), {
+      clientX: 400,
+      clientY: 300,
+      altKey: true,
+    })
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+    const [pt, ctx] = onDrawClick.mock.calls[0]
+    expect(pt[0]).toBeGreaterThanOrEqual(0)
+    expect(pt[0]).toBeLessThanOrEqual(1)
+    expect(ctx.altKey).toBe(true)
+    expect(typeof ctx.scale).toBe('number')
+  })
+
+  it('a press-drag-release in a drawing tool reports a freehand run, not a click', () => {
+    const onDrawClick = vi.fn()
+    const onDrawRun = vi.fn()
+    renderCanvas({ pins: [], shapes: [], tool: 'region', onDrawClick, onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 140, clientY: 120, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 180, clientY: 150, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 180, clientY: 150, pointerId: 1 })
+    expect(onDrawRun).toHaveBeenCalledTimes(1)
+    expect(onDrawRun.mock.calls[0][0].length).toBeGreaterThanOrEqual(3)
+    expect(onDrawClick).not.toHaveBeenCalled()
+  })
+
+  it('a sub-threshold wobble stays a click', () => {
+    const onDrawClick = vi.fn()
+    const onDrawRun = vi.fn()
+    renderCanvas({ pins: [], shapes: [], tool: 'region', onDrawClick, onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 101, clientY: 101, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 101, clientY: 101, pointerId: 1 })
+    fireEvent.click(canvas, { clientX: 101, clientY: 101 })
+    expect(onDrawRun).not.toHaveBeenCalled()
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the draft through to the feature layer', () => {
+    renderCanvas({
+      pins: [],
+      shapes: [],
+      tool: 'region',
+      draft: {
+        kind: 'region',
+        pts: [
+          [0, 0],
+          [1, 0],
+        ],
+        snap: null,
+      },
+    })
+    expect(document.querySelector('[data-draft-path]')).not.toBeNull()
+  })
+
+  it('shows a crosshair for every drawing tool and not for select', () => {
+    renderCanvas({ pins: [], shapes: [], tool: 'region' })
+    expect(screen.getByTestId('map-canvas').className).toContain('cursor-crosshair')
+    document.body.innerHTML = ''
+    renderCanvas({ pins: [], shapes: [] })
+    expect(screen.getByTestId('map-canvas').className).not.toContain('cursor-crosshair')
+  })
+
+  it('ignores a non-primary press while drawing', () => {
+    const onDrawRun = vi.fn()
+    renderCanvas({ tool: 'region', onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { button: 2, clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(canvas, { clientX: 60, clientY: 60 })
+    fireEvent.pointerUp(canvas, { clientX: 60, clientY: 60 })
+    expect(onDrawRun).not.toHaveBeenCalled()
+  })
+
+  it('resets the run when the gesture is cancelled', () => {
+    const onDrawMove = vi.fn()
+    renderCanvas({ tool: 'region', onDrawMove })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerCancel(canvas)
+    onDrawMove.mockClear()
+    fireEvent.pointerMove(canvas, { clientX: 40, clientY: 40 })
+    // hovering resumes: the snap preview is live again, not frozen
+    expect(onDrawMove).toHaveBeenCalled()
   })
 })

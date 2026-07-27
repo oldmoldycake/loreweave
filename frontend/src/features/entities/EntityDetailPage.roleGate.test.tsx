@@ -30,7 +30,7 @@ function stubApi(role: 'owner' | 'viewer') {
     if (url.includes('/links')) return jsonResponse({ resolved: [], unresolved: [] })
     if (url.includes('/backlinks')) return jsonResponse([])
     // Must precede the generic `/e-frodo` substring match below.
-    if (url.includes('/map-pins')) return jsonResponse([])
+    if (url.includes('/map-features')) return jsonResponse([])
     if (req?.method === 'PATCH' && url.includes('/e-frodo')) {
       const body = await req.clone().json()
       return jsonResponse({ ...FRODO, ...body })

@@ -59,19 +59,21 @@ export function useMapTrail({
   return { trail, openMap, crumbLinkFor }
 }
 
-/** One-shot `?pin=` deep link: fires `onArrive(pinId)` once the pin is
- * actually present in the loaded list, then never again — a background
- * refetch (a pending-image poll, a pin-moved invalidate) must not keep
- * re-triggering it. `onArrive` is read through a ref rather than listed in
- * the effect's own dependency array, so an inline closure at the call site
- * (the common case: `(pinId) => { setSelectedId(pinId); glideToPin(pinId) }`)
- * doesn't force the effect to re-evaluate on every render. */
-export function useDeepLinkPin<T extends { id: string }>({
-  pins,
+/** One-shot deep link: `?feature=` is the v2.0 spelling, `?pin=` stays a live
+ * alias because the migration preserved pin ids, so links already in the wild
+ * keep working. Fires `onArrive(id)` once the feature is actually present in
+ * the loaded list, then never again — a background refetch (a pending-image
+ * poll, a feature-moved invalidate) must not keep re-triggering it. `onArrive`
+ * is read through a ref rather than listed in the effect's own dependency
+ * array, so an inline closure at the call site (the common case:
+ * `(id) => { setSelectedId(id); glideTo(id) }`) doesn't force the effect to
+ * re-evaluate on every render. */
+export function useDeepLinkFeature<T extends { id: string }>({
+  features,
   onArrive,
 }: {
-  pins: T[] | undefined
-  onArrive(pinId: string): void
+  features: T[] | undefined
+  onArrive(featureId: string): void
 }) {
   const [searchParams] = useSearchParams()
   const deepLinkedRef = useRef(false)
@@ -80,12 +82,12 @@ export function useDeepLinkPin<T extends { id: string }>({
 
   useEffect(() => {
     if (deepLinkedRef.current) return
-    const pinId = searchParams.get('pin')
-    if (!pinId) return
-    if (!pins?.some((p) => p.id === pinId)) return
+    const featureId = searchParams.get('feature') ?? searchParams.get('pin')
+    if (!featureId) return
+    if (!features?.some((f) => f.id === featureId)) return
     deepLinkedRef.current = true
-    onArriveRef.current(pinId)
-  }, [pins, searchParams])
+    onArriveRef.current(featureId)
+  }, [features, searchParams])
 }
 
 /** The breadcrumb trail's <nav>, shared verbatim by both viewer surfaces.

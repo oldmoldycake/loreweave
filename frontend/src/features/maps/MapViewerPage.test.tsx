@@ -1,10 +1,11 @@
+import { Profiler } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { listMapPinsQueryKey } from '../../api/generated/@tanstack/react-query.gen'
-import type { MapPinOut } from '../../api/generated/types.gen'
+import { listMapFeaturesQueryKey } from '../../api/generated/@tanstack/react-query.gen'
+import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
@@ -27,7 +28,8 @@ const TYPES = [
     is_builtin: true, sort_order: 1 },
 ]
 const FRODO_PIN = {
-  id: 'p-frodo', map_id: 'm1', x: 0.3, y: 0.3, label: null, hidden_from_public: false,
+  id: 'p-frodo', map_id: 'm1', kind: 'pin', geometry: { x: 0.3, y: 0.3 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: {
     id: 'e-frodo', name: 'Frodo', slug: 'frodo', entity_type_id: 't-person',
     summary: 'A hobbit', portrait_media_id: null, portrait_thumb_ready: false,
@@ -35,7 +37,8 @@ const FRODO_PIN = {
   target_map: null,
 }
 const GONDOR_PIN = {
-  id: 'p-gondor', map_id: 'm1', x: 0.6, y: 0.6, label: null, hidden_from_public: false,
+  id: 'p-gondor', map_id: 'm1', kind: 'pin', geometry: { x: 0.6, y: 0.6 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: {
     id: 'e-gondor', name: 'Gondor', slug: 'gondor', entity_type_id: 't-place',
     summary: '', portrait_media_id: null, portrait_thumb_ready: false,
@@ -43,7 +46,8 @@ const GONDOR_PIN = {
   target_map: null,
 }
 const LABEL_PIN = {
-  id: 'p-label', map_id: 'm1', x: 0.9, y: 0.1, label: 'Old Forest',
+  id: 'p-label', map_id: 'm1', kind: 'pin', geometry: { x: 0.9, y: 0.1 }, style: {},
+  group_id: null, sort_order: 0, label: 'Old Forest',
   hidden_from_public: false, entity: null, target_map: null,
 }
 const ALL_PINS = [FRODO_PIN, GONDOR_PIN, LABEL_PIN]
@@ -56,7 +60,8 @@ const UNDERDARK_MAP = {
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
 const LINK_PIN = {
-  id: 'p-link', map_id: 'm1', x: 0.5, y: 0.5, label: null, hidden_from_public: false,
+  id: 'p-link', map_id: 'm1', kind: 'pin', geometry: { x: 0.5, y: 0.5 }, style: {},
+  group_id: null, sort_order: 0, label: null, hidden_from_public: false,
   entity: null, target_map: { id: 'm2', name: 'Underdark' },
 }
 
@@ -66,12 +71,12 @@ function stubApi({ role = 'owner', pins = ALL_PINS }: { role?: string; pins?: un
     const url = String(req ? req.url : input)
     const method = req?.method ?? 'GET'
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse(pins)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse(pins)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps')) return jsonResponse([{ ...MAP, pin_count: 3 }])
-    if (method === 'PATCH' && url.includes('/pins/')) return jsonResponse({ ...FRODO_PIN, x: 0.5, y: 0.5 })
-    if (method === 'POST' && url.endsWith('/pins')) return jsonResponse({ ...FRODO_PIN, id: 'p-new' }, 201)
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps')) return jsonResponse([{ ...MAP, feature_count: 3 }])
+    if (method === 'PATCH' && url.includes('/features/')) return jsonResponse({ ...FRODO_PIN, geometry: { x: 0.5, y: 0.5 } })
+    if (method === 'POST' && url.endsWith('/features')) return jsonResponse({ ...FRODO_PIN, id: 'p-new' }, 201)
     return jsonResponse([])
   })
 }
@@ -84,14 +89,14 @@ function stubApiWithLinkedMap() {
     const url = String(req ? req.url : input)
     const method = req?.method ?? 'GET'
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features'))
       return jsonResponse([...ALL_PINS, LINK_PIN])
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/features')) return jsonResponse([])
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+      return jsonResponse([{ ...MAP, feature_count: 4 }, { ...UNDERDARK_MAP, feature_count: 0 }])
     return jsonResponse([])
   })
 }
@@ -110,14 +115,14 @@ function stubAppApi() {
       return jsonResponse({ id: 'u1', email: 'ana@example.com', display_name: 'Ana' })
     if (url.endsWith('/api/worlds')) return jsonResponse([{ ...WORLD_BASE, role: 'owner' }])
     if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins'))
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features'))
       return jsonResponse([...ALL_PINS, LINK_PIN])
-    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/pins')) return jsonResponse([])
+    if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2/features')) return jsonResponse([])
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps/m2')) return jsonResponse(UNDERDARK_MAP)
     if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
     if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-      return jsonResponse([{ ...MAP, pin_count: 4 }, { ...UNDERDARK_MAP, pin_count: 0 }])
+      return jsonResponse([{ ...MAP, feature_count: 4 }, { ...UNDERDARK_MAP, feature_count: 0 }])
     return jsonResponse([])
   })
 }
@@ -156,7 +161,7 @@ function renderPageWithClient(route = '/worlds/w1/maps/m1') {
   return { queryClient, ...utils }
 }
 
-const PINS_KEY = listMapPinsQueryKey({ path: { world_id: 'w1', map_id: 'm1' } })
+const FEATURES_KEY = listMapFeaturesQueryKey({ path: { world_id: 'w1', map_id: 'm1' } })
 
 // Drag Frodo's pin to viewport (400,300). On the 800x600 jsdom fallback with
 // a 1000x500 map at fit zoom, toNormalized(400,300) is exactly {x:0.5,y:0.5}.
@@ -243,70 +248,10 @@ describe('MapViewerPage', () => {
     expect(screen.queryByRole('button', { name: 'Gondor' })).not.toBeInTheDocument()
   })
 
-  it('keeps the draft PinEditor open while its real controls are clicked', async () => {
-    // Regression: the editor renders inside MapCanvas's click surface, so
-    // clicking its own fields read as a background click and dismissed it —
-    // taking the unsaved draft pin with it. Uses the real Loom Checkbox/Input
-    // (not stand-ins) because the failure depended on how they render.
-    vi.stubGlobal('fetch', stubApi())
-    renderPage()
-    await screen.findByRole('button', { name: 'Frodo' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-    const draftDialog = await screen.findByRole('dialog', { name: 'New pin' })
-
-    fireEvent.click(within(draftDialog).getByLabelText('pin label'))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    fireEvent.click(within(draftDialog).getByLabelText('find an entity'))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    fireEvent.click(within(draftDialog).getByRole('checkbox', { name: /hidden from public/i }))
-    expect(screen.getByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-  })
-
-  it('"Add pin" then a canvas click opens PinEditor in create mode with the placed coords', async () => {
-    const fetchMock = stubApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderPage()
-    await screen.findByRole('button', { name: 'Frodo' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    // d3-zoom attaches its own mousedown-based pan/drag listener to the
-    // canvas container — userEvent.click's full pointer-event sequence
-    // trips it up in jsdom (same reason MapCanvas.test.tsx's own background-
-    // click cases use fireEvent.click, not userEvent.click).
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-
-    const draftDialog = await screen.findByRole('dialog', { name: 'New pin' })
-    // The popover (and this PinEditor) renders INSIDE MapCanvas's own zoom
-    // container, which has d3-zoom's mousedown listener attached — userEvent's
-    // full pointer-event sequence bubbles a mousedown up into it and crashes
-    // in jsdom (d3-drag's nodrag() reads a null ownerDocument). fireEvent
-    // sidesteps that by dispatching only the event each helper needs.
-    fireEvent.change(within(draftDialog).getByLabelText('pin label'), {
-      target: { value: 'Watchtower' },
-    })
-    fireEvent.click(within(draftDialog).getByRole('button', { name: 'Add pin' }))
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(
-        (c) =>
-          c[0] instanceof Request && c[0].method === 'POST' && c[0].url.endsWith('/pins'),
-      )
-      expect(call).toBeTruthy()
-    })
-    const postReq = fetchMock.mock.calls
-      .map((c) => c[0])
-      .find((r): r is Request => r instanceof Request && r.method === 'POST' && r.url.endsWith('/pins'))!
-    const body = await postReq.clone().json()
-    expect(body.label).toBe('Watchtower')
-    expect(typeof body.x).toBe('number')
-    expect(typeof body.y).toBe('number')
-    expect(body.x).toBeGreaterThanOrEqual(0)
-    expect(body.x).toBeLessThanOrEqual(1)
-  })
+  // The two PinEditor form cases that stood here are gone with the component:
+  // creating a pin is now the pin tool clicking, covered by "places a pin in
+  // one click with the pin tool" below, and its fields by FeatureInspector's
+  // own tests.
 
   it('offers no editor chrome to viewers', async () => {
     vi.stubGlobal('fetch', stubApi({ role: 'viewer' }))
@@ -344,57 +289,10 @@ describe('MapViewerPage', () => {
     expect(within(breadcrumb).getByText('Underdark')).toBeInTheDocument()
   })
 
-  it('does not carry a draft pin across a map change', async () => {
-    // Placing a draft on m2 and navigating back to m1 must not leave the
-    // draft (or its open editor) attached to m1 — creating it there would
-    // POST m2's coordinates to m1, which normalizes them against a
-    // different aspect ratio. Reproduces the verified repro from the task
-    // brief: open a map-link pin on m1, "Open map" to m2, place a draft,
-    // then press browser Back to m1.
-    //
-    // Renders the REAL App (not MapViewerPage directly, unlike every other
-    // test in this file) so the test has an actual runtime dependency on
-    // App.tsx's key={mapId} route wrapper — the fix under test. A render
-    // that bypasses App.tsx (as a bare <MapViewerPage/> under a hand-rolled
-    // <Routes> would) can't prove App.tsx's keying is what's guarding this
-    // behavior; reverting key={mapId} in App.tsx would leave such a test
-    // green. Same pattern App.test.tsx already uses for MembersRedirect
-    // (another route-local, non-exported wrapper): render <App/> at the
-    // target route and assert on the DOM.
-    const fetchMock = stubAppApi()
-    vi.stubGlobal('fetch', fetchMock)
-    renderWithProviders(
-      <>
-        <GoBack />
-        <App />
-      </>,
-      { route: '/worlds/w1/maps/m1' },
-    )
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
-    const linkDialog = await screen.findByRole('dialog', { name: 'Underdark' })
-    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Open map' }))
-
-    // Breadcrumb only renders once the CURRENT map's data has loaded, so its
-    // appearance is a reliable "we're on m2 now" signal.
-    await screen.findByRole('navigation', { name: 'Map breadcrumb' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add pin' }))
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 100, clientY: 100 })
-    expect(await screen.findByRole('dialog', { name: 'New pin' })).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'go back' }))
-
-    // Frodo only exists on m1's pin list (m2 has none) — its reappearance
-    // confirms we're back on m1 with m1's data loaded.
-    expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'New pin' })).not.toBeInTheDocument()
-    const pinPosts = fetchMock.mock.calls.filter(
-      ([input]) =>
-        input instanceof Request && input.method === 'POST' && input.url.includes('/pins'),
-    )
-    expect(pinPosts).toHaveLength(0)
-  })
+  // The route-keying regression guard moved to "does not carry a half-drawn
+  // shape across a map change" in the drawing suite below — same App.tsx
+  // key={mapId} dependency, now expressed through the tool that replaced the
+  // draft pin.
 
   it('optimistically moves the pin in the listMapPins cache before the server responds', async () => {
     // Hold the PATCH open so the optimistic cache write can be observed with
@@ -408,12 +306,12 @@ describe('MapViewerPage', () => {
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse(ALL_PINS)
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse(ALL_PINS)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
       if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...MAP, pin_count: 3 }])
-      if (method === 'PATCH' && url.includes('/pins/')) return patch
+        return jsonResponse([{ ...MAP, feature_count: 3 }])
+      if (method === 'PATCH' && url.includes('/features/')) return patch
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -423,41 +321,41 @@ describe('MapViewerPage', () => {
     dragFrodoToCenter()
 
     const frodo = () =>
-      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
-        (p) => p.id === 'p-frodo',
+      (queryClient.getQueryData(FEATURES_KEY) as MapFeatureOut[] | undefined)?.find(
+        (f) => f.id === 'p-frodo',
       )
     await waitFor(() => {
-      expect(frodo()?.x).toBeCloseTo(0.5)
-      expect(frodo()?.y).toBeCloseTo(0.5)
+      expect(frodo()?.geometry.x).toBeCloseTo(0.5)
+      expect(frodo()?.geometry.y).toBeCloseTo(0.5)
     })
 
     // Let the mutation settle; the invalidation refetch reconciles to the
     // (stubbed) stored coords.
     await act(async () => {
-      resolvePatch(jsonResponse({ ...FRODO_PIN, x: 0.5, y: 0.5 }))
+      resolvePatch(jsonResponse({ ...FRODO_PIN, geometry: { x: 0.5, y: 0.5 } }))
     })
-    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
+    await waitFor(() => expect(frodo()?.geometry.x).toBeCloseTo(0.3))
   })
 
   it('rolls the pin back in the cache and toasts when the move fails', async () => {
-    // First pins GET seeds the cache; the post-error invalidation refetch never
+    // First features GET seeds the cache; the post-error invalidation refetch never
     // resolves, so a reverted cache proves the onError rollback ran (not a
     // server reconcile).
-    let pinGets = 0
+    let featureGets = 0
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const req = input instanceof Request ? input : null
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) {
-        pinGets += 1
-        return pinGets === 1 ? jsonResponse(ALL_PINS) : new Promise<Response>(() => {})
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) {
+        featureGets += 1
+        return featureGets === 1 ? jsonResponse(ALL_PINS) : new Promise<Response>(() => {})
       }
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(MAP)
       if (url.endsWith('/entities/types')) return jsonResponse(TYPES)
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...MAP, pin_count: 3 }])
-      if (method === 'PATCH' && url.includes('/pins/')) return jsonResponse({ detail: 'no' }, 500)
+        return jsonResponse([{ ...MAP, feature_count: 3 }])
+      if (method === 'PATCH' && url.includes('/features/')) return jsonResponse({ detail: 'no' }, 500)
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -465,15 +363,15 @@ describe('MapViewerPage', () => {
     await screen.findByRole('button', { name: 'Frodo' })
 
     const frodo = () =>
-      (queryClient.getQueryData(PINS_KEY) as MapPinOut[] | undefined)?.find(
-        (p) => p.id === 'p-frodo',
+      (queryClient.getQueryData(FEATURES_KEY) as MapFeatureOut[] | undefined)?.find(
+        (f) => f.id === 'p-frodo',
       )
 
     dragFrodoToCenter()
 
     expect(await screen.findByText('Move failed')).toBeInTheDocument()
-    await waitFor(() => expect(frodo()?.x).toBeCloseTo(0.3))
-    expect(frodo()?.y).toBeCloseTo(0.3)
+    await waitFor(() => expect(frodo()?.geometry.x).toBeCloseTo(0.3))
+    expect(frodo()?.geometry.y).toBeCloseTo(0.3)
   })
 
   it('gives up polling a still-pending map after the attempt cap and shows a reload hint', async () => {
@@ -483,11 +381,11 @@ describe('MapViewerPage', () => {
       const url = String(req ? req.url : input)
       const method = req?.method ?? 'GET'
       if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role: 'owner' })
-      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/pins')) return jsonResponse([])
+      if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1/features')) return jsonResponse([])
       if (method === 'GET' && url.endsWith('/worlds/w1/maps/m1')) return jsonResponse(pendingMap)
       if (url.endsWith('/entities/types')) return jsonResponse([])
       if (method === 'GET' && url.endsWith('/worlds/w1/maps'))
-        return jsonResponse([{ ...pendingMap, pin_count: 0 }])
+        return jsonResponse([{ ...pendingMap, feature_count: 0 }])
       return jsonResponse([])
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -538,5 +436,403 @@ describe('MapViewerPage', () => {
       })
     }
     expect(mapGetCallCount()).toBe(settledCount)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v2.0 drawing: tools, snapping, border borrowing, groups, the inspector.
+// ---------------------------------------------------------------------------
+
+// A neighbouring region whose left edge runs down x=0.5, with corners at
+// (0.5, 0.2) and (0.5, 0.8) — the border a second nation should borrow.
+const NEIGHBOUR = {
+  id: 'f-neighbour',
+  map_id: 'm1',
+  kind: 'region',
+  group_id: 'g1',
+  label: 'Valdric',
+  geometry: {
+    rings: [
+      [
+        [0.5, 0.2],
+        [0.9, 0.2],
+        [0.9, 0.8],
+        [0.5, 0.8],
+      ],
+    ],
+  },
+  style: {},
+  sort_order: 0,
+  hidden_from_public: false,
+  entity: null,
+  target_map: null,
+}
+const GROUP = {
+  id: 'g1',
+  name: 'Political',
+  color: '#c94f4f',
+  fill: 'band',
+  sort_order: 0,
+  hidden_from_public: false,
+}
+
+/** Collects mutating requests as they happen. The generated client calls
+ * `fetch(new Request(...))`, so both url and method come off the Request. */
+function mockRoutes({ features = [NEIGHBOUR] as unknown[], groups = [GROUP] as unknown[], role = 'owner' } = {}) {
+  const posted: { url: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : null
+      const url = String(req ? req.url : input)
+      const method = req?.method ?? 'GET'
+      if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
+        posted.push({ url, body: req ? await req.clone().json().catch(() => null) : null })
+        return jsonResponse({ ...NEIGHBOUR, id: 'f-new' }, 201)
+      }
+      if (url.includes('/maps/m1/features')) return jsonResponse(features)
+      if (url.includes('/map-groups')) return jsonResponse(groups)
+      if (url.endsWith('/api/worlds/w1')) return jsonResponse({ ...WORLD_BASE, role })
+      if (url.includes('/maps/m1')) return jsonResponse(MAP)
+      if (url.endsWith('/maps')) return jsonResponse([{ ...MAP, feature_count: 1 }])
+      if (url.includes('/entities/types')) return jsonResponse(TYPES)
+      return jsonResponse([])
+    }),
+  )
+  return posted
+}
+
+// jsdom gives the canvas a zero-sized bounding rect, so MapCanvas falls back to
+// an 800x600 viewport: this 1000x500 map fits at k=0.704 offset by (48, 124).
+// Project through that rather than through getBoundingClientRect (all zeros),
+// inverting exactly what MapCanvas.toNormalized does.
+const FIT_K = Math.min(1, Math.min((800 - 96) / 1000, (600 - 96) / 500))
+const FIT_TX = 400 - (FIT_K * 1000) / 2
+const FIT_TY = 300 - (FIT_K * 500) / 2
+
+function clickAt(normX: number, normY: number, opts: MouseEventInit = {}) {
+  fireEvent.click(screen.getByTestId('map-canvas'), {
+    clientX: FIT_TX + FIT_K * normX * 1000,
+    clientY: FIT_TY + FIT_K * normY * 500,
+    ...opts,
+  })
+}
+
+describe('MapViewerPage drawing', () => {
+  it('shows the sidebar to an editor and not to a viewer', async () => {
+    mockRoutes({ role: 'owner' })
+    renderPage()
+    expect(await screen.findByRole('complementary', { name: /map tools/i })).toBeInTheDocument()
+    // the type filter stays for BOTH roles — different axis from group visibility
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+    cleanup()
+    mockRoutes({ role: 'viewer' })
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: /map tools/i })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument()
+  })
+
+  it('draws a region: R, three clicks, Enter — one POST with three ring points', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const body = posted[0].body as { kind: string; geometry: { rings: number[][][] } }
+    expect(posted[0].url).toContain('/maps/m1/features')
+    expect(body.kind).toBe('region')
+    expect(body.geometry.rings[0]).toHaveLength(3)
+  })
+
+  it('Escape abandons the shape without POSTing', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(posted).toHaveLength(0)
+    expect(document.querySelector('[data-draft-path]')).toBeNull()
+  })
+
+  it('Backspace drops the last vertex', async () => {
+    mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(2)
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(1)
+  })
+
+  it('snaps a vertex onto the neighbour it lands near, borrowing the exact coordinate', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.5, { altKey: true }) // far from anything, unsnapped
+    clickAt(0.505, 0.205) // ~4 screen px off the neighbour's top-left corner
+    clickAt(0.1, 0.2, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    // the snapped vertex is the neighbour's, exactly — that is what makes the
+    // shared border watertight rather than merely close
+    expect(ring).toContainEqual([0.5, 0.2])
+  })
+
+  it('Alt suppresses snapping, so a vertex lands where the pointer was', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.5, { altKey: true })
+    clickAt(0.505, 0.205, { altKey: true }) // the SAME point that snapped above
+    clickAt(0.1, 0.2, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    expect(ring).not.toContainEqual([0.5, 0.2])
+    expect(ring[1][0]).toBeCloseTo(0.505, 5)
+    expect(ring[1][1]).toBeCloseTo(0.205, 5)
+  })
+
+  it('borrows the whole run when two vertices land on the same neighbouring border', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.2, { altKey: true })
+    clickAt(0.505, 0.205) // snaps to the neighbour's (0.5, 0.2)
+    clickAt(0.505, 0.805) // snaps to the neighbour's (0.5, 0.8) — same ring
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const ring = (posted[0].body as { geometry: { rings: number[][][] } }).geometry.rings[0]
+    expect(ring).toContainEqual([0.5, 0.2])
+    expect(ring).toContainEqual([0.5, 0.8])
+    // both endpoints are the neighbour's own vertices, so the two borders share
+    // them identically and leave no hairline gap
+  })
+
+  it('places a pin in one click with the pin tool', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'p' })
+    clickAt(0.4, 0.6)
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const body = posted[0].body as { kind: string; geometry: { x: number }; label: string }
+    expect(body.kind).toBe('pin')
+    expect(typeof body.geometry.x).toBe('number')
+    expect(body.label).toBe('New pin') // an anchor, so the CHECK is satisfied
+  })
+
+  it('hides a group’s features locally without a request', async () => {
+    mockRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    const calls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: /hide Political/i }))
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).toBeNull())
+    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls)
+  })
+
+  it('opens the inspector in the sidebar for the selected feature', async () => {
+    mockRoutes()
+    renderPage()
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    clickAt(0.7, 0.5) // inside the neighbour region
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+    expect(screen.getByLabelText(/region fill/i)).toBeInTheDocument()
+  })
+
+  it('honours ?feature= and still honours ?pin=', async () => {
+    mockRoutes()
+    renderPage('/worlds/w1/maps/m1?feature=f-neighbour')
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+    cleanup()
+    mockRoutes()
+    renderPage('/worlds/w1/maps/m1?pin=f-neighbour')
+    expect(await screen.findByLabelText(/feature label/i)).toHaveValue('Valdric')
+  })
+
+  it('finds regions, not only pins', async () => {
+    mockRoutes()
+    renderPage()
+    const find = await screen.findByLabelText(/find a feature/i)
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.change(find, { target: { value: 'vald' } })
+    expect(await screen.findByRole('button', { name: 'Valdric' })).toBeInTheDocument()
+  })
+
+  it('does not carry a half-drawn shape across a map change', async () => {
+    // Regression guard on App.tsx's key={mapId} route wrapper: per-map local
+    // state (previously a draft pin, now an in-progress shape) must not leak
+    // into the next map — committing it there would POST m2's coordinates
+    // against m1's aspect ratio.
+    const fetchMock = stubAppApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(
+      <>
+        <GoBack />
+        <App />
+      </>,
+      { route: '/worlds/w1/maps/m1' },
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Underdark' }))
+    const linkDialog = await screen.findByRole('dialog', { name: 'Underdark' })
+    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Open map' }))
+
+    // Breadcrumb only renders once the CURRENT map's data has loaded, so its
+    // appearance is a reliable "we're on m2 now" signal.
+    await screen.findByRole('navigation', { name: 'Map breadcrumb' })
+
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.2, 0.2, { altKey: true })
+    clickAt(0.4, 0.2, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]').length).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByRole('button', { name: 'go back' }))
+
+    // Frodo only exists on m1's feature list (m2 has none) — its reappearance
+    // confirms we're back on m1 with m1's data loaded.
+    expect(await screen.findByRole('button', { name: 'Frodo' })).toBeInTheDocument()
+    expect(document.querySelector('[data-draft-vertex]')).toBeNull()
+    const posts = fetchMock.mock.calls.filter(
+      ([input]) =>
+        input instanceof Request && input.method === 'POST' && input.url.includes('/features'),
+    )
+    expect(posts).toHaveLength(0)
+  })
+
+  it('abandons the shape in progress when the tool changes', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+
+    fireEvent.keyDown(window, { key: 'l' }) // switch to the path tool mid-region
+    expect(document.querySelector('[data-draft]')).toBeNull()
+
+    // Enter must not commit the abandoned region
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(posted).toHaveLength(0)
+  })
+
+  it('re-pressing the active tool mid-draw does not abandon the shape', async () => {
+    mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+
+    fireEvent.keyDown(window, { key: 'r' }) // same tool again, not a switch
+    expect(document.querySelector('[data-draft]')).not.toBeNull()
+  })
+
+  it('does not re-render the page when the snap preview lands on the same point', async () => {
+    // Nothing in this file mocks components (no vi.mock anywhere in the
+    // suite), so the render counter is React's own Profiler rather than a
+    // module-spied FeatureLayer: it wraps the real render tree exactly like
+    // renderPage/renderWithProviders already do, and its onRender fires once
+    // per commit of the profiled subtree. A setState updater that bails out
+    // (returns the SAME reference as the current state) skips the commit
+    // entirely — that bailout is exactly what the fix below is supposed to
+    // produce, so a stable call count is direct evidence of it.
+    mockRoutes()
+    const renderCountSpy = vi.fn()
+    renderWithProviders(
+      <Profiler id="map-viewer" onRender={renderCountSpy}>
+        <Routes>
+          <Route path="/worlds/:worldId/maps/:mapId" element={<MapViewerPage />} />
+        </Routes>
+      </Profiler>,
+      { route: '/worlds/w1/maps/m1' },
+    )
+    await screen.findByTestId('map-canvas')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    fireEvent.keyDown(window, { key: 'r' })
+    const surface = screen.getByTestId('map-canvas')
+
+    // (0.505, 0.5) sits near the middle of the neighbour's LEFT EDGE (x=0.5
+    // from y=0.2 to y=0.8), far from both its corners — an edge hit, not a
+    // vertex hit, so the snapped point comes out of projectOnSegment (a
+    // freshly allocated array every call) rather than the neighbour's own
+    // stable vertex array.
+    const move = () =>
+      fireEvent.pointerMove(surface, {
+        clientX: FIT_TX + FIT_K * 0.505 * 1000,
+        clientY: FIT_TY + FIT_K * 0.5 * 500,
+      })
+    // Two priming moves, not one: the FIRST move is a genuine transition
+    // (snapPreview null -> the hit) and always re-renders, fix or no fix.
+    // React's own state-bailout fast path only engages once the fiber is
+    // fully idle, so the move immediately after that real change still
+    // commits once more before the fast path kicks in — an unrelated
+    // one-time cost, not the bug under test. Capturing the baseline only
+    // once both have settled isolates the two moves that follow, which are
+    // the ones that actually exercise the fix.
+    move()
+    move()
+    const before = renderCountSpy.mock.calls.length
+    move()
+    move()
+    expect(renderCountSpy.mock.calls.length).toBe(before)
+  })
+
+  it('ignores Escape/Backspace/Enter for the draw session while a dialog owns the keyboard', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    clickAt(0.3, 0.3, { altKey: true })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3)
+
+    // Simulate the delete ConfirmDialog (or any Base UI portal) owning focus:
+    // a role="dialog" div appended straight to body, like Base UI portals its
+    // own overlays, with a focused control inside it.
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const inner = document.createElement('button')
+    dialog.appendChild(inner)
+    document.body.appendChild(dialog)
+    inner.focus()
+
+    fireEvent.keyDown(inner, { key: 'Escape' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3) // not abandoned
+
+    fireEvent.keyDown(inner, { key: 'Backspace' })
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3) // not dropped
+
+    fireEvent.keyDown(inner, { key: 'Enter' })
+    expect(posted).toHaveLength(0) // not committed
+
+    // the real handler still works from the canvas once the dialog is gone
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
   })
 })

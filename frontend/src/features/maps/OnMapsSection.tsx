@@ -1,31 +1,48 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { IconMapPin } from '@tabler/icons-react'
-import { listEntityMapPinsOptions } from '../../api/generated/@tanstack/react-query.gen'
+import { IconMapPin, IconPolygon } from '@tabler/icons-react'
+import { listEntityMapFeaturesOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { SectionRule } from '../../components/ui'
+import type { IconComponent } from '../../components/ui'
 
+type Row = { id: string; kind: string; label: string | null; map: { id: string; name: string } }
+
+/** Where this entity appears on the world's maps. Regions get their own
+ * Territory heading: a nation's borders belong on the nation's page, which is
+ * the whole point of features being entities rather than decorations. */
 export function OnMapsSection({ worldId, entityId }: { worldId: string; entityId: string }) {
-  const pins = useQuery(
-    listEntityMapPinsOptions({ path: { world_id: worldId, entity_id: entityId } }),
+  const features = useQuery(
+    listEntityMapFeaturesOptions({ path: { world_id: worldId, entity_id: entityId } }),
   )
-  if (!pins.data || pins.data.length === 0) return null
-  return (
-    <section data-slot="maps">
-      <SectionRule>On maps</SectionRule>
-      <ul className="mt-2 space-y-1">
-        {pins.data.map((pin) => (
-          <li key={pin.id}>
+  const rows = (features.data ?? []) as Row[]
+  if (rows.length === 0) return null
+  const territory = rows.filter((r) => r.kind === 'region')
+  const elsewhere = rows.filter((r) => r.kind !== 'region')
+
+  const list = (title: string, items: Row[], Icon: IconComponent) => (
+    <>
+      <SectionRule>{title}</SectionRule>
+      <ul aria-label={title} className="mt-2 space-y-1">
+        {items.map((row) => (
+          <li key={row.id}>
             <Link
               className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-2 hover:underline"
-              to={`/worlds/${worldId}/maps/${pin.map.id}?pin=${pin.id}`}
+              to={`/worlds/${worldId}/maps/${row.map.id}?feature=${row.id}`}
             >
-              <IconMapPin size={16} aria-hidden />
-              {pin.map.name}
-              {pin.label ? <span className="text-ink-muted">— {pin.label}</span> : null}
+              <Icon size={16} aria-hidden />
+              {row.map.name}
+              {row.label ? <span className="text-ink-muted">— {row.label}</span> : null}
             </Link>
           </li>
         ))}
       </ul>
+    </>
+  )
+
+  return (
+    <section data-slot="maps" className="space-y-4">
+      {territory.length > 0 && list('Territory', territory, IconPolygon)}
+      {elsewhere.length > 0 && list('On maps', elsewhere, IconMapPin)}
     </section>
   )
 }

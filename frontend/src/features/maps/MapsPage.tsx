@@ -198,7 +198,7 @@ function MapCard({
         {map.image_status === 'failed' && <Badge color="var(--color-danger)">Failed</Badge>}
       </div>
       <p className="text-xs text-ink-muted">
-        {map.pin_count} {map.pin_count === 1 ? 'pin' : 'pins'}
+        {map.feature_count} {map.feature_count === 1 ? 'feature' : 'features'}
       </p>
       {map.image_status === 'pending' && pollGaveUp && (
         <p className="text-xs text-ink-muted">Still processing. Reload to check again.</p>

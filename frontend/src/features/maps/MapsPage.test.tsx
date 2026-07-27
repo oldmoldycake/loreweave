@@ -14,8 +14,8 @@ const MAP_BASE = {
   sort_order: 0, filename: 'a.png', content_type: 'image/png', size_bytes: 123,
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
-const OVERWORLD = { ...MAP_BASE, id: 'm1', name: 'Overworld', width: 1000, height: 500, image_status: 'ready', pin_count: 3 }
-const UNDERDARK = { ...MAP_BASE, id: 'm2', name: 'Underdark', width: 800, height: 800, image_status: 'pending', pin_count: 0 }
+const OVERWORLD = { ...MAP_BASE, id: 'm1', name: 'Overworld', width: 1000, height: 500, image_status: 'ready', feature_count: 3 }
+const UNDERDARK = { ...MAP_BASE, id: 'm2', name: 'Underdark', width: 800, height: 800, image_status: 'pending', feature_count: 0 }
 
 function ViewerStub() {
   const { mapId } = useParams()
@@ -66,8 +66,8 @@ describe('MapsPage', () => {
 
     const overworldThumb = await screen.findByRole('img', { name: 'Overworld' })
     expect(overworldThumb).toHaveAttribute('src', '/api/worlds/w1/maps/m1/thumb')
-    expect(screen.getByText('3 pins')).toBeInTheDocument()
-    expect(screen.getByText('0 pins')).toBeInTheDocument()
+    expect(screen.getByText('3 features')).toBeInTheDocument()
+    expect(screen.getByText('0 features')).toBeInTheDocument()
     expect(screen.getByText('Processing')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: 'Underdark' })).not.toBeInTheDocument()
   })

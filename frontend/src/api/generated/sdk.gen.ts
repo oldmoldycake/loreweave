@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteErrors, AcceptInvitationRouteResponses, ActivateCalendarData, ActivateCalendarErrors, ActivateCalendarResponses, BatchUpdateEntitiesData, BatchUpdateEntitiesErrors, BatchUpdateEntitiesResponses, CreateCalendarData, CreateCalendarErrors, CreateCalendarResponses, CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateEntityTypeData, CreateEntityTypeErrors, CreateEntityTypeResponses, CreateFieldDefinitionData, CreateFieldDefinitionErrors, CreateFieldDefinitionResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, CreateMapPinData, CreateMapPinErrors, CreateMapPinResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldMapData, CreateWorldMapErrors, CreateWorldMapResponses, CreateWorldResponses, DeleteCalendarData, DeleteCalendarErrors, DeleteCalendarResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteEntityTypeData, DeleteEntityTypeErrors, DeleteEntityTypeResponses, DeleteFieldDefinitionData, DeleteFieldDefinitionErrors, DeleteFieldDefinitionResponses, DeleteMapPinData, DeleteMapPinErrors, DeleteMapPinResponses, DeleteMediaData, DeleteMediaErrors, DeleteMediaResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelationshipTypeData, DeleteRelationshipTypeErrors, DeleteRelationshipTypeResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, DeleteWorldCoverData, DeleteWorldCoverErrors, DeleteWorldCoverResponses, DeleteWorldMapData, DeleteWorldMapErrors, DeleteWorldMapResponses, DuplicateEntityData, DuplicateEntityErrors, DuplicateEntityResponses, DuplicateEntityTypeData, DuplicateEntityTypeErrors, DuplicateEntityTypeResponses, GetAuthConfigData, GetAuthConfigResponses, GetEntityBacklinksData, GetEntityBacklinksErrors, GetEntityBacklinksResponses, GetEntityData, GetEntityErrors, GetEntityLinksData, GetEntityLinksErrors, GetEntityLinksResponses, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphOverviewData, GetGraphOverviewErrors, GetGraphOverviewResponses, GetGraphResponses, GetMapFileData, GetMapFileErrors, GetMapFileResponses, GetMapRenderData, GetMapRenderErrors, GetMapRenderResponses, GetMapThumbData, GetMapThumbErrors, GetMapThumbResponses, GetMediaFileData, GetMediaFileErrors, GetMediaFileResponses, GetMediaThumbData, GetMediaThumbErrors, GetMediaThumbResponses, GetPublicMapData, GetPublicMapErrors, GetPublicMapRenderData, GetPublicMapRenderErrors, GetPublicMapRenderResponses, GetPublicMapResponses, GetPublicMapThumbData, GetPublicMapThumbErrors, GetPublicMapThumbResponses, GetPublicWorldCoverData, GetPublicWorldCoverErrors, GetPublicWorldCoverResponses, GetPublicWorldCoverThumbData, GetPublicWorldCoverThumbErrors, GetPublicWorldCoverThumbResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetTimelineData, GetTimelineErrors, GetTimelineResponses, GetWorldCoverData, GetWorldCoverErrors, GetWorldCoverResponses, GetWorldCoverThumbData, GetWorldCoverThumbErrors, GetWorldCoverThumbResponses, GetWorldData, GetWorldErrors, GetWorldMapData, GetWorldMapErrors, GetWorldMapResponses, GetWorldResponses, HealthzData, HealthzResponses, ListCalendarsData, ListCalendarsErrors, ListCalendarsResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityMapPinsData, ListEntityMapPinsErrors, ListEntityMapPinsResponses, ListEntityMediaData, ListEntityMediaErrors, ListEntityMediaResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListFieldDefinitionsData, ListFieldDefinitionsErrors, ListFieldDefinitionsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListMapPinsData, ListMapPinsErrors, ListMapPinsResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListPublicMapPinsData, ListPublicMapPinsErrors, ListPublicMapPinsResponses, ListPublicMapsData, ListPublicMapsErrors, ListPublicMapsResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldMapsData, ListWorldMapsErrors, ListWorldMapsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, OidcCallbackData, OidcCallbackResponses, OidcLoginData, OidcLoginErrors, OidcLoginResponses, PreviewInvitationData, PreviewInvitationErrors, PreviewInvitationResponses, PublicGetEntityData, PublicGetEntityErrors, PublicGetEntityResponses, PublicGetWorldData, PublicGetWorldErrors, PublicGetWorldResponses, PublicGraphData, PublicGraphErrors, PublicGraphOverviewData, PublicGraphOverviewErrors, PublicGraphOverviewResponses, PublicGraphResponses, PublicListEntitiesData, PublicListEntitiesErrors, PublicListEntitiesResponses, PublicMediaFileData, PublicMediaFileErrors, PublicMediaFileResponses, PublicMediaThumbData, PublicMediaThumbErrors, PublicMediaThumbResponses, PublicSearchData, PublicSearchErrors, PublicSearchResponses, PublicTimelineData, PublicTimelineErrors, PublicTimelineResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, RemoveMemberData, RemoveMemberErrors, RemoveMemberResponses, ReplaceWorldMapImageData, ReplaceWorldMapImageErrors, ReplaceWorldMapImageResponses, RevokeInvitationData, RevokeInvitationErrors, RevokeInvitationResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateCalendarData, UpdateCalendarErrors, UpdateCalendarResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateEntityTypeData, UpdateEntityTypeErrors, UpdateEntityTypeResponses, UpdateFieldDefinitionData, UpdateFieldDefinitionErrors, UpdateFieldDefinitionResponses, UpdateMapPinData, UpdateMapPinErrors, UpdateMapPinResponses, UpdateMediaData, UpdateMediaErrors, UpdateMediaResponses, UpdateMemberRoleData, UpdateMemberRoleErrors, UpdateMemberRoleResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelationshipTypeData, UpdateRelationshipTypeErrors, UpdateRelationshipTypeResponses, UpdateWorldData, UpdateWorldErrors, UpdateWorldMapData, UpdateWorldMapErrors, UpdateWorldMapResponses, UpdateWorldResponses, UploadEntityMediaData, UploadEntityMediaErrors, UploadEntityMediaResponses, UploadWorldCoverData, UploadWorldCoverErrors, UploadWorldCoverResponses } from './types.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteErrors, AcceptInvitationRouteResponses, ActivateCalendarData, ActivateCalendarErrors, ActivateCalendarResponses, BatchUpdateEntitiesData, BatchUpdateEntitiesErrors, BatchUpdateEntitiesResponses, CreateCalendarData, CreateCalendarErrors, CreateCalendarResponses, CreateEntityData, CreateEntityErrors, CreateEntityResponses, CreateEntityTypeData, CreateEntityTypeErrors, CreateEntityTypeResponses, CreateFieldDefinitionData, CreateFieldDefinitionErrors, CreateFieldDefinitionResponses, CreateInvitationData, CreateInvitationErrors, CreateInvitationResponses, CreateMapFeatureData, CreateMapFeatureErrors, CreateMapFeatureGroupData, CreateMapFeatureGroupErrors, CreateMapFeatureGroupResponses, CreateMapFeatureResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelationshipTypeData, CreateRelationshipTypeErrors, CreateRelationshipTypeResponses, CreateTagData, CreateTagErrors, CreateTagResponses, CreateWorldData, CreateWorldErrors, CreateWorldMapData, CreateWorldMapErrors, CreateWorldMapResponses, CreateWorldResponses, DeleteCalendarData, DeleteCalendarErrors, DeleteCalendarResponses, DeleteEntityData, DeleteEntityErrors, DeleteEntityResponses, DeleteEntityTypeData, DeleteEntityTypeErrors, DeleteEntityTypeResponses, DeleteFieldDefinitionData, DeleteFieldDefinitionErrors, DeleteFieldDefinitionResponses, DeleteMapFeatureData, DeleteMapFeatureErrors, DeleteMapFeatureGroupData, DeleteMapFeatureGroupErrors, DeleteMapFeatureGroupResponses, DeleteMapFeatureResponses, DeleteMediaData, DeleteMediaErrors, DeleteMediaResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelationshipTypeData, DeleteRelationshipTypeErrors, DeleteRelationshipTypeResponses, DeleteTagData, DeleteTagErrors, DeleteTagResponses, DeleteWorldCoverData, DeleteWorldCoverErrors, DeleteWorldCoverResponses, DeleteWorldMapData, DeleteWorldMapErrors, DeleteWorldMapResponses, DuplicateEntityData, DuplicateEntityErrors, DuplicateEntityResponses, DuplicateEntityTypeData, DuplicateEntityTypeErrors, DuplicateEntityTypeResponses, GetAuthConfigData, GetAuthConfigResponses, GetEntityBacklinksData, GetEntityBacklinksErrors, GetEntityBacklinksResponses, GetEntityData, GetEntityErrors, GetEntityLinksData, GetEntityLinksErrors, GetEntityLinksResponses, GetEntityResponses, GetGraphData, GetGraphErrors, GetGraphOverviewData, GetGraphOverviewErrors, GetGraphOverviewResponses, GetGraphResponses, GetMapFileData, GetMapFileErrors, GetMapFileResponses, GetMapRenderData, GetMapRenderErrors, GetMapRenderResponses, GetMapThumbData, GetMapThumbErrors, GetMapThumbResponses, GetMediaFileData, GetMediaFileErrors, GetMediaFileResponses, GetMediaThumbData, GetMediaThumbErrors, GetMediaThumbResponses, GetPublicMapData, GetPublicMapErrors, GetPublicMapRenderData, GetPublicMapRenderErrors, GetPublicMapRenderResponses, GetPublicMapResponses, GetPublicMapThumbData, GetPublicMapThumbErrors, GetPublicMapThumbResponses, GetPublicWorldCoverData, GetPublicWorldCoverErrors, GetPublicWorldCoverResponses, GetPublicWorldCoverThumbData, GetPublicWorldCoverThumbErrors, GetPublicWorldCoverThumbResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetTimelineData, GetTimelineErrors, GetTimelineResponses, GetWorldCoverData, GetWorldCoverErrors, GetWorldCoverResponses, GetWorldCoverThumbData, GetWorldCoverThumbErrors, GetWorldCoverThumbResponses, GetWorldData, GetWorldErrors, GetWorldMapData, GetWorldMapErrors, GetWorldMapResponses, GetWorldResponses, HealthzData, HealthzResponses, ListCalendarsData, ListCalendarsErrors, ListCalendarsResponses, ListEntitiesData, ListEntitiesErrors, ListEntitiesResponses, ListEntityMapFeaturesData, ListEntityMapFeaturesErrors, ListEntityMapFeaturesResponses, ListEntityMediaData, ListEntityMediaErrors, ListEntityMediaResponses, ListEntityTypesData, ListEntityTypesErrors, ListEntityTypesResponses, ListFieldDefinitionsData, ListFieldDefinitionsErrors, ListFieldDefinitionsResponses, ListInvitationsData, ListInvitationsErrors, ListInvitationsResponses, ListMapFeatureGroupsData, ListMapFeatureGroupsErrors, ListMapFeatureGroupsResponses, ListMapFeaturesData, ListMapFeaturesErrors, ListMapFeaturesResponses, ListMembersData, ListMembersErrors, ListMembersResponses, ListPublicMapFeaturesData, ListPublicMapFeaturesErrors, ListPublicMapFeaturesResponses, ListPublicMapGroupsData, ListPublicMapGroupsErrors, ListPublicMapGroupsResponses, ListPublicMapsData, ListPublicMapsErrors, ListPublicMapsResponses, ListRelationshipsData, ListRelationshipsErrors, ListRelationshipsResponses, ListRelationshipTypesData, ListRelationshipTypesErrors, ListRelationshipTypesResponses, ListTagsData, ListTagsErrors, ListTagsResponses, ListWorldMapsData, ListWorldMapsErrors, ListWorldMapsResponses, ListWorldsData, ListWorldsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, MeData, MeResponses, OidcCallbackData, OidcCallbackResponses, OidcLoginData, OidcLoginErrors, OidcLoginResponses, PreviewInvitationData, PreviewInvitationErrors, PreviewInvitationResponses, PublicGetEntityData, PublicGetEntityErrors, PublicGetEntityResponses, PublicGetWorldData, PublicGetWorldErrors, PublicGetWorldResponses, PublicGraphData, PublicGraphErrors, PublicGraphOverviewData, PublicGraphOverviewErrors, PublicGraphOverviewResponses, PublicGraphResponses, PublicListEntitiesData, PublicListEntitiesErrors, PublicListEntitiesResponses, PublicMediaFileData, PublicMediaFileErrors, PublicMediaFileResponses, PublicMediaThumbData, PublicMediaThumbErrors, PublicMediaThumbResponses, PublicSearchData, PublicSearchErrors, PublicSearchResponses, PublicTimelineData, PublicTimelineErrors, PublicTimelineResponses, ReadyzData, ReadyzResponses, RegisterData, RegisterErrors, RegisterResponses, RemoveMemberData, RemoveMemberErrors, RemoveMemberResponses, ReplaceWorldMapImageData, ReplaceWorldMapImageErrors, ReplaceWorldMapImageResponses, RevokeInvitationData, RevokeInvitationErrors, RevokeInvitationResponses, SearchWorldData, SearchWorldErrors, SearchWorldResponses, SetEntityTagsData, SetEntityTagsErrors, SetEntityTagsResponses, UpdateCalendarData, UpdateCalendarErrors, UpdateCalendarResponses, UpdateEntityData, UpdateEntityErrors, UpdateEntityResponses, UpdateEntityTypeData, UpdateEntityTypeErrors, UpdateEntityTypeResponses, UpdateFieldDefinitionData, UpdateFieldDefinitionErrors, UpdateFieldDefinitionResponses, UpdateMapFeatureData, UpdateMapFeatureErrors, UpdateMapFeatureGroupData, UpdateMapFeatureGroupErrors, UpdateMapFeatureGroupResponses, UpdateMapFeatureResponses, UpdateMediaData, UpdateMediaErrors, UpdateMediaResponses, UpdateMemberRoleData, UpdateMemberRoleErrors, UpdateMemberRoleResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelationshipTypeData, UpdateRelationshipTypeErrors, UpdateRelationshipTypeResponses, UpdateWorldData, UpdateWorldErrors, UpdateWorldMapData, UpdateWorldMapErrors, UpdateWorldMapResponses, UpdateWorldResponses, UploadEntityMediaData, UploadEntityMediaErrors, UploadEntityMediaResponses, UploadWorldCoverData, UploadWorldCoverErrors, UploadWorldCoverResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -533,6 +533,49 @@ export const previewInvitation = <ThrowOnError extends boolean = false>(options:
 export const acceptInvitationRoute = <ThrowOnError extends boolean = false>(options: Options<AcceptInvitationRouteData, ThrowOnError>): RequestResult<AcceptInvitationRouteResponses, AcceptInvitationRouteErrors, ThrowOnError> => (options.client ?? client).post<AcceptInvitationRouteResponses, AcceptInvitationRouteErrors, ThrowOnError>({ url: '/api/invitations/{token}/accept', ...options });
 
 /**
+ * List Map Feature Groups
+ */
+export const listMapFeatureGroups = <ThrowOnError extends boolean = false>(options: Options<ListMapFeatureGroupsData, ThrowOnError>): RequestResult<ListMapFeatureGroupsResponses, ListMapFeatureGroupsErrors, ThrowOnError> => (options.client ?? client).get<ListMapFeatureGroupsResponses, ListMapFeatureGroupsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/map-groups', ...options });
+
+/**
+ * Create Map Feature Group
+ */
+export const createMapFeatureGroup = <ThrowOnError extends boolean = false>(options: Options<CreateMapFeatureGroupData, ThrowOnError>): RequestResult<CreateMapFeatureGroupResponses, CreateMapFeatureGroupErrors, ThrowOnError> => (options.client ?? client).post<CreateMapFeatureGroupResponses, CreateMapFeatureGroupErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/map-groups',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Map Feature Group
+ *
+ * Features survive with group_id NULL — the FK is ON DELETE SET NULL, so
+ * deleting a legend entry ungroups its features instead of destroying
+ * hand-drawn geometry.
+ *
+ * A HIDDEN group is the exception. Public visibility reads `group_id IS NULL`
+ * as visible, so dropping the group would republish exactly the features the
+ * group existed to hide. Carry the flag down first: fail closed, and let the
+ * editor re-publish deliberately.
+ */
+export const deleteMapFeatureGroup = <ThrowOnError extends boolean = false>(options: Options<DeleteMapFeatureGroupData, ThrowOnError>): RequestResult<DeleteMapFeatureGroupResponses, DeleteMapFeatureGroupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMapFeatureGroupResponses, DeleteMapFeatureGroupErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/map-groups/{group_id}', ...options });
+
+/**
+ * Update Map Feature Group
+ */
+export const updateMapFeatureGroup = <ThrowOnError extends boolean = false>(options: Options<UpdateMapFeatureGroupData, ThrowOnError>): RequestResult<UpdateMapFeatureGroupResponses, UpdateMapFeatureGroupErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMapFeatureGroupResponses, UpdateMapFeatureGroupErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/map-groups/{group_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List World Maps
  */
 export const listWorldMaps = <ThrowOnError extends boolean = false>(options: Options<ListWorldMapsData, ThrowOnError>): RequestResult<ListWorldMapsResponses, ListWorldMapsErrors, ThrowOnError> => (options.client ?? client).get<ListWorldMapsResponses, ListWorldMapsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps', ...options });
@@ -601,15 +644,15 @@ export const getMapThumb = <ThrowOnError extends boolean = false>(options: Optio
 export const getMapFile = <ThrowOnError extends boolean = false>(options: Options<GetMapFileData, ThrowOnError>): RequestResult<GetMapFileResponses, GetMapFileErrors, ThrowOnError> => (options.client ?? client).get<GetMapFileResponses, GetMapFileErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps/{map_id}/file', ...options });
 
 /**
- * List Map Pins
+ * List Map Features
  */
-export const listMapPins = <ThrowOnError extends boolean = false>(options: Options<ListMapPinsData, ThrowOnError>): RequestResult<ListMapPinsResponses, ListMapPinsErrors, ThrowOnError> => (options.client ?? client).get<ListMapPinsResponses, ListMapPinsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps/{map_id}/pins', ...options });
+export const listMapFeatures = <ThrowOnError extends boolean = false>(options: Options<ListMapFeaturesData, ThrowOnError>): RequestResult<ListMapFeaturesResponses, ListMapFeaturesErrors, ThrowOnError> => (options.client ?? client).get<ListMapFeaturesResponses, ListMapFeaturesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps/{map_id}/features', ...options });
 
 /**
- * Create Map Pin
+ * Create Map Feature
  */
-export const createMapPin = <ThrowOnError extends boolean = false>(options: Options<CreateMapPinData, ThrowOnError>): RequestResult<CreateMapPinResponses, CreateMapPinErrors, ThrowOnError> => (options.client ?? client).post<CreateMapPinResponses, CreateMapPinErrors, ThrowOnError>({
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins',
+export const createMapFeature = <ThrowOnError extends boolean = false>(options: Options<CreateMapFeatureData, ThrowOnError>): RequestResult<CreateMapFeatureResponses, CreateMapFeatureErrors, ThrowOnError> => (options.client ?? client).post<CreateMapFeatureResponses, CreateMapFeatureErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/maps/{map_id}/features',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -618,15 +661,15 @@ export const createMapPin = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Delete Map Pin
+ * Delete Map Feature
  */
-export const deleteMapPin = <ThrowOnError extends boolean = false>(options: Options<DeleteMapPinData, ThrowOnError>): RequestResult<DeleteMapPinResponses, DeleteMapPinErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMapPinResponses, DeleteMapPinErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}', ...options });
+export const deleteMapFeature = <ThrowOnError extends boolean = false>(options: Options<DeleteMapFeatureData, ThrowOnError>): RequestResult<DeleteMapFeatureResponses, DeleteMapFeatureErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMapFeatureResponses, DeleteMapFeatureErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/maps/{map_id}/features/{feature_id}', ...options });
 
 /**
- * Update Map Pin
+ * Update Map Feature
  */
-export const updateMapPin = <ThrowOnError extends boolean = false>(options: Options<UpdateMapPinData, ThrowOnError>): RequestResult<UpdateMapPinResponses, UpdateMapPinErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMapPinResponses, UpdateMapPinErrors, ThrowOnError>({
-    url: '/api/worlds/{world_id}/maps/{map_id}/pins/{pin_id}',
+export const updateMapFeature = <ThrowOnError extends boolean = false>(options: Options<UpdateMapFeatureData, ThrowOnError>): RequestResult<UpdateMapFeatureResponses, UpdateMapFeatureErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMapFeatureResponses, UpdateMapFeatureErrors, ThrowOnError>({
+    url: '/api/worlds/{world_id}/maps/{map_id}/features/{feature_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -635,9 +678,12 @@ export const updateMapPin = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * List Entity Map Pins
+ * List Entity Map Features
+ *
+ * This entity's features across the world's maps. Feeds the entity page's
+ * 'On maps' list and the new Territory list (its regions).
  */
-export const listEntityMapPins = <ThrowOnError extends boolean = false>(options: Options<ListEntityMapPinsData, ThrowOnError>): RequestResult<ListEntityMapPinsResponses, ListEntityMapPinsErrors, ThrowOnError> => (options.client ?? client).get<ListEntityMapPinsResponses, ListEntityMapPinsErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/map-pins', ...options });
+export const listEntityMapFeatures = <ThrowOnError extends boolean = false>(options: Options<ListEntityMapFeaturesData, ThrowOnError>): RequestResult<ListEntityMapFeaturesResponses, ListEntityMapFeaturesErrors, ThrowOnError> => (options.client ?? client).get<ListEntityMapFeaturesResponses, ListEntityMapFeaturesErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/map-features', ...options });
 
 /**
  * List Entity Media
@@ -750,9 +796,24 @@ export const listPublicMaps = <ThrowOnError extends boolean = false>(options: Op
 export const getPublicMap = <ThrowOnError extends boolean = false>(options: Options<GetPublicMapData, ThrowOnError>): RequestResult<GetPublicMapResponses, GetPublicMapErrors, ThrowOnError> => (options.client ?? client).get<GetPublicMapResponses, GetPublicMapErrors, ThrowOnError>({ url: '/api/public/{world_slug}/maps/{map_id}', ...options });
 
 /**
- * List Public Map Pins
+ * List Public Map Features
  */
-export const listPublicMapPins = <ThrowOnError extends boolean = false>(options: Options<ListPublicMapPinsData, ThrowOnError>): RequestResult<ListPublicMapPinsResponses, ListPublicMapPinsErrors, ThrowOnError> => (options.client ?? client).get<ListPublicMapPinsResponses, ListPublicMapPinsErrors, ThrowOnError>({ url: '/api/public/{world_slug}/maps/{map_id}/pins', ...options });
+export const listPublicMapFeatures = <ThrowOnError extends boolean = false>(options: Options<ListPublicMapFeaturesData, ThrowOnError>): RequestResult<ListPublicMapFeaturesResponses, ListPublicMapFeaturesErrors, ThrowOnError> => (options.client ?? client).get<ListPublicMapFeaturesResponses, ListPublicMapFeaturesErrors, ThrowOnError>({ url: '/api/public/{world_slug}/maps/{map_id}/features', ...options });
+
+/**
+ * List Public Map Groups
+ *
+ * The world's map legend. World-scoped like the private route (groups are
+ * defined once per world), and a group appears ONLY if it currently paints at
+ * least one publicly visible feature.
+ *
+ * Flagging the group hidden is not the only way its name is a secret: a group
+ * whose every feature is individually hidden, or which has been created but
+ * not yet drawn with, would otherwise leak its name to anyone who fetches this
+ * endpoint directly. Same reasoning as the feature_count rule above — a tally
+ * (or a legend entry) that only secrets could have produced still leaks.
+ */
+export const listPublicMapGroups = <ThrowOnError extends boolean = false>(options: Options<ListPublicMapGroupsData, ThrowOnError>): RequestResult<ListPublicMapGroupsResponses, ListPublicMapGroupsErrors, ThrowOnError> => (options.client ?? client).get<ListPublicMapGroupsResponses, ListPublicMapGroupsErrors, ThrowOnError>({ url: '/api/public/{world_slug}/map-groups', ...options });
 
 /**
  * Get Public Map Render

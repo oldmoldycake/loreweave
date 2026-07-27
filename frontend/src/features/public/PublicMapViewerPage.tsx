@@ -3,14 +3,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router'
 import {
   getPublicMapOptions,
-  listPublicMapPinsOptions,
+  listPublicMapFeaturesOptions,
+  listPublicMapGroupsOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell } from '../../components/ui'
 import { FindInMap } from '../maps/FindInMap'
-import { MapBreadcrumb, useDeepLinkPin, useMapTrail } from '../maps/mapTrail'
+import { centroid } from '../maps/geometry'
+import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
-import { toCanvasPins, type CanvasPin } from '../maps/mapData'
+import { MapLegend } from '../maps/MapLegend'
+import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from '../maps/mapData'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
 import { PinPopover } from '../maps/PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
@@ -43,7 +46,8 @@ export default function PublicMapViewerPage() {
     map.dataUpdatedAt,
     map.data?.image_status === 'pending',
   )
-  const pins = useQuery(listPublicMapPinsOptions({ path }))
+  const features = useQuery(listPublicMapFeaturesOptions({ path }))
+  const groups = useQuery(listPublicMapGroupsOptions({ path: { world_slug: world.slug } }))
 
   // world.types is already the whole world's type roster (fetched once by
   // PublicLayout) — no separate entity-types query needed, unlike the
@@ -52,10 +56,32 @@ export default function PublicMapViewerPage() {
     () => new Map(world.types.map((t) => [t.id, { name: t.name, color: t.color }])),
     [world.types],
   )
-  const rawPinsById = useMemo(() => new Map((pins.data ?? []).map((p) => [p.id, p])), [pins.data])
-  const canvasPins = useMemo(
-    () => toCanvasPins(pins.data ?? [], typesById),
-    [pins.data, typesById],
+  const rawFeaturesById = useMemo(
+    () => new Map((features.data ?? []).map((f) => [f.id, f])),
+    [features.data],
+  )
+  const groupsById = useMemo(
+    () =>
+      new Map(
+        (groups.data ?? []).map((g) => [
+          g.id,
+          // fill arrives as `str` on the wire; a DB CHECK fixes the vocabulary.
+          { name: g.name, color: g.color, fill: g.fill as GroupInfo['fill'] },
+        ]),
+      ),
+    [groups.data],
+  )
+  const { pins: canvasPins, shapes: canvasShapes } = useMemo(
+    () => toCanvasModel(features.data ?? [], typesById, groupsById),
+    [features.data, typesById, groupsById],
+  )
+
+  const findTargets = useMemo(
+    () => [
+      ...canvasPins.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+      ...canvasShapes.map((s) => ({ id: s.id, name: s.name, color: s.color })),
+    ],
+    [canvasPins, canvasShapes],
   )
 
   const { trail, openMap, crumbLinkFor } = useMapTrail({
@@ -64,11 +90,27 @@ export default function PublicMapViewerPage() {
     mapName: map.data?.name,
   })
 
-  useDeepLinkPin({
-    pins: pins.data,
-    onArrive: (pinId) => {
-      setSelectedId(pinId)
-      canvasRef.current?.glideToPin(pinId)
+  /** Where the camera should land for a feature id: a pin's coordinate, a
+   * label's anchor, or a region/path's centroid. */
+  function pointOf(id: string): Pt | null {
+    const pin = canvasPins.find((p) => p.id === id)
+    if (pin) return [pin.x, pin.y]
+    const shape = canvasShapes.find((s) => s.id === id)
+    if (!shape) return null
+    if (shape.point) return shape.point
+    return shape.rings[0]?.length ? centroid(shape.rings[0]) : null
+  }
+
+  function glideTo(id: string) {
+    const point = pointOf(id)
+    if (point) canvasRef.current?.glideTo(point[0], point[1])
+  }
+
+  useDeepLinkFeature({
+    features: features.data,
+    onArrive: (featureId) => {
+      setSelectedId(featureId)
+      glideTo(featureId)
     },
   })
 
@@ -84,11 +126,11 @@ export default function PublicMapViewerPage() {
 
   function handleJump(id: string) {
     setSelectedId(id)
-    canvasRef.current?.glideToPin(id)
+    glideTo(id)
   }
 
   function renderPopoverContent(pin: CanvasPin) {
-    const raw = rawPinsById.get(pin.id)
+    const raw = rawFeaturesById.get(pin.id)
     const typeName = raw?.entity ? (typesById.get(raw.entity.entity_type_id)?.name ?? null) : null
     return (
       <PinPopover
@@ -118,6 +160,7 @@ export default function PublicMapViewerPage() {
           height={map.data.height}
           imageUrl={publicMapRenderUrl(world.slug, mapId!)}
           pins={canvasPins}
+          shapes={canvasShapes}
           selectedId={selectedId}
           onSelect={setSelectedId}
           renderPopover={renderPopoverContent}
@@ -137,7 +180,24 @@ export default function PublicMapViewerPage() {
         </div>
       )}
 
-      <FindInMap pins={canvasPins} onJump={handleJump} />
+      <FindInMap features={findTargets} onJump={handleJump} />
+      {/* The public counterpart of the sidebar's group tree: what the colours
+          mean, with nothing to click. */}
+      <MapLegend
+        groups={(groups.data ?? []).map((g) => ({
+          id: g.id,
+          name: g.name,
+          color: g.color,
+          fill: g.fill as 'band' | 'flat' | 'none',
+        }))}
+        groupIdsOnMap={
+          new Set(
+            (features.data ?? [])
+              .map((f) => f.group_id)
+              .filter((id): id is string => id !== null && id !== undefined),
+          )
+        }
+      />
 
       <MapBreadcrumb
         trail={trail}
