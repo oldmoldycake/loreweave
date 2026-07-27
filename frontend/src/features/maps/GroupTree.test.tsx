@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
-import { GroupTree } from './GroupTree'
+import { listMapFeatureGroupsOptions } from '../../api/generated/@tanstack/react-query.gen'
+import { GroupTree, type SidebarGroup } from './GroupTree'
 
 const GROUPS = [
   {
@@ -39,6 +41,30 @@ function renderTree(props: Partial<React.ComponentProps<typeof GroupTree>> = {})
     />,
   )
   return { onToggleGroup, ...utils }
+}
+
+/** Unlike `renderTree`, `groups` here comes from the same live query
+ * MapViewerPage really uses (`groups={(groups.data ?? []) as SidebarGroup[]}`
+ * at MapViewerPage.tsx) rather than a static prop, so that GroupForm's
+ * post-create invalidation genuinely refetches and the tree gets handed a
+ * fresh list — the only way a "just created" group's name can reach the
+ * rendered `groups` array at all. */
+function renderTreeWithLiveGroups(groupIdsOnMap: Set<string>) {
+  function Live() {
+    const groups = useQuery(listMapFeatureGroupsOptions({ path: { world_id: 'w1' } }))
+    return (
+      <GroupTree
+        worldId="w1"
+        mapId="m1"
+        groups={(groups.data ?? []) as SidebarGroup[]}
+        groupIdsOnMap={groupIdsOnMap}
+        ungroupedCount={0}
+        hiddenGroupIds={new Set()}
+        onToggleGroup={vi.fn()}
+      />
+    )
+  }
+  return renderWithProviders(<Live />)
 }
 
 describe('GroupTree', () => {
@@ -113,5 +139,42 @@ describe('GroupTree', () => {
     fireEvent.click(screen.getByRole('button', { name: /^delete group$/i }))
     await waitFor(() => expect(lastRequest('DELETE')).toBeDefined())
     expect(lastRequest('DELETE')!.url).toContain('/map-groups/g1')
+  })
+
+  it('shows a group it just created even though nothing uses it yet', async () => {
+    // A minimal "server": POST appends and returns the new row; any GET (the
+    // initial mount, and the invalidation-triggered refetch after create)
+    // returns whatever has been created so far.
+    let groupsOnServer: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const req = input instanceof Request ? input : null
+        const method = req?.method ?? 'GET'
+        if (method === 'POST') {
+          const created = {
+            id: 'g-new',
+            name: 'Religions',
+            color: null,
+            fill: 'band',
+            sort_order: 0,
+            hidden_from_public: false,
+          }
+          groupsOnServer = [...groupsOnServer, created]
+          return Promise.resolve(jsonResponse(created))
+        }
+        return Promise.resolve(jsonResponse(groupsOnServer))
+      }),
+    )
+
+    renderTreeWithLiveGroups(new Set())
+    fireEvent.click(screen.getByRole('button', { name: /new group/i }))
+    fireEvent.change(screen.getByLabelText(/group name/i), { target: { value: 'Religions' } })
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
+
+    // groupIdsOnMap never contains 'g-new' — it has no features by
+    // definition — so this only passes once the tree also keeps its own
+    // session memory of ids it just created.
+    expect(await screen.findByText('Religions')).toBeInTheDocument()
   })
 })

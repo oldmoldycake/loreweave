@@ -62,7 +62,12 @@ export function GroupTree({
 }) {
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const onMap = groups.filter((g) => groupIdsOnMap.has(g.id))
+  /** A group created here has no features yet — by definition — so the on-map
+   * filter would hide it the instant it was saved and the "Group added" toast
+   * would look like a lie. Keep showing this session's creations until the user
+   * navigates away. */
+  const [justCreated, setJustCreated] = useState<ReadonlySet<string>>(new Set())
+  const onMap = groups.filter((g) => groupIdsOnMap.has(g.id) || justCreated.has(g.id))
 
   return (
     <div className="space-y-1">
@@ -124,7 +129,12 @@ export function GroupTree({
         </div>
       )}
       {creating ? (
-        <GroupForm worldId={worldId} mapId={mapId} onDone={() => setCreating(false)} />
+        <GroupForm
+          worldId={worldId}
+          mapId={mapId}
+          onCreated={(id) => setJustCreated((prev) => new Set(prev).add(id))}
+          onDone={() => setCreating(false)}
+        />
       ) : (
         <Button variant="ghost" size="sm" icon={IconPlus} onClick={() => setCreating(true)}>
           New group
@@ -138,11 +148,13 @@ function GroupForm({
   worldId,
   mapId,
   group,
+  onCreated,
   onDone,
 }: {
   worldId: string
   mapId: string
   group?: SidebarGroup
+  onCreated?(groupId: string): void
   onDone(): void
 }) {
   const queryClient = useQueryClient()
@@ -166,8 +178,9 @@ function GroupForm({
 
   const create = useMutation({
     ...createMapFeatureGroupMutation(),
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       await invalidate()
+      onCreated?.(created.id)
       toast.success('Group added')
       onDone()
     },
