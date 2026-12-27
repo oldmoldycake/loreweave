@@ -11,6 +11,12 @@ describe('IconPicker', () => {
     expect(trigger.querySelector('svg')).not.toBeNull()
   })
 
+  it('draws the default icon of a new type without fetching the icon library', () => {
+    render(<IconPicker value="box" onChange={vi.fn()} />)
+    // Checked before any await, so only an icon from the catalog can be there.
+    expect(screen.getByRole('button', { name: /icon: box/i }).querySelector('svg')).not.toBeNull()
+  })
+
   it('renders the trigger as type="button" so it cannot submit a surrounding form', () => {
     render(<IconPicker value="crown" onChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: /icon: crown/i })).toHaveAttribute(

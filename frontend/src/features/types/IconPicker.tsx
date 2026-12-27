@@ -16,11 +16,12 @@ function toPascalCase(name: string): string {
 /**
  * Resolves a Tabler icon component for a `value` that isn't in ICON_CATALOG —
  * e.g. a legacy custom icon name typed into the old free-text input before
- * this picker existed. Loaded via a dynamic import of the full icon package,
- * which Vite/Rollup code-splits into its own async chunk: it is only ever
- * fetched when a non-catalog value needs resolving, so it never inflates the
- * eagerly-bundled catalog import graph above. Returns undefined while
- * resolving, on a garbage name, or when `skip` is true (a catalog hit).
+ * this picker existed. All ~6000 icons are fetched for it (over 2 MB), so the
+ * import has to stay out of what every page loads: it names the icons folder
+ * because the package's main file is also imported normally all over the app,
+ * and importing that here would pull every icon into the first load. Returns
+ * undefined while resolving, on a garbage name, or when `skip` is true (a
+ * catalog hit).
  */
 function useLegacyTablerIcon(name: string, skip: boolean): TablerIcon | undefined {
   const [icon, setIcon] = useState<TablerIcon>()
@@ -33,9 +34,9 @@ function useLegacyTablerIcon(name: string, skip: boolean): TablerIcon | undefine
     let cancelled = false
     setIcon(undefined)
     const key = `Icon${toPascalCase(name)}`
-    import('@tabler/icons-react').then((mod) => {
+    import('@tabler/icons-react/dist/esm/icons/index.mjs').then((icons: Record<string, TablerIcon>) => {
       if (cancelled) return
-      setIcon(() => (mod.icons as Record<string, TablerIcon>)[key])
+      setIcon(() => icons[key])
     })
     return () => {
       cancelled = true
