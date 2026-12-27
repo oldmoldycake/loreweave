@@ -70,6 +70,9 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.publicRateLimitBurst` | `"40"` | Bucket capacity (burst size) for the main public-API rate limit. |
 | `config.publicMediaRateLimitRpm` | `"1200"` | Sustained rate for the separate public-media (thumb/file) rate limit; `"0"` leaves media unlimited. |
 | `config.publicMediaRateLimitBurst` | `"200"` | Bucket capacity (burst size) for the public-media rate limit. |
+| `config.authRateLimitRpm` | `"30"` | Sustained rate for login and registration (requests/min per IP); `"0"` disables it. |
+| `config.authRateLimitBurst` | `"10"` | Bucket capacity (burst size) for the login/registration rate limit. |
+| `config.trustedProxyCount` | `"1"` | How many proxies of yours a request passes through, the ingress controller included (see [Rate limiting](#rate-limiting)). |
 | `config.smtp.host` | `""` | SMTP host for outbound mail (empty disables email). |
 | `config.smtp.port` | `"587"` | SMTP port. |
 | `config.smtp.user` | `""` | SMTP username. |
@@ -272,15 +275,26 @@ Traefik's `traefik.ingress.kubernetes.io/router.middlewares` wired to a
 
 ## Rate limiting
 
-The app's `/api/public/*` rate limiter keys off the first hop of the
-`X-Forwarded-For` header. The chart's Ingress (`ingress.yaml`) routes `/`
-straight to the `web` Service, so your cluster's ingress controller
-(nginx-ingress, Traefik, etc.) must set or sanitize `X-Forwarded-For` on the
-way in, or a caller can spoof the header to evade the per-IP limits. Most
-controllers do this by default; verify yours does before relying on the
-limiter under adversarial traffic.
+The app limits requests per visitor IP address (per /64 network for IPv6). It
+takes that address from `X-Forwarded-For`, where each proxy appends the address
+it was called from. Only the last `config.trustedProxyCount` entries are
+believed; anything before them came from the caller and could be forged.
 
-There are actually two independent per-IP buckets, both keyed the same way:
+The default of `1` fits a single ingress controller. With more proxies that
+each add an entry, such as a CDN or a load balancer in front of the ingress,
+raise it to match:
+
+- **Too low**, and everyone behind the outer proxy shares one bucket, so
+  visitors see "Too many requests" when they shouldn't.
+- **Too high**, and a caller can forge their address to dodge the limits,
+  including the one on password guessing.
+
+ingress-nginx replaces the header by default instead of appending to it, so
+there `1` is right whatever sits in front. To see real visitor addresses
+behind a CDN, configure the controller itself (`use-forwarded-headers` and
+`proxy-real-ip-cidr`).
+
+There are two independent per-IP buckets for public pages, both keyed that way:
 the main one for `/api/public/*` (`PUBLIC_RATE_LIMIT_RPM`,
 `PUBLIC_RATE_LIMIT_BURST`), and a separate, larger one just for the media
 sub-surface — thumbnail/file streaming — so a browse page's burst of `<img>`
@@ -289,14 +303,9 @@ requests can't 429 the rest of the public API (`PUBLIC_MEDIA_RATE_LIMIT_RPM`,
 
 A third bucket throttles the two unauthenticated credential endpoints,
 `POST /api/auth/login` and `POST /api/auth/register` (`AUTH_RATE_LIMIT_RPM`,
-`AUTH_RATE_LIMIT_BURST`; not currently exposed as chart `values.yaml` keys —
-set them via `secrets.existingSecret`/extra env if you need non-default
-values). It keys off the same first-hop `X-Forwarded-For` value as the two
-buckets above, so it carries the identical trust assumption: your ingress
-controller must set or sanitize that header, or a caller can spoof it to
-evade per-IP login/register throttling. This bucket is also per-replica like
-the others — a horizontally scaled backend allows `replicas × burst`
-attempts, not the configured burst total (see `app/core/ratelimit.py`).
+`AUTH_RATE_LIMIT_BURST`). This bucket is also per-replica like the others — a
+horizontally scaled backend allows `replicas × burst` attempts, not the
+configured burst total (see `app/core/ratelimit.py`).
 
 ## Secrets management
 

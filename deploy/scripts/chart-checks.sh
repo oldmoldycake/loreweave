@@ -17,6 +17,7 @@ echo "$DEFAULT" | grep -q 'alembic'                      || fail "migration job 
 echo "$DEFAULT" | grep -q 'kind: Ingress'                || fail "ingress rendered by default"
 echo "$DEFAULT" | grep -q 'secretName: loreweave-tls'    || fail "ingress TLS secret"
 echo "$DEFAULT" | grep -q 'name: rel-loreweave-web'      || fail "web service/deployment named -web"
+echo "$DEFAULT" | grep -q 'TRUSTED_PROXY_COUNT: "1"'     || fail "login limit must not trust forged addresses"
 echo "$DEFAULT" | grep -q 'proxy-body-size'              || fail "ingress body-size for map uploads"
 echo "$DEFAULT" | grep -q 'component: frontend'          && fail "frontend component should be gone"
 # exactly one ingress path (single Service serves SPA + /api)

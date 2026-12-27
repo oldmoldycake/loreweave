@@ -46,6 +46,11 @@ config:
   publicRateLimitBurst: "40"
   publicMediaRateLimitRpm: "1200"
   publicMediaRateLimitBurst: "200"
+  authRateLimitRpm: "30"
+  authRateLimitBurst: "10"
+  # Proxies in front of the app, the ingress controller included. See "Rate
+  # limiting" in the chart README before changing it.
+  trustedProxyCount: "1"
   smtp:
     host: ""
     port: "587"

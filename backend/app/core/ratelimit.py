@@ -21,10 +21,51 @@ triggered it, so the sweep costs O(1) amortized work per `allow()` call, not
 a periodic full-table scan.
 """
 
+import ipaddress
 import threading
 import time
 
+from fastapi import Request
+
 _PRUNE_AFTER_SEC = 600.0  # forget keys idle long enough to be full again
+
+
+def client_key(request: Request, trusted_proxies: int) -> str:
+    """The address to rate-limit this request by, chosen so that the caller
+    can't pick a new one for every request.
+
+    Each proxy appends the address it was called from to X-Forwarded-For, so
+    only the last `trusted_proxies` entries are ours; everything before them is
+    whatever the caller sent. The header is ignored altogether when the app is
+    called from a public address, because that is a visitor and not our proxy."""
+    peer = request.client.host if request.client else "unknown"
+    ip = _parse_ip(peer)
+    if trusted_proxies > 0 and ip is not None and not ip.is_global:
+        entries = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+        hops = [entry.strip() for entry in entries if entry.strip()]
+        if hops:
+            peer = hops[-min(trusted_proxies, len(hops))]
+            ip = _parse_ip(peer)
+    if ip is None:
+        return peer
+    if ip.version == 6:
+        # One customer usually gets a whole /64, so its addresses are free.
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return str(ip)
+
+
+def _parse_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """Accepts `1.2.3.4:5678` and `[::1]:5678` too: some proxies include the
+    caller's port, which changes with every connection."""
+    if host.startswith("["):
+        host = host[1:].partition("]")[0]
+    elif host.count(":") == 1:
+        host = host.partition(":")[0]
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
 
 
 class TokenBucketLimiter:
