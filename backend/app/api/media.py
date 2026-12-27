@@ -85,7 +85,7 @@ async def upload_entity_media(
     # exists. An object_key="" placeholder + flush would INSERT the same
     # literal "" into a non-deferrable unique column, making every second
     # concurrent upload block on its flush until the first transaction
-    # resolves (Pillow + MinIO + commit) — app-wide upload serialization.
+    # resolves (Pillow + storage + commit) — app-wide upload serialization.
     media_id = uuid.uuid4()
     object_key = (
         f"worlds/{ctx.world.id}/media/{media_id}/original.{svc.ALLOWED_TYPES[content_type]}"

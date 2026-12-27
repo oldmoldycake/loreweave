@@ -1,4 +1,4 @@
-"""The ONLY module that talks to S3/MinIO.
+"""The ONLY module that talks to object storage (S3).
 
 boto3 (sync) over aioboto3: boto3 is first-party-maintained and stable; our
 media calls are short and few per request, so `anyio.to_thread` offloading
@@ -28,7 +28,7 @@ def client():
             aws_access_key_id=settings.s3_access_key,
             aws_secret_access_key=settings.s3_secret_key,
             region_name=settings.s3_region,
-            # MinIO serves buckets by path, not virtual host.
+            # Self-hosted S3 servers serve buckets by path, not virtual host.
             config=Config(s3={"addressing_style": "path"}),
         )
     return _client

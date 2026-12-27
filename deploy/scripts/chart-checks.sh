@@ -4,7 +4,7 @@ set -euo pipefail
 CHART="$(cd "$(dirname "$0")/../helm/loreweave" && pwd)"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-SETS=(--set secrets.secretKey=x --set secrets.minioSecretKey=x --set postgres.password=x)
+SETS=(--set secrets.secretKey=x --set secrets.storageSecretKey=x --set postgres.password=x)
 helm lint "$CHART" "${SETS[@]}" >/dev/null || fail "helm lint"
 
 DEFAULT="$(helm template rel "$CHART" "${SETS[@]}")"
@@ -26,7 +26,7 @@ EXTERNAL="$(helm template rel "$CHART" \
   --set secrets.secretKey=x \
   --set postgres.enabled=false \
   --set externalDatabase.url='postgresql+asyncpg://u:p@db.example.com:5432/lw' \
-  --set minio.enabled=false \
+  --set storage.enabled=false \
   --set externalS3.endpointUrl='https://s3.example.com' \
   --set externalS3.accessKey=ak --set externalS3.secretKey=sk \
   --set redis.enabled=false \
@@ -38,5 +38,11 @@ echo "$EXTERNAL" | grep -q 'redis.example.com'           || fail "external redis
 
 HPA="$(helm template rel "$CHART" "${SETS[@]}" --set hpa.enabled=true)"
 echo "$HPA" | grep -q 'kind: HorizontalPodAutoscaler'    || fail "optional HPA"
+
+# MinIO-era values must stop the render, not be silently ignored.
+for old in minio.enabled=false secrets.minioSecretKey=x; do
+  helm template rel "$CHART" "${SETS[@]}" --set "$old" >/dev/null 2>&1 &&
+    fail "old value $old should be rejected"
+done
 
 echo "CHART CHECKS PASSED"

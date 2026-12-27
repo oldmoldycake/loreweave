@@ -44,38 +44,10 @@ jobs:
         run: uv sync --frozen
       - name: Lint (ruff)
         run: uv run ruff check .
-      - name: Start MinIO
-        # Service containers cannot override an image's command, and
-        # minio/minio needs `server /data` — so plain docker run it is.
-        run: |
-          docker run -d --name minio -p 9000:9000 \
-            -e MINIO_ROOT_USER=loreweave \
-            -e MINIO_ROOT_PASSWORD=loreweave-dev-secret \
-            minio/minio:latest server /data
-      - name: Create media bucket
-        run: |
-          uv run python - <<'PY'
-          import time
-          import boto3
-          from botocore.client import Config
-          s3 = boto3.client(
-              "s3",
-              endpoint_url="http://localhost:9000",
-              aws_access_key_id="loreweave",
-              aws_secret_access_key="loreweave-dev-secret",
-              region_name="us-east-1",
-              config=Config(connect_timeout=2, retries={"max_attempts": 1}),
-          )
-          for _ in range(30):
-              try:
-                  s3.create_bucket(Bucket="loreweave-media")
-                  print("bucket ready")
-                  break
-              except Exception:
-                  time.sleep(1)
-          else:
-              raise SystemExit("MinIO never came up")
-          PY
+      - name: Start object storage
+        # The compose service itself, so CI tests the image, version and
+        # flags that self-hosters run. It creates its own bucket.
+        run: docker compose up -d --wait storage
       - name: Tests (pytest)
         run: uv run pytest -q
       - name: Worker tests (pytest -m worker)
