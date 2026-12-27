@@ -3,6 +3,7 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
+from joserfc.errors import JoseError
 
 from app.core.config import Settings, get_settings
 from app.deps import SESSION_COOKIE, CurrentUser, DbSession
@@ -132,7 +133,13 @@ async def oidc_login(
     # compose-internal, so request.url_for would hand the IdP a dead URL.
     redirect_uri = f"{settings.app_base_url.rstrip('/')}/api/auth/oidc/callback"
     client = oidc_service.get_oidc_client(settings)
-    return await client.authorize_redirect(request, redirect_uri)
+    try:
+        return await client.authorize_redirect(request, redirect_uri)
+    except (httpx.HTTPError, ValueError):
+        # The provider's settings are fetched from it on the first sign-in.
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "OIDC error: identity provider can't be reached"
+        ) from None
 
 
 @router.get("/oidc/callback")
@@ -146,7 +153,8 @@ async def oidc_callback(request: Request, settings: AppSettings, db: DbSession) 
         claims = token.get("userinfo")
         if claims is None:  # provider without id_token claims: ask userinfo
             claims = await client.userinfo(token=token)
-    except OAuthError as exc:
+    except (OAuthError, JoseError) as exc:
+        # JoseError: the ID token is forged, expired or meant for someone else.
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"OIDC error: {exc.error}") from None
     except httpx.HTTPError:
         # Authlib's userinfo() raises httpx errors (raise_for_status /

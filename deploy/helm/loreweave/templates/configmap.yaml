@@ -19,6 +19,9 @@ data:
   PUBLIC_RATE_LIMIT_BURST: {{ .Values.config.publicRateLimitBurst | quote }}
   PUBLIC_MEDIA_RATE_LIMIT_RPM: {{ .Values.config.publicMediaRateLimitRpm | quote }}
   PUBLIC_MEDIA_RATE_LIMIT_BURST: {{ .Values.config.publicMediaRateLimitBurst | quote }}
+  AUTH_RATE_LIMIT_RPM: {{ .Values.config.authRateLimitRpm | quote }}
+  AUTH_RATE_LIMIT_BURST: {{ .Values.config.authRateLimitBurst | quote }}
+  TRUSTED_PROXY_COUNT: {{ .Values.config.trustedProxyCount | quote }}
   S3_ENDPOINT_URL: {{ include "loreweave.s3Endpoint" . | quote }}
   S3_BUCKET: {{ include "loreweave.s3Bucket" . | quote }}
   S3_REGION: {{ include "loreweave.s3Region" . | quote }}

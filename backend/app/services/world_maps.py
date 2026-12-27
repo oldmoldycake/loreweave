@@ -1,13 +1,12 @@
-import io
 import uuid
 
 from fastapi import HTTPException, status
-from PIL import Image
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MapFeature, MapFeatureGroup, WorldMap
 from app.services.map_geometry import KIND_Z_ORDER, geometry_error, style_error
+from app.services.media import open_image
 
 # Maps exclude GIF (animation is meaningless for a map; the rendition
 # pipeline re-encodes to WebP). Same declared-type -> extension shape as
@@ -22,7 +21,7 @@ MAP_ALLOWED_TYPES: dict[str, str] = {
 def image_dimensions(data: bytes) -> tuple[int, int]:
     """(width, height) via header parse — no full decode. Data has already
     passed sanitize_image, so open() cannot fail here in practice."""
-    with Image.open(io.BytesIO(data)) as img:
+    with open_image(data) as img:
         return img.size
 
 

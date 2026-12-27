@@ -36,7 +36,7 @@ def _render_map_rendition(original: bytes, max_px: int) -> bytes | None:
     """Pure CPU: WebP display rendition capped at max_px on the longest side,
     or None when the original is already within the cap (serve it as-is).
     Alpha is preserved (WebP holds it)."""
-    img = Image.open(io.BytesIO(original))
+    img = media_svc.open_image(original)
     if max(img.size) <= max_px:
         return None
     has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
@@ -54,7 +54,7 @@ def _render_map_rendition(original: bytes, max_px: int) -> bytes | None:
 def _render_thumbnail(original: bytes) -> tuple[bytes, str, str]:
     """Pure CPU: original bytes → (thumb bytes, ext, content type).
     Alpha → WebP (JPEG can't hold it); else RGB JPEG. Animated → frame 0."""
-    img = Image.open(io.BytesIO(original))
+    img = media_svc.open_image(original)
     if getattr(img, "is_animated", False):
         img.seek(0)
     has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)

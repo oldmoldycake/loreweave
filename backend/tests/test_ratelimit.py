@@ -1,9 +1,10 @@
 import httpx
 import pytest
 from asgi_lifespan import LifespanManager  # same helper conftest's app_client uses
+from fastapi import Request
 
 from app.core.config import get_settings
-from app.core.ratelimit import TokenBucketLimiter
+from app.core.ratelimit import TokenBucketLimiter, client_key
 from tests.conftest import CSRF_HEADER
 
 
@@ -34,6 +35,49 @@ def test_prune_bounds_memory() -> None:
         limiter.allow(f"ip{i}", now=100.0)
     limiter.allow("fresh", now=100.0 + 3600)
     assert len(limiter._buckets) < 100  # stale full buckets dropped
+
+
+def _key(peer: str, *forwarded: str, trusted_proxies: int = 1) -> str:
+    headers = [(b"x-forwarded-for", value.encode()) for value in forwarded]
+    request = Request({"type": "http", "client": (peer, 1234), "headers": headers})
+    return client_key(request, trusted_proxies)
+
+
+PROXY = "172.18.0.1"
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (_key("8.8.8.8"), "8.8.8.8"),
+        (_key(PROXY), PROXY),
+        (_key(PROXY, "9.9.9.9"), "9.9.9.9"),
+        # The proxy appends the real address after whatever the caller sent,
+        # in the same header or as a second one.
+        (_key(PROXY, "1.1.1.1, 9.9.9.9"), "9.9.9.9"),
+        (_key(PROXY, "1.1.1.1", "9.9.9.9"), "9.9.9.9"),
+        (_key(PROXY, "1.1.1.1, 192.168.1.50"), "192.168.1.50"),
+        # Called straight from the internet: no proxy, so nothing to believe.
+        (_key("8.8.8.8", "1.1.1.1"), "8.8.8.8"),
+        (_key("2606:4700::1", "1.1.1.1"), "2606:4700::/64"),
+        # Another number of proxies.
+        (_key(PROXY, "1.1.1.1, 9.9.9.9, 8.8.4.4", trusted_proxies=2), "9.9.9.9"),
+        (_key(PROXY, "9.9.9.9", trusted_proxies=2), "9.9.9.9"),
+        (_key(PROXY, "1.1.1.1", trusted_proxies=0), PROXY),
+        # Parts of an address the caller can vary freely don't count.
+        (_key(PROXY, "2606:4700:1:2:aaaa::1"), "2606:4700:1:2::/64"),
+        (_key(PROXY, "9.9.9.9:40001"), "9.9.9.9"),
+        (_key(PROXY, "[2606:4700:1:2::9]:40001"), "2606:4700:1:2::/64"),
+        (_key(PROXY, "::ffff:9.9.9.9"), "9.9.9.9"),
+        # Nothing usable.
+        (_key(PROXY, ""), PROXY),
+        (_key(PROXY, " , "), PROXY),
+        (_key(PROXY, "unknown"), "unknown"),
+        (client_key(Request({"type": "http", "headers": []}), 1), "unknown"),
+    ],
+)
+def test_client_key(key: str, expected: str) -> None:
+    assert key == expected
 
 
 @pytest.fixture
@@ -217,3 +261,20 @@ async def test_register_is_rate_limited(auth_limited_client):
     ]
 
     assert 429 in statuses, f"register was never throttled: {statuses}"
+
+
+async def test_forged_addresses_do_not_dodge_the_login_limit(auth_limited_client):
+    """A new made-up address per guess used to mean a new bucket per guess."""
+    statuses = [
+        (
+            await auth_limited_client.post(
+                "/api/auth/login",
+                json={"email": "victim@example.com", "password": "wrong-guess"},
+                headers={**CSRF_HEADER, "X-Forwarded-For": f"1.1.1.{i}, 9.9.9.9"},
+            )
+        ).status_code
+        for i in range(8)
+    ]
+
+    assert statuses[:3] == [401, 401, 401]
+    assert statuses.count(429) >= 4, statuses  # 60 rpm may refill one token

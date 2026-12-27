@@ -1,11 +1,15 @@
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, params, status
+from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bodylimit import allow_file
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import User, World, WorldMember
 from app.services import auth as auth_service
@@ -59,3 +63,37 @@ def require_world_access(min_role: str = "viewer"):
         return WorldContext(world=world, role=role)
 
     return dependency
+
+
+def upload_route(max_bytes_setting: str) -> type[APIRoute]:
+    """Route class for world routers that take file uploads, given the name of
+    the setting that caps their files.
+
+    FastAPI parses a form, file and all, BEFORE it runs dependencies, so
+    `ctx: Editor` on its own only turns a stranger away after their upload is
+    on disk. This makes the same checks first, on routes that take a form.
+    They run again as dependencies, which is what hands the route its context."""
+    check_access = require_world_access("editor")
+
+    class UploadRoute(APIRoute):
+        def get_route_handler(self) -> Callable:
+            handle = super().get_route_handler()
+            if not (self.body_field and isinstance(self.body_field.field_info, params.Form)):
+                return handle
+
+            async def check_then_handle(request: Request):
+                # Its own short session: none is held while the file arrives.
+                async with request.app.state.sessionmaker() as db:
+                    user = await get_current_user(request, db)
+                    try:
+                        world_id = uuid.UUID(request.path_params["world_id"])
+                    except ValueError:
+                        pass  # let the route report it as its usual 422
+                    else:
+                        await check_access(world_id, user, db)
+                allow_file(request.scope, getattr(get_settings(), max_bytes_setting))
+                return await handle(request)
+
+            return check_then_handle
+
+    return UploadRoute

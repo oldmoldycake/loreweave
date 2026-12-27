@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     auth_rate_limit_rpm: int = 30
     auth_rate_limit_burst: int = 10
 
+    # How many of our own reverse proxies a request passes through, which is
+    # how many entries at the end of X-Forwarded-For the limits above believe.
+    # Too high lets callers forge their address and dodge the limits; too low
+    # makes everyone behind a proxy share one bucket. 0 ignores the header.
+    trusted_proxy_count: int = 1
+
     # Optional SMTP for invitation emails. Unset host = disabled; the UI
     # copy-link flow is the delivery mechanism then.
     smtp_host: str | None = None

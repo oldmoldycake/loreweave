@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import api_router
+from app.core.bodylimit import BodyLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
-from app.core.ratelimit import TokenBucketLimiter
+from app.core.ratelimit import TokenBucketLimiter, client_key
 from app.spa import mount_spa
 
 log = structlog.get_logger()
@@ -25,20 +26,6 @@ _PUBLIC_PREFIX = "/api/public/"
 # flooding / SMTP-amplification. Neither lives under _PUBLIC_PREFIX, so they
 # need their own check in the rate-limit middleware below.
 _AUTH_LIMITED_PATHS = ("/api/auth/login", "/api/auth/register")
-
-
-def _client_key(request: Request) -> str:
-    # In compose the app is published on loopback (127.0.0.1:5173 -> :8000),
-    # so a spoofed X-Forwarded-For only lets a caller throttle themselves
-    # harder. In Helm the Ingress routes a single "/" to the web Service
-    # (SPA and /api served from one origin — see
-    # deploy/helm/loreweave/templates/ingress.yaml); there, XFF trust depends
-    # on the cluster's ingress controller setting/sanitizing the header (see
-    # the chart README).
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 
 def _is_public_media_path(path: str) -> bool:
@@ -103,6 +90,9 @@ def create_app() -> FastAPI:
         # client names. Route function names must stay globally unique.
         generate_unique_id_function=lambda route: route.name,
     )
+
+    # Added first, which makes it innermost; it has to be (see its docstring).
+    app.add_middleware(BodyLimitMiddleware)
 
     # HANDSHAKE-ONLY session (signed cookie, itsdangerous): Authlib stores
     # its OIDC state/nonce here between /oidc/login and /oidc/callback, plus
@@ -174,7 +164,7 @@ def create_app() -> FastAPI:
                 request.method == "POST"
                 and request.url.path in _AUTH_LIMITED_PATHS
                 and auth_limiter is not None
-                and not auth_limiter.allow(_client_key(request))
+                and not auth_limiter.allow(client_key(request, settings.trusted_proxy_count))
             ):
                 return JSONResponse(
                     {"detail": "Too many attempts — try again shortly"},
@@ -188,7 +178,9 @@ def create_app() -> FastAPI:
                 )
                 # media_limiter is None when media rpm=0: media requests skip
                 # the check entirely — never counted against the main bucket.
-                if active_limiter is not None and not active_limiter.allow(_client_key(request)):
+                if active_limiter is not None and not active_limiter.allow(
+                    client_key(request, settings.trusted_proxy_count)
+                ):
                     return JSONResponse(
                         {"detail": "Too many requests"},
                         status_code=status.HTTP_429_TOO_MANY_REQUESTS,

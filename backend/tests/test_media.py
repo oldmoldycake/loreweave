@@ -3,12 +3,14 @@ import uuid
 
 import httpx
 import pytest
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
+from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.services import media as media_svc
 from app.services import storage
+from app.services.world_maps import image_dimensions
 from tests.conftest import CSRF_HEADER, app_client
 
 
@@ -205,6 +207,72 @@ def test_sanitize_image_rejects_oversized_total_pixels():
 
     with pytest.raises(ValueError, match="total"):
         media_svc.sanitize_image(buf.getvalue(), "image/png", max_px=side)
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "BMP", "ICO", "PPM", "JPEG2000", "TGA"])
+def test_formats_we_do_not_accept_never_reach_their_parser(fmt, monkeypatch):
+    """Rejecting a TIFF after opening it is too late: a malicious file does its
+    damage in the parser. Covers every place that opens uploaded bytes."""
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(buf, format=fmt)
+    data = buf.getvalue()
+    factory, accept = Image.OPEN[fmt]
+    opened = []
+    monkeypatch.setitem(
+        Image.OPEN, fmt, (lambda *args: opened.append(fmt) or factory(*args), accept)
+    )
+    assert Image.open(io.BytesIO(data)).format == fmt
+    assert opened.pop() == fmt  # sanity: an unrestricted open is noticed
+
+    with pytest.raises(ValueError, match="not a valid image"):
+        media_svc.sanitize_image(data, "image/png", max_px=1000)
+    for open_stored in (
+        image_dimensions,
+        worker._render_thumbnail,
+        lambda data: worker._render_map_rendition(data, 32),
+    ):
+        with pytest.raises(UnidentifiedImageError):
+            open_stored(data)
+    assert opened == []
+
+
+def test_multi_picture_jpeg_keeps_only_the_photo():
+    """Phones append extra pictures (depth map, preview) to a JPEG. Pillow calls
+    that format MPO and the file "animated", so it was rejected; treating it
+    like other animations would instead serve it with its metadata intact."""
+    exif = Image.Exif()
+    exif[271] = "SpyCam Industries"  # Make
+    exif[274] = 6  # Orientation: rotate 90
+    photo, extra = Image.new("RGB", (64, 32), (200, 30, 30)), Image.new("RGB", (64, 32))
+    buf = io.BytesIO()
+    photo.save(buf, format="MPO", save_all=True, append_images=[extra], exif=exif)
+    assert Image.open(io.BytesIO(buf.getvalue())).format == "MPO"  # sanity
+
+    clean = media_svc.sanitize_image(buf.getvalue(), "image/jpeg", max_px=1000)
+
+    assert b"SpyCam" not in clean
+    img = Image.open(io.BytesIO(clean))
+    assert (img.format, img.size, len(img.getexif())) == ("JPEG", (32, 64), 0)
+    red, green, _ = img.getpixel((16, 32))
+    assert red > 150 > green  # the photo, not the black extra picture
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF"])
+async def test_cut_off_image_is_422(media_env, fmt) -> None:
+    """A JPEG's structure check passes without decoding, so a partial file only
+    fails once its pixels are read."""
+    client, _, world, entity = media_env
+    buf = io.BytesIO()
+    Image.effect_noise((200, 200), 80).save(buf, format=fmt)
+    resp = await _upload(
+        client,
+        world["id"],
+        entity["id"],
+        data=buf.getvalue()[: buf.tell() // 2],
+        content_type=f"image/{fmt.lower()}",
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "File is not a valid image"
 
 
 async def test_exif_stripped_on_upload(media_env) -> None:

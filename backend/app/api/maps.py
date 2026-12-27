@@ -27,7 +27,7 @@ from sqlalchemy import func, select, update
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
 from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
@@ -51,7 +51,9 @@ from app.services.jobs import Enqueuer
 
 log = structlog.get_logger()
 
-router = APIRouter(prefix="/worlds/{world_id}/maps", tags=["maps"])
+router = APIRouter(
+    prefix="/worlds/{world_id}/maps", tags=["maps"], route_class=upload_route("map_max_bytes")
+)
 
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]

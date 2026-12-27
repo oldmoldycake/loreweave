@@ -42,12 +42,21 @@ _PIL_FORMAT_TO_TYPE = {
 }
 
 
+def open_image(data: bytes) -> Image.Image:
+    """Image.open limited to the formats we accept. Left alone, Pillow tries
+    every parser it has (TIFF, PSD, EPS, ...) on whatever was uploaded, so a
+    flaw in any of them would be reachable. Anything that opens user-supplied
+    bytes must go through here."""
+    return Image.open(io.BytesIO(data), formats=tuple(_PIL_FORMAT_TO_TYPE))
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     """Two-factor validation + metadata strip. Pure CPU — callers offload
     via anyio.to_thread (use functools.partial for the max_px kwarg, since
     run_sync only forwards positional args). Raises ValueError with a
     user-facing message.
 
+    - open_image() only tries the formats we accept.
     - verify() checks structure; Pillow's MAX_IMAGE_PIXELS bomb guard stays
       on (a bomb raises here → 422 upstream).
     - The sniffed format must equal the declared type (spoof-proofing).
@@ -64,24 +73,32 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
       in the ORIGINAL format.
     """
     try:
-        probe = Image.open(io.BytesIO(data))
+        probe = open_image(data)
         probe.verify()  # invalidates `probe` — reopen below
     except Image.DecompressionBombError:
         raise ValueError("Image exceeds the total-pixel limit") from None
     except Exception as exc:
         raise ValueError("File is not a valid image") from exc
-    img = Image.open(io.BytesIO(data))
-    sniffed = _PIL_FORMAT_TO_TYPE.get(img.format or "")
+    img = open_image(data)
+    # Phones append extra pictures (depth map, preview) to a JPEG, which Pillow
+    # reports as MPO. Only the first is the photo, and re-encoding drops the rest.
+    fmt = "JPEG" if img.format == "MPO" else img.format
+    sniffed = _PIL_FORMAT_TO_TYPE.get(fmt or "")
     if sniffed != declared_type:
         raise ValueError("File content does not match its declared type")
     if img.size[0] > max_px or img.size[1] > max_px:
         raise ValueError(f"Image exceeds the {max_px}px per-side limit")
     if img.size[0] * img.size[1] > MAX_TOTAL_PIXELS:
         raise ValueError(f"Image exceeds the {MAX_TOTAL_PIXELS // 1_000_000} megapixel total limit")
-    if getattr(img, "is_animated", False):
-        return data
-    fmt = img.format  # capture BEFORE transforms reset it
-    img = ImageOps.exif_transpose(img)
+    try:
+        # MPO counts as animated too, but must not skip the metadata strip.
+        if img.format != "MPO" and getattr(img, "is_animated", False):
+            return data
+        img = ImageOps.exif_transpose(img)
+    except Exception as exc:
+        # The first real decode, so damage that verify() can't see lands here.
+        # What Pillow raises for it varies: OSError, SyntaxError, struct.error...
+        raise ValueError("File is not a valid image") from exc
     img.info = {}
     buf = io.BytesIO()
     if fmt == "JPEG":
