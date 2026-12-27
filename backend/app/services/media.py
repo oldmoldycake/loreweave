@@ -42,12 +42,21 @@ _PIL_FORMAT_TO_TYPE = {
 }
 
 
+def open_image(data: bytes) -> Image.Image:
+    """Image.open limited to the formats we accept. Left alone, Pillow tries
+    every parser it has (TIFF, PSD, EPS, ...) on whatever was uploaded, so a
+    flaw in any of them would be reachable. Anything that opens user-supplied
+    bytes must go through here."""
+    return Image.open(io.BytesIO(data), formats=tuple(_PIL_FORMAT_TO_TYPE))
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     """Two-factor validation + metadata strip. Pure CPU — callers offload
     via anyio.to_thread (use functools.partial for the max_px kwarg, since
     run_sync only forwards positional args). Raises ValueError with a
     user-facing message.
 
+    - open_image() only tries the formats we accept.
     - verify() checks structure; Pillow's MAX_IMAGE_PIXELS bomb guard stays
       on (a bomb raises here → 422 upstream).
     - The sniffed format must equal the declared type (spoof-proofing).
@@ -64,13 +73,13 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
       in the ORIGINAL format.
     """
     try:
-        probe = Image.open(io.BytesIO(data))
+        probe = open_image(data)
         probe.verify()  # invalidates `probe` — reopen below
     except Image.DecompressionBombError:
         raise ValueError("Image exceeds the total-pixel limit") from None
     except Exception as exc:
         raise ValueError("File is not a valid image") from exc
-    img = Image.open(io.BytesIO(data))
+    img = open_image(data)
     sniffed = _PIL_FORMAT_TO_TYPE.get(img.format or "")
     if sniffed != declared_type:
         raise ValueError("File content does not match its declared type")

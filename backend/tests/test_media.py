@@ -3,12 +3,14 @@ import uuid
 
 import httpx
 import pytest
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
+from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.services import media as media_svc
 from app.services import storage
+from app.services.world_maps import image_dimensions
 from tests.conftest import CSRF_HEADER, app_client
 
 
@@ -205,6 +207,33 @@ def test_sanitize_image_rejects_oversized_total_pixels():
 
     with pytest.raises(ValueError, match="total"):
         media_svc.sanitize_image(buf.getvalue(), "image/png", max_px=side)
+
+
+@pytest.mark.parametrize("fmt", ["TIFF", "BMP", "ICO", "PPM", "JPEG2000", "TGA"])
+def test_formats_we_do_not_accept_never_reach_their_parser(fmt, monkeypatch):
+    """Rejecting a TIFF after opening it is too late: a malicious file does its
+    damage in the parser. Covers every place that opens uploaded bytes."""
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(buf, format=fmt)
+    data = buf.getvalue()
+    factory, accept = Image.OPEN[fmt]
+    opened = []
+    monkeypatch.setitem(
+        Image.OPEN, fmt, (lambda *args: opened.append(fmt) or factory(*args), accept)
+    )
+    assert Image.open(io.BytesIO(data)).format == fmt
+    assert opened.pop() == fmt  # sanity: an unrestricted open is noticed
+
+    with pytest.raises(ValueError, match="not a valid image"):
+        media_svc.sanitize_image(data, "image/png", max_px=1000)
+    for open_stored in (
+        image_dimensions,
+        worker._render_thumbnail,
+        lambda data: worker._render_map_rendition(data, 32),
+    ):
+        with pytest.raises(UnidentifiedImageError):
+            open_stored(data)
+    assert opened == []
 
 
 async def test_exif_stripped_on_upload(media_env) -> None:
