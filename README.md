@@ -14,12 +14,13 @@ the full network of alliances around one character, and more.
 - Tags for cross-cutting organization
 - Media uploads with generated thumbnails
 - A timeline view with era zoom for dated entities and relationships
+- Maps with pins, regions, paths and labels that link to entities or to other maps
 - Collaboration: owner/editor/viewer roles and email or link invitations
 - Optional OIDC single sign-on alongside (or instead of) password login
 - Publish a world read-only to a public link, with per-entity hiding
 - A dark/light "Loom" theme, first-class in both directions
 
-> **Status:** v1.8.1.
+> **Latest version:** see [Releases](https://github.com/oldmoldycake/loreweave/releases).
 
 ### Custom calendars (v1.5)
 
@@ -42,12 +43,12 @@ replace it from world settings.
 Worlds are private by default. Flip **Published** in world settings and
 the world gets a read-only public site at `/p/{slug}` — no account
 needed — with the entity browser, individual entity pages, the graph,
-and the timeline. Turning it back off drops the link immediately.
+the timeline, and maps. Turning it back off drops the link immediately.
 
 Individual entities can be marked hidden from public, which means
 invisible everywhere: not in public lists, search, backlinks,
-relationship rows, timeline, or media, and a graph edge is only drawn
-when *both* of its endpoints are visible. The public API is a separate
+relationship rows, timeline, maps, or media, and a graph edge is only
+drawn when *both* of its endpoints are visible. The public API is a separate
 no-auth router with hand-written allowlist schemas rather than reuse of
 the private ones, so dev notes, member lists, and invitations have no
 path to a public response. Signed-in members browsing the public view
@@ -84,13 +85,16 @@ image, so there's no separate backend port to configure.
 
 ### Upgrading from MinIO
 
-Loreweave 1.10.0 and earlier stored media in MinIO, whose images can no longer
-be pulled. [VersityGW](https://github.com/versity/versitygw) replaces it.
+Before 2.0.0, Loreweave stored media in MinIO, whose images can no longer be
+pulled. [VersityGW](https://github.com/versity/versitygw) replaces it.
 Existing uploads stay in the old `miniodata` volume and have to be copied
 across once, using the MinIO image Docker still has from the old install — so
 **don't prune images or volumes before you've done this**.
 
 ```bash
+# Back up the database first: starting the new version converts it.
+docker compose exec -T postgres pg_dump -U loreweave loreweave > loreweave-backup.sql
+
 docker compose down          # with the OLD checkout; keeps the volumes
 git pull
 docker compose up --build -d
@@ -120,14 +124,15 @@ Loreweave publishes a single image to the GitHub Container Registry:
 | Tag | What it is | Use it for |
 | --- | --- | --- |
 | `:latest` | newest stable release | production (simplest) |
-| `:1.10.0`, `:1.10`, `:1` | pinned stable release (exact / minor / major) | production, controlled upgrades |
+| `:X.Y.Z`, `:X.Y`, `:X` | pinned stable release (exact / minor / major) | production, controlled upgrades |
 | `:main` | rolling build of the default branch | trying the latest changes |
 | `:sha-<short>` | one exact commit | debugging / reproducible pins |
 
-**In production, pin a released version** (`:1.10.0`) or use `:latest` — don't
-run `:main`, which moves with every merge. In the Helm chart, `image.tag`
-defaults to the chart's `appVersion`, which tracks the latest release; set it
-explicitly to pin.
+**In production, pin a version from
+[Releases](https://github.com/oldmoldycake/loreweave/releases)** or use
+`:latest` — don't run `:main`, which moves with every merge. In the Helm
+chart, `image.tag` defaults to the chart's `appVersion`, which tracks the
+latest release; set it explicitly to pin.
 
 Releases are automated with
 [release-please](https://github.com/googleapis/release-please): it reads the
@@ -151,9 +156,8 @@ helm install loreweave deploy/helm/loreweave \
   --set config.appBaseUrl=https://loreweave.example.com
 ```
 
-You'll need the `loreweave` image built and reachable by your cluster
-first (pushed to a registry it can pull from, or `kind load docker-image`
-for a local `kind` cluster) — see the chart README for details.
+The chart pulls the published image for its version, so there's nothing to
+build first.
 
 By default this gives you the whole stack in-cluster: a single-node
 PostgreSQL StatefulSet, a single-node VersityGW (S3) StatefulSet for media, Redis
@@ -214,7 +218,7 @@ uv run pytest
 uv run uvicorn app.main:app --reload   # dev server on :8000
 ```
 
-Frontend (requires Node 20+ and pnpm):
+Frontend (requires Node 22.22+ and pnpm):
 
 ```bash
 cd frontend
