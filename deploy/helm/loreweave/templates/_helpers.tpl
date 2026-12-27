@@ -35,19 +35,19 @@ postgresql+asyncpg://{{ .Values.postgres.username }}:{{ required "postgres.passw
 {{- end }}
 
 {{- define "loreweave.s3Endpoint" -}}
-{{- if .Values.minio.enabled -}}
-http://{{ include "loreweave.fullname" . }}-minio:9000
+{{- if .Values.storage.enabled -}}
+http://{{ include "loreweave.fullname" . }}-storage:9000
 {{- else -}}
-{{ required "externalS3.endpointUrl is required when minio.enabled=false" .Values.externalS3.endpointUrl }}
+{{ required "externalS3.endpointUrl is required when storage.enabled=false" .Values.externalS3.endpointUrl }}
 {{- end -}}
 {{- end }}
 
 {{- define "loreweave.s3Bucket" -}}
-{{- if .Values.minio.enabled }}{{ .Values.minio.bucket }}{{ else }}{{ .Values.externalS3.bucket }}{{ end -}}
+{{- if .Values.storage.enabled }}{{ .Values.storage.bucket }}{{ else }}{{ .Values.externalS3.bucket }}{{ end -}}
 {{- end }}
 
 {{- define "loreweave.s3Region" -}}
-{{- if .Values.minio.enabled }}{{ .Values.minio.region }}{{ else }}{{ .Values.externalS3.region }}{{ end -}}
+{{- if .Values.storage.enabled }}{{ .Values.storage.region }}{{ else }}{{ .Values.externalS3.region }}{{ end -}}
 {{- end }}
 
 {{- define "loreweave.redisUrl" -}}

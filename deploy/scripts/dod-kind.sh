@@ -50,7 +50,7 @@ kind load docker-image --name "$CLUSTER" loreweave:1.0.0
 helm upgrade --install loreweave "$ROOT/deploy/helm/loreweave" \
   -f "$ROOT/deploy/kind/values-kind.yaml" \
   --set secrets.secretKey="$(openssl rand -hex 32)" \
-  --set secrets.minioSecretKey="$(openssl rand -hex 24)" \
+  --set secrets.storageSecretKey="$(openssl rand -hex 24)" \
   --set postgres.password="$(openssl rand -hex 24)" \
   --wait --timeout 10m
 

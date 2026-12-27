@@ -65,7 +65,7 @@ config:
 secrets:
   existingSecret: ""
   secretKey: ""          # REQUIRED when existingSecret is empty (openssl rand -hex 32)
-  minioSecretKey: ""     # REQUIRED when minio.enabled and no existingSecret
+  storageSecretKey: ""   # REQUIRED when storage.enabled and no existingSecret
   smtpPassword: ""
   oidcClientSecret: ""
 
@@ -88,20 +88,20 @@ postgres:
 externalDatabase:
   url: ""   # e.g. postgresql+asyncpg://user:pass@host:5432/loreweave
 
-# --- In-cluster MinIO (single-node StatefulSet, AGPL-3.0 — fine to run;
-# swap for any external S3 via minio.enabled=false + externalS3).
-minio:
+# --- In-cluster object storage (single-node StatefulSet running VersityGW,
+# Apache-2.0, over a plain directory; swap for any external S3 via
+# storage.enabled=false + externalS3).
+storage:
   enabled: true
-  image: minio/minio:latest
-  mcImage: minio/mc:latest
+  image: versity/versitygw:v1.12.0
   bucket: loreweave-media
   region: us-east-1
-  storage:
+  persistence:
     size: 10Gi
     storageClassName: ""
   resources: {}
 
-# Used when minio.enabled=false.
+# Used when storage.enabled=false.
 externalS3:
   endpointUrl: ""
   accessKey: ""

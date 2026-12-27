@@ -1,0 +1,6 @@
+{{- /* Renders nothing. MinIO's values were renamed when it was replaced; an
+ignored `minio.enabled=false` would silently switch a release from its
+external S3 to an empty in-cluster store, so stop with directions instead. */}}
+{{- if or .Values.minio .Values.secrets.minioSecretKey }}
+{{- fail "MinIO was replaced: rename minio.* to storage.* (minio.storage.* to storage.persistence.*, drop mcImage) and secrets.minioSecretKey to secrets.storageSecretKey. In-cluster MinIO data is NOT moved automatically - see 'Upgrading from MinIO' in the chart README first." }}
+{{- end }}

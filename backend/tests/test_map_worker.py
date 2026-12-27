@@ -1,5 +1,5 @@
 """process_map_image tested by DIRECT call with the test engine's
-sessionmaker (same pattern as test_thumbnails.py) — no Redis, real MinIO."""
+sessionmaker (same pattern as test_thumbnails.py) — no Redis, real object storage."""
 
 import io
 import subprocess

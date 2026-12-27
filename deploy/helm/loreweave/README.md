@@ -2,7 +2,7 @@
 
 Deploys the full Loreweave stack — a single `web` image serving the SPA and
 `/api`, the arq `worker` (same image, different command), and (optionally)
-in-cluster PostgreSQL, MinIO and Redis — to a Kubernetes cluster.
+in-cluster PostgreSQL, object storage and Redis — to a Kubernetes cluster.
 
 ## Quick install
 
@@ -24,13 +24,13 @@ docker-image loreweave:1.0.0` after `docker build`. Then install the chart:
 ```bash
 helm install loreweave deploy/helm/loreweave \
   --set secrets.secretKey="$(openssl rand -hex 32)" \
-  --set secrets.minioSecretKey="$(openssl rand -hex 24)" \
+  --set secrets.storageSecretKey="$(openssl rand -hex 24)" \
   --set postgres.password="$(openssl rand -hex 24)" \
   --set ingress.host=loreweave.example.com \
   --set config.appBaseUrl=https://loreweave.example.com
 ```
 
-`secrets.secretKey`, `secrets.minioSecretKey` (when in-cluster MinIO is
+`secrets.secretKey`, `secrets.storageSecretKey` (when in-cluster storage is
 enabled) and `postgres.password` (when in-cluster Postgres is enabled) are
 required — the chart's own `required` guards fail the render with a clear
 message if you forget one. Check rollout with
@@ -81,7 +81,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.passwordAuthEnabled` | `"true"` | Whether password-based login stays enabled alongside/instead of OIDC. |
 | `secrets.existingSecret` | `""` | Name of a Secret you manage instead of letting the chart render one (see Secrets management). |
 | `secrets.secretKey` | `""` | Backend `SECRET_KEY`. Required when `existingSecret` is empty. |
-| `secrets.minioSecretKey` | `""` | In-cluster MinIO root password / backend S3 secret key. Required when `minio.enabled` and `existingSecret` is empty. |
+| `secrets.storageSecretKey` | `""` | S3 secret key shared by the in-cluster storage server and the backend. Required when `storage.enabled` and `existingSecret` is empty. |
 | `secrets.smtpPassword` | `""` | SMTP password. |
 | `secrets.oidcClientSecret` | `""` | OIDC client secret. |
 | `postgres.enabled` | `true` | Deploy in-cluster PostgreSQL as a StatefulSet. |
@@ -93,15 +93,14 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `postgres.storage.storageClassName` | `""` | StorageClass for the Postgres PVC (empty = cluster default). |
 | `postgres.resources` | `{}` | Postgres container resource requests/limits. |
 | `externalDatabase.url` | `""` | Full `postgresql+asyncpg://` URL, used when `postgres.enabled=false`. |
-| `minio.enabled` | `true` | Deploy in-cluster MinIO as a StatefulSet. |
-| `minio.image` | `minio/minio:latest` | MinIO server image. |
-| `minio.mcImage` | `minio/mc:latest` | MinIO client image, used by the bucket-init Job. |
-| `minio.bucket` | `loreweave-media` | Bucket name for uploaded media. |
-| `minio.region` | `us-east-1` | Bucket region (MinIO doesn't enforce this but the S3 client wants one). |
-| `minio.storage.size` | `10Gi` | PVC size for the MinIO data volume. |
-| `minio.storage.storageClassName` | `""` | StorageClass for the MinIO PVC (empty = cluster default). |
-| `minio.resources` | `{}` | MinIO container resource requests/limits. |
-| `externalS3.endpointUrl` | `""` | S3-compatible endpoint URL, used when `minio.enabled=false`. |
+| `storage.enabled` | `true` | Deploy in-cluster S3 storage (VersityGW) as a StatefulSet. |
+| `storage.image` | `versity/versitygw:v1.12.0` | VersityGW image. |
+| `storage.bucket` | `loreweave-media` | Bucket name for uploaded media; created on startup. |
+| `storage.region` | `us-east-1` | Region the server and the S3 client both use. |
+| `storage.persistence.size` | `10Gi` | PVC size for the media volume. |
+| `storage.persistence.storageClassName` | `""` | StorageClass for the media PVC (empty = cluster default). |
+| `storage.resources` | `{}` | Storage container resource requests/limits. |
+| `externalS3.endpointUrl` | `""` | S3-compatible endpoint URL, used when `storage.enabled=false`. |
 | `externalS3.accessKey` | `""` | External S3 access key. |
 | `externalS3.secretKey` | `""` | External S3 secret key. |
 | `externalS3.bucket` | `loreweave-media` | External S3 bucket name. |
@@ -143,21 +142,59 @@ SQLAlchemy app); a plain `postgresql://` URL will fail to connect.
 
 ## Object storage
 
-By default the chart deploys single-node **MinIO** (`minio.enabled=true`,
-AGPL-3.0 — fine to self-host) as a StatefulSet with its own PVC
-(`minio.storage.size`). A hook Job (`minio-init-job.yaml`) creates the
-bucket after install/upgrade.
+By default the chart deploys single-node
+**[VersityGW](https://github.com/versity/versitygw)** (`storage.enabled=true`,
+Apache-2.0) as a StatefulSet with its own PVC (`storage.persistence.size`). It
+serves a plain directory over S3 and creates the bucket on startup. Uploads
+are ordinary files under `/data/objects/<bucket>`, so any volume backup is a
+usable media backup.
 
 To use any S3-compatible external store instead:
 
 ```bash
---set minio.enabled=false \
+--set storage.enabled=false \
 --set externalS3.endpointUrl=https://s3.us-east-1.amazonaws.com \
 --set externalS3.accessKey=AKIA... \
 --set externalS3.secretKey=... \
 --set externalS3.bucket=my-loreweave-media \
 --set externalS3.region=us-east-1
 ```
+
+### Upgrading from MinIO
+
+Chart versions before 3.0.0 deployed MinIO, whose images can no longer be
+pulled. The values were renamed, and the chart refuses to render if it is
+given the old ones:
+
+| Old | New |
+| --- | --- |
+| `minio.*` | `storage.*` (`minio.mcImage` is gone) |
+| `minio.storage.*` | `storage.persistence.*` |
+| `secrets.minioSecretKey` | `secrets.storageSecretKey` |
+
+With an external S3 store, renaming is all there is to do. A Secret of your own
+(`secrets.existingSecret`) needs no changes; its keys are the same as before.
+
+In-cluster media has to be copied once. Keep the running MinIO through the
+upgrade, copy from it, then remove it. **Don't restart its pod before that**:
+Kubernetes pulls a `:latest` image on every start, and that pull now fails. The
+app image must be built from this version or later, since the copy script is
+new. For a release named `loreweave`:
+
+```bash
+kubectl annotate statefulset/loreweave-minio service/loreweave-minio \
+  helm.sh/resource-policy=keep
+
+# Use the SAME secret value as before, under its new name.
+helm upgrade loreweave deploy/helm/loreweave -f your-values.yaml
+
+kubectl exec deploy/loreweave-web -- \
+  python -m scripts.copy_media --from-endpoint http://loreweave-minio:9000
+```
+
+The copy never deletes anything and can be run again if it's interrupted.
+Once your images show up in the app, delete the old StatefulSet and Service;
+the `data-loreweave-minio-0` PVC stays until you delete it too.
 
 ## TLS
 

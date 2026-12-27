@@ -1,0 +1,74 @@
+{{- if .Values.storage.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "loreweave.fullname" . }}-storage
+  labels:
+    {{- include "loreweave.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  serviceName: {{ include "loreweave.fullname" . }}-storage
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "loreweave.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: storage
+  template:
+    metadata:
+      labels:
+        {{- include "loreweave.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: storage
+    spec:
+      containers:
+        - name: storage
+          image: {{ .Values.storage.image }}
+          # Every directory directly under /data/objects is a bucket, hence
+          # the mkdir. Object metadata goes in /data/meta rather than in
+          # xattrs, which not every PVC filesystem supports.
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              mkdir -p "/data/objects/$S3_BUCKET" /data/meta &&
+              exec versitygw --port :9000 --health /health --quiet
+              posix --fsync --sidecar /data/meta /data/objects
+          env:
+            - name: ROOT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loreweave.secretName" . }}
+                  key: S3_ACCESS_KEY
+            - name: ROOT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loreweave.secretName" . }}
+                  key: S3_SECRET_KEY
+            - name: VGW_REGION
+              value: {{ .Values.storage.region | quote }}
+            - name: S3_BUCKET
+              value: {{ .Values.storage.bucket | quote }}
+          ports:
+            - containerPort: 9000
+              name: s3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: s3
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            {{- toYaml .Values.storage.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.storage.persistence.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.storage.persistence.size }}
+{{- end }}

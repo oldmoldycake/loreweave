@@ -82,6 +82,36 @@ image, so there's no separate backend port to configure.
 > command). The old backend-only host port 8800 is gone — the API is
 > same-origin under `/api` on the app's 5173 port.
 
+### Upgrading from MinIO
+
+Loreweave 1.10.0 and earlier stored media in MinIO, whose images can no longer
+be pulled. [VersityGW](https://github.com/versity/versitygw) replaces it.
+Existing uploads stay in the old `miniodata` volume and have to be copied
+across once, using the MinIO image Docker still has from the old install — so
+**don't prune images or volumes before you've done this**.
+
+```bash
+docker compose down          # with the OLD checkout; keeps the volumes
+git pull
+docker compose up --build -d
+
+# Start the old MinIO beside the new stack (its credentials: whatever
+# MINIO_ROOT_USER / MINIO_ROOT_PASSWORD were in your .env).
+docker run -d --name old-minio --pull never --network loreweave_default \
+  -v loreweave_miniodata:/data \
+  -e MINIO_ROOT_USER=loreweave -e MINIO_ROOT_PASSWORD=loreweave-dev-secret \
+  minio/minio:latest server /data
+
+docker compose exec app python -m scripts.copy_media --from-endpoint http://old-minio:9000
+docker stop old-minio
+```
+
+The copy never deletes anything and can be run again if it's interrupted. Add
+`--from-secret-key` if the old password differs from your `S3_SECRET_KEY`.
+Once your images show up in the app, `MINIO_ROOT_USER` and
+`MINIO_ROOT_PASSWORD` can go from `.env`. For Helm, see the
+[chart README](deploy/helm/loreweave/README.md#upgrading-from-minio).
+
 ## Container images
 
 Loreweave publishes a single image to the GitHub Container Registry:
@@ -115,7 +145,7 @@ checkout:
 ```bash
 helm install loreweave deploy/helm/loreweave \
   --set secrets.secretKey="$(openssl rand -hex 32)" \
-  --set secrets.minioSecretKey="$(openssl rand -hex 24)" \
+  --set secrets.storageSecretKey="$(openssl rand -hex 24)" \
   --set postgres.password="$(openssl rand -hex 24)" \
   --set ingress.host=loreweave.example.com \
   --set config.appBaseUrl=https://loreweave.example.com
@@ -126,7 +156,7 @@ first (pushed to a registry it can pull from, or `kind load docker-image`
 for a local `kind` cluster) — see the chart README for details.
 
 By default this gives you the whole stack in-cluster: a single-node
-PostgreSQL StatefulSet, a single-node MinIO StatefulSet for media, Redis
+PostgreSQL StatefulSet, a single-node VersityGW (S3) StatefulSet for media, Redis
 for background jobs, an Alembic migration Job that runs before the app
 pods start, and an Ingress with TLS.
 
@@ -134,7 +164,7 @@ For production-grade Postgres, run it outside the chart instead — the
 [CloudNativePG](https://cloudnative-pg.io/) operator is a good fit for
 HA and backups — and point the chart at it with `postgres.enabled=false`
 plus `externalDatabase.url`. External S3-compatible storage works the
-same way via `minio.enabled=false` plus the `externalS3.*` values. TLS is
+same way via `storage.enabled=false` plus the `externalS3.*` values. TLS is
 cert-manager friendly out of the box; add your issuer as an Ingress
 annotation, e.g.:
 
@@ -174,10 +204,10 @@ are exposed as chart values in
 ## Development
 
 Backend (requires [uv](https://docs.astral.sh/uv/)); tests need the
-compose `postgres` service running:
+compose `postgres` and `storage` services running:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres storage
 cd backend
 uv sync
 uv run pytest
