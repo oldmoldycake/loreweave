@@ -12,14 +12,12 @@ Optional: install user-local `kubectl`/`helm`/`kind` (no sudo):
 bash deploy/scripts/install-k8s-tools.sh
 ```
 
-A pre-built image publishes automatically to `ghcr.io/oldmoldycake/loreweave`
-(tagged `main` and `sha-<short-sha>`) on every push to `main` — this is
-already the chart's default `image.repository`, so you only need to **set
-`image.tag` to `main` or a `sha-<short-sha>` tag** (the chart's default tag
-falls back to the chart's `appVersion`, which is not one of the published
-tags). Or build your own and get it into your cluster: push to a registry
-the cluster can pull from, or for a local `kind` cluster, `kind load
-docker-image loreweave:1.0.0` after `docker build`. Then install the chart:
+By default the chart pulls the release named by its `appVersion` from
+`ghcr.io/oldmoldycake/loreweave`; set `image.tag` to use another
+[published tag](../../../README.md#container-images). To run your own build
+instead, push it to a registry the cluster can pull from, or `kind load
+docker-image` it into a local `kind` cluster, and set `image.repository` and
+`image.tag` to match. Then install the chart:
 
 ```bash
 helm install loreweave deploy/helm/loreweave \
