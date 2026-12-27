@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import api_router
+from app.core.bodylimit import BodyLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.ratelimit import TokenBucketLimiter
@@ -103,6 +104,9 @@ def create_app() -> FastAPI:
         # client names. Route function names must stay globally unique.
         generate_unique_id_function=lambda route: route.name,
     )
+
+    # Added first, which makes it innermost; it has to be (see its docstring).
+    app.add_middleware(BodyLimitMiddleware)
 
     # HANDSHAKE-ONLY session (signed cookie, itsdangerous): Authlib stores
     # its OIDC state/nonce here between /oidc/login and /oidc/callback, plus

@@ -10,7 +10,7 @@ from fastapi.responses import Response
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
 from app.models import World
 from app.schemas.world import WorldCreate, WorldOut, WorldUpdate
 from app.services import media as media_svc
@@ -20,7 +20,7 @@ from app.services.jobs import Enqueuer
 
 log = structlog.get_logger()
 
-router = APIRouter(prefix="/worlds", tags=["worlds"])
+router = APIRouter(prefix="/worlds", tags=["worlds"], route_class=upload_route("map_max_bytes"))
 
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 Viewer = Annotated[WorldContext, Depends(require_world_access())]

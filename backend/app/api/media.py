@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
 from app.models import Media
 from app.schemas.media import MediaOut, MediaRole, MediaUpdate
 from app.services import media as svc
@@ -35,7 +35,9 @@ log = structlog.get_logger()
 
 # Two path families share this router: /entities/{entity_id}/media (attach
 # to an entity) and /media/{media_id}[/file|/thumb] (manage/serve by id).
-router = APIRouter(prefix="/worlds/{world_id}", tags=["media"])
+router = APIRouter(
+    prefix="/worlds/{world_id}", tags=["media"], route_class=upload_route("media_max_bytes")
+)
 
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
