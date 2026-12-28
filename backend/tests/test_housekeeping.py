@@ -1,4 +1,4 @@
-"""The worker's scheduled jobs: lost image jobs."""
+"""The worker's scheduled jobs: lost image jobs and expired sessions."""
 
 import pytest
 from arq import create_pool
@@ -151,6 +151,24 @@ async def test_two_workers_do_not_both_rescue(images, rescue, database_engine):
     sessionmaker = async_sessionmaker(database_engine, expire_on_commit=False)
     await worker.rescue_stuck_images({"redis": rescue.redis, "sessionmaker": sessionmaker})
     assert await _status(database_engine, "media", images["media"]) == "pending"
+
+
+async def test_only_expired_sessions_are_deleted(client, bob, database_engine):
+    ana = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
+    assert (await client.post("/api/auth/register", json=ana)).status_code == 201
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id ="
+                " (SELECT id FROM users WHERE email = 'ana@example.com')"
+            )
+        )
+    sessionmaker = async_sessionmaker(database_engine, expire_on_commit=False)
+    await worker.delete_expired_sessions({"sessionmaker": sessionmaker})
+    async with database_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM sessions")) == 1
+    bob_client, _ = bob
+    assert (await bob_client.get("/api/auth/me")).status_code == 200
 
 
 @pytest.mark.worker

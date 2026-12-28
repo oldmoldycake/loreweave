@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.models import Media, World, WorldMap
+from app.services import auth as auth_svc
 from app.services import media as media_svc
 from app.services import storage
 
@@ -265,6 +266,13 @@ async def rescue_stuck_images(ctx: dict) -> None:
                 await db.commit()
 
 
+async def delete_expired_sessions(ctx: dict) -> None:
+    async with ctx["sessionmaker"]() as db:
+        deleted = await auth_svc.delete_expired_sessions(db)
+    if deleted:
+        log.info("expired_sessions_deleted", count=deleted)
+
+
 async def startup(ctx: dict) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -281,6 +289,7 @@ class WorkerSettings:
     functions = [generate_thumbnail, process_map_image, process_cover_image]
     cron_jobs = [
         cron(rescue_stuck_images, minute=set(range(0, 60, 5)), run_at_startup=True),
+        cron(delete_expired_sessions, hour=3, minute=17, run_at_startup=True),
     ]
     on_startup = startup
     on_shutdown = shutdown
