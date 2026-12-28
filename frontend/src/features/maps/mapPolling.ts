@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
-/** Poll a processing map image, but give up after ~3 minutes: a worker that
- * died after a successful enqueue leaves image_status='pending' forever, and
- * an abandoned tab would otherwise poll at 30 req/min indefinitely — on the
+/** Poll a processing map image, but give up after ~3 minutes: with the worker
+ * down image_status stays 'pending' until it's back (it picks up lost images
+ * itself then, see rescue_stuck_images in backend/app/worker.py), and an
+ * abandoned tab would otherwise poll at 30 req/min all that time — on the
  * public surface that drains the shared rate-limit bucket. */
 export const MAP_POLL_MS = 2000
 export const MAP_POLL_MAX_ATTEMPTS = 90

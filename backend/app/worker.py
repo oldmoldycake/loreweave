@@ -3,16 +3,22 @@
 Job contract: failures NEVER corrupt the media row — any exception lands as
 thumb_status='failed' in a fresh commit and is swallowed after logging
 (deterministic terminal state; the user re-uploads rather than arq
-retrying against a broken original)."""
+retrying against a broken original). A job that never gets that far, because
+the worker was killed or the queue was lost, is rescue_stuck_images' to fix."""
 
+import asyncio
 import io
 import uuid
+from datetime import timedelta
 
 import anyio.to_thread
 import structlog
+from arq import ArqRedis, cron
 from arq.connections import RedisSettings
+from arq.constants import default_queue_name
+from arq.jobs import Job
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
@@ -202,6 +208,63 @@ async def process_cover_image(ctx: dict, world_id: str) -> None:
             await db.commit()
 
 
+# Longer than an upload can take between saving its row and queueing its job.
+STUCK_AFTER = timedelta(minutes=5)
+
+# job, status column, column naming the uploaded file, when that last changed
+_IMAGE_JOBS = (
+    (generate_thumbnail, Media.thumb_status, Media.object_key, Media.created_at),
+    (process_map_image, WorldMap.image_status, WorldMap.object_key, WorldMap.updated_at),
+    (process_cover_image, World.cover_status, World.cover_object_key, World.updated_at),
+)
+
+
+async def _queued_jobs(redis: ArqRedis) -> set[tuple]:
+    """(function name, first argument) of every job waiting or running."""
+    ids = await redis.zrange(default_queue_name, 0, -1)
+    # None for a job that waited over a day: arq drops those without running them.
+    jobs = await asyncio.gather(*(Job(i.decode(), redis).info() for i in ids))
+    return {(job.function, *job.args[:1]) for job in jobs if job is not None}
+
+
+async def rescue_stuck_images(ctx: dict) -> None:
+    """Finds images still 'pending' although their job is gone: Redis lost it,
+    the worker was off for over a day, or every try was cut short (out of
+    memory, or over arq's time limit). Each gets one more job. If that one
+    disappears too the image is marked 'failed', so that a file which kills
+    the worker can't keep doing so."""
+    redis: ArqRedis = ctx["redis"]
+    # One worker at a time, or a second could take the job this one is about
+    # to queue for a lost one.
+    if not await redis.set("loreweave:rescue-lock", 1, nx=True, ex=60):
+        return
+    # Read before the rows: a job that finishes in between is then still in
+    # here, rather than looking lost.
+    queued = await _queued_jobs(redis)
+    async with ctx["sessionmaker"]() as db:
+        for job, status, object_key, changed_at in _IMAGE_JOBS:
+            model, name = status.class_, job.__name__
+            stuck = await db.execute(
+                select(model.id, object_key).where(
+                    status == "pending", changed_at < func.now() - STUCK_AFTER
+                )
+            )
+            for row_id, key in stuck.all():
+                if (name, str(row_id)) in queued:
+                    continue
+                if await redis.set(f"loreweave:rescued:{key}", 1, nx=True, ex=timedelta(days=7)):
+                    log.warning("stuck_image_requeued", job=name, id=str(row_id))
+                    await redis.enqueue_job(name, str(row_id))
+                    continue
+                log.error("stuck_image_given_up", job=name, id=str(row_id))
+                await db.execute(
+                    update(model)
+                    .where(model.id == row_id, object_key == key, status == "pending")
+                    .values({status: "failed"})
+                )
+                await db.commit()
+
+
 async def startup(ctx: dict) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -216,6 +279,9 @@ async def shutdown(ctx: dict) -> None:
 
 class WorkerSettings:
     functions = [generate_thumbnail, process_map_image, process_cover_image]
+    cron_jobs = [
+        cron(rescue_stuck_images, minute=set(range(0, 60, 5)), run_at_startup=True),
+    ]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
