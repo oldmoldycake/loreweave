@@ -14,6 +14,7 @@ from app.core.compress import CompressMiddleware
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.ratelimit import TokenBucketLimiter, client_key
+from app.core.securityheaders import SecurityHeadersMiddleware
 from app.spa import mount_spa
 
 log = structlog.get_logger()
@@ -198,8 +199,13 @@ def create_app() -> FastAPI:
     # Single-image mode: serve the baked SPA build when present. Absent in
     # local dev (Vite serves the SPA and proxies /api), so this is a no-op.
     static_dir = Path(__file__).resolve().parent / "static"
-    if (static_dir / "index.html").is_file():
+    index = static_dir / "index.html"
+    page = index.read_text(encoding="utf-8") if index.is_file() else ""
+    if page:
         mount_spa(app, static_dir)
+
+    # Added last, which makes it outermost, so that refusals get them as well.
+    app.add_middleware(SecurityHeadersMiddleware, page=page)
     return app
 
 
