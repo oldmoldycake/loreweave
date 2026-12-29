@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# Chart contract checks: helm lint + rendered-manifest assertions.
+# Chart contract checks: helm lint, assertions on the rendered manifests, and
+# (with kubeconform installed) those manifests against Kubernetes' own schemas.
 set -euo pipefail
 CHART="$(cd "$(dirname "$0")/../helm/loreweave" && pwd)"
+KIND_VALUES="$(cd "$(dirname "$0")/../kind" && pwd)/values-kind.yaml"
+KUBERNETES_VERSIONS=(1.31.0 1.38.0)
 fail() { echo "FAIL: $1" >&2; exit 1; }
+# has|lacks <manifests> <text> <what it's about>. Not `echo | grep -q`: grep
+# stops reading at the first match, and with pipefail that's now and then a
+# failure of echo.
+has() { grep -q -- "$2" <<<"$1" || fail "$3"; }
+lacks() { ! grep -q -- "$2" <<<"$1" || fail "$3"; }
 
 SETS=(--set secrets.secretKey=x --set secrets.storageSecretKey=x --set postgres.password=x)
-helm lint "$CHART" "${SETS[@]}" >/dev/null || fail "helm lint"
+LINT="$(helm lint "$CHART" "${SETS[@]}" 2>&1)" || fail "helm lint
+$LINT"
 
 DEFAULT="$(helm template rel "$CHART" "${SETS[@]}")"
-echo "$DEFAULT" | grep -q 'path: /api/readyz'            || fail "backend readiness probe"
-echo "$DEFAULT" | grep -q 'path: /api/healthz'           || fail "backend liveness probe"
-echo "$DEFAULT" | grep -q 'RUN_MIGRATIONS: "0"'          || fail "migrations disabled on backend (Job owns them)"
-echo "$DEFAULT" | grep -q 'kind: StatefulSet'            || fail "in-cluster postgres statefulset"
-echo "$DEFAULT" | grep -q 'helm.sh/hook: post-install,pre-upgrade' || fail "migration job hook"
-echo "$DEFAULT" | grep -q 'alembic'                      || fail "migration job runs alembic"
-echo "$DEFAULT" | grep -q 'kind: Ingress'                || fail "ingress rendered by default"
-echo "$DEFAULT" | grep -q 'secretName: loreweave-tls'    || fail "ingress TLS secret"
-echo "$DEFAULT" | grep -q 'name: rel-loreweave-web'      || fail "web service/deployment named -web"
-echo "$DEFAULT" | grep -q 'TRUSTED_PROXY_COUNT: "1"'     || fail "login limit must not trust forged addresses"
-echo "$DEFAULT" | grep -q 'proxy-body-size'              || fail "ingress body-size for map uploads"
-echo "$DEFAULT" | grep -q 'component: frontend'          && fail "frontend component should be gone"
+has "$DEFAULT" 'path: /api/readyz'            "backend readiness probe"
+has "$DEFAULT" 'path: /api/healthz'           "backend liveness probe"
+has "$DEFAULT" 'RUN_MIGRATIONS: "0"'          "migrations disabled on backend (Job owns them)"
+has "$DEFAULT" 'kind: StatefulSet'            "in-cluster postgres statefulset"
+has "$DEFAULT" 'helm.sh/hook: post-install,pre-upgrade' "migration job hook"
+has "$DEFAULT" 'alembic'                      "migration job runs alembic"
+has "$DEFAULT" 'kind: Ingress'                "ingress rendered by default"
+has "$DEFAULT" 'secretName: loreweave-tls'    "ingress TLS secret"
+has "$DEFAULT" 'name: rel-loreweave-web'      "web service/deployment named -web"
+has "$DEFAULT" 'TRUSTED_PROXY_COUNT: "1"'     "login limit must not trust forged addresses"
+has "$DEFAULT" 'proxy-body-size'              "ingress body-size for map uploads"
+lacks "$DEFAULT" 'component: frontend'        "frontend component should be gone"
 # exactly one ingress path (single Service serves SPA + /api)
-[ "$(echo "$DEFAULT" | grep -c 'pathType: Prefix')" = "1" ] || fail "ingress should have exactly one path"
+[ "$(grep -c 'pathType: Prefix' <<<"$DEFAULT")" = "1" ] || fail "ingress should have exactly one path"
 
 EXTERNAL="$(helm template rel "$CHART" \
   --set secrets.secretKey=x \
@@ -32,18 +41,40 @@ EXTERNAL="$(helm template rel "$CHART" \
   --set externalS3.accessKey=ak --set externalS3.secretKey=sk \
   --set redis.enabled=false \
   --set externalRedis.url='redis://redis.example.com:6379/0')"
-echo "$EXTERNAL" | grep -q 'kind: StatefulSet' && fail "no statefulsets with external services"
-echo "$EXTERNAL" | grep -q 'db.example.com'              || fail "external database url wired"
-echo "$EXTERNAL" | grep -q 'https://s3.example.com'      || fail "external s3 endpoint wired"
-echo "$EXTERNAL" | grep -q 'redis.example.com'           || fail "external redis wired"
+lacks "$EXTERNAL" 'kind: StatefulSet'         "no statefulsets with external services"
+has "$EXTERNAL" 'db.example.com'              "external database url wired"
+has "$EXTERNAL" 'https://s3.example.com'      "external s3 endpoint wired"
+has "$EXTERNAL" 'redis.example.com'           "external redis wired"
 
 HPA="$(helm template rel "$CHART" "${SETS[@]}" --set hpa.enabled=true)"
-echo "$HPA" | grep -q 'kind: HorizontalPodAutoscaler'    || fail "optional HPA"
+has "$HPA" 'kind: HorizontalPodAutoscaler'    "optional HPA"
+
+EXISTING="$(helm template rel "$CHART" --set secrets.existingSecret=mine)"
+has "$EXISTING" 'name: mine'                  "existing secret wired"
+lacks "$EXISTING" 'kind: Secret'              "no secret of its own next to an existing one"
+
+KIND="$(helm template rel "$CHART" "${SETS[@]}" -f "$KIND_VALUES")"
 
 # MinIO-era values must stop the render, not be silently ignored.
 for old in minio.enabled=false secrets.minioSecretKey=x; do
-  helm template rel "$CHART" "${SETS[@]}" --set "$old" >/dev/null 2>&1 &&
+  ! helm template rel "$CHART" "${SETS[@]}" --set "$old" >/dev/null 2>&1 ||
     fail "old value $old should be rejected"
 done
+
+# What the greps above can't see: misspelled or misplaced fields, wrong types,
+# API versions that don't exist (yet, or any more).
+if command -v kubeconform >/dev/null; then
+  DIR="$(mktemp -d)"
+  trap 'rm -rf "$DIR"' EXIT
+  for name in DEFAULT EXTERNAL HPA EXISTING KIND; do echo "${!name}" >"$DIR/$name.yaml"; done
+  for version in "${KUBERNETES_VERSIONS[@]}"; do
+    kubeconform -strict -summary -kubernetes-version "$version" "$DIR" ||
+      fail "not valid for Kubernetes $version"
+  done
+elif [ -n "${CI:-}" ]; then
+  fail "kubeconform is not installed"
+else
+  echo "kubeconform is not installed: skipped the check against Kubernetes' schemas" >&2
+fi
 
 echo "CHART CHECKS PASSED"
