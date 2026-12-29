@@ -12,6 +12,7 @@ from app.models.invitation import Invitation
 from app.models.media import Media
 from app.models.mention import EntityMention
 from app.models.relationship import Relationship, RelationshipTag, RelationshipType
+from app.models.server_settings import ServerSettings
 from app.models.tag import EntityTag, Tag
 from app.models.user import PasswordReset, User, UserSession
 from app.models.world import World, WorldMember
@@ -37,6 +38,7 @@ __all__ = [
     "Relationship",
     "RelationshipTag",
     "RelationshipType",
+    "ServerSettings",
     "Tag",
     "User",
     "UserSession",

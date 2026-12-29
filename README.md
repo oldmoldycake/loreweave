@@ -83,10 +83,26 @@ image, so there's no separate backend port to configure.
 > command). The old backend-only host port 8800 is gone — the API is
 > same-origin under `/api` on the app's 5173 port.
 
+### Accounts and sign-ups
+
+Admins have an "Admin" page, linked at the top, where they can:
+
+- let anyone create an account, or only people invited to a world
+- make a password reset link for someone
+- make someone else an admin
+- delete an account; its worlds go to the admin who deletes it, to hand on or
+  delete
+
+Being an admin doesn't open other people's worlds, but a reset link opens any
+account, so only make people admins if you'd trust them with that.
+`REGISTRATION_ENABLED=false` in `.env` switches the sign-up form off
+altogether, for invited people too.
+
 ### Forgotten passwords
 
 With SMTP set up (`SMTP_*` in `.env`), "Forgot your password?" on the login
-page emails a reset link. Without it, make a link yourself and pass it on:
+page emails a reset link. Without it, an admin can make a link on the Admin
+page and pass it on, or you can make one yourself:
 
 ```bash
 docker compose exec app python -m scripts.reset_password ana@example.com

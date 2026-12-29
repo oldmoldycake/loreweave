@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconMailPlus, IconX } from '@tabler/icons-react'
 import {
@@ -23,6 +23,7 @@ import {
   SkeletonRows,
   useToast,
 } from '../../components/ui'
+import CopyLink from '../../components/CopyLink'
 
 export default function InvitationsSection({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient()
@@ -30,13 +31,6 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'editor' | 'viewer'>('editor')
   const [created, setCreated] = useState<InvitationCreated | null>(null)
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(t)
-  }, [copied])
 
   const invitations = useQuery(listInvitationsOptions({ path: { world_id: worldId } }))
   const invalidate = () =>
@@ -47,7 +41,6 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
     ...createInvitationMutation(),
     onSuccess: (result) => {
       setCreated(result)
-      setCopied(false)
       setEmail('')
       invalidate()
       toast.success('Invitation created')
@@ -115,27 +108,8 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
             <p className="font-display text-xs font-semibold tracking-wide text-primary uppercase">
               Invitation link — shown only once
             </p>
-            <div className="mt-1 flex gap-2">
-              <Input
-                readOnly
-                aria-label="join link"
-                value={created.join_url}
-                onFocus={(e) => e.target.select()}
-              />
-              <Button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(created.join_url)
-                    setCopied(true)
-                    toast.success('Link copied')
-                  } catch {
-                    // select-to-copy via the focused input remains available
-                  }
-                }}
-              >
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
+            <div className="mt-1">
+              <CopyLink key={created.join_url} label="join link" url={created.join_url} />
             </div>
             <p className="mt-1 text-xs text-primary">
               {created.email_sent

@@ -58,7 +58,7 @@ describe('forgotten password', () => {
   it('says who to ask when the server has no email', async () => {
     stubApi({ email: false })
     renderAt('/forgot-password')
-    expect(await screen.findByText(/Ask the person who runs it/)).toBeInTheDocument()
+    expect(await screen.findByText(/Ask one of its admins/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Email')).toBeNull()
   })
 })

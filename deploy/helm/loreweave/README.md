@@ -55,7 +55,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `hpa.targetCPUUtilizationPercentage` | `80` | HPA target average CPU utilization. |
 | `migrations.runAsJob` | `true` | Run `alembic upgrade head` as a post-install/pre-upgrade Helm hook Job; `false` falls back to the image entrypoint running migrations on every backend pod start. |
 | `config.appBaseUrl` | `https://loreweave.example.com` | Public browser-facing base URL. |
-| `config.registrationEnabled` | `"true"` | Whether self-registration is open. |
+| `config.registrationEnabled` | `"true"` | `"false"` switches the sign-up form off for everyone. To let only invited people sign up, leave it on and use the Admin page. |
 | `config.logLevel` | `info` | Backend log level. |
 | `config.sessionTtlDays` | `"30"` | Session cookie lifetime, in days. |
 | `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
@@ -324,7 +324,8 @@ of its own. The Secret must contain these keys:
 ## Forgotten passwords
 
 With `config.smtp` set up, "Forgot your password?" on the login page emails a
-reset link. Without it, make a link yourself and pass it on:
+reset link. Without it, an admin can make a link on the Admin page and pass it
+on, or you can make one yourself:
 
 ```bash
 kubectl exec deploy/loreweave-web -- \

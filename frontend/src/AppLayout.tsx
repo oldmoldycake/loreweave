@@ -29,6 +29,14 @@ export default function AppLayout() {
                 Loreweave
               </Link>
               <div className="flex items-center gap-3">
+                {me.data?.is_admin && (
+                  <Link
+                    to="/admin"
+                    className="text-sm text-ink-muted hover:text-ink hover:underline"
+                  >
+                    Admin
+                  </Link>
+                )}
                 {me.data && (
                   <Link
                     to="/account"

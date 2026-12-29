@@ -28,7 +28,7 @@ export default function ForgotPasswordPage() {
           </p>
         ) : config.data && !config.data.password_reset_email ? (
           <p className="text-sm text-ink-muted">
-            This server can't send emails. Ask the person who runs it for a reset link.
+            This server can't send emails. Ask one of its admins for a reset link.
           </p>
         ) : (
           <form

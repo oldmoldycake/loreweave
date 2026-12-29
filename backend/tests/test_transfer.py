@@ -41,6 +41,8 @@ async def test_account_can_be_deleted_after_handing_its_worlds_over(client, worl
     bob_client, bob_user = bob
     await grant_role(world["id"], bob_user["id"], "editor")
     await client.post(f"/api/worlds/{world['id']}/transfer", json={"user_id": bob_user["id"]})
+    # Ana was here first, so she's also the only admin.
+    await client.patch(f"/api/admin/users/{bob_user['id']}", json={"is_admin": True})
     resp = await client.post("/api/auth/delete-account", json={"password": ANA_USER["password"]})
     assert resp.status_code == 204
     assert await _roles(bob_client, world) == {"Bob": "owner"}

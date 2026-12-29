@@ -16,12 +16,14 @@ const WORLD = {
   updated_at: '2026-07-12T12:00:00Z',
 }
 
-function stubApi() {
+function stubApi({ isAdmin = false } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (url.endsWith('/api/auth/me'))
-      return jsonResponse({ id: 'u1', email: 'ana@example.com', display_name: 'Ana' })
+      return jsonResponse({
+        id: 'u1', email: 'ana@example.com', display_name: 'Ana', is_admin: isAdmin,
+      })
     if (url.endsWith('/api/worlds')) return jsonResponse([WORLD])
     if (url.endsWith(`/api/worlds/${WORLD_ID}`)) return jsonResponse(WORLD)
     return jsonResponse([])
@@ -42,5 +44,14 @@ describe('legacy /members route', () => {
       'aria-current',
       'page',
     )
+  })
+})
+
+describe('header', () => {
+  it.each([true, false])('links to the admin page for admins only (%s)', async (isAdmin) => {
+    vi.stubGlobal('fetch', stubApi({ isAdmin }))
+    renderWithProviders(<App />, { route: '/' })
+    expect(await screen.findByRole('link', { name: 'Ana' })).toHaveAttribute('href', '/account')
+    expect(screen.queryByRole('link', { name: 'Admin' }) !== null).toBe(isAdmin)
   })
 })
