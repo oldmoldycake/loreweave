@@ -30,6 +30,15 @@ async def get_current_user(request: Request, db: DbSession) -> User:
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+
+async def get_current_admin(user: CurrentUser) -> User:
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can do this")
+    return user
+
+
+CurrentAdmin = Annotated[User, Depends(get_current_admin)]
+
 _ROLE_ORDER = {"viewer": 0, "editor": 1, "owner": 2}
 
 

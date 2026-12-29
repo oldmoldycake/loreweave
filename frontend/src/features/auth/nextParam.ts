@@ -1,3 +1,8 @@
+/** The token in the /join link someone followed before signing up. */
+export function invitationIn(next: string): string | null {
+  return /^\/join\/([^/?#]+)$/.exec(next)?.[1] ?? null
+}
+
 /** Only same-app relative paths survive — no absolute URLs, no
  * protocol-relative '//host', and no backslash ('\'), which browsers
  * normalize to '/' for special schemes so '/\host' can behave like

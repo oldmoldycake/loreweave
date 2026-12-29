@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { safeNext } from './nextParam'
+import { invitationIn, safeNext } from './nextParam'
 
 describe('safeNext', () => {
   it('passes relative paths', () => {
@@ -16,5 +16,14 @@ describe('safeNext', () => {
     // resolves to '//evil.example' — same open-redirect risk as '//host'.
     expect(safeNext('/\\evil.example')).toBe('/')
     expect(safeNext('/\\/evil.example')).toBe('/')
+  })
+})
+
+describe('invitationIn', () => {
+  it('finds the token of a join link, and nothing else', () => {
+    expect(invitationIn('/join/tok-1_x')).toBe('tok-1_x')
+    for (const next of ['/', '/join/', '/join/a/b', '/worlds/join/a']) {
+      expect(invitationIn(next)).toBeNull()
+    }
   })
 })

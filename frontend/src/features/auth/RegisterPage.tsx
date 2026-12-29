@@ -7,7 +7,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { BrandMark, Button, Card, ErrorText, Input, Label } from '../../components/ui'
-import { safeNext } from './nextParam'
+import { invitationIn, safeNext } from './nextParam'
 import { PASSWORD_HINT, emailError, passwordError, requiredError } from '../forms/validation'
 
 export default function RegisterPage() {
@@ -29,6 +29,8 @@ export default function RegisterPage() {
 
   const config = useQuery(getAuthConfigOptions())
   const showPasswordForm = config.data?.password_auth !== false
+  const signUp = config.data?.sign_up ?? 'open'
+  const invitation = invitationIn(next)
 
   const register = useMutation({
     ...registerMutation(),
@@ -47,7 +49,14 @@ export default function RegisterPage() {
       <Card className="w-full max-w-sm">
         <h1 className="mb-1 font-display text-xl font-semibold text-ink">Create your account</h1>
         <p className="mb-6 text-sm text-ink-muted">Start weaving worlds</p>
-        {showPasswordForm ? (
+        {showPasswordForm && signUp === 'off' ? (
+          <p className="text-sm text-ink-muted">This server doesn't take new accounts.</p>
+        ) : showPasswordForm && signUp === 'invited' && !invitation ? (
+          <p className="text-sm text-ink-muted">
+            You need an invitation to create an account here. Open the link you were sent, or ask
+            someone with an account to invite you to their world.
+          </p>
+        ) : showPasswordForm ? (
           <form
             className="space-y-4"
             noValidate
@@ -72,7 +81,7 @@ export default function RegisterPage() {
                 return
               }
               register.mutate({
-                body: { display_name: displayName, email, password },
+                body: { display_name: displayName, email, password, invitation },
               })
             }}
           >

@@ -181,4 +181,36 @@ describe('RegisterPage', () => {
     // EmptyState family's dashed-border accent.
     expect(container.querySelector('.border-dashed.border-hairline')).toBeInTheDocument()
   })
+
+  const signUp = (sign_up: string) => ({
+    password_auth: true, sign_up, oidc: { enabled: false, provider_name: 'SSO' },
+  })
+
+  it('turns people away without an invitation when only invited people can sign up', async () => {
+    vi.stubGlobal('fetch', stubApi({ config: signUp('invited') }))
+    renderRegister()
+    expect(await screen.findByText(/You need an invitation/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/email/i)).toBeNull()
+  })
+
+  it('sends the invitation along when there is one', async () => {
+    const fetchMock = stubApi({ config: signUp('invited') })
+    vi.stubGlobal('fetch', fetchMock)
+    renderRegister('/register?next=%2Fjoin%2Ftok-1')
+    await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
+    await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
+    await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText('JOIN PAGE')).toBeInTheDocument()
+    const sent = fetchMock.mock.calls
+      .map((c) => c[0] as Request)
+      .find((r) => r.url.endsWith('/register'))
+    expect(await sent?.json()).toMatchObject({ invitation: 'tok-1' })
+  })
+
+  it('says so when nobody can sign up, invited or not', async () => {
+    vi.stubGlobal('fetch', stubApi({ config: signUp('off') }))
+    renderRegister('/register?next=%2Fjoin%2Ftok-1')
+    expect(await screen.findByText(/doesn't take new accounts/)).toBeInTheDocument()
+  })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getWorldOptions,
@@ -7,15 +7,14 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import {
-  Button,
   Card,
   Checkbox,
   ConfirmDialog,
   ErrorText,
-  Input,
   SectionRule,
   useToast,
 } from '../../components/ui'
+import CopyLink from '../../components/CopyLink'
 
 /** Owner-only publishing control, mounted on WorldSettingsPage. Turning
  * publishing ON is a direct PATCH — there's nothing to lose. Turning it
@@ -29,13 +28,6 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [confirmingUnpublish, setConfirmingUnpublish] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(t)
-  }, [copied])
 
   const world = useQuery(getWorldOptions({ path: { world_id: worldId } }))
 
@@ -71,29 +63,7 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
         />
         {world.data.published && (
           <div className="mt-3 space-y-2">
-            <div className="flex gap-2">
-              <Input
-                readOnly
-                aria-label="public link"
-                value={publicUrl}
-                onFocus={(e) => e.target.select()}
-              />
-              <Button
-                type="button"
-                className="shrink-0 whitespace-nowrap"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(publicUrl)
-                    setCopied(true)
-                    toast.success('Link copied')
-                  } catch {
-                    // select-to-copy via the focused input remains available
-                  }
-                }}
-              >
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-            </div>
+            <CopyLink label="public link" url={publicUrl} />
             <p className="text-sm text-ink-muted">
               {hiddenCount} {hiddenCount === 1 ? 'entity' : 'entities'} hidden from public
             </p>

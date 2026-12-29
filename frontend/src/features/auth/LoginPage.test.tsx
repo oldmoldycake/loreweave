@@ -168,4 +168,16 @@ describe('LoginPage auth config', () => {
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /log in/i })).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['open', '/login', true],
+    ['invited', '/login', false],
+    ['invited', '/login?next=%2Fjoin%2Ftok-1', true],
+    ['off', '/login?next=%2Fjoin%2Ftok-1', false],
+  ])('with sign-up %s, %s offers an account: %s', async (sign_up, route, offered) => {
+    stubConfig({ password_auth: true, sign_up, oidc: { enabled: true, provider_name: 'SSO' } })
+    renderWithProviders(<LoginPage />, { route })
+    await screen.findByRole('link', { name: /continue with sso/i })
+    expect(screen.queryByRole('link', { name: 'Create an account' }) !== null).toBe(offered)
+  })
 })

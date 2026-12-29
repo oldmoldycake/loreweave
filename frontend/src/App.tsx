@@ -4,6 +4,7 @@ import AppLayout from './AppLayout'
 import ErrorBoundary from './components/ErrorBoundary'
 import NotFoundPage from './components/NotFoundPage'
 import AccountPage from './features/account/AccountPage'
+import AdminPage from './features/admin/AdminPage'
 import ForgotPasswordPage from './features/auth/ForgotPasswordPage'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
@@ -115,6 +116,7 @@ export default function App() {
           >
             <Route path="/" element={<WorldListPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/admin" element={<AdminPage />} />
             {/* Nested (not flat absolute paths) so a typo'd sub-path — e.g.
                 /worlds/abc/bogus-tab — resolves to the trailing `*` here
                 rather than the bare top-level one above: this branch has

@@ -1,9 +1,12 @@
+import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.security import (
     dummy_password_verify,
     generate_session_token,
@@ -11,7 +14,9 @@ from app.core.security import (
     hash_session_token,
     verify_password,
 )
-from app.models import PasswordReset, User, UserSession, World
+from app.models import PasswordReset, ServerSettings, User, UserSession, World
+
+SignUp = Literal["open", "invited", "off"]
 
 PASSWORD_RESET_TTL = timedelta(hours=1)
 
@@ -28,8 +33,22 @@ class OwnsWorldsError(Exception):
     pass
 
 
+class OnlyAdminError(Exception):
+    pass
+
+
 def _normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+async def sign_up(db: AsyncSession, settings: Settings) -> SignUp:
+    if not (settings.password_auth_enabled and settings.registration_enabled):
+        return "off"
+    server = await db.get(ServerSettings, 1)
+    if server is None or server.open_signup:
+        return "open"
+    # On an empty server there's nobody to invite the first person.
+    return "open" if await db.scalar(select(User.id).limit(1)) is None else "invited"
 
 
 async def register_user(db: AsyncSession, *, email: str, password: str, display_name: str) -> User:
@@ -154,9 +173,25 @@ async def reset_password(db: AsyncSession, token: str, password: str) -> bool:
     return True
 
 
+async def is_another_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Call before `user_id` stops being an admin. The locks make two admins
+    who remove each other take turns, so that one of them stays."""
+    admins = await db.scalars(
+        select(User.id).where(User.is_admin).order_by(User.id).with_for_update()
+    )
+    return any(admin_id != user_id for admin_id in admins.all())
+
+
 async def delete_user(db: AsyncSession, user: User) -> None:
     """What they added to other people's worlds stays. Their own worlds are
-    not deleted along: other members may have put work into them."""
+    not deleted along: other members may have put work into them. The only
+    admin can't go either, unless there's nobody else here."""
+    if (
+        user.is_admin
+        and not await is_another_admin(db, user.id)
+        and await db.scalar(select(User.id).where(User.id != user.id).limit(1))
+    ):
+        raise OnlyAdminError
     if await db.scalar(select(World.id).where(World.owner_id == user.id).limit(1)):
         raise OwnsWorldsError
     try:

@@ -7,7 +7,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { BrandMark, Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
-import { safeNext } from './nextParam'
+import { invitationIn, safeNext } from './nextParam'
 import { emailError, requiredError } from '../forms/validation'
 
 export default function LoginPage() {
@@ -27,6 +27,8 @@ export default function LoginPage() {
   const config = useQuery(getAuthConfigOptions())
   const showPasswordForm = config.data?.password_auth !== false
   const oidc = config.data?.oidc
+  const signUp = config.data?.sign_up ?? 'open'
+  const canSignUp = signUp === 'open' || (signUp === 'invited' && invitationIn(next) !== null)
 
   const login = useMutation({
     ...loginMutation(),
@@ -124,7 +126,7 @@ export default function LoginPage() {
             </Button>
           </form>
         )}
-        {showPasswordForm && (
+        {showPasswordForm && canSignUp && (
           <p className="mt-4 border-t border-dashed border-hairline pt-4 text-center text-sm text-ink-muted">
             New here?{' '}
             <Link

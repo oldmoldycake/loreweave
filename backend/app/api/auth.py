@@ -31,6 +31,7 @@ from app.schemas.auth import (
 from app.services import auth as auth_service
 from app.services import oidc as oidc_service
 from app.services.email import EmailSender, get_reset_email_sender
+from app.services.invitations import get_valid_invitation
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -55,8 +56,15 @@ async def register(
 ) -> UserOut:
     if not settings.password_auth_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
-    if not settings.registration_enabled:
+    sign_up = await auth_service.sign_up(db, settings)
+    if sign_up == "off":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is disabled")
+    if sign_up == "invited" and (
+        payload.invitation is None or await get_valid_invitation(db, payload.invitation) is None
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "You need an invitation to create an account here"
+        )
     try:
         user = await auth_service.register_user(
             db,
@@ -175,14 +183,19 @@ async def delete_account(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Hand over or delete the worlds you own first"
         ) from None
+    except auth_service.OnlyAdminError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Make someone else an admin first, on the admin page"
+        ) from None
     response.delete_cookie(SESSION_COOKIE, path="/")
 
 
 @router.get("/config")
-async def get_auth_config(settings: AppSettings) -> AuthConfigOut:
+async def get_auth_config(db: DbSession, settings: AppSettings) -> AuthConfigOut:
     """Public: the login page must know which flows exist BEFORE auth."""
     return AuthConfigOut(
         password_auth=settings.password_auth_enabled,
+        sign_up=await auth_service.sign_up(db, settings),
         password_reset_email=_can_email_resets(settings),
         oidc=OidcConfigOut(
             enabled=settings.oidc_enabled,

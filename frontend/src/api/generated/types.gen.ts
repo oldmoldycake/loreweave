@@ -26,6 +26,50 @@ export type ActivateOut = {
 };
 
 /**
+ * AdminUserOut
+ */
+export type AdminUserOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Is Admin
+     */
+    is_admin: boolean;
+    /**
+     * Has Password
+     */
+    has_password: boolean;
+    /**
+     * Owned World Count
+     */
+    owned_world_count: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * AdminUserUpdate
+ */
+export type AdminUserUpdate = {
+    /**
+     * Is Admin
+     */
+    is_admin: boolean;
+};
+
+/**
  * AuthConfigOut
  */
 export type AuthConfigOut = {
@@ -33,6 +77,10 @@ export type AuthConfigOut = {
      * Password Auth
      */
     password_auth: boolean;
+    /**
+     * Sign Up
+     */
+    sign_up: 'open' | 'invited' | 'off';
     /**
      * Password Reset Email
      */
@@ -2441,6 +2489,10 @@ export type RegisterRequest = {
      * Display Name
      */
     display_name: string;
+    /**
+     * Invitation
+     */
+    invitation?: string | null;
 };
 
 /**
@@ -2716,6 +2768,16 @@ export type RelationshipUpdate = {
 };
 
 /**
+ * ResetLinkOut
+ */
+export type ResetLinkOut = {
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * ResolvedLink
  */
 export type ResolvedLink = {
@@ -2754,6 +2816,16 @@ export type SearchResult = {
      * Snippet
      */
     snippet: string;
+};
+
+/**
+ * ServerSettingsUpdate
+ */
+export type ServerSettingsUpdate = {
+    /**
+     * Open Signup
+     */
+    open_signup: boolean;
 };
 
 /**
@@ -3517,6 +3589,139 @@ export type OidcCallbackResponses = {
      */
     200: unknown;
 };
+
+export type ListUsersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/admin/users';
+};
+
+export type ListUsersResponses = {
+    /**
+     * Response List Users
+     *
+     * Successful Response
+     */
+    200: Array<AdminUserOut>;
+};
+
+export type ListUsersResponse = ListUsersResponses[keyof ListUsersResponses];
+
+export type DeleteUserData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/admin/users/{user_id}';
+};
+
+export type DeleteUserErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+
+export type DeleteUserResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+
+export type UpdateUserData = {
+    body: AdminUserUpdate;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/admin/users/{user_id}';
+};
+
+export type UpdateUserErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateUserError = UpdateUserErrors[keyof UpdateUserErrors];
+
+export type UpdateUserResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+
+export type CreateResetLinkData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/admin/users/{user_id}/reset-link';
+};
+
+export type CreateResetLinkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateResetLinkError = CreateResetLinkErrors[keyof CreateResetLinkErrors];
+
+export type CreateResetLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: ResetLinkOut;
+};
+
+export type CreateResetLinkResponse = CreateResetLinkResponses[keyof CreateResetLinkResponses];
+
+export type UpdateSettingsData = {
+    body: ServerSettingsUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/admin/settings';
+};
+
+export type UpdateSettingsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateSettingsError = UpdateSettingsErrors[keyof UpdateSettingsErrors];
+
+export type UpdateSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UpdateSettingsResponse = UpdateSettingsResponses[keyof UpdateSettingsResponses];
 
 export type ListWorldsData = {
     body?: never;
