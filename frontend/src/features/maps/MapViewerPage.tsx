@@ -513,6 +513,7 @@ export default function MapViewerPage() {
                 worldId={worldId!}
                 mapId={mapId!}
                 feature={selectedFeature}
+                mapSize={{ width: map.data.width, height: map.data.height }}
                 groups={(groups.data ?? []) as SidebarGroup[]}
                 otherMaps={otherMaps}
                 calendar={calendar}

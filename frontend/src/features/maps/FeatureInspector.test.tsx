@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import type { CalendarDef } from '../calendars/engine'
+import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { DATE_FIELD_ERROR } from '../dates/dates'
 import { FeatureInspector } from './FeatureInspector'
 
@@ -61,6 +63,7 @@ function renderInspector(over: Record<string, unknown> = {}, props = {}) {
       worldId="w1"
       mapId="m1"
       feature={feature(over) as never}
+      mapSize={{ width: 1000, height: 500 }}
       groups={GROUPS}
       otherMaps={[{ id: 'm2', name: 'City' }]}
       calendar={CALENDAR}
@@ -105,17 +108,20 @@ describe('FeatureInspector', () => {
     ),
   )
 
-  it('names the selected kind and shows the vertex count for a region', () => {
+  it('names the selected kind and shows how many corners a region has', () => {
     renderInspector()
     expect(screen.getByText(/region/i)).toBeInTheDocument()
-    expect(screen.getByText(/3 vertices/i)).toBeInTheDocument()
+    expect(screen.getByText(/3 corners/i)).toBeInTheDocument()
   })
 
   it('offers region style fields', () => {
     renderInspector()
     expect(screen.getByLabelText(/region fill/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/border style/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/fill opacity/i)).toBeInTheDocument()
+    // Only a flat fill has an opacity to set.
+    expect(screen.queryByLabelText('Fill opacity')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Flat' }))
+    expect(screen.getByLabelText('Fill opacity')).toBeInTheDocument()
     // Checkbox's visible label wraps its control, so the text matches both
     // elements — the suite queries these by role (see MapViewerPage.test.tsx).
     expect(screen.getByRole('checkbox', { name: /show label/i })).toBeInTheDocument()
@@ -209,6 +215,7 @@ describe('FeatureInspector', () => {
 
   it('sends nothing when nothing changed', async () => {
     renderInspector()
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await waitFor(() => expect(lastRequest('PATCH')).toBeUndefined())
   })
@@ -279,7 +286,7 @@ describe('FeatureInspector', () => {
   })
 
   it('treats an emptied number field as untouched, not as zero', async () => {
-    renderInspector({ style: { opacity: 0.5 } })
+    renderInspector({ style: { fill: 'flat', opacity: 0.5 } })
     await userEvent.clear(screen.getByLabelText(/fill opacity/i))
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await settle()
@@ -301,5 +308,169 @@ describe('FeatureInspector', () => {
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await settle()
     expect(lastRequest('PATCH')).toBeUndefined()
+  })
+
+  it('saves on Enter in the name', async () => {
+    renderInspector()
+    const name = screen.getByLabelText('feature label')
+    fireEvent.change(name, { target: { value: 'The Vale' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    expect(await patchBody()).toEqual({ label: 'The Vale' })
+  })
+
+  it('takes back what was typed', async () => {
+    renderInspector()
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('feature label'), { target: { value: 'Oops' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByLabelText('feature label')).toHaveValue('Valdric')
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
+  })
+
+  describe('its name', () => {
+    const entity = { id: 'e1', name: 'Harrowmere' }
+    async function link() {
+      vi.stubGlobal('fetch', vi.fn(async (input: Request) =>
+        jsonResponse(input.url.includes('/search') ? [entity] : {}),
+      ))
+      await userEvent.type(screen.getByLabelText('find an entity'), 'Harrow')
+      await userEvent.click(await screen.findByRole('button', { name: 'Harrowmere' }))
+    }
+
+    it("makes way for the entity's when it never got one", async () => {
+      renderInspector({ label: 'New region' })
+      await link()
+      expect(screen.getByLabelText('feature label')).toHaveValue('')
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+      expect(await patchBody()).toEqual({ label: null, entity_id: 'e1' })
+    })
+
+    it('comes back when the entity is taken off again', async () => {
+      renderInspector({ label: 'New region' })
+      await link()
+      fireEvent.click(screen.getByRole('button', { name: /clear entity/i }))
+      expect(screen.getByLabelText('feature label')).toHaveValue('New region')
+    })
+
+    it('stays when someone chose it', async () => {
+      renderInspector({ label: 'The Vale' })
+      await link()
+      expect(screen.getByLabelText('feature label')).toHaveValue('The Vale')
+    })
+  })
+
+  describe('its colour', () => {
+    it("shows none while it has none, and doesn't make one up", () => {
+      renderInspector()
+      expect(screen.queryByLabelText('Custom hex color')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /default colour/i })).not.toBeInTheDocument()
+    })
+
+    it('can go back to the default', async () => {
+      renderInspector({ style: { color: '#123456', stroke: 'dashed' } })
+      fireEvent.click(screen.getByRole('button', { name: /use the default colour/i }))
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+      expect(await patchBody()).toEqual({ style: { stroke: 'dashed' } })
+    })
+
+    it('has to be a whole colour code', async () => {
+      renderInspector({ style: { color: '#123456' } })
+      fireEvent.change(screen.getByLabelText('Custom hex color'), { target: { value: '#12' } })
+      fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+      expect(screen.getByText('A colour looks like #3e5ba9')).toBeInTheDocument()
+      await settle()
+      expect(lastRequest('PATCH')).toBeUndefined()
+    })
+  })
+
+  it('says which number is out of range', async () => {
+    renderInspector({ kind: 'label', geometry: { x: 0.5, y: 0.5 } }, { mapSize: { width: 4000, height: 900 } })
+    const size = screen.getByLabelText('Text size')
+    expect(size).toHaveValue(60) // what it's drawn at on a map this size
+    fireEvent.change(size, { target: { value: '2000' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(screen.getByText('Text size has to be between 1 and 1000')).toBeInTheDocument()
+    await settle()
+    expect(lastRequest('PATCH')).toBeUndefined()
+
+    fireEvent.change(size, { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(await patchBody()).toEqual({ style: { size: 120 } })
+  })
+
+  describe('left with something unsaved', () => {
+    it('saves it', async () => {
+      const { unmount } = renderInspector({ label: 'New line' })
+      fireEvent.change(screen.getByLabelText('feature label'), { target: { value: 'North road' } })
+      unmount()
+      expect(await patchBody()).toEqual({ label: 'North road' })
+    })
+
+    it('sends nothing without changes, or after deleting', async () => {
+      const first = renderInspector()
+      first.unmount()
+      const { onDeleted, unmount } = renderInspector()
+      fireEvent.change(screen.getByLabelText('feature label'), { target: { value: 'Gone' } })
+      fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+      fireEvent.click(screen.getByRole('button', { name: /delete feature/i }))
+      await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+      unmount()
+      await settle()
+      expect(lastRequest('PATCH')).toBeUndefined()
+    })
+
+    /** The inspector, with a button that puts it away. */
+    function Closable({ of }: { of: MapFeatureOut }) {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          {open && (
+            <FeatureInspector worldId="w1" mapId="m1" feature={of} mapSize={{ width: 1000, height: 500 }}
+              groups={GROUPS} otherMaps={[]} calendar={CALENDAR} onDeleted={() => {}} />
+          )}
+          <button onClick={() => setOpen(false)}>leave</button>
+        </>
+      )
+    }
+
+    it('says so when that fails', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Dates are out of order' }, 422)))
+      renderWithProviders(<Closable of={feature() as never} />)
+      fireEvent.change(screen.getByLabelText('feature label'), { target: { value: 'X' } })
+      fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+      expect(await screen.findByText('Dates are out of order')).toBeInTheDocument()
+    })
+
+    it("says so when it can't be saved at all", async () => {
+      renderWithProviders(<Closable of={feature({ start_year: 200 }) as never} />)
+      const from = within(screen.getByRole('group', { name: 'From' }))
+      fireEvent.change(from.getByLabelText('Year'), { target: { value: 'soon' } })
+      fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+      expect(await screen.findByText(`Valdric wasn't saved. ${DATE_FIELD_ERROR}.`)).toBeInTheDocument()
+      expect(lastRequest('PATCH')).toBeUndefined()
+    })
+
+    it("doesn't undo what changed meanwhile: a secret feature stays secret", async () => {
+      // Deleting a secret group makes its features secret themselves, right
+      // under the open form.
+      function Host() {
+        const [current, setCurrent] = useState(feature({ group_id: 'g1' }))
+        return (
+          <>
+            <Closable of={current as never} />
+            <button onClick={() => setCurrent(feature({ group_id: null, hidden_from_public: true }))}>
+              delete the group
+            </button>
+          </>
+        )
+      }
+      renderWithProviders(<Host />)
+      fireEvent.change(screen.getByLabelText('feature label'), { target: { value: 'The Vale' } })
+      fireEvent.click(screen.getByRole('button', { name: 'delete the group' }))
+      expect(screen.getByRole('checkbox', { name: /hidden from public/i })).toBeChecked()
+      expect(screen.getByLabelText('feature label')).toHaveValue('The Vale')
+      fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+      expect(await patchBody()).toEqual({ label: 'The Vale' })
+    })
   })
 })

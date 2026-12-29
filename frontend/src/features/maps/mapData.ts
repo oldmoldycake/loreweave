@@ -80,6 +80,19 @@ type WireFeature = {
 
 export type GroupInfo = { name: string; color: string | null; fill: 'band' | 'flat' | 'none' }
 
+/** What a new feature is called until it gets a name: the API wants a name, an
+ * entity or a linked map from the start. */
+export const DRAFT_LABELS = {
+  region: 'New region',
+  path: 'New line',
+  pin: 'New pin',
+  label: 'New text',
+} as const
+
+export function isDraftLabel(label: string): boolean {
+  return (Object.values(DRAFT_LABELS) as string[]).includes(label)
+}
+
 export const FREE_PIN_COLOR = 'var(--color-ink-muted)'
 export const MAP_PIN_COLOR = 'var(--color-primary)'
 export const NEUTRAL_SHAPE_COLOR = 'var(--color-ink-muted)'

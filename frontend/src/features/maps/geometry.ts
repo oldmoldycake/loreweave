@@ -7,7 +7,7 @@
  * zoom scale, because a normalized unit is a different number of pixels on a
  * 4000x1000 map than on a square one, and different again at 4x zoom. */
 
-import type { Pt } from './mapData'
+import type { CanvasShape, Pt } from './mapData'
 
 export type { Pt }
 
@@ -22,6 +22,11 @@ export const SNAP_RADIUS_PX = 10
 export const SIMPLIFY_PX = 2
 /** Clicking this close to the first vertex closes the ring. */
 export const CLOSE_RADIUS_PX = 10
+/** Corners closer together than this share a handle, or a traced border would
+ * be one solid row of them. Zooming in brings out the rest. */
+const HANDLE_GAP_PX = 14
+/** How far from a handle a press still grabs it. */
+const HANDLE_RADIUS_PX = 9
 
 export type SnapContext = {
   width: number
@@ -57,6 +62,67 @@ export function toScreen(pt: Pt, width: number, height: number): Pt {
 
 export function screenDistance(a: Pt, b: Pt, width: number, height: number, scale: number): number {
   return Math.hypot((a[0] - b[0]) * width * scale, (a[1] - b[1]) * height * scale)
+}
+
+type View = { width: number; height: number; scale: number }
+
+/** Which corners of a ring get a handle at this zoom. */
+export function handleIndexes(ring: Pt[], { width, height, scale }: View): number[] {
+  const apart = (a: Pt, b: Pt) => screenDistance(a, b, width, height, scale) >= HANDLE_GAP_PX
+  const shown: number[] = []
+  ring.forEach((corner, i) => {
+    if (shown.length === 0 || apart(corner, ring[shown[shown.length - 1]])) shown.push(i)
+  })
+  return shown
+}
+
+/** The handle under the pointer, if any. */
+export function handleAt(
+  pt: Pt,
+  rings: Pt[][],
+  view: View,
+): { ringIndex: number; vertexIndex: number } | null {
+  let nearest: { ringIndex: number; vertexIndex: number } | null = null
+  let distance = HANDLE_RADIUS_PX
+  for (const [ringIndex, ring] of rings.entries()) {
+    for (const vertexIndex of handleIndexes(ring, view)) {
+      const d = screenDistance(pt, ring[vertexIndex], view.width, view.height, view.scale)
+      if (d <= distance) {
+        distance = d
+        nearest = { ringIndex, vertexIndex }
+      }
+    }
+  }
+  return nearest
+}
+
+/** Text scales with the map, so its default size follows the map's too: 15
+ * pixels on an image 1000 wide would be unreadable on one of 8000. */
+export function defaultTextSize(width: number, height: number): number {
+  return Math.max(1, Math.round((15 * Math.max(width, height)) / 1000))
+}
+
+/** Is `pt` on this text? The width is an estimate: there's no measuring it
+ * without the DOM, and a click needn't be exact. */
+export function hitTestText(
+  pt: Pt,
+  shape: Pick<CanvasShape, 'point' | 'name' | 'size' | 'rotation'>,
+  { width, height, scale }: View,
+): boolean {
+  if (shape.point === null) return false
+  const size = shape.size ?? defaultTextSize(width, height)
+  const dx = (pt[0] - shape.point[0]) * width
+  const dy = (pt[1] - shape.point[1]) * height
+  // Turn the pointer back by the text's rotation, so the text lies flat.
+  const angle = (-shape.rotation * Math.PI) / 180
+  const x = dx * Math.cos(angle) - dy * Math.sin(angle)
+  const y = dx * Math.sin(angle) + dy * Math.cos(angle)
+  const slack = 6 / scale
+  return (
+    Math.abs(x) <= shape.name.length * size * 0.28 + slack &&
+    y >= -size * 0.8 - slack &&
+    y <= size * 0.25 + slack
+  )
 }
 
 export function simplifyTolerance(width: number, height: number, scale: number): number {
@@ -123,6 +189,32 @@ export function centroid(ring: Pt[]): Pt {
     ]
   }
   return [cx / (3 * twiceArea), cy / (3 * twiceArea)]
+}
+
+/** The point halfway along a line. */
+function halfway(pts: Pt[], width: number, height: number): Pt {
+  const lengths = pts.slice(1).map((p, i) => screenDistance(p, pts[i], width, height, 1))
+  let left = lengths.reduce((sum, l) => sum + l, 0) / 2
+  for (const [i, length] of lengths.entries()) {
+    if (left <= length && length > 0) {
+      const t = left / length
+      return [pts[i][0] + t * (pts[i + 1][0] - pts[i][0]), pts[i][1] + t * (pts[i + 1][1] - pts[i][1])]
+    }
+    left -= length
+  }
+  return pts[pts.length - 1]
+}
+
+/** Where a shape's name goes, and where the map glides to when it's looked up. */
+export function shapeAnchor(
+  shape: Pick<CanvasShape, 'kind' | 'point' | 'rings'>,
+  width: number,
+  height: number,
+): Pt | null {
+  if (shape.point !== null) return shape.point
+  const outer = shape.rings[0]
+  if (outer === undefined || outer.length === 0) return null
+  return shape.kind === 'region' ? centroid(outer) : halfway(outer, width, height)
 }
 
 /** Ray-casting, even-odd across ALL rings — which gives holes for free: a point
