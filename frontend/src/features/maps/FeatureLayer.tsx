@@ -11,45 +11,50 @@
  * overlapping regions stay distinguishable, which a flat translucent wash does
  * not manage. `flat` and `none` are available per group and per region.
  *
- * `vector-effect: non-scaling-stroke` everywhere, so a border keeps constant
- * SCREEN weight as you zoom — and so the band widths below are screen pixels,
- * not world units.
+ * Widths, dashes and handles are SCREEN pixels, divided by the zoom (`px`
+ * below) so that a border keeps its weight as you zoom. `vector-effect:
+ * non-scaling-stroke` can't do that here: it only undoes transforms inside the
+ * SVG, and the zoom is a CSS transform on the div around it. Names are the
+ * exception, they're part of the art and grow with it.
  *
  * pointer-events: none, deliberately. A band-filled region has no interior fill
  * to hit, and jsdom cannot hit-test SVG, so MapCanvas does hit-testing in JS
  * and gets front-to-back click cycling for free. */
 
 import type { CanvasShape, Pt } from './mapData'
-import { centroid, ptsToPath, ringsToPath } from './geometry'
+import { defaultTextSize, handleIndexes, ptsToPath, ringsToPath, shapeAnchor } from './geometry'
 import type { DrawKind } from './drawController'
 
 export type DraftShape = { kind: DrawKind; pts: Pt[]; snap: Pt | null } | null
 
 /** Widths/opacities lifted from the region-rendering mockup (card B). Screen
- * pixels, thanks to non-scaling-stroke. */
+ * pixels. */
 export const BAND_WIDTHS = [46, 22, 9] as const
 export const BAND_OPACITIES = [0.13, 0.18, 0.3] as const
 
 const OUTLINE_WIDTH = 3
-const SELECTED_OUTLINE_WIDTH = 4.5
-const DASH = '9 5'
+const SELECTED_EXTRA_WIDTH = 1.5
+const DASH = [9, 5]
 const HANDLE_SIZE = 9
-const DEFAULT_LABEL_SIZE = 15
 const DEFAULT_FLAT_OPACITY = 0.34
 /** No --color-success token exists in src/index.css, so the snap target carries
  * the literal rather than a var() that would resolve to nothing. */
 const SNAP_COLOR = '#2b8a3e'
 
-function anchorOf(shape: CanvasShape): Pt | null {
-  if (shape.point !== null) return shape.point
-  const outer = shape.rings[0]
-  if (outer === undefined || outer.length === 0) return null
-  return shape.kind === 'region' ? centroid(outer) : outer[Math.floor(outer.length / 2)]
+/** The outline that sets a name off from the map under it. Light around dark
+ * letters and the other way round, whatever the theme: neither the map nor a
+ * colour someone picked changes with it. The neutral colours do. */
+function outlineFor(color: string): string {
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(color)
+  if (hex === null) return 'var(--color-ground)'
+  const [r, g, b] = hex.slice(1).map((part) => parseInt(part, 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#14192b' : '#ffffff'
 }
 
 export function FeatureLayer({
   width,
   height,
+  scale = 1,
   shapes,
   selectedId,
   draft = null,
@@ -58,6 +63,8 @@ export function FeatureLayer({
 }: {
   width: number
   height: number
+  /** The zoom this is shown at. */
+  scale?: number
   shapes: CanvasShape[]
   selectedId: string | null
   draft?: DraftShape
@@ -67,6 +74,18 @@ export function FeatureLayer({
    * not summon editor chrome a visitor can't use. */
   editable?: boolean
 }) {
+  const px = (screen: number) => Number((screen / scale).toFixed(3))
+  const dash = (lengths: number[]) => lengths.map(px).join(' ')
+  const handle = (corner: Pt) => ({
+    x: (corner[0] * width - px(HANDLE_SIZE) / 2).toFixed(2),
+    y: (corner[1] * height - px(HANDLE_SIZE) / 2).toFixed(2),
+    width: px(HANDLE_SIZE),
+    height: px(HANDLE_SIZE),
+    fill: 'var(--color-surface)',
+    strokeWidth: px(2),
+  })
+  const view = { width, height, scale }
+
   return (
     <svg
       data-testid="feature-layer"
@@ -82,13 +101,19 @@ export function FeatureLayer({
         const d = closed
           ? ringsToPath(shape.rings, width, height)
           : ptsToPath(shape.rings[0] ?? [], width, height)
-        const anchor = anchorOf(shape)
+        const anchor = shapeAnchor(shape, width, height)
         const clipId = `${idPrefix}-clip-${shape.id}`
         const arrowId = `${idPrefix}-arrow-${shape.id}`
         const showBands = closed && shape.fill === 'band' && d !== ''
         const showFlat = closed && shape.fill === 'flat' && d !== ''
         const labelX = anchor === null ? 0 : (anchor[0] + shape.labelOffset[0]) * width
-        const labelY = anchor === null ? 0 : (anchor[1] + shape.labelOffset[1]) * height
+        const textSize = shape.size ?? defaultTextSize(width, height)
+        // A line's name sits in the middle of it, across the line.
+        const labelY =
+          anchor === null
+            ? 0
+            : (anchor[1] + shape.labelOffset[1]) * height + (shape.kind === 'path' ? textSize * 0.35 : 0)
+        const lineWidth = (shape.kind === 'path' ? shape.width : null) ?? OUTLINE_WIDTH
         return (
           <g
             key={shape.id}
@@ -114,9 +139,8 @@ export function FeatureLayer({
                     <path
                       key={bandWidth}
                       d={d}
-                      strokeWidth={bandWidth}
+                      strokeWidth={px(bandWidth)}
                       opacity={BAND_OPACITIES[i]}
-                      vectorEffect="non-scaling-stroke"
                     />
                   ))}
                 </g>
@@ -130,7 +154,6 @@ export function FeatureLayer({
                 fillOpacity={shape.opacity ?? DEFAULT_FLAT_OPACITY}
                 fillRule="evenodd"
                 stroke="none"
-                vectorEffect="non-scaling-stroke"
               />
             )}
             {shape.kind !== 'label' && d !== '' && (
@@ -155,16 +178,11 @@ export function FeatureLayer({
                   d={d}
                   fill="none"
                   stroke={shape.color}
-                  strokeWidth={
-                    selected
-                      ? SELECTED_OUTLINE_WIDTH
-                      : ((shape.kind === 'path' ? shape.width : null) ?? OUTLINE_WIDTH)
-                  }
-                  strokeDasharray={shape.dashed ? DASH : undefined}
+                  strokeWidth={px(lineWidth + (selected ? SELECTED_EXTRA_WIDTH : 0))}
+                  strokeDasharray={shape.dashed ? dash(DASH) : undefined}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                   markerEnd={shape.arrow ? `url(#${arrowId})` : undefined}
-                  vectorEffect="non-scaling-stroke"
                 />
               </>
             )}
@@ -179,61 +197,63 @@ export function FeatureLayer({
                     : undefined
                 }
                 fill={shape.color}
-                fontSize={shape.size ?? DEFAULT_LABEL_SIZE}
+                // An outline, behind the letters: names have to be readable on
+                // top of whatever is drawn on the map.
+                stroke={outlineFor(shape.color)}
+                strokeWidth={Number((textSize * 0.2).toFixed(2))}
+                strokeOpacity={0.8}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                fontSize={textSize}
                 fontStyle={shape.kind === 'region' ? 'italic' : undefined}
-                letterSpacing={shape.kind === 'region' ? 2 : undefined}
+                letterSpacing={shape.kind === 'region' ? Number((textSize * 0.13).toFixed(2)) : undefined}
                 textAnchor="middle"
                 className="select-none font-display"
               >
                 {shape.name}
               </text>
             )}
-            {selected &&
-              editable &&
-              shape.rings.flatMap((ring, ringIndex) =>
-                ring.map((vertex, vertexIndex) => (
-                  <rect
-                    key={`${ringIndex}-${vertexIndex}`}
-                    data-vertex-handle={shape.id}
-                    x={(vertex[0] * width - HANDLE_SIZE / 2).toFixed(2)}
-                    y={(vertex[1] * height - HANDLE_SIZE / 2).toFixed(2)}
-                    width={HANDLE_SIZE}
-                    height={HANDLE_SIZE}
-                    fill="var(--color-surface)"
-                    stroke={shape.color}
-                    strokeWidth={2}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                )),
-              )}
           </g>
         )
       })}
-      {draft !== null && draft.pts.length > 0 && (
+      {/* After every shape, or a neighbour's border would cover them. */}
+      {editable &&
+        shapes
+          .filter((shape) => shape.id === selectedId)
+          .flatMap((shape) =>
+            shape.rings.flatMap((ring, ringIndex) =>
+              handleIndexes(ring, view).map((vertexIndex) => (
+                <rect
+                  key={`${ringIndex}-${vertexIndex}`}
+                  data-vertex-handle={shape.id}
+                  {...handle(ring[vertexIndex])}
+                  stroke={shape.color}
+                />
+              )),
+            ),
+          )}
+      {draft !== null && (
         <g data-draft={draft.kind}>
-          <path
-            data-draft-path=""
-            d={ptsToPath(draft.pts, width, height)}
-            fill="none"
-            stroke="var(--color-primary)"
-            strokeWidth={2.5}
-            strokeDasharray="6 4"
-            vectorEffect="non-scaling-stroke"
-          />
-          {draft.pts.map((vertex, i) => (
-            <rect
-              key={i}
-              data-draft-vertex=""
-              x={(vertex[0] * width - HANDLE_SIZE / 2).toFixed(2)}
-              y={(vertex[1] * height - HANDLE_SIZE / 2).toFixed(2)}
-              width={HANDLE_SIZE}
-              height={HANDLE_SIZE}
-              fill="var(--color-surface)"
+          {draft.pts.length > 0 && (
+            <path
+              data-draft-path=""
+              d={ptsToPath(draft.pts, width, height)}
+              fill="none"
               stroke="var(--color-primary)"
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
+              strokeWidth={px(2.5)}
+              strokeDasharray={dash([6, 4])}
             />
-          ))}
+          )}
+          {draft.pts.length > 0 &&
+            // The last corner too, however close: it's the one just placed.
+            [...new Set([...handleIndexes(draft.pts, view), draft.pts.length - 1])].map((i) => (
+              <rect
+                key={i}
+                data-draft-vertex=""
+                {...handle(draft.pts[i])}
+                stroke="var(--color-primary)"
+              />
+            ))}
           {draft.snap !== null && (
             // The green magnet target, so it is obvious BEFORE the click which
             // neighbour vertex or edge the next point will borrow.
@@ -241,11 +261,10 @@ export function FeatureLayer({
               data-snap-indicator=""
               cx={(draft.snap[0] * width).toFixed(2)}
               cy={(draft.snap[1] * height).toFixed(2)}
-              r={6}
+              r={px(6)}
               fill="none"
               stroke={SNAP_COLOR}
-              strokeWidth={2.5}
-              vectorEffect="non-scaling-stroke"
+              strokeWidth={px(2.5)}
             />
           )}
         </g>

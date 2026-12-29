@@ -53,6 +53,49 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await expect(dialog).toBeHidden()
   })
 
+  await test.step('everything on the map can be reached next to the tools', async () => {
+    // Playwright refuses to click what something else covers.
+    for (const name of ['Zoom in', 'Zoom out', 'Fit view', 'Filters', 'Filters'])
+      await page.getByRole('button', { name, exact: true }).click()
+    const canvas = page.getByTestId('map-canvas')
+    const [picture, room] = [(await map.boundingBox())!, (await canvas.boundingBox())!]
+    expect(picture.x + picture.width).toBeLessThanOrEqual(room.x + room.width)
+  })
+
+  await test.step('draw a line, name it, and move its corner', async () => {
+    const picture = (await map.boundingBox())!
+    const at = (x: number, y: number) =>
+      [picture.x + picture.width * x, picture.y + picture.height * y] as const
+    await page.getByRole('button', { name: /^Line/ }).click()
+    await page.mouse.click(...at(0.2, 0.7))
+    await page.mouse.click(...at(0.4, 0.8))
+    await page.mouse.dblclick(...at(0.6, 0.7))
+    const inspector = page.getByRole('region', { name: 'Selected feature' })
+    await expect(inspector.getByText('Line · 3 corners')).toBeVisible()
+
+    // As thick on screen as it's meant to be, whatever the zoom.
+    const line = page.locator('[data-outline]')
+    const zoom = picture.width / Number(await map.getAttribute('width'))
+    expect(Number(await line.getAttribute('stroke-width')) * zoom).toBeCloseTo(4.5, 1)
+
+    await inspector.getByLabel('feature label').fill('North road')
+    await page.mouse.move(...at(0.4, 0.8))
+    await page.mouse.down()
+    await page.mouse.move(...at(0.45, 0.5), { steps: 5 })
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+    await page.mouse.up()
+    expect((await saved).ok()).toBe(true)
+    // Putting it away saves the name.
+    await page.mouse.click(...at(0.9, 0.9))
+    await expect(page.getByText('Feature saved')).toBeVisible()
+
+    await page.reload()
+    await expect(line).toBeVisible()
+    await expect(page.getByText('North road')).toBeVisible()
+    const box = (await line.boundingBox())!
+    expect(box.y).toBeLessThan(at(0, 0.55)[1])
+  })
+
   await test.step('go from the pin to the entity, and back', async () => {
     await page.reload()
     await page.getByRole('button', { name: 'Lighthouse', exact: true }).click()

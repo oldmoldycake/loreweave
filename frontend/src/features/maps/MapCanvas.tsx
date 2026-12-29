@@ -15,7 +15,8 @@ import { motionSafe } from '../graph/graphStyles'
 import { clusterPins } from './clustering'
 import { isDragGesture } from './drawController'
 import { FeatureLayer, type DraftShape } from './FeatureLayer'
-import { hitTestRings, screenDistance, MOVE_THRESHOLD } from './geometry'
+import { handleAt, hitTestRings, hitTestText, MOVE_THRESHOLD } from './geometry'
+import { KEYBOARD_OWNERS } from './keyboard'
 import type { CanvasPin, CanvasShape, Pt } from './mapData'
 
 export type MapTool = 'select' | 'pin' | 'region' | 'path' | 'label'
@@ -31,6 +32,9 @@ export type MapCanvasHandle = {
 }
 
 export type DrawGestureContext = { altKey: boolean; scale: number }
+
+/** What the API stores for each kind: a text's point, a line, a region. */
+export type ShapeGeometry = { x: number; y: number } | { pts: Pt[] } | { rings: Pt[][] }
 
 export type MapCanvasProps = {
   /** Intrinsic pixel dimensions of the ORIGINAL image — the canvas's world
@@ -51,14 +55,19 @@ export type MapCanvasProps = {
   onDrawClick?(pt: Pt, ctx: DrawGestureContext): void
   onDrawRun?(pts: Pt[], ctx: DrawGestureContext): void
   onDrawMove?(pt: Pt, ctx: DrawGestureContext): void
+  /** A double-click: the shape being drawn is done. */
+  onDrawFinish?(): void
   /** Editors: drag a pin, get the drop position (PATCH upstream). */
   draggable?: boolean
   onPinMoved?(id: string, pos: { x: number; y: number }): void
-  /** Editors: draw vertex handles on the selected shape. The public canvas
-   * selects shapes too (clicking a region opens its card), so this must
-   * default false — chrome a visitor can't use, not just chrome they
-   * shouldn't have. */
+  /** Editors: the selected shape gets handles to drag its corners by, and a
+   * selected text can be dragged. The public canvas selects shapes too
+   * (clicking a region opens its card), so this must default false — chrome a
+   * visitor can't use, not just chrome they shouldn't have. */
   editable?: boolean
+  /** Where a corner dragged to `pt` should go, so it can snap to a neighbour. */
+  snapCorner?(shapeId: string, pt: Pt, ctx: DrawGestureContext): Pt
+  onShapeMoved?(id: string, geometry: ShapeGeometry): void
   /** Popover content for the selected pin; the canvas anchors + positions it. */
   renderPopover?(pin: CanvasPin): ReactNode
 }
@@ -72,15 +81,22 @@ const GLIDE_DURATION_MS = 600
 /** Labels fade in once the user zooms ~1.4x past the fitted view — the map
  * analog of the graph's near/far semantic zoom. Hover/selection always label. */
 const LABEL_FIT_FACTOR = 1.4
-/** A `label` feature has no rings to hit-test, so it is picked by proximity to
- * its anchor point instead. */
-const LABEL_HIT_PX = 12
 const POPOVER_W = 288 // matches Tailwind's `w-72` (18rem @ 16px root)
 /** No ref-measuring: a reasonable overflow-safe estimate for typical popover
  * content (title + summary blurb + actions), just enough to decide whether
  * the popover should flip above the pin instead of clipping under the
  * canvas's `overflow-hidden` bottom edge. */
 const POPOVER_EST_H = 240
+/** How far below or above a pin's tip its popover starts: clear of the name
+ * under it, and of the dot. */
+const POPOVER_BELOW = 24
+const POPOVER_ABOVE = 22
+
+/** What to show for a given size of the canvas. */
+type View = (w: number, h: number) => ZoomTransform
+
+/** A corner of the selected shape, or the whole of a selected text. */
+type Grip = { ringIndex: number; vertexIndex: number } | 'text'
 
 export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function MapCanvas(
   {
@@ -96,9 +112,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     onDrawClick,
     onDrawRun,
     onDrawMove,
+    onDrawFinish,
     draggable = false,
     onPinMoved,
     editable = false,
+    snapCorner,
+    onShapeMoved,
     renderPopover,
   },
   ref,
@@ -107,6 +126,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   const transformRef = useRef<ZoomTransform>(zoomIdentity)
   const behaviorRef = useRef<ReturnType<typeof zoom<HTMLDivElement, unknown>> | null>(null)
   const fitKRef = useRef(1)
+  // What the map was last told to show, to show it again when the canvas
+  // changes size. Null once someone has moved the map themselves.
+  const viewRef = useRef<View | null>(null)
   const [transform, setTransform] = useState<ZoomTransform>(zoomIdentity)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [imageFailed, setImageFailed] = useState(false)
@@ -139,6 +161,34 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   // is re-pointed every render instead.
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
+  // Holding Space moves the map while drawing, as in other drawing programs.
+  const [spaceHeld, setSpaceHeld] = useState(false)
+  const spaceHeldRef = useRef(false)
+  spaceHeldRef.current = spaceHeld
+  const pointerInsideRef = useRef(false)
+
+  // The selected shape being changed by hand: what to show for it instead of
+  // the stored one. After the drop it stays until the stored one follows, for
+  // the same reason as a pin's `dragPos` above.
+  const [reshaped, setReshaped] = useState<{
+    id: string
+    rings: Pt[][]
+    point: Pt | null
+    from: CanvasShape
+    live: boolean
+  } | null>(null)
+  const gripRef = useRef<{
+    shape: CanvasShape
+    grip: Grip
+    /** From the text's own point to where it was picked up. */
+    offset: Pt
+    startX: number
+    startY: number
+    moved: boolean
+  } | null>(null)
+  const [overGrip, setOverGrip] = useState(false)
+  // The browser's `click` at the end of such a drag isn't a click on the map.
+  const skipClickRef = useRef(false)
   // Raw pointer trail of a freehand run in progress; simplified by the caller's
   // draw controller on release.
   const runRef = useRef<{
@@ -155,15 +205,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     return [el?.clientWidth || 800, el?.clientHeight || 600]
   }
 
-  function fitTransform(): ZoomTransform {
-    const [w, h] = viewportSize()
+  function fitTransform(w: number, h: number): ZoomTransform {
     const rawK = Math.min((w - FIT_PADDING * 2) / width, (h - FIT_PADDING * 2) / height)
     const k = Math.min(1, Math.max(SCALE_MIN, rawK)) // never past 100% on fit
     fitKRef.current = k
-    return zoomIdentity
-      .translate(w / 2, h / 2)
-      .scale(k)
-      .translate(-width / 2, -height / 2)
+    return centredOn(width / 2, height / 2, k)(w, h)
+  }
+
+  /** The given point of the image, in its own pixels, in the middle. */
+  function centredOn(x: number, y: number, k: number): View {
+    return (w, h) => zoomIdentity.translate(w / 2, h / 2).scale(k).translate(-x, -y)
   }
 
   function scaleAround(t: ZoomTransform, factor: number, center: [number, number]): ZoomTransform {
@@ -184,6 +235,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     }
   }
 
+  function show(view: View) {
+    viewRef.current = view
+    applyTransform(view(...viewportSize()))
+  }
+
+  function zoomBy(factor: number) {
+    viewRef.current = null
+    const [w, h] = viewportSize()
+    applyTransform(scaleAround(transformRef.current, factor, [w / 2, h / 2]))
+  }
+
   /** Client coords -> normalized image coords, clamped to [0,1]. */
   function toNormalized(clientX: number, clientY: number): { x: number; y: number } {
     const rect = containerRef.current?.getBoundingClientRect()
@@ -194,6 +256,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       x: Math.min(1, Math.max(0, px / width)),
       y: Math.min(1, Math.max(0, py / height)),
     }
+  }
+
+  function onImage(clientX: number, clientY: number): boolean {
+    const rect = containerRef.current?.getBoundingClientRect()
+    const [x, y] = transformRef.current.invert([
+      clientX - (rect?.left ?? 0),
+      clientY - (rect?.top ?? 0),
+    ])
+    return x >= 0 && y >= 0 && x <= width && y <= height
   }
 
   /** The same projection as a tuple — geometry.ts speaks in `Pt`. */
@@ -228,12 +299,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       // a DOM descendant, so its events never reach this element at all.
       .filter((event: Event) => {
         if ((event.target as Element).closest('.map-pin, .map-popover')) return false
+        if (event.type === 'wheel') return true
+        if (gripRef.current) return false // dragging a corner, not the map
         // While a drawing tool is active, a primary-button drag is a freehand
-        // trace, not a pan — but the wheel must still zoom.
-        if (drawingRef.current && event.type !== 'wheel') return false
+        // trace, not a pan. The middle button or Space still pans.
+        if (drawingRef.current) return spaceHeldRef.current || (event as MouseEvent).button === 1
         return true
       })
-      .on('zoom', (e: { transform: ZoomTransform }) => {
+      .on('zoom', (e: { transform: ZoomTransform; sourceEvent: Event | null }) => {
+        if (e.sourceEvent) viewRef.current = null
         transformRef.current = e.transform
         setTransform(e.transform)
       })
@@ -241,8 +315,30 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     behaviorRef.current = behavior
     // Start fitted — synchronous, no transition (same rationale as the
     // graph's one-time initial pan).
-    sel.call(behavior.transform, fitTransform())
-    return () => void sel.on('.zoom', null)
+    let [w, h] = viewportSize()
+    viewRef.current = fitTransform
+    sel.call(behavior.transform, fitTransform(w, h))
+
+    // The canvas changes size with the window, and with the tools next to it,
+    // which also come in a moment after the map. Show the same thing again, or
+    // keep the middle in the middle.
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            const [nextW, nextH] = viewportSize()
+            if (nextW === w && nextH === h) return
+            const { x, y, k } = transformRef.current
+            const moved = zoomIdentity.translate(x + (nextW - w) / 2, y + (nextH - h) / 2).scale(k)
+            ;[w, h] = [nextW, nextH]
+            fitTransform(w, h) // for the zoom at which names appear
+            sel.interrupt().call(behavior.transform, viewRef.current?.(w, h) ?? moved)
+          })
+    observer?.observe(el)
+    return () => {
+      observer?.disconnect()
+      sel.on('.zoom', null)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height])
 
@@ -265,29 +361,71 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (!pin || pin.x !== dragPos.fromX || pin.y !== dragPos.fromY) setDragPos(null)
   }, [pins, dragPos])
 
+  // The same handoff for a reshaped shape: any new version of it will do.
+  useEffect(() => {
+    if (!reshaped || reshaped.live) return
+    if (shapes.find((shape) => shape.id === reshaped.id) !== reshaped.from) setReshaped(null)
+  }, [shapes, reshaped])
+
+  useEffect(() => {
+    if (!drawing) return
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== ' ') return
+      if (e.type === 'keydown') {
+        // Only over the map: everywhere else Space presses the focused button.
+        if (!pointerInsideRef.current) return
+        if (e.target instanceof HTMLElement && e.target.closest(KEYBOARD_OWNERS)) return
+      } else if (!spaceHeldRef.current) return
+      e.preventDefault()
+      setSpaceHeld(e.type === 'keydown')
+    }
+    const release = () => setSpaceHeld(false)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+      window.removeEventListener('blur', release)
+      release()
+    }
+  }, [drawing])
+
   useImperativeHandle(ref, () => ({
-    zoomIn() {
-      const [w, h] = viewportSize()
-      applyTransform(scaleAround(transformRef.current, ZOOM_STEP, [w / 2, h / 2]))
-    },
-    zoomOut() {
-      const [w, h] = viewportSize()
-      applyTransform(scaleAround(transformRef.current, 1 / ZOOM_STEP, [w / 2, h / 2]))
-    },
-    fit() {
-      applyTransform(fitTransform())
-    },
+    zoomIn: () => zoomBy(ZOOM_STEP),
+    zoomOut: () => zoomBy(1 / ZOOM_STEP),
+    fit: () => show(fitTransform),
     glideTo(x: number, y: number) {
-      const [w, h] = viewportSize()
       const k = Math.min(SCALE_MAX, Math.max(transformRef.current.k, GLIDE_SCALE))
-      applyTransform(
-        zoomIdentity
-          .translate(w / 2, h / 2)
-          .scale(k)
-          .translate(-x * width, -y * height),
-      )
+      show(centredOn(x * width, y * height, k))
     },
   }))
+
+  /** The part of the selected shape that can be picked up here. */
+  function gripAt(pt: Pt): { shape: CanvasShape; grip: Grip } | null {
+    if (!editable || drawing) return null
+    const shape = shapes.find((s) => s.id === selectedId)
+    if (!shape) return null
+    const view = { width, height, scale: transformRef.current.k }
+    if (shape.kind === 'label') return hitTestText(pt, shape, view) ? { shape, grip: 'text' } : null
+    const corner = handleAt(pt, shape.rings, view)
+    return corner && { shape, grip: corner }
+  }
+
+  /** The held shape with its corner, or its text, where the pointer is. */
+  function reshapeTo(clientX: number, clientY: number, altKey: boolean) {
+    const { shape, grip, offset } = gripRef.current!
+    const pt = toPt(clientX, clientY)
+    if (grip === 'text') {
+      const within = (n: number) => Math.min(1, Math.max(0, n))
+      return { rings: shape.rings, point: [within(pt[0] - offset[0]), within(pt[1] - offset[1])] as Pt }
+    }
+    const corner = snapCorner?.(shape.id, pt, { altKey, scale: transformRef.current.k }) ?? pt
+    const rings = shape.rings.map((ring, r) =>
+      r === grip.ringIndex ? ring.map((p, v) => (v === grip.vertexIndex ? corner : p)) : ring,
+    )
+    return { rings, point: shape.point }
+  }
 
   function handleBackgroundClick(e: React.MouseEvent<HTMLDivElement>) {
     const target = e.target as Element
@@ -306,6 +444,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // popover still swallows clicks — it is a form, not scenery.
     if (target.closest('.map-popover')) return
     if (!drawing && target.closest('.map-pin')) return
+    if (skipClickRef.current) {
+      skipClickRef.current = false
+      return
+    }
     const pt = toPt(e.clientX, e.clientY)
     const ctx = { altKey: e.altKey, scale: transformRef.current.k }
     if (drawing) {
@@ -315,6 +457,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         runRef.current.moved = false
         return
       }
+      if (spaceHeld) return
+      // The second click of a double-click. The first one has placed a corner.
+      if (e.detail > 1) {
+        onDrawFinish?.()
+        return
+      }
+      // A border may run off the map, and stops at its edge. A pin or a text
+      // that was put next to the map is a slip.
+      if ((tool === 'pin' || tool === 'label') && !onImage(e.clientX, e.clientY)) return
       onDrawClick?.(pt, ctx)
       return
     }
@@ -322,17 +473,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // arrive in paint order (back first), so reverse to test the topmost first;
     // clicking again steps one layer down and wraps. The group tree is the
     // deterministic path when this gets tiresome.
+    const view = { width, height, scale: transformRef.current.k }
     const hits = shapes
-      .filter(
-        (shape) =>
-          hitTestRings(pt, shape.rings, shape.kind === 'region', {
-            width,
-            height,
-            scale: transformRef.current.k,
-          }) ||
-          (shape.point !== null &&
-            screenDistance(pt, shape.point, width, height, transformRef.current.k) <=
-              LABEL_HIT_PX),
+      .filter((shape) =>
+        shape.kind === 'label'
+          ? hitTestText(pt, shape, view)
+          : hitTestRings(pt, shape.rings, shape.kind === 'region', view),
       )
       .reverse()
     if (hits.length > 0) {
@@ -344,12 +490,32 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handleSurfacePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!drawing) return
-    // Only the primary button draws. A right-click opens the context menu and a
-    // middle-click autoscrolls; either would otherwise capture the pointer and
-    // commit a trail the user never intended.
+    // Only the primary button draws. A right-click opens the context menu and
+    // the middle button moves the map; either would otherwise capture the
+    // pointer and commit a trail the user never intended.
     if (e.button !== 0) return
-    if ((e.target as Element).closest('.map-popover')) return
+    skipClickRef.current = false
+    const target = e.target as Element
+    if (target.closest('.map-popover')) return
+    if (!drawing) {
+      // A finger moves the map, wherever it lands: on a phone there's no
+      // telling that it was on a corner, and no form to put it back in.
+      if (target.closest('.map-pin') || e.pointerType === 'touch') return
+      const pt = toPt(e.clientX, e.clientY)
+      const held = gripAt(pt)
+      if (!held) return
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+      const point = held.shape.point ?? pt
+      gripRef.current = {
+        ...held,
+        offset: [pt[0] - point[0], pt[1] - point[1]],
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      }
+      return
+    }
+    if (spaceHeld) return
     // Capture, same as a pin drag: a trace that wanders off the canvas edge
     // still lands its pointerup here, so the run commits instead of stranding.
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -363,7 +529,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handleSurfacePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!drawing) return
+    pointerInsideRef.current = true
+    const held = gripRef.current
+    if (held) {
+      if (!held.moved && !isDragGesture(held.startX, held.startY, e.clientX, e.clientY)) return
+      held.moved = true
+      setReshaped({
+        id: held.shape.id,
+        ...reshapeTo(e.clientX, e.clientY, e.altKey),
+        from: held.shape,
+        live: true,
+      })
+      return
+    }
+    if (!drawing) {
+      const onPin = (e.target as Element).closest('.map-pin, .map-popover') !== null
+      setOverGrip(!onPin && gripAt(toPt(e.clientX, e.clientY)) !== null)
+      return
+    }
     const ctx = { altKey: e.altKey, scale: transformRef.current.k }
     const state = runRef.current
     if (!state.active) {
@@ -376,6 +559,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   }
 
   function handleSurfacePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const held = gripRef.current
+    if (held) {
+      // A plain click on a text still goes through, to what's under it.
+      skipClickRef.current = held.moved || held.grip !== 'text'
+      if (held.moved) {
+        const { rings, point } = reshapeTo(e.clientX, e.clientY, e.altKey)
+        const { id, kind } = held.shape
+        setReshaped({ id, rings, point, from: held.shape, live: false })
+        onShapeMoved?.(
+          id,
+          kind === 'region' ? { rings } : kind === 'path' ? { pts: rings[0] } : { x: point![0], y: point![1] },
+        )
+      }
+      gripRef.current = null
+      return
+    }
     const state = runRef.current
     if (!drawing || !state.active) return
     state.active = false
@@ -388,6 +587,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
    * freezes while pts grows on every move until the next pointerdown. */
   function handleSurfacePointerCancel() {
     runRef.current = { active: false, moved: false, startX: 0, startY: 0, pts: [] }
+    gripRef.current = null
+    setReshaped((prev) => (prev?.live ? null : prev))
   }
 
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
@@ -433,8 +634,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     dragState.current = { ...state, id: null }
   }
 
-  function handlePinClick(id: string) {
+  function handlePinClick(id: string, e: React.MouseEvent) {
     if (drawing) return // the vertex was handled by handleBackgroundClick
+    if (e.detail > 1) return // a double-click would select it and let go again
     const state = dragState.current
     if (state.moved) {
       state.moved = false
@@ -477,25 +679,38 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       SCALE_MAX,
       Math.max(transformRef.current.k * ZOOM_STEP, Math.min((w * 0.6) / boundsW, (h * 0.6) / boundsH)),
     )
-    applyTransform(
-      zoomIdentity
-        .translate(w / 2, h / 2)
-        .scale(targetK)
-        .translate(-(minX + maxX) / 2, -(minY + maxY) / 2),
-    )
+    show(centredOn((minX + maxX) / 2, (minY + maxY) / 2, targetK))
   }
+
+  const shownShapes = reshaped
+    ? shapes.map((shape) =>
+        shape.id === reshaped.id ? { ...shape, rings: reshaped.rings, point: reshaped.point } : shape,
+      )
+    : shapes
+  const cursor = reshaped?.live
+    ? 'cursor-grabbing'
+    : drawing
+      ? spaceHeld
+        ? 'cursor-grab'
+        : 'cursor-crosshair'
+      : overGrip
+        ? 'cursor-grab'
+        : ''
 
   return (
     // The zoom surface: a plain div, so pins/popovers are ordinary DOM.
     <div
       ref={containerRef}
-      className={`relative h-full w-full touch-none overflow-hidden bg-ground ${drawing ? 'cursor-crosshair' : ''}`}
+      className={`relative h-full w-full touch-none overflow-hidden bg-ground ${cursor}`}
       data-testid="map-canvas"
       onClick={handleBackgroundClick}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
       onPointerCancel={handleSurfacePointerCancel}
+      onPointerLeave={() => {
+        pointerInsideRef.current = false
+      }}
     >
       <div
         className="absolute left-0 top-0 origin-top-left"
@@ -528,7 +743,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         <FeatureLayer
           width={width}
           height={height}
-          shapes={shapes}
+          scale={k}
+          shapes={shownShapes}
           selectedId={selectedId}
           draft={draft}
           editable={editable}
@@ -566,7 +782,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
             onPointerDown={(e) => handlePinPointerDown(pin.id, e)}
             onPointerMove={handlePinPointerMove}
             onPointerUp={(e) => handlePinPointerUp(pin.id, e)}
-            onClick={() => handlePinClick(pin.id)}
+            onClick={(e) => handlePinClick(pin.id, e)}
             onMouseEnter={() => setHoveredId(pin.id)}
             onMouseLeave={() => setHoveredId(null)}
           >
@@ -604,7 +820,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         // Flip above the pin when the estimated popover height would run
         // past the canvas's bottom edge (clipped invisible under
         // overflow-hidden otherwise) — see POPOVER_EST_H above.
-        const flipped = selectedPin.sy + 8 + POPOVER_EST_H > vh
+        const flipped = selectedPin.sy + POPOVER_BELOW + POPOVER_EST_H > vh
         return (
           <div
             role="dialog"
@@ -613,7 +829,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
             className="map-popover absolute z-20 w-72 max-w-[calc(100%-1rem)]"
             style={{
               left: Math.min(Math.max(selectedPin.sx, 8), vw - POPOVER_W - 8),
-              top: flipped ? selectedPin.sy - 8 : selectedPin.sy + 8,
+              top: selectedPin.sy + (flipped ? -POPOVER_ABOVE : POPOVER_BELOW),
               transform: flipped ? 'translateY(-100%)' : undefined,
             }}
           >

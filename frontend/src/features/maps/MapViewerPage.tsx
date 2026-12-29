@@ -22,6 +22,7 @@ import {
   addVertex,
   appendRun,
   beginDraw,
+  canCommit,
   closeRing,
   commitPath,
   isClosingClick,
@@ -29,31 +30,29 @@ import {
   type DrawKind,
   type DrawState,
 } from './drawController'
+import { DrawHint } from './DrawHint'
 import { FeatureInspector } from './FeatureInspector'
 import { FindInMap } from './FindInMap'
-import { borrowRun, centroid, snapPoint, type SnapCandidate, type SnapHit } from './geometry'
+import { borrowRun, shapeAnchor, snapPoint, type SnapCandidate, type SnapHit } from './geometry'
 import type { SidebarGroup } from './GroupTree'
+import { KEYBOARD_OWNERS } from './keyboard'
 import { MapBreadcrumb, useDeepLinkFeature, useDeepLinkId, useMapTrail } from './mapTrail'
-import { MapCanvas, type MapCanvasHandle, type MapTool } from './MapCanvas'
-import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
+import {
+  MapCanvas,
+  type DrawGestureContext,
+  type MapCanvasHandle,
+  type MapTool,
+  type ShapeGeometry,
+} from './MapCanvas'
+import { DRAFT_LABELS, toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
-import { KEYBOARD_OWNERS, MapSidebar } from './MapSidebar'
+import { MapSidebar } from './MapSidebar'
 import { MapTypeFilter } from './MapTypeFilter'
 import { MapYearBar } from './MapYearBar'
 import { useMapYear } from './mapYears'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { mapRenderUrl } from './urls'
-
-/** A freshly drawn feature carries a placeholder name so the anchor CHECK
- * (`entity_id OR target_map_id OR label`) is satisfied before the user has
- * named anything — the inspector opens on it immediately for renaming. */
-const DRAFT_LABELS = {
-  region: 'New region',
-  path: 'New line',
-  pin: 'New pin',
-  label: 'New text',
-} as const
 
 export default function MapViewerPage() {
   const { worldId, mapId } = useParams()
@@ -184,15 +183,12 @@ export default function MapViewerPage() {
     year: mapYear.picked,
   })
 
-  /** Where the camera should land for a feature id: a pin's coordinate, a
-   * label's anchor, or a region/path's centroid. */
+  /** Where the camera should land for a feature id. */
   function pointOf(id: string): Pt | null {
     const pin = canvasPins.find((p) => p.id === id)
     if (pin) return [pin.x, pin.y]
     const shape = canvasShapes.find((s) => s.id === id)
-    if (!shape) return null
-    if (shape.point) return shape.point
-    return shape.rings[0]?.length ? centroid(shape.rings[0]) : null
+    return shape && map.data ? shapeAnchor(shape, map.data.width, map.data.height) : null
   }
 
   function glideTo(id: string) {
@@ -210,6 +206,9 @@ export default function MapViewerPage() {
 
   const updateFeature = useMutation({
     ...updateMapFeatureMutation(),
+    mutationKey: ['move-map-feature', mapId],
+    // One at a time: two quick drags must reach the server in order.
+    scope: { id: `move-map-feature-${mapId}` },
     // Optimistic: patch the cached feature to the drop coords immediately, so
     // the model already agrees with the drop point when MapCanvas clears its
     // live dragPos on pointerup — no snap-back to the stale stored position.
@@ -224,26 +223,35 @@ export default function MapViewerPage() {
       )
       return { previous, key }
     },
-    onError: (_err, _variables, ctx) => {
+    onError: (error, _variables, ctx) => {
       if (ctx) queryClient.setQueryData(ctx.key, ctx.previous)
-      toast.error('Move failed')
+      toast.error(errorDetail(error, 'Move failed'))
     },
-    onSuccess: () => {
-      toast.success('Pin moved')
+    onSuccess: (_moved, variables) => {
+      // Not for shapes: they're reshaped corner by corner.
+      const kind = rawFeaturesById.get(variables.path.feature_id)?.kind
+      if (kind === 'pin') toast.success('Pin moved')
+      if (kind === 'label') toast.success('Text moved')
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) }),
+    onSettled: () => {
+      // With another move on its way, what the server has now is already old.
+      if (queryClient.isMutating({ mutationKey: ['move-map-feature', mapId] }) > 1) return
+      return queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) })
+    },
   })
 
   const createFeature = useMutation({
     ...createMapFeatureMutation(),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: listMapFeaturesQueryKey({ path }) })
+      setDraw(null)
       // Land on the new feature with the inspector open — drawing something and
       // then hunting for it in the tree to name it would be absurd.
       setSelectedId(created.id)
       setTool('select')
     },
-    onError: () => toast.error('Could not add that feature'),
+    // A drawn shape is still there, to try again.
+    onError: (error) => toast.error(errorDetail(error, 'Could not add that feature')),
   })
 
   /** A tool switch abandons whatever was being drawn. Keeping the state alive
@@ -255,21 +263,33 @@ export default function MapViewerPage() {
     setDraw(null)
     lastHitRef.current = null
     setSnapPreview(null)
+    // The next thing gets drawn, not the last one edited. This also puts away
+    // the popover, which would cover part of the map.
+    if (next !== 'select') setSelectedId(null)
     setTool(next)
   }
 
   function commitDraw(state: DrawState) {
+    if (createFeature.isPending) return
     const geometry = state.kind === 'region' ? { rings: [state.pts] } : { pts: state.pts }
     createFeature.mutate({
       path,
       body: { kind: state.kind, geometry, label: DRAFT_LABELS[state.kind] },
     })
-    setDraw(null)
+    // It stays on the map until the server has it: tracing a border takes a
+    // while, and a failed request must not throw that away.
+    setDraw({ ...state, status: 'drawing' })
     lastHitRef.current = null
     setSnapPreview(null)
   }
 
-  function handleDrawClick(pt: Pt, ctx: { altKey: boolean; scale: number }) {
+  function finishDraw() {
+    if (draw === null || !canCommit(draw)) return
+    commitDraw(draw.kind === 'region' ? closeRing(draw) : commitPath(draw))
+  }
+
+  function handleDrawClick(pt: Pt, ctx: DrawGestureContext) {
+    if (createFeature.isPending) return
     const size = sizeCtxFor(ctx.scale)
     if (tool === 'pin' || tool === 'label') {
       // Single-click kinds: no accumulation, no commit step. The placeholder
@@ -315,16 +335,23 @@ export default function MapViewerPage() {
     setSnapPreview(null)
   }
 
-  function handleDrawRun(raw: Pt[], ctx: { altKey: boolean; scale: number }) {
-    if (tool !== 'region' && tool !== 'path') return
-    const kind: DrawKind = tool
-    setDraw((prev) => appendRun(prev ?? beginDraw(kind), raw, sizeCtxFor(ctx.scale)))
+  function handleDrawRun(raw: Pt[], ctx: DrawGestureContext) {
+    if ((tool !== 'region' && tool !== 'path') || createFeature.isPending) return
+    const size = sizeCtxFor(ctx.scale)
+    const next = appendRun(draw ?? beginDraw(tool), raw, size)
+    // Traced all the way round, back to where it began: that's the whole region.
+    const withoutEnd = removeLastVertex(next)
+    if (next.pts.length > 0 && isClosingClick(withoutEnd, next.pts[next.pts.length - 1], size)) {
+      commitDraw(closeRing(withoutEnd))
+      return
+    }
+    setDraw(next)
     // A freehand run ends on a simplified point of the trail, not on a
     // neighbour's vertex, so there is nothing to borrow from next click.
     lastHitRef.current = null
   }
 
-  function handleDrawMove(pt: Pt, ctx: { altKey: boolean; scale: number }) {
+  function handleDrawMove(pt: Pt, ctx: DrawGestureContext) {
     if (tool !== 'region' && tool !== 'path') return
     const next = snapPoint(pt, snapCandidates, sizeCtxFor(ctx.scale), ctx.altKey)?.pt ?? null
     // An EDGE hit's pt comes out of projectOnSegment freshly allocated every
@@ -355,7 +382,7 @@ export default function MapViewerPage() {
         setTool('select')
         return
       }
-      if (draw === null) return
+      if (draw === null || createFeature.isPending) return
       if (e.key === 'Backspace') {
         e.preventDefault()
         setDraw(removeLastVertex(draw))
@@ -364,14 +391,13 @@ export default function MapViewerPage() {
       }
       if (e.key === 'Enter') {
         e.preventDefault()
-        const committed = draw.kind === 'region' ? closeRing(draw) : commitPath(draw)
-        if (committed.status === 'committed') commitDraw(committed)
+        finishDraw()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draw])
+  }, [draw, createFeature.isPending])
 
   function handleJump(id: string) {
     setSelectedId(id)
@@ -380,6 +406,15 @@ export default function MapViewerPage() {
 
   function handlePinMoved(id: string, pos: { x: number; y: number }) {
     updateFeature.mutate({ path: { ...path, feature_id: id }, body: { geometry: pos } })
+  }
+
+  function snapCorner(shapeId: string, pt: Pt, ctx: DrawGestureContext): Pt {
+    const others = snapCandidates.filter((candidate) => candidate.id !== shapeId)
+    return snapPoint(pt, others, sizeCtxFor(ctx.scale), ctx.altKey)?.pt ?? pt
+  }
+
+  function handleShapeMoved(id: string, geometry: ShapeGeometry) {
+    updateFeature.mutate({ path: { ...path, feature_id: id }, body: { geometry } })
   }
 
   function toggleType(id: string) {
@@ -424,76 +459,99 @@ export default function MapViewerPage() {
       </div>
     )
 
+  const drawingKind = tool === 'region' || tool === 'path' ? tool : null
+
+  // The sidebar is next to the map, not on top of it: nothing on the map, and
+  // no part of the map itself, may end up under it.
   return (
-    <div className="relative h-full overflow-hidden">
-      {map.data.image_status === 'ready' && (
-        <MapCanvas
-          ref={canvasRef}
-          width={map.data.width}
-          height={map.data.height}
-          imageUrl={mapRenderUrl(worldId!, mapId!)}
-          pins={canvasPins}
-          shapes={canvasShapes}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          tool={canEdit ? tool : 'select'}
-          draft={draw ? { kind: draw.kind, pts: draw.pts, snap: snapPreview } : null}
-          onDrawClick={handleDrawClick}
-          onDrawRun={handleDrawRun}
-          onDrawMove={handleDrawMove}
-          draggable={canEdit}
-          editable={canEdit}
-          onPinMoved={handlePinMoved}
-          renderPopover={renderPopoverContent}
+    <div className="flex h-full overflow-hidden">
+      <div className="relative min-w-0 flex-1 overflow-hidden">
+        {map.data.image_status === 'ready' && (
+          <MapCanvas
+            ref={canvasRef}
+            width={map.data.width}
+            height={map.data.height}
+            imageUrl={mapRenderUrl(worldId!, mapId!)}
+            pins={canvasPins}
+            shapes={canvasShapes}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            tool={canEdit ? tool : 'select'}
+            draft={
+              drawingKind && { kind: drawingKind, pts: draw?.pts ?? [], snap: snapPreview }
+            }
+            onDrawClick={handleDrawClick}
+            onDrawRun={handleDrawRun}
+            onDrawMove={handleDrawMove}
+            onDrawFinish={finishDraw}
+            draggable={canEdit}
+            editable={canEdit}
+            onPinMoved={handlePinMoved}
+            snapCorner={snapCorner}
+            onShapeMoved={handleShapeMoved}
+            renderPopover={renderPopoverContent}
+          />
+        )}
+        {map.data.image_status === 'pending' && (
+          <div className="flex h-full flex-col items-center justify-center gap-3">
+            <SkeletonShell />
+            <p className="text-sm text-ink-muted">
+              {pollGaveUp ? 'Still processing. Reload to check again.' : 'Processing map image…'}
+            </p>
+          </div>
+        )}
+        {map.data.image_status === 'failed' && (
+          <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
+            <ErrorText>This map's image could not be processed.</ErrorText>
+            {canEdit && (
+              <Link
+                className="text-sm text-primary underline-offset-2 hover:underline"
+                to={`/worlds/${worldId}/maps`}
+              >
+                Replace the image from the maps list
+              </Link>
+            )}
+          </div>
+        )}
+
+        <FindInMap features={findTargets} onJump={handleJump} />
+        <MapTypeFilter
+          types={(types.data ?? []).map((t) => ({ id: t.id, name: t.name }))}
+          active={activeTypes}
+          onToggle={toggleType}
         />
-      )}
-      {map.data.image_status === 'pending' && (
-        <div className="flex h-full flex-col items-center justify-center gap-3">
-          <SkeletonShell />
-          <p className="text-sm text-ink-muted">
-            {pollGaveUp ? 'Still processing. Reload to check again.' : 'Processing map image…'}
-          </p>
-        </div>
-      )}
-      {map.data.image_status === 'failed' && (
-        <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-          <ErrorText>This map's image could not be processed.</ErrorText>
-          {canEdit && (
-            <Link
-              className="text-sm text-primary underline-offset-2 hover:underline"
-              to={`/worlds/${worldId}/maps`}
-            >
-              Replace the image from the maps list
-            </Link>
+
+        <div className="pointer-events-none absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
+          <MapBreadcrumb
+            trail={trail}
+            currentName={map.data.name}
+            crumbLinkFor={crumbLinkFor}
+            className="pointer-events-auto"
+          />
+          {canEdit && tool !== 'select' && (
+            <DrawHint tool={tool} corners={draw?.pts.length ?? 0} saving={createFeature.isPending} />
           )}
         </div>
-      )}
 
-      <FindInMap features={findTargets} onJump={handleJump} />
-      <MapTypeFilter
-        types={(types.data ?? []).map((t) => ({ id: t.id, name: t.name }))}
-        active={activeTypes}
-        onToggle={toggleType}
-      />
+        {mapYear.years && calendar && (
+          <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center pr-12 sm:pl-12">
+            <MapYearBar
+              calendar={calendar}
+              years={mapYear.years}
+              year={mapYear.year}
+              onChange={mapYear.setYear}
+            />
+          </div>
+        )}
 
-      <div className="absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
-        <MapBreadcrumb trail={trail} currentName={map.data.name} crumbLinkFor={crumbLinkFor} />
+        <ZoomControls
+          onZoomIn={() => canvasRef.current?.zoomIn()}
+          onZoomOut={() => canvasRef.current?.zoomOut()}
+          onFit={() => canvasRef.current?.fit()}
+          onHome={() => navigate(`/worlds/${worldId}/maps`)}
+          homeLabel="All maps"
+        />
       </div>
-
-      {mapYear.years && calendar && (
-        <div
-          className={`pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center pr-12 sm:pl-12 ${
-            canEdit ? 'lg:pr-64' : ''
-          }`}
-        >
-          <MapYearBar
-            calendar={calendar}
-            years={mapYear.years}
-            year={mapYear.year}
-            onChange={mapYear.setYear}
-          />
-        </div>
-      )}
 
       {canEdit && (
         <MapSidebar
@@ -529,14 +587,6 @@ export default function MapViewerPage() {
           }
         />
       )}
-
-      <ZoomControls
-        onZoomIn={() => canvasRef.current?.zoomIn()}
-        onZoomOut={() => canvasRef.current?.zoomOut()}
-        onFit={() => canvasRef.current?.fit()}
-        onHome={() => navigate(`/worlds/${worldId}/maps`)}
-        homeLabel="All maps"
-      />
     </div>
   )
 }

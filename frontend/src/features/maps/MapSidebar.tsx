@@ -4,6 +4,9 @@
  * bottom edge, and a region's properties do not fit a popover
  * anchored to a polygon centroid).
  *
+ * It takes its own room next to the map. On top of the map it covered the zoom
+ * buttons, the filters and the right edge of the picture.
+ *
  * Editor-only — the page decides that — and absent below the sidebar
  * breakpoint: touch VIEWING works, touch editing is an explicit non-goal.
  * MapTypeFilter deliberately stays a floating overlay for every role. */
@@ -18,28 +21,11 @@ import {
   IconPolygon,
   IconWaveSine,
 } from '@tabler/icons-react'
-import type { MapTool } from './MapCanvas'
 import { GroupTree, type SidebarGroup } from './GroupTree'
+import { KEYBOARD_OWNERS } from './keyboard'
+import type { MapTool } from './MapCanvas'
 
 export const SIDEBAR_COLLAPSED_KEY = 'loreweave.mapSidebar.collapsed'
-
-/** Anything that owns the keyboard. Base UI portals its listboxes and dialogs
- * onto document.body as divs with ARIA roles — none of them are native form
- * controls, so a tag-name selector misses every one and a single letter both
- * kills the component's own typeahead and switches tools behind the overlay. */
-export const KEYBOARD_OWNERS = [
-  'input',
-  'textarea',
-  'select',
-  '[contenteditable]',
-  '[role="combobox"]',
-  '[role="listbox"]',
-  '[role="option"]',
-  '[role="dialog"]',
-  '[role="alertdialog"]',
-  '[role="menu"]',
-  '[role="menuitem"]',
-].join(', ')
 
 export const MAP_TOOLS = [
   { tool: 'select', key: 'v', label: 'Select', Icon: IconPointer },
@@ -103,7 +89,7 @@ export function MapSidebar({
   return (
     <aside
       aria-label="Map tools"
-      className={`absolute right-0 top-0 z-30 hidden h-full flex-col gap-3 border-l border-hairline bg-surface/95 p-2 backdrop-blur lg:flex ${
+      className={`hidden h-full shrink-0 flex-col gap-3 border-l border-hairline bg-surface p-2 lg:flex ${
         collapsed ? 'w-11' : 'w-64'
       }`}
     >
@@ -123,19 +109,21 @@ export function MapSidebar({
             <Icon size={17} aria-hidden />
           </button>
         ))}
+        <button
+          type="button"
+          aria-label={collapsed ? 'Expand map tools' : 'Collapse map tools'}
+          onClick={toggleCollapsed}
+          className={`grid h-7 w-7 shrink-0 place-items-center rounded text-ink-faint hover:bg-primary/10 hover:text-ink ${
+            collapsed ? '' : 'ml-auto'
+          }`}
+        >
+          {collapsed ? (
+            <IconChevronLeft size={15} aria-hidden />
+          ) : (
+            <IconChevronRight size={15} aria-hidden />
+          )}
+        </button>
       </div>
-      <button
-        type="button"
-        aria-label={collapsed ? 'Expand map tools' : 'Collapse map tools'}
-        onClick={toggleCollapsed}
-        className="grid h-7 w-7 shrink-0 place-items-center self-end rounded text-ink-faint hover:bg-primary/10 hover:text-ink"
-      >
-        {collapsed ? (
-          <IconChevronLeft size={15} aria-hidden />
-        ) : (
-          <IconChevronRight size={15} aria-hidden />
-        )}
-      </button>
       {!collapsed && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
           {inspector && (

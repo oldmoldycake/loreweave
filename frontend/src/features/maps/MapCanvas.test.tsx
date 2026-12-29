@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
 import type { CanvasPin, CanvasShape } from './mapData'
 
@@ -95,12 +95,24 @@ describe('MapCanvas', () => {
     // clicking, on the same path every other drawing tool uses.
     const onDrawClick = vi.fn()
     const { onSelect } = renderCanvas({ tool: 'pin', onDrawClick })
-    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 0, clientY: 0 })
+    fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 400, clientY: 300 })
     expect(onDrawClick).toHaveBeenCalledTimes(1)
     const [pt] = onDrawClick.mock.calls[0]
-    expect(pt[0]).toBeGreaterThanOrEqual(0)
-    expect(pt[0]).toBeLessThanOrEqual(1)
+    expect(pt[0]).toBeCloseTo(0.5)
+    expect(pt[1]).toBeCloseTo(0.5)
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('takes no pin or text next to the map, but does take a corner', () => {
+    // A border may run off the map, so its corners stop at the edge.
+    const onDrawClick = vi.fn()
+    for (const tool of ['pin', 'label', 'region'] as const) {
+      const { unmount } = renderCanvas({ tool, onDrawClick })
+      fireEvent.click(screen.getByTestId('map-canvas'), { clientX: 0, clientY: 300 })
+      expect(onDrawClick).toHaveBeenCalledTimes(tool === 'region' ? 1 : 0)
+      unmount()
+    }
+    expect(onDrawClick.mock.calls[0][0][0]).toBe(0)
   })
 
   // b/c get distinct names (brief's literal pins all default to "Frodo") so
@@ -588,5 +600,196 @@ describe('MapCanvas shape layer', () => {
     fireEvent.pointerMove(canvas, { clientX: 40, clientY: 40 })
     // hovering resumes: the snap preview is live again, not frozen
     expect(onDrawMove).toHaveBeenCalled()
+  })
+})
+
+// The 1000x500 map on jsdom's 800x600 canvas: 704x352, 48 from the left and
+// 124 from the top.
+const at = (x: number, y: number) => ({ clientX: 48 + 704 * x, clientY: 124 + 352 * y })
+
+describe('MapCanvas editing', () => {
+  const ring = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.8]] as [number, number][]
+  const selected = { pins: [], selectedId: 'r1', editable: true }
+
+  function drag(from: { clientX: number; clientY: number }, to: typeof from, init = {}) {
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, { ...from, ...init })
+    fireEvent.pointerMove(canvas, { ...to, ...init })
+    fireEvent.pointerUp(canvas, { ...to, ...init })
+    fireEvent.click(canvas, to) // the browser sends one after a drag as well
+  }
+
+  it('a corner of the selected region follows the pointer and is reported once dropped', () => {
+    const onShapeMoved = vi.fn()
+    const { onSelect } = renderCanvas({ ...selected, shapes: [region({ rings: [ring] })], onShapeMoved })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.pointerDown(canvas, at(0.6, 0.2))
+    fireEvent.pointerMove(canvas, at(0.75, 0.1))
+    expect(document.querySelector('[data-outline="r1"]')!.getAttribute('d')).toContain('L750.00 50.00')
+    expect(onShapeMoved).not.toHaveBeenCalled()
+    fireEvent.pointerUp(canvas, at(0.75, 0.1))
+    fireEvent.click(canvas, at(0.75, 0.1))
+    expect(onShapeMoved).toHaveBeenCalledTimes(1)
+    const [id, geometry] = onShapeMoved.mock.calls[0]
+    expect(id).toBe('r1')
+    expect(geometry.rings[0][0]).toEqual([0.2, 0.2])
+    expect(geometry.rings[0][1][0]).toBeCloseTo(0.75)
+    expect(geometry.rings[0][1][1]).toBeCloseTo(0.1)
+    // It stays put until the stored shape follows, and the click selects nothing.
+    expect(document.querySelector('[data-outline="r1"]')!.getAttribute('d')).toContain('L750.00 50.00')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('asks where the corner should snap to', () => {
+    const onShapeMoved = vi.fn()
+    const snapCorner = vi.fn(() => [0.5, 0.5] as [number, number])
+    const path = region({ kind: 'path', rings: [ring] })
+    renderCanvas({ ...selected, shapes: [path], onShapeMoved, snapCorner })
+    drag(at(0.6, 0.8), at(0.51, 0.49), { altKey: true })
+    expect(snapCorner).toHaveBeenLastCalledWith('r1', expect.anything(), { altKey: true, scale: 0.704 })
+    expect(onShapeMoved).toHaveBeenCalledWith('r1', { pts: [ring[0], ring[1], [0.5, 0.5]] })
+  })
+
+  it('a selected text moves from where it was picked up', () => {
+    const onShapeMoved = vi.fn()
+    const text = region({ kind: 'label', name: 'The Grey Sea', rings: [], point: [0.5, 0.5], size: 40 })
+    renderCanvas({ ...selected, shapes: [text], onShapeMoved })
+    drag(at(0.42, 0.49), at(0.52, 0.29))
+    const [, geometry] = onShapeMoved.mock.calls[0]
+    expect(geometry.x).toBeCloseTo(0.6)
+    expect(geometry.y).toBeCloseTo(0.3)
+  })
+
+  it.each([
+    ['nothing is selected', { selectedId: null }, {}, at(0.6, 0.2)],
+    ['it may not be edited', { editable: false }, {}, at(0.6, 0.2)],
+    ['a finger does it', {}, { pointerType: 'touch' }, at(0.6, 0.2)],
+    ['it starts inside the region', {}, {}, at(0.5, 0.4)],
+  ])('moves no corner when %s', (_when, props, init, from) => {
+    const onShapeMoved = vi.fn()
+    renderCanvas({ ...selected, shapes: [region({ rings: [ring] })], onShapeMoved, ...props })
+    drag(from, at(0.75, 0.1), init)
+    expect(onShapeMoved).not.toHaveBeenCalled()
+  })
+
+  it('a double-click finishes the shape instead of adding another corner', () => {
+    const [onDrawClick, onDrawFinish] = [vi.fn(), vi.fn()]
+    renderCanvas({ pins: [], tool: 'path', onDrawClick, onDrawFinish })
+    const canvas = screen.getByTestId('map-canvas')
+    fireEvent.click(canvas, { ...at(0.5, 0.5), detail: 1 })
+    fireEvent.click(canvas, { ...at(0.5, 0.5), detail: 2 })
+    expect(onDrawClick).toHaveBeenCalledTimes(1)
+    expect(onDrawFinish).toHaveBeenCalledTimes(1)
+  })
+
+  it('a double-click on a pin selects it, once', () => {
+    const { onSelect } = renderCanvas()
+    const pinButton = screen.getByRole('button', { name: 'Frodo' })
+    fireEvent.click(pinButton, { detail: 1 })
+    fireEvent.click(pinButton, { detail: 2 })
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  const left = () => Number(/translate\(([-\d.]+)px/.exec(document.querySelector<HTMLElement>('[style*="scale"]')!.style.transform)![1])
+  /** d3 reads the window off the event, and jsdom takes none of ours for it. */
+  function mouse(target: Element | Document, type: string, init: MouseEventInit) {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+    Object.defineProperty(event, 'view', { value: window })
+    fireEvent(target, event)
+  }
+  function pan(button: number) {
+    const canvas = screen.getByTestId('map-canvas')
+    const from = left()
+    fireEvent.pointerDown(canvas, { ...at(0.5, 0.5), button })
+    mouse(canvas, 'mousedown', { ...at(0.5, 0.5), button })
+    mouse(document, 'mousemove', at(0.6, 0.5))
+    mouse(document, 'mouseup', { ...at(0.6, 0.5), button })
+    fireEvent.pointerUp(canvas, { ...at(0.6, 0.5), button })
+    return Math.round(left() - from)
+  }
+
+  it('moves the map while drawing with the middle button or Space, not otherwise', () => {
+    const onDrawRun = vi.fn()
+    renderCanvas({ pins: [], tool: 'region', onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    expect(pan(0)).toBe(0)
+    expect(pan(1)).toBe(70)
+
+    fireEvent.pointerMove(canvas, at(0.5, 0.5)) // the pointer is over the map
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(canvas.className).toContain('cursor-grab')
+    expect(pan(0)).toBe(70)
+    fireEvent.click(canvas, at(0.5, 0.5))
+    fireEvent.keyUp(document.body, { key: ' ' })
+    expect(canvas.className).toContain('cursor-crosshair')
+    expect(pan(0)).toBe(0)
+  })
+
+  it('leaves Space alone while typing, and away from the map', () => {
+    render(<input aria-label="search" />)
+    renderCanvas({ pins: [], tool: 'region' })
+    const canvas = screen.getByTestId('map-canvas')
+    expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(true) // not over the map
+    fireEvent.pointerMove(canvas, at(0.5, 0.5))
+    expect(fireEvent.keyDown(screen.getByLabelText('search'), { key: ' ' })).toBe(true)
+    expect(canvas.className).toContain('cursor-crosshair')
+  })
+})
+
+describe('MapCanvas in a canvas that changes size', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function setUp() {
+    let changed = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { changed = callback }
+      observe() {}
+      disconnect() {}
+    })
+    const handle = { current: null as MapCanvasHandle | null }
+    render(
+      <MapCanvas ref={handle} width={1000} height={500} imageUrl="x" pins={[]} shapes={[]}
+        selectedId={null} onSelect={() => {}} />,
+    )
+    const canvas = screen.getByTestId('map-canvas')
+    const resize = (w: number, h: number) =>
+      act(() => {
+        Object.defineProperty(canvas, 'clientWidth', { value: w, configurable: true })
+        Object.defineProperty(canvas, 'clientHeight', { value: h, configurable: true })
+        changed()
+      })
+    const view = () =>
+      /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/
+        .exec(document.querySelector<HTMLElement>('[style*="scale"]')!.style.transform)!
+        .slice(1)
+        .map(Number)
+    return { handle, resize, view, canvas }
+  }
+
+  it('fits the map again', () => {
+    const { resize, view } = setUp()
+    expect(view()).toEqual([48, 124, 0.704])
+    resize(596, 600)
+    expect(view()).toEqual([48, 175, 0.5])
+  })
+
+  it('keeps showing what it glided to', () => {
+    const { handle, resize, view } = setUp()
+    act(() => handle.current!.glideTo(0.25, 0.5))
+    expect(view()).toEqual([150, 50, 1])
+    resize(600, 600)
+    expect(view()).toEqual([50, 50, 1])
+  })
+
+  it('keeps the middle in the middle once someone has moved the map', () => {
+    const { resize, view, canvas } = setUp()
+    fireEvent.wheel(canvas, { deltaY: -100, ...at(0.5, 0.5) })
+    const [x, y, k] = view()
+    expect(k).toBeGreaterThan(0.704)
+    resize(600, 500)
+    const after = view()
+    expect(after[0]).toBeCloseTo(x - 100)
+    expect(after[1]).toBeCloseTo(y - 50)
+    expect(after[2]).toBe(k)
   })
 })
