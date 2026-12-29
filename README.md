@@ -15,6 +15,7 @@ the full network of alliances around one character, and more.
 - Media uploads with generated thumbnails
 - A timeline view with era zoom for dated entities and relationships
 - Maps with pins, regions, paths and labels that link to entities or to other maps
+- Dates on map features, so borders can change from year to year
 - Collaboration: owner/editor/viewer roles and email or link invitations
 - Optional OIDC single sign-on alongside (or instead of) password login
 - Publish a world read-only to a public link, with per-entity hiding

@@ -96,7 +96,7 @@ function stubApiWithLinkedMap() {
   })
 }
 
-function renderPage(route = '/p/aria/maps/m1') {
+function renderPage(route = '/p/aria/maps/m1', world = WORLD) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -104,7 +104,7 @@ function renderPage(route = '/p/aria/maps/m1') {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <MemoryRouter initialEntries={[route]}>
-          <PublicWorldContext.Provider value={WORLD}>
+          <PublicWorldContext.Provider value={world}>
             <Routes>
               <Route path="/p/:worldSlug/maps/:mapId" element={<PublicMapViewerPage />} />
             </Routes>
@@ -318,5 +318,40 @@ describe('PublicMapViewerPage shapes', () => {
       'true',
     )
     expect(document.querySelectorAll('[data-vertex-handle]')).toHaveLength(0)
+  })
+})
+
+describe('PublicMapViewerPage dates', () => {
+  const CALENDAR = {
+    name: 'Reckoning', description: '', anchor_day_offset: 0,
+    epoch_weekday: 0, weekdays: [], leap_rules: [],
+    eras: [
+      { id: 'be', position: 0, name: 'Before', abbreviation: 'BE', year_count: null, counts_backward: true },
+      { id: 'ce', position: 1, name: 'Common', abbreviation: 'CE', year_count: null, counts_backward: false },
+    ],
+    months: [{ id: 'mo1', position: 0, name: 'First', day_count: 31, is_intercalary: false }],
+  }
+  const OLD = {
+    ...PUBLIC_REGION, id: 'old',
+    start_era_id: 'ce', start_year: 200, end_era_id: 'ce', end_year: 300,
+  }
+  const NEW = { ...PUBLIC_REGION, id: 'new', start_era_id: 'ce', start_year: 301 }
+  const onMap = () =>
+    [...document.querySelectorAll('[data-feature-id]')].map((el) => el.getAttribute('data-feature-id'))
+
+  it('starts at the latest year and goes back from there', async () => {
+    mockPublicRoutes({ features: [OLD, NEW] })
+    renderPage('/p/aria/maps/m1', { ...WORLD, calendar: CALENDAR })
+    expect(await screen.findByText('CE 301')).toBeInTheDocument()
+    expect(onMap()).toEqual(['new'])
+    fireEvent.click(screen.getByRole('button', { name: 'Previous change' }))
+    expect(onMap()).toEqual(['old'])
+  })
+
+  it('has no year bar while nothing on the map is dated', async () => {
+    mockPublicRoutes()
+    renderPage('/p/aria/maps/m1', { ...WORLD, calendar: CALENDAR })
+    await waitFor(() => expect(onMap()).toEqual(['f1']))
+    expect(screen.queryByRole('group', { name: 'Map year' })).toBeNull()
   })
 })

@@ -486,13 +486,9 @@ async def test_activate_unrepresentable_409(client, world, active_eras):
 async def test_breaking_edit_count_includes_map_features(
     client, world, active_eras, database_engine
 ):
-    """MapFeature carries era FKs with ON DELETE RESTRICT from v2.0 onward.
-    The columns are inert until release B, but calendar_store's affected-date
-    count must already include the model: a guard that misses it would let a
-    breaking edit through and surface the FK as a 500 instead of a 409.
-
-    Rows go in by raw SQL because the feature ROUTES arrive later and the date
-    columns are never written by the API this release."""
+    """MapFeature carries era FKs with ON DELETE RESTRICT, so a guard that
+    misses it would let a breaking edit through and surface the FK as a 500
+    instead of a 409. Raw SQL, because the routes would want a real image."""
     map_id, feature_id = uuid.uuid4(), uuid.uuid4()
     eras = await active_eras(world["id"])
     async with database_engine.begin() as conn:

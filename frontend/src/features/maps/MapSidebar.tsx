@@ -1,7 +1,7 @@
 /** One right-hand column: tools, the selection inspector, and the group tree
  * (spec decision 5). Chosen over a left rail plus a right panel (two edges to do
- * one column's job) and over a floating bottom pill (release B's date scrubber
- * claims the bottom edge, and a region's properties do not fit a popover
+ * one column's job) and over a floating bottom pill (the year bar claims the
+ * bottom edge, and a region's properties do not fit a popover
  * anchored to a polygon centroid).
  *
  * Editor-only — the page decides that — and absent below the sidebar

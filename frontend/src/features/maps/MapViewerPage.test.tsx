@@ -836,3 +836,87 @@ describe('MapViewerPage drawing', () => {
     await waitFor(() => expect(posted).toHaveLength(1))
   })
 })
+
+describe('MapViewerPage dates', () => {
+  const CALENDAR = {
+    id: 'c1', name: 'Reckoning', description: '', is_active: true, anchor_day_offset: 0,
+    epoch_weekday: 0, weekdays: [], leap_rules: [],
+    eras: [
+      { id: 'be', position: 0, name: 'Before', abbreviation: 'BE', year_count: null, counts_backward: true },
+      { id: 'ce', position: 1, name: 'Common', abbreviation: 'CE', year_count: null, counts_backward: false },
+    ],
+    months: [{ id: 'mo1', position: 0, name: 'First', day_count: 31, is_intercalary: false }],
+  }
+  const box = (left: number) => ({
+    rings: [[[left, 0.2], [left + 0.2, 0.2], [left + 0.2, 0.8], [left, 0.8]]],
+  })
+  const OLD = {
+    ...NEIGHBOUR, id: 'old', label: 'Valdric', geometry: box(0.1),
+    start_era_id: 'ce', start_year: 200, end_era_id: 'ce', end_year: 300,
+  }
+  const NEW = {
+    ...NEIGHBOUR, id: 'new', label: 'Valdric', geometry: box(0.5),
+    start_era_id: 'ce', start_year: 301,
+  }
+
+  function mockDated(role: string, features: unknown[] = [OLD, NEW, LINK_PIN]) {
+    const posted = mockRoutes({ features, role })
+    const routes = fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: Request) => {
+        if (input.url.endsWith('/calendars')) return jsonResponse([CALENDAR])
+        if (input.url.includes('/maps/m2/features'))
+          return jsonResponse([{ ...OLD, id: 'inner-old' }, { ...NEW, id: 'inner-new' }])
+        if (input.url.includes('/maps/m2')) return jsonResponse(UNDERDARK_MAP)
+        return routes(input)
+      }),
+    )
+    return posted
+  }
+  const onMap = () =>
+    [...document.querySelectorAll('[data-feature-id]')].map((el) => el.getAttribute('data-feature-id'))
+
+  it('shows an editor everything, until they pick a year', async () => {
+    mockDated('owner')
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Show one year' }))
+    expect(screen.getByText('CE 301')).toBeInTheDocument()
+    expect(onMap()).toEqual(['new'])
+    fireEvent.click(screen.getByRole('button', { name: 'Previous change' }))
+    expect(screen.getByText('CE 200')).toBeInTheDocument()
+    expect(onMap()).toEqual(['old'])
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(onMap()).toEqual(['old', 'new'])
+  })
+
+  it('shows a viewer the latest year', async () => {
+    mockDated('viewer')
+    renderPage()
+    expect(await screen.findByText('CE 301')).toBeInTheDocument()
+    expect(onMap()).toEqual(['new'])
+  })
+
+  it('opens on a year that has the linked feature', async () => {
+    mockDated('viewer')
+    renderPage('/worlds/w1/maps/m1?feature=old')
+    expect(await screen.findByText('CE 300')).toBeInTheDocument()
+    expect(onMap()).toEqual(['old'])
+  })
+
+  it('has no year bar while nothing on the map is dated', async () => {
+    mockDated('owner', [NEIGHBOUR])
+    renderPage()
+    await waitFor(() => expect(onMap()).toEqual(['f-neighbour']))
+    expect(screen.queryByRole('group', { name: 'Map year' })).toBeNull()
+  })
+
+  it('tells two borders of one place apart in the search', async () => {
+    mockDated('owner')
+    renderPage()
+    await screen.findByRole('button', { name: 'Show one year' })
+    fireEvent.change(screen.getByLabelText(/find a feature/i), { target: { value: 'vald' } })
+    expect(screen.getByRole('button', { name: 'Valdric, CE 200 – CE 300' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Valdric, from CE 301' })).toBeInTheDocument()
+  })
+})

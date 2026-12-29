@@ -15,6 +15,8 @@ import type { MapFeatureOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell, useToast } from '../../components/ui'
 import { mediaThumbUrl } from '../media/urls'
+import { useActiveCalendar } from '../calendars/useCalendars'
+import { fmtRange } from '../dates/dates'
 import { useWorldRole } from '../worlds/useWorldRole'
 import {
   addVertex,
@@ -31,12 +33,14 @@ import { FeatureInspector } from './FeatureInspector'
 import { FindInMap } from './FindInMap'
 import { borrowRun, centroid, snapPoint, type SnapCandidate, type SnapHit } from './geometry'
 import type { SidebarGroup } from './GroupTree'
-import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from './mapTrail'
+import { MapBreadcrumb, useDeepLinkFeature, useDeepLinkId, useMapTrail } from './mapTrail'
 import { MapCanvas, type MapCanvasHandle, type MapTool } from './MapCanvas'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from './mapData'
 import { mapPollInterval, useMapPollGaveUp } from './mapPolling'
 import { KEYBOARD_OWNERS, MapSidebar } from './MapSidebar'
 import { MapTypeFilter } from './MapTypeFilter'
+import { MapYearBar } from './MapYearBar'
+import { useMapYear } from './mapYears'
 import { PinPopover } from './PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { mapRenderUrl } from './urls'
@@ -86,6 +90,13 @@ export default function MapViewerPage() {
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
   const maps = useQuery(listWorldMapsOptions({ path: { world_id: worldId! } }))
   const groups = useQuery(listMapFeatureGroupsOptions({ path: { world_id: worldId! } }))
+  const { calendar } = useActiveCalendar(worldId)
+  const mapYear = useMapYear({
+    features: features.data,
+    calendar,
+    latest: !canEdit,
+    focusId: useDeepLinkId(),
+  })
 
   const typesById = useMemo(
     () => new Map((types.data ?? []).map((t) => [t.id, { name: t.name, color: t.color }])),
@@ -111,18 +122,18 @@ export default function MapViewerPage() {
     [maps.data, mapId],
   )
 
-  // Two independent axes, both applied before the canvas conversion because the
-  // view models carry neither the entity's type id nor the raw group id in the
-  // form these filters need: group visibility (the sidebar tree, local and
+  // Two independent axes on top of the year, both applied before the canvas
+  // conversion because the view models carry neither the entity's type id nor the
+  // raw group id in the form these filters need: group visibility (the sidebar tree, local and
   // ephemeral) and entity type (the floating filter, for every role).
   const visibleFeatures = useMemo(
     () =>
-      (features.data ?? []).filter(
+      mapYear.shown.filter(
         (f) =>
           (f.group_id === null || !hiddenGroupIds.has(f.group_id)) &&
           (!f.entity || activeTypes.size === 0 || activeTypes.has(f.entity.entity_type_id)),
       ),
-    [features.data, hiddenGroupIds, activeTypes],
+    [mapYear.shown, hiddenGroupIds, activeTypes],
   )
   const { pins: canvasPins, shapes: canvasShapes } = useMemo(
     () => toCanvasModel(visibleFeatures, typesById, groupsById),
@@ -156,17 +167,21 @@ export default function MapViewerPage() {
     [canvasShapes],
   )
   const findTargets = useMemo(
-    () => [
-      ...canvasPins.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-      ...canvasShapes.map((s) => ({ id: s.id, name: s.name, color: s.color })),
-    ],
-    [canvasPins, canvasShapes],
+    () =>
+      [...canvasPins, ...canvasShapes].map(({ id, name, color }) => ({
+        id,
+        name,
+        color,
+        dates: fmtRange(rawFeaturesById.get(id) ?? {}, calendar),
+      })),
+    [canvasPins, canvasShapes, rawFeaturesById, calendar],
   )
 
   const { trail, openMap, crumbLinkFor } = useMapTrail({
     basePath: `/worlds/${worldId}/maps`,
     mapId: mapId!,
     mapName: map.data?.name,
+    year: mapYear.picked,
   })
 
   /** Where the camera should land for a feature id: a pin's coordinate, a
@@ -393,6 +408,7 @@ export default function MapViewerPage() {
       <PinPopover
         pin={pin}
         typeName={typeName}
+        dates={fmtRange(raw ?? {}, calendar)}
         buildEntityHref={(p) => `/worlds/${worldId}/entities/${p.entity!.id}`}
         buildPortraitUrl={(mediaId) => mediaThumbUrl(worldId!, mediaId)}
         onOpenMap={openMap}
@@ -464,6 +480,21 @@ export default function MapViewerPage() {
         <MapBreadcrumb trail={trail} currentName={map.data.name} crumbLinkFor={crumbLinkFor} />
       </div>
 
+      {mapYear.years && calendar && (
+        <div
+          className={`pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center pr-12 sm:pl-12 ${
+            canEdit ? 'lg:pr-64' : ''
+          }`}
+        >
+          <MapYearBar
+            calendar={calendar}
+            years={mapYear.years}
+            year={mapYear.year}
+            onChange={mapYear.setYear}
+          />
+        </div>
+      )}
+
       {canEdit && (
         <MapSidebar
           worldId={worldId!}
@@ -484,6 +515,7 @@ export default function MapViewerPage() {
                 feature={selectedFeature}
                 groups={(groups.data ?? []) as SidebarGroup[]}
                 otherMaps={otherMaps}
+                calendar={calendar}
                 group={selectedFeature.group_id ? groupsById.get(selectedFeature.group_id) : undefined}
                 typeColor={
                   selectedFeature.entity

@@ -52,12 +52,7 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
     date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
-    date_error = dates.validate_dates(cal, date_values)
-    if date_error is None and not dates.date_range_is_valid(cal, date_values):
-        date_error = "End date precedes start date"
-    if date_error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
+    await calendar_store.require_valid_dates(db, ctx.world.id, date_values)
 
     entity = Entity(
         world_id=ctx.world.id,
@@ -137,12 +132,7 @@ async def update_entity(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     changes = payload.model_dump(exclude_unset=True)
     merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
-    cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
-    date_error = dates.validate_dates(cal, merged)
-    if date_error is None and not dates.date_range_is_valid(cal, merged):
-        date_error = "End date precedes start date"
-    if date_error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, date_error)
+    await calendar_store.require_valid_dates(db, ctx.world.id, merged)
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):

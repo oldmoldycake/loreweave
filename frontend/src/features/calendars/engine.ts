@@ -102,7 +102,7 @@ export function toWorldDay(
   return days + (day - 1) + cal.anchor_day_offset
 }
 
-function eraYearFromAxis(cal: CalendarDef, ay: number): [number, number] {
+export function eraYearFromAxis(cal: CalendarDef, ay: number): [number, number] {
   const first = cal.eras[0]
   if (ay <= 0) {
     if (!first.counts_backward) throw new CalendarDateError('date precedes the first era')

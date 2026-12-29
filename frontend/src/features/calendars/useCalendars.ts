@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listCalendarsOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { CalendarOut } from '../../api/generated/types.gen'
@@ -22,8 +23,9 @@ export function useActiveCalendar(worldId: string | undefined): {
 } {
   const query = useCalendars(worldId)
   const raw = query.data?.find((c) => c.is_active) ?? null
+  const calendar = useMemo(() => (raw ? engineDefFrom(raw) : null), [raw])
   return {
-    calendar: raw ? engineDefFrom(raw) : null,
+    calendar,
     raw,
     extras: (query.data ?? []).filter((c) => !c.is_active),
     isPending: query.isPending,

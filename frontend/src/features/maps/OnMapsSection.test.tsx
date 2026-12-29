@@ -9,6 +9,16 @@ const ROWS = [
   { id: 'f3', kind: 'path', label: 'Salt Road', map: { id: 'm1', name: 'Overworld' } },
 ]
 
+const CALENDAR = {
+  id: 'c1', name: 'Reckoning', description: '', is_active: true, anchor_day_offset: 0,
+  epoch_weekday: 0, weekdays: [], leap_rules: [],
+  eras: [
+    { id: 'be', position: 0, name: 'Before', abbreviation: 'BE', year_count: null, counts_backward: true },
+    { id: 'ce', position: 1, name: 'Common', abbreviation: 'CE', year_count: null, counts_backward: false },
+  ],
+  months: [{ id: 'mo1', position: 0, name: 'First', day_count: 31, is_intercalary: false }],
+}
+
 function mock(rows: unknown[]) {
   vi.stubGlobal(
     'fetch',
@@ -58,5 +68,17 @@ describe('OnMapsSection', () => {
     mock([])
     const { container } = renderWithProviders(<OnMapsSection worldId="w1" entityId="e1" />)
     await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it('says when a territory was held', async () => {
+    const dated = { ...ROWS[0], start_era_id: 'ce', start_year: 200 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((req: Request) =>
+        Promise.resolve(jsonResponse(req.url.endsWith('/calendars') ? [CALENDAR] : [dated])),
+      ),
+    )
+    renderWithProviders(<OnMapsSection worldId="w1" entityId="e1" />)
+    expect(await screen.findByText('from CE 200')).toBeInTheDocument()
   })
 })

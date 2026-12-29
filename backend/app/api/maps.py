@@ -43,8 +43,8 @@ from app.schemas.world_map import (
     WorldMapOut,
     WorldMapUpdate,
 )
+from app.services import calendar_store, dates, storage
 from app.services import media as media_svc
-from app.services import storage
 from app.services import world_maps as svc
 from app.services.entities import get_entity_in_world
 from app.services.jobs import Enqueuer
@@ -436,6 +436,7 @@ def _feature_out(
         hidden_from_public=feature.hidden_from_public,
         entity=entity_out,
         target_map=target,
+        **{f: getattr(feature, f) for f in dates.DATE_FIELDS},
     )
 
 
@@ -509,6 +510,9 @@ async def create_map_feature(
     await _validate_feature_targets(
         db, ctx.world.id, map_id, payload.entity_id, payload.target_map_id, payload.group_id
     )
+    await calendar_store.require_valid_dates(
+        db, ctx.world.id, {f: getattr(payload, f) for f in dates.DATE_FIELDS}
+    )
     feature = MapFeature(map_id=map_id, **payload.model_dump())
     db.add(feature)
     await db.commit()
@@ -564,6 +568,12 @@ async def update_map_feature(
         merged["target_map_id"],
         changes.get("group_id", feature.group_id),
     )
+    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
+        await calendar_store.require_valid_dates(
+            db,
+            ctx.world.id,
+            {f: changes.get(f, getattr(feature, f)) for f in dates.DATE_FIELDS},
+        )
     for field, value in changes.items():
         setattr(feature, field, value)
     await db.commit()
@@ -616,6 +626,7 @@ async def list_entity_map_features(
             kind=feature.kind,
             label=feature.label,
             map=MapRef(id=feature.map_id, name=map_name),
+            **{f: getattr(feature, f) for f in dates.DATE_FIELDS},
         )
         for feature, map_name in rows
     ]
