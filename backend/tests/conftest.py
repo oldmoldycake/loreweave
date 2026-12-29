@@ -33,6 +33,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 APP_TABLES = [
     "users",
     "sessions",
+    "password_resets",
     "worlds",
     "world_members",
     "entity_types",

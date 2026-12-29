@@ -216,6 +216,7 @@ async def test_auth_config_default(client) -> None:
     assert resp.status_code == 200
     assert resp.json() == {
         "password_auth": True,
+        "password_reset_email": False,
         "oidc": {"enabled": False, "provider_name": "SSO"},
     }
 
@@ -229,6 +230,7 @@ async def test_auth_config_reflects_flags(database_engine) -> None:
     async with app_client(app=app) as c:
         assert (await c.get("/api/auth/config")).json() == {
             "password_auth": False,
+            "password_reset_email": False,
             "oidc": {"enabled": True, "provider_name": "Keycloak"},
         }
 

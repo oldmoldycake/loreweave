@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createMapFeature, createMapFeatureGroup, createRelationship, createRelationshipType, createTag, createWorld, createWorldMap, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMapFeature, deleteMapFeatureGroup, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, deleteWorldCover, deleteWorldMap, duplicateEntity, duplicateEntityType, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMapFile, getMapRender, getMapThumb, getMediaFile, getMediaThumb, getPublicMap, getPublicMapRender, getPublicMapThumb, getPublicWorldCover, getPublicWorldCoverThumb, getRelationship, getTimeline, getWorld, getWorldCover, getWorldCoverThumb, getWorldMap, healthz, listCalendars, listEntities, listEntityMapFeatures, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMapFeatureGroups, listMapFeatures, listMembers, listPublicMapFeatures, listPublicMapGroups, listPublicMaps, listRelationships, listRelationshipTypes, listTags, listWorldMaps, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, publicGetEntity, publicGetWorld, publicGraph, publicGraphOverview, publicListEntities, publicMediaFile, publicMediaThumb, publicSearch, publicTimeline, readyz, register, removeMember, replaceWorldMapImage, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMapFeature, updateMapFeatureGroup, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, updateWorld, updateWorldMap, uploadEntityMedia, uploadWorldCover } from '../sdk.gen';
-import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateMapFeatureData, CreateMapFeatureError, CreateMapFeatureGroupData, CreateMapFeatureGroupError, CreateMapFeatureGroupResponse, CreateMapFeatureResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldMapData, CreateWorldMapError, CreateWorldMapResponse, CreateWorldResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMapFeatureData, DeleteMapFeatureError, DeleteMapFeatureGroupData, DeleteMapFeatureGroupError, DeleteMapFeatureGroupResponse, DeleteMapFeatureResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DeleteWorldCoverData, DeleteWorldCoverError, DeleteWorldCoverResponse, DeleteWorldMapData, DeleteWorldMapError, DeleteWorldMapResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMapFileData, GetMapFileError, GetMapRenderData, GetMapRenderError, GetMapThumbData, GetMapThumbError, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetPublicMapData, GetPublicMapError, GetPublicMapRenderData, GetPublicMapRenderError, GetPublicMapResponse, GetPublicMapThumbData, GetPublicMapThumbError, GetPublicWorldCoverData, GetPublicWorldCoverError, GetPublicWorldCoverThumbData, GetPublicWorldCoverThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldCoverData, GetWorldCoverError, GetWorldCoverThumbData, GetWorldCoverThumbError, GetWorldData, GetWorldError, GetWorldMapData, GetWorldMapError, GetWorldMapResponse, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMapFeaturesData, ListEntityMapFeaturesError, ListEntityMapFeaturesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMapFeatureGroupsData, ListMapFeatureGroupsError, ListMapFeatureGroupsResponse, ListMapFeaturesData, ListMapFeaturesError, ListMapFeaturesResponse, ListMembersData, ListMembersError, ListMembersResponse, ListPublicMapFeaturesData, ListPublicMapFeaturesError, ListPublicMapFeaturesResponse, ListPublicMapGroupsData, ListPublicMapGroupsError, ListPublicMapGroupsResponse, ListPublicMapsData, ListPublicMapsError, ListPublicMapsResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldMapsData, ListWorldMapsError, ListWorldMapsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, PublicGetEntityData, PublicGetEntityError, PublicGetEntityResponse, PublicGetWorldData, PublicGetWorldError, PublicGetWorldResponse, PublicGraphData, PublicGraphError, PublicGraphOverviewData, PublicGraphOverviewError, PublicGraphOverviewResponse, PublicGraphResponse, PublicListEntitiesData, PublicListEntitiesError, PublicListEntitiesResponse, PublicMediaFileData, PublicMediaFileError, PublicMediaThumbData, PublicMediaThumbError, PublicSearchData, PublicSearchError, PublicSearchResponse, PublicTimelineData, PublicTimelineError, PublicTimelineResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, ReplaceWorldMapImageData, ReplaceWorldMapImageError, ReplaceWorldMapImageResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMapFeatureData, UpdateMapFeatureError, UpdateMapFeatureGroupData, UpdateMapFeatureGroupError, UpdateMapFeatureGroupResponse, UpdateMapFeatureResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UpdateWorldData, UpdateWorldError, UpdateWorldMapData, UpdateWorldMapError, UpdateWorldMapResponse, UpdateWorldResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse, UploadWorldCoverData, UploadWorldCoverError, UploadWorldCoverResponse } from '../types.gen';
+import { acceptInvitationRoute, activateCalendar, batchUpdateEntities, changePassword, createCalendar, createEntity, createEntityType, createFieldDefinition, createInvitation, createMapFeature, createMapFeatureGroup, createRelationship, createRelationshipType, createTag, createWorld, createWorldMap, deleteAccount, deleteCalendar, deleteEntity, deleteEntityType, deleteFieldDefinition, deleteMapFeature, deleteMapFeatureGroup, deleteMedia, deleteRelationship, deleteRelationshipType, deleteTag, deleteWorld, deleteWorldCover, deleteWorldMap, duplicateEntity, duplicateEntityType, forgotPassword, getAuthConfig, getEntity, getEntityBacklinks, getEntityLinks, getGraph, getGraphOverview, getMapFile, getMapRender, getMapThumb, getMediaFile, getMediaThumb, getPublicMap, getPublicMapRender, getPublicMapThumb, getPublicWorldCover, getPublicWorldCoverThumb, getRelationship, getTimeline, getWorld, getWorldCover, getWorldCoverThumb, getWorldMap, healthz, listCalendars, listEntities, listEntityMapFeatures, listEntityMedia, listEntityTypes, listFieldDefinitions, listInvitations, listMapFeatureGroups, listMapFeatures, listMembers, listPublicMapFeatures, listPublicMapGroups, listPublicMaps, listRelationships, listRelationshipTypes, listTags, listWorldMaps, listWorlds, login, logout, me, oidcCallback, oidcLogin, type Options, previewInvitation, publicGetEntity, publicGetWorld, publicGraph, publicGraphOverview, publicListEntities, publicMediaFile, publicMediaThumb, publicSearch, publicTimeline, readyz, register, removeMember, replaceWorldMapImage, resetPassword, revokeInvitation, searchWorld, setEntityTags, updateCalendar, updateEntity, updateEntityType, updateFieldDefinition, updateMapFeature, updateMapFeatureGroup, updateMedia, updateMemberRole, updateRelationship, updateRelationshipType, updateWorld, updateWorldMap, uploadEntityMedia, uploadWorldCover } from '../sdk.gen';
+import type { AcceptInvitationRouteData, AcceptInvitationRouteError, AcceptInvitationRouteResponse, ActivateCalendarData, ActivateCalendarError, ActivateCalendarResponse, BatchUpdateEntitiesData, BatchUpdateEntitiesError, BatchUpdateEntitiesResponse, ChangePasswordData, ChangePasswordError, ChangePasswordResponse, CreateCalendarData, CreateCalendarError, CreateCalendarResponse, CreateEntityData, CreateEntityError, CreateEntityResponse, CreateEntityTypeData, CreateEntityTypeError, CreateEntityTypeResponse, CreateFieldDefinitionData, CreateFieldDefinitionError, CreateFieldDefinitionResponse, CreateInvitationData, CreateInvitationError, CreateInvitationResponse, CreateMapFeatureData, CreateMapFeatureError, CreateMapFeatureGroupData, CreateMapFeatureGroupError, CreateMapFeatureGroupResponse, CreateMapFeatureResponse, CreateRelationshipData, CreateRelationshipError, CreateRelationshipResponse, CreateRelationshipTypeData, CreateRelationshipTypeError, CreateRelationshipTypeResponse, CreateTagData, CreateTagError, CreateTagResponse, CreateWorldData, CreateWorldError, CreateWorldMapData, CreateWorldMapError, CreateWorldMapResponse, CreateWorldResponse, DeleteAccountData, DeleteAccountError, DeleteAccountResponse, DeleteCalendarData, DeleteCalendarError, DeleteCalendarResponse, DeleteEntityData, DeleteEntityError, DeleteEntityResponse, DeleteEntityTypeData, DeleteEntityTypeError, DeleteEntityTypeResponse, DeleteFieldDefinitionData, DeleteFieldDefinitionError, DeleteFieldDefinitionResponse, DeleteMapFeatureData, DeleteMapFeatureError, DeleteMapFeatureGroupData, DeleteMapFeatureGroupError, DeleteMapFeatureGroupResponse, DeleteMapFeatureResponse, DeleteMediaData, DeleteMediaError, DeleteMediaResponse, DeleteRelationshipData, DeleteRelationshipError, DeleteRelationshipResponse, DeleteRelationshipTypeData, DeleteRelationshipTypeError, DeleteRelationshipTypeResponse, DeleteTagData, DeleteTagError, DeleteTagResponse, DeleteWorldCoverData, DeleteWorldCoverError, DeleteWorldCoverResponse, DeleteWorldData, DeleteWorldError, DeleteWorldMapData, DeleteWorldMapError, DeleteWorldMapResponse, DeleteWorldResponse, DuplicateEntityData, DuplicateEntityError, DuplicateEntityResponse, DuplicateEntityTypeData, DuplicateEntityTypeError, DuplicateEntityTypeResponse, ForgotPasswordData, ForgotPasswordError, ForgotPasswordResponse, GetAuthConfigData, GetAuthConfigResponse, GetEntityBacklinksData, GetEntityBacklinksError, GetEntityBacklinksResponse, GetEntityData, GetEntityError, GetEntityLinksData, GetEntityLinksError, GetEntityLinksResponse, GetEntityResponse, GetGraphData, GetGraphError, GetGraphOverviewData, GetGraphOverviewError, GetGraphOverviewResponse, GetGraphResponse, GetMapFileData, GetMapFileError, GetMapRenderData, GetMapRenderError, GetMapThumbData, GetMapThumbError, GetMediaFileData, GetMediaFileError, GetMediaThumbData, GetMediaThumbError, GetPublicMapData, GetPublicMapError, GetPublicMapRenderData, GetPublicMapRenderError, GetPublicMapResponse, GetPublicMapThumbData, GetPublicMapThumbError, GetPublicWorldCoverData, GetPublicWorldCoverError, GetPublicWorldCoverThumbData, GetPublicWorldCoverThumbError, GetRelationshipData, GetRelationshipError, GetRelationshipResponse, GetTimelineData, GetTimelineError, GetTimelineResponse, GetWorldCoverData, GetWorldCoverError, GetWorldCoverThumbData, GetWorldCoverThumbError, GetWorldData, GetWorldError, GetWorldMapData, GetWorldMapError, GetWorldMapResponse, GetWorldResponse, HealthzData, HealthzResponse, ListCalendarsData, ListCalendarsError, ListCalendarsResponse, ListEntitiesData, ListEntitiesError, ListEntitiesResponse, ListEntityMapFeaturesData, ListEntityMapFeaturesError, ListEntityMapFeaturesResponse, ListEntityMediaData, ListEntityMediaError, ListEntityMediaResponse, ListEntityTypesData, ListEntityTypesError, ListEntityTypesResponse, ListFieldDefinitionsData, ListFieldDefinitionsError, ListFieldDefinitionsResponse, ListInvitationsData, ListInvitationsError, ListInvitationsResponse, ListMapFeatureGroupsData, ListMapFeatureGroupsError, ListMapFeatureGroupsResponse, ListMapFeaturesData, ListMapFeaturesError, ListMapFeaturesResponse, ListMembersData, ListMembersError, ListMembersResponse, ListPublicMapFeaturesData, ListPublicMapFeaturesError, ListPublicMapFeaturesResponse, ListPublicMapGroupsData, ListPublicMapGroupsError, ListPublicMapGroupsResponse, ListPublicMapsData, ListPublicMapsError, ListPublicMapsResponse, ListRelationshipsData, ListRelationshipsError, ListRelationshipsResponse, ListRelationshipTypesData, ListRelationshipTypesError, ListRelationshipTypesResponse, ListTagsData, ListTagsError, ListTagsResponse, ListWorldMapsData, ListWorldMapsError, ListWorldMapsResponse, ListWorldsData, ListWorldsResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, MeData, MeResponse, OidcCallbackData, OidcLoginData, OidcLoginError, PreviewInvitationData, PreviewInvitationError, PreviewInvitationResponse, PublicGetEntityData, PublicGetEntityError, PublicGetEntityResponse, PublicGetWorldData, PublicGetWorldError, PublicGetWorldResponse, PublicGraphData, PublicGraphError, PublicGraphOverviewData, PublicGraphOverviewError, PublicGraphOverviewResponse, PublicGraphResponse, PublicListEntitiesData, PublicListEntitiesError, PublicListEntitiesResponse, PublicMediaFileData, PublicMediaFileError, PublicMediaThumbData, PublicMediaThumbError, PublicSearchData, PublicSearchError, PublicSearchResponse, PublicTimelineData, PublicTimelineError, PublicTimelineResponse, ReadyzData, ReadyzResponse, RegisterData, RegisterError, RegisterResponse, RemoveMemberData, RemoveMemberError, RemoveMemberResponse, ReplaceWorldMapImageData, ReplaceWorldMapImageError, ReplaceWorldMapImageResponse, ResetPasswordData, ResetPasswordError, ResetPasswordResponse, RevokeInvitationData, RevokeInvitationError, RevokeInvitationResponse, SearchWorldData, SearchWorldError, SearchWorldResponse, SetEntityTagsData, SetEntityTagsError, SetEntityTagsResponse, UpdateCalendarData, UpdateCalendarError, UpdateCalendarResponse, UpdateEntityData, UpdateEntityError, UpdateEntityResponse, UpdateEntityTypeData, UpdateEntityTypeError, UpdateEntityTypeResponse, UpdateFieldDefinitionData, UpdateFieldDefinitionError, UpdateFieldDefinitionResponse, UpdateMapFeatureData, UpdateMapFeatureError, UpdateMapFeatureGroupData, UpdateMapFeatureGroupError, UpdateMapFeatureGroupResponse, UpdateMapFeatureResponse, UpdateMediaData, UpdateMediaError, UpdateMediaResponse, UpdateMemberRoleData, UpdateMemberRoleError, UpdateMemberRoleResponse, UpdateRelationshipData, UpdateRelationshipError, UpdateRelationshipResponse, UpdateRelationshipTypeData, UpdateRelationshipTypeError, UpdateRelationshipTypeResponse, UpdateWorldData, UpdateWorldError, UpdateWorldMapData, UpdateWorldMapError, UpdateWorldMapResponse, UpdateWorldResponse, UploadEntityMediaData, UploadEntityMediaError, UploadEntityMediaResponse, UploadWorldCoverData, UploadWorldCoverError, UploadWorldCoverResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -144,6 +144,76 @@ export const meOptions = (options?: Options<MeData>) => queryOptions<MeResponse,
     queryKey: meQueryKey(options)
 });
 
+/**
+ * Change Password
+ */
+export const changePasswordMutation = (options?: Partial<Options<ChangePasswordData>>): UseMutationOptions<ChangePasswordResponse, ChangePasswordError, Options<ChangePasswordData>> => {
+    const mutationOptions: UseMutationOptions<ChangePasswordResponse, ChangePasswordError, Options<ChangePasswordData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await changePassword({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Forgot Password
+ *
+ * Answers the same whether or not the address has an account.
+ */
+export const forgotPasswordMutation = (options?: Partial<Options<ForgotPasswordData>>): UseMutationOptions<ForgotPasswordResponse, ForgotPasswordError, Options<ForgotPasswordData>> => {
+    const mutationOptions: UseMutationOptions<ForgotPasswordResponse, ForgotPasswordError, Options<ForgotPasswordData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await forgotPassword({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Reset Password
+ */
+export const resetPasswordMutation = (options?: Partial<Options<ResetPasswordData>>): UseMutationOptions<ResetPasswordResponse, ResetPasswordError, Options<ResetPasswordData>> => {
+    const mutationOptions: UseMutationOptions<ResetPasswordResponse, ResetPasswordError, Options<ResetPasswordData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resetPassword({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Account
+ */
+export const deleteAccountMutation = (options?: Partial<Options<DeleteAccountData>>): UseMutationOptions<DeleteAccountResponse, DeleteAccountError, Options<DeleteAccountData>> => {
+    const mutationOptions: UseMutationOptions<DeleteAccountResponse, DeleteAccountError, Options<DeleteAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteAccount({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const getAuthConfigQueryKey = (options?: Options<GetAuthConfigData>) => createQueryKey('getAuthConfig', options);
 
 /**
@@ -225,6 +295,23 @@ export const createWorldMutation = (options?: Partial<Options<CreateWorldData>>)
     const mutationOptions: UseMutationOptions<CreateWorldResponse, CreateWorldError, Options<CreateWorldData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await createWorld({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete World
+ */
+export const deleteWorldMutation = (options?: Partial<Options<DeleteWorldData>>): UseMutationOptions<DeleteWorldResponse, DeleteWorldError, Options<DeleteWorldData>> => {
+    const mutationOptions: UseMutationOptions<DeleteWorldResponse, DeleteWorldError, Options<DeleteWorldData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteWorld({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

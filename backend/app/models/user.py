@@ -18,6 +18,10 @@ class User(TimestampMixin, Base):
     display_name: Mapped[str] = mapped_column(String(120))
     is_admin: Mapped[bool] = mapped_column(default=False)
 
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash is not None
+
 
 class UserSession(Base):
     __tablename__ = "sessions"
@@ -33,3 +37,18 @@ class UserSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class PasswordReset(Base):
+    """A reset link that was handed out. The row goes once it's used."""
+
+    __tablename__ = "password_resets"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # SHA-256 hex, like sessions: the raw token only ever lives in the link.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -23,11 +23,19 @@ _DEV_SECRET = "dev-only-change-me"
 
 _PUBLIC_PREFIX = "/api/public/"
 
-# The two unauthenticated credential endpoints (app/api/auth.py's router is
-# mounted at /api/auth). Login is a brute-force target; register is account-
-# flooding / SMTP-amplification. Neither lives under _PUBLIC_PREFIX, so they
-# need their own check in the rate-limit middleware below.
-_AUTH_LIMITED_PATHS = ("/api/auth/login", "/api/auth/register")
+# The credential endpoints (app/api/auth.py's router is mounted at /api/auth).
+# Login is a brute-force target, as are the two that ask for the current
+# password; register is account-flooding, and a forgotten password sends mail.
+# None lives under _PUBLIC_PREFIX, so they need their own check in the
+# rate-limit middleware below.
+_AUTH_LIMITED_PATHS = (
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/password",
+    "/api/auth/password/forgot",
+    "/api/auth/password/reset",
+    "/api/auth/delete-account",
+)
 
 
 def _is_public_media_path(path: str) -> bool:
@@ -149,10 +157,10 @@ def create_app() -> FastAPI:
         if settings.public_rate_limit_rpm > 0 and settings.public_media_rate_limit_rpm > 0
         else None
     )
-    # Separate, tighter bucket for the two unauthenticated credential
-    # endpoints (see _AUTH_LIMITED_PATHS) — independent of the public-prefix
-    # settings above, so it stays active even if public browsing is
-    # unlimited (or vice versa). 0 disables.
+    # Separate, tighter bucket for the credential endpoints (see
+    # _AUTH_LIMITED_PATHS) — independent of the public-prefix settings above,
+    # so it stays active even if public browsing is unlimited (or vice versa).
+    # 0 disables.
     auth_limiter = (
         TokenBucketLimiter(
             capacity=settings.auth_rate_limit_burst,

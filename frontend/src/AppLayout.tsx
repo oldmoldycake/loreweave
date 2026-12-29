@@ -29,7 +29,15 @@ export default function AppLayout() {
                 Loreweave
               </Link>
               <div className="flex items-center gap-3">
-                {me.data && <span className="text-sm text-ink-muted">{me.data.display_name}</span>}
+                {me.data && (
+                  <Link
+                    to="/account"
+                    title="Your account"
+                    className="text-sm text-ink-muted hover:text-ink hover:underline"
+                  >
+                    {me.data.display_name}
+                  </Link>
+                )}
                 <ThemeToggle />
                 <Button variant="ghost" onClick={() => logout.mutate({})}>
                   Log out

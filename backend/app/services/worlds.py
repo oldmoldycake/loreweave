@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Entity, User, World, WorldMember
+from app.models import Entity, Media, User, World, WorldMap, WorldMember
 from app.services.calendar_store import create_default_calendar
 from app.services.entity_types import seed_builtin_types
 from app.services.relationship_types import seed_builtin_relationship_types
@@ -68,6 +68,26 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     await db.commit()
     await db.refresh(world)
     return world
+
+
+async def delete_world(db: AsyncSession, world_id: uuid.UUID) -> list[str]:
+    """Everything in the world goes with it (ON DELETE CASCADE). Returns the
+    keys of its stored files, for the caller to delete: once the rows are
+    gone, nothing else knows them. The locks (the world's first, which holds
+    off new uploads) keep any key from being added after we've looked."""
+    keys: list[str] = []
+    for statement in (
+        select(World.cover_object_key, World.cover_thumb_key).where(World.id == world_id),
+        select(WorldMap.object_key, WorldMap.render_key, WorldMap.thumb_key).where(
+            WorldMap.world_id == world_id
+        ),
+        select(Media.object_key, Media.thumb_key).where(Media.world_id == world_id),
+    ):
+        for row in (await db.execute(statement.with_for_update())).all():
+            keys.extend(key for key in row if key)
+    await db.execute(delete(World).where(World.id == world_id))
+    await db.commit()
+    return keys
 
 
 async def list_worlds_for_user(

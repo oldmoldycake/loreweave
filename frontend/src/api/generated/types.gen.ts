@@ -5,6 +5,16 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountDelete
+ */
+export type AccountDelete = {
+    /**
+     * Password
+     */
+    password?: string | null;
+};
+
+/**
  * ActivateOut
  */
 export type ActivateOut = {
@@ -23,6 +33,10 @@ export type AuthConfigOut = {
      * Password Auth
      */
     password_auth: boolean;
+    /**
+     * Password Reset Email
+     */
+    password_reset_email: boolean;
     oidc: OidcConfigOut;
 };
 
@@ -1517,6 +1531,44 @@ export type OidcConfigOut = {
 };
 
 /**
+ * PasswordChange
+ */
+export type PasswordChange = {
+    /**
+     * Current Password
+     */
+    current_password: string;
+    /**
+     * New Password
+     */
+    new_password: string;
+};
+
+/**
+ * PasswordForgotten
+ */
+export type PasswordForgotten = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
+ * PasswordResetRequest
+ */
+export type PasswordResetRequest = {
+    /**
+     * Token
+     */
+    token: string;
+    /**
+     * New Password
+     */
+    new_password: string;
+};
+
+/**
  * PublicCalendarOut
  *
  * The active calendar's display definition — same fields the private
@@ -2931,6 +2983,10 @@ export type UserOut = {
      */
     is_admin: boolean;
     /**
+     * Has Password
+     */
+    has_password: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -3159,6 +3215,14 @@ export type WorldOut = {
  */
 export type WorldUpdate = {
     /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
      * Published
      */
     published?: boolean | null;
@@ -3286,6 +3350,106 @@ export type MeResponses = {
 
 export type MeResponse = MeResponses[keyof MeResponses];
 
+export type ChangePasswordData = {
+    body: PasswordChange;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ChangePasswordResponse = ChangePasswordResponses[keyof ChangePasswordResponses];
+
+export type ForgotPasswordData = {
+    body: PasswordForgotten;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/forgot';
+};
+
+export type ForgotPasswordErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ForgotPasswordError = ForgotPasswordErrors[keyof ForgotPasswordErrors];
+
+export type ForgotPasswordResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ForgotPasswordResponse = ForgotPasswordResponses[keyof ForgotPasswordResponses];
+
+export type ResetPasswordData = {
+    body: PasswordResetRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/reset';
+};
+
+export type ResetPasswordErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ResetPasswordError = ResetPasswordErrors[keyof ResetPasswordErrors];
+
+export type ResetPasswordResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ResetPasswordResponse = ResetPasswordResponses[keyof ResetPasswordResponses];
+
+export type DeleteAccountData = {
+    body: AccountDelete;
+    path?: never;
+    query?: never;
+    url: '/api/auth/delete-account';
+};
+
+export type DeleteAccountErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteAccountError = DeleteAccountErrors[keyof DeleteAccountErrors];
+
+export type DeleteAccountResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAccountResponse = DeleteAccountResponses[keyof DeleteAccountResponses];
+
 export type GetAuthConfigData = {
     body?: never;
     path?: never;
@@ -3386,6 +3550,36 @@ export type CreateWorldResponses = {
 };
 
 export type CreateWorldResponse = CreateWorldResponses[keyof CreateWorldResponses];
+
+export type DeleteWorldData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}';
+};
+
+export type DeleteWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteWorldError = DeleteWorldErrors[keyof DeleteWorldErrors];
+
+export type DeleteWorldResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWorldResponse = DeleteWorldResponses[keyof DeleteWorldResponses];
 
 export type GetWorldData = {
     body?: never;

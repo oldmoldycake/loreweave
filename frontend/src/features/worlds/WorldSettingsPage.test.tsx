@@ -162,4 +162,57 @@ describe('WorldSettingsPage', () => {
     await screen.findByText('Aria — settings')
     expect(screen.queryByText('Cover image')).not.toBeInTheDocument()
   })
+
+  it('saves only what changed in the name and description', async () => {
+    const fetchMock = stubApi({ role: 'editor', published: true })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const name = await screen.findByLabelText('Name')
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    expect(screen.getByText(/public link stays the same/)).toBeInTheDocument()
+    await userEvent.clear(name)
+    await userEvent.click(save)
+    expect(screen.getByText('Name is required.')).toBeInTheDocument()
+    await userEvent.type(name, 'Beleriand ')
+    await userEvent.click(save)
+    expect(
+      await screen.findByRole('heading', { name: 'Beleriand — settings' }),
+    ).toBeInTheDocument()
+    expect(save).toBeDisabled()
+    const patches = fetchMock.mock.calls.map((c) => c[0] as Request).filter((r) => r.method === 'PATCH')
+    expect(await Promise.all(patches.map((r) => r.json()))).toEqual([{ name: 'Beleriand' }])
+  })
+
+  it('deletes the world once its name is typed', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete this world' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Aria?' })
+    const confirm = within(dialog).getByRole('button', { name: 'Delete world' })
+    await userEvent.type(within(dialog).getByLabelText(/to confirm/), 'aria')
+    expect(confirm).toBeDisabled()
+    await userEvent.clear(within(dialog).getByLabelText(/to confirm/))
+    await userEvent.type(within(dialog).getByLabelText(/to confirm/), 'Aria')
+    await userEvent.click(confirm)
+    expect(await screen.findByText('home')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(
+        (c) => c[0].method === 'DELETE' && c[0].url.endsWith('/api/worlds/w1'),
+      ),
+    ).toBe(true)
+  })
+
+  it('hides what a role may not do', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'editor', meId: 'u2' }))
+    const { unmount } = renderPage()
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete this world' })).toBeNull()
+    unmount()
+    vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Aria — settings' })
+    expect(screen.queryByLabelText('Name')).toBeNull()
+  })
 })

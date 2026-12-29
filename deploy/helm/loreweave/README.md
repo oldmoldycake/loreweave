@@ -321,6 +321,18 @@ of its own. The Secret must contain these keys:
 - `POSTGRES_PASSWORD` — only required when `postgres.enabled=true` (the
   in-cluster StatefulSet reads it back out of the same Secret).
 
+## Forgotten passwords
+
+With `config.smtp` set up, "Forgot your password?" on the login page emails a
+reset link. Without it, make a link yourself and pass it on:
+
+```bash
+kubectl exec deploy/loreweave-web -- \
+  python -m scripts.reset_password ana@example.com
+```
+
+It works once, for an hour.
+
 ## Scaling
 
 The `web` Deployment can autoscale on CPU via `hpa.enabled=true` (needs

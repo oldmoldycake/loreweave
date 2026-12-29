@@ -1,21 +1,36 @@
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import RedirectResponse
 from joserfc.errors import JoseError
 
 from app.core.config import Settings, get_settings
+from app.core.security import verify_password
 from app.deps import SESSION_COOKIE, CurrentUser, DbSession
 from app.schemas.auth import (
+    AccountDelete,
     AuthConfigOut,
     LoginRequest,
     OidcConfigOut,
+    PasswordChange,
+    PasswordForgotten,
+    PasswordResetRequest,
     RegisterRequest,
     UserOut,
 )
 from app.services import auth as auth_service
 from app.services import oidc as oidc_service
+from app.services.email import EmailSender, get_reset_email_sender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -85,11 +100,90 @@ async def me(user: CurrentUser) -> UserOut:
     return UserOut.model_validate(user)
 
 
+def _can_email_resets(settings: Settings) -> bool:
+    return settings.password_auth_enabled and settings.smtp_host is not None
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    payload: PasswordChange,
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> None:
+    if not settings.password_auth_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
+    if user.password_hash is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This account has no password")
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your current password")
+    await auth_service.set_password(
+        db, user, payload.new_password, keep_session=request.cookies.get(SESSION_COOKIE)
+    )
+
+
+@router.post("/password/forgot", status_code=status.HTTP_204_NO_CONTENT)
+async def forgot_password(
+    payload: PasswordForgotten,
+    db: DbSession,
+    settings: AppSettings,
+    background: BackgroundTasks,
+    send_email: Annotated[EmailSender, Depends(get_reset_email_sender)],
+) -> None:
+    """Answers the same whether or not the address has an account."""
+    if not _can_email_resets(settings):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This server can't send reset emails")
+    user = await auth_service.find_user_to_email_reset(db, payload.email)
+    if user is None:
+        return
+    email = user.email  # the commit below expires `user`
+    token = await auth_service.create_password_reset(db, user)
+    reset_url = auth_service.password_reset_url(settings.app_base_url, token)
+    background.add_task(send_email, settings, to=email, reset_url=reset_url)
+
+
+@router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    payload: PasswordResetRequest, db: DbSession, settings: AppSettings
+) -> None:
+    if not settings.password_auth_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
+    if not await auth_service.reset_password(db, payload.token, payload.new_password):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "This link has expired or was already used"
+        )
+
+
+@router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    payload: AccountDelete,
+    response: Response,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> None:
+    if (
+        settings.password_auth_enabled
+        and user.password_hash is not None
+        and not verify_password(payload.password or "", user.password_hash)
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password")
+    try:
+        await auth_service.delete_user(db, user)
+    except auth_service.OwnsWorldsError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Delete the worlds you own before your account"
+        ) from None
+    response.delete_cookie(SESSION_COOKIE, path="/")
+
+
 @router.get("/config")
 async def get_auth_config(settings: AppSettings) -> AuthConfigOut:
     """Public: the login page must know which flows exist BEFORE auth."""
     return AuthConfigOut(
         password_auth=settings.password_auth_enabled,
+        password_reset_email=_can_email_resets(settings),
         oidc=OidcConfigOut(
             enabled=settings.oidc_enabled,
             provider_name=settings.oidc_provider_name,
