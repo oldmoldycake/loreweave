@@ -24,7 +24,12 @@ const INVITATIONS = [
     expires_at: '2020-01-01T00:00:00Z', created_at: '2019-12-25T12:00:00Z' },
 ]
 
-function stubApi({ role = 'owner', meId = 'u1', published = false } = {}) {
+function stubApi({
+  role = 'owner',
+  meId = 'u1',
+  published = false,
+  transfer = (world: object) => jsonResponse({ ...world, owner_id: 'u2', role: 'editor' }),
+} = {}) {
   const world = {
     id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
     published, role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
@@ -38,6 +43,8 @@ function stubApi({ role = 'owner', meId = 'u1', published = false } = {}) {
       const body = await req.clone().json()
       return jsonResponse({ ...world, ...body })
     }
+    if (req?.method === 'POST' && url.endsWith('/api/worlds/w1/transfer'))
+      return transfer(world)
     if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
     if (req?.method === 'POST' && url.endsWith('/invitations'))
       return jsonResponse(CREATED, 201)
@@ -214,5 +221,36 @@ describe('WorldSettingsPage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Aria — settings' })
     expect(screen.queryByLabelText('Name')).toBeNull()
+  })
+
+  it('makes another member the owner', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Make Bob the owner' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Make Bob the owner?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make owner' }))
+    expect(await screen.findByText('Bob is now the owner')).toBeInTheDocument()
+    // What's left is an editor's settings page.
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    expect(screen.queryByText('Delete this world')).toBeNull()
+    expect(screen.queryByLabelText('Remove Bob')).toBeNull()
+    const sent = fetchMock.mock.calls
+      .map((c) => c[0] as Request)
+      .find((r) => r.url.endsWith('/transfer'))
+    expect(await sent?.json()).toEqual({ user_id: 'u2' })
+  })
+
+  it('shows why the owner could not be changed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubApi({ transfer: () => jsonResponse({ detail: 'Member not found' }, 404) }),
+    )
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Make Bob the owner' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Make Bob the owner?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make owner' }))
+    expect(await within(dialog).findByText('Member not found')).toBeInTheDocument()
+    expect(screen.getByText('Delete this world')).toBeInTheDocument()
   })
 })

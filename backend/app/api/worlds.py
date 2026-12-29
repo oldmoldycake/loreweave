@@ -21,7 +21,7 @@ from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
 from app.models import World
-from app.schemas.world import WorldCreate, WorldOut, WorldUpdate
+from app.schemas.world import WorldCreate, WorldOut, WorldTransfer, WorldUpdate
 from app.services import media as media_svc
 from app.services import storage
 from app.services import worlds as worlds_service
@@ -98,6 +98,22 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
     await db.refresh(ctx.world)
     ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
     return world_out(ctx.world, ctx.role, ec, hec, led)
+
+
+@router.post("/{world_id}/transfer")
+async def transfer_world(
+    payload: WorldTransfer, ctx: Owner, user: CurrentUser, db: DbSession
+) -> WorldOut:
+    """Makes another member the owner, and the caller an editor."""
+    try:
+        role = await worlds_service.transfer_world(db, ctx.world, user.id, payload.user_id)
+    except worlds_service.NotTheOwnerError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role") from None
+    except worlds_service.NotAMemberError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found") from None
+    await db.refresh(ctx.world)
+    ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
+    return world_out(ctx.world, role, ec, hec, led)
 
 
 @router.delete("/{world_id}", status_code=status.HTTP_204_NO_CONTENT)

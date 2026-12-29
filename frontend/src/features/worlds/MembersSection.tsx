@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { IconCrown, IconUserX } from '@tabler/icons-react'
 import {
+  getWorldQueryKey,
   listMembersOptions,
   listMembersQueryKey,
+  listWorldsQueryKey,
   removeMemberMutation,
+  transferWorldMutation,
   updateMemberRoleMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { MemberOut } from '../../api/generated/types.gen'
@@ -36,6 +39,7 @@ export default function MembersSection({
   const toast = useToast()
   const me = useMe()
   const [removing, setRemoving] = useState<MemberOut | null>(null)
+  const [promoting, setPromoting] = useState<MemberOut | null>(null)
   const [leaving, setLeaving] = useState(false)
   const members = useQuery(listMembersOptions({ path: { world_id: worldId } }))
   const invalidate = () =>
@@ -63,6 +67,17 @@ export default function MembersSection({
       invalidate()
       toast.success('Member removed')
       setRemoving(null)
+    },
+  })
+  const transfer = useMutation({
+    ...transferWorldMutation(),
+    onSuccess: (world) => {
+      // The caller is an editor now, so the page drops the owner's controls.
+      queryClient.setQueryData(getWorldQueryKey({ path: { world_id: worldId } }), world)
+      void queryClient.invalidateQueries({ queryKey: listWorldsQueryKey() })
+      invalidate()
+      toast.success(`${promoting?.display_name} is now the owner`)
+      setPromoting(null)
     },
   })
   const failed = [changeRole, remove].find((m) => m.isError)
@@ -104,14 +119,21 @@ export default function MembersSection({
                 <Chip>{m.role}</Chip>
               )}
               {isOwner && m.role !== 'owner' && (
-                <IconButton
-                  size="sm"
-                  label={`Remove ${m.display_name}`}
-                  icon={IconUserX}
-                  variant="ghost-danger"
-                  className="ml-auto"
-                  onClick={() => setRemoving(m)}
-                />
+                <span className="ml-auto flex gap-1">
+                  <IconButton
+                    size="sm"
+                    label={`Make ${m.display_name} the owner`}
+                    icon={IconCrown}
+                    onClick={() => setPromoting(m)}
+                  />
+                  <IconButton
+                    size="sm"
+                    label={`Remove ${m.display_name}`}
+                    icon={IconUserX}
+                    variant="ghost-danger"
+                    onClick={() => setRemoving(m)}
+                  />
+                </span>
               )}
               {!isOwner && me.data?.id === m.user_id && (
                 <Button
@@ -143,6 +165,27 @@ export default function MembersSection({
           remove.mutate({ path: { world_id: worldId, user_id: removing.user_id } })
         }
       />
+      <ConfirmDialog
+        open={promoting !== null}
+        onOpenChange={(open) => {
+          if (open) return
+          setPromoting(null)
+          transfer.reset()
+        }}
+        title={`Make ${promoting?.display_name ?? ''} the owner?`}
+        description="They will decide who is in this world, whether it's public, and whether to delete it. You become an editor, and only they can make you the owner again."
+        confirmLabel="Make owner"
+        danger
+        busy={transfer.isPending}
+        onConfirm={() =>
+          promoting &&
+          transfer.mutate({ path: { world_id: worldId }, body: { user_id: promoting.user_id } })
+        }
+      >
+        <ErrorText>
+          {transfer.isError ? errorDetail(transfer.error, 'Could not change the owner') : null}
+        </ErrorText>
+      </ConfirmDialog>
       <ConfirmDialog
         open={leaving}
         onOpenChange={setLeaving}

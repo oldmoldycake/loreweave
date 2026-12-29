@@ -53,7 +53,9 @@ export default function DeleteAccountSection({
         </ErrorText>
         {owned.length > 0 ? (
           <div className="text-sm text-ink">
-            <p>Delete the worlds you own first, in their settings:</p>
+            <p>
+              First make another member the owner of your worlds, or delete them, in their settings:
+            </p>
             <ul className="mt-1 list-disc pl-5">
               {owned.map((w) => (
                 <li key={w.id}>
