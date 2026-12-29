@@ -6,6 +6,7 @@ from app.models.calendar import (
     CalendarWeekday,
 )
 from app.models.entity import Entity, EntityType
+from app.models.entity_version import EntityVersion
 from app.models.field import FIELD_TYPES, FieldDefinition
 from app.models.identity import Identity
 from app.models.invitation import Invitation
@@ -24,6 +25,7 @@ __all__ = [
     "EntityMention",
     "EntityTag",
     "EntityType",
+    "EntityVersion",
     "FieldDefinition",
     "Calendar",
     "CalendarEra",

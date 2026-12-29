@@ -43,7 +43,7 @@ export default function CustomFieldsDisplay({
   )
 }
 
-function FieldValueView({
+export function FieldValueView({
   worldId,
   entityId,
   def,
@@ -72,6 +72,7 @@ function ReferenceLink({ worldId, entityId }: { worldId: string; entityId: strin
   const entity = useQuery(
     getEntityOptions({ path: { world_id: worldId, entity_id: entityId } }),
   )
+  if (entity.isError) return <span className="text-ink-faint italic">deleted entity</span>
   return (
     <Link
       to={`/worlds/${worldId}/entities/${entityId}`}

@@ -39,6 +39,7 @@ APP_TABLES = [
     "world_members",
     "entity_types",
     "entities",
+    "entity_versions",
     "tags",
     "entity_tags",
     "relationship_types",

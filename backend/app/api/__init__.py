@@ -7,6 +7,7 @@ from app.api import (
     calendars,
     entities,
     entity_types,
+    entity_versions,
     fields,
     graph,
     health,
@@ -41,6 +42,7 @@ api_router.include_router(batch.router)
 api_router.include_router(templates.router)
 api_router.include_router(links.router)
 api_router.include_router(entities.router)
+api_router.include_router(entity_versions.router)
 api_router.include_router(tags.router)
 api_router.include_router(search.router)
 api_router.include_router(relationship_types.router)

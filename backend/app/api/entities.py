@@ -3,10 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.deps import DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import Entity
 from app.schemas.entity import EntityCreate, EntityListPage, EntityOut, EntityUpdate
-from app.services import calendar_store, dates, wikilinks
+from app.services import calendar_store, dates, entity_versions, wikilinks
 from app.services import entities as svc
 from app.services import fields as fields_svc
 from app.services import media as media_svc
@@ -37,7 +37,9 @@ def entity_out(
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> EntityOut:
+async def create_entity(
+    payload: EntityCreate, ctx: Editor, user: CurrentUser, db: DbSession
+) -> EntityOut:
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
     try:
@@ -72,6 +74,7 @@ async def create_entity(payload: EntityCreate, ctx: Editor, db: DbSession) -> En
         ) from None
     await wikilinks.rebuild_mentions(db, entity)
     await wikilinks.adopt_unresolved_mentions(db, entity)
+    entity_versions.keep_first(db, entity, user.id)
     await db.commit()
     await db.refresh(entity)
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
@@ -125,11 +128,12 @@ async def get_entity(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> Entity
 
 @router.patch("/{entity_id}")
 async def update_entity(
-    entity_id: uuid.UUID, payload: EntityUpdate, ctx: Editor, db: DbSession
+    entity_id: uuid.UUID, payload: EntityUpdate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    before = entity_versions.snapshot(entity)
     changes = payload.model_dump(exclude_unset=True)
     merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
     await calendar_store.require_valid_dates(db, ctx.world.id, merged)
@@ -173,6 +177,7 @@ async def update_entity(
         # a source that said [[NewName]] before the rename gets claimed here.
         await wikilinks.redrive_backlink_sources(db, entity)
         await wikilinks.adopt_unresolved_mentions(db, entity)
+    await entity_versions.keep_changes(db, [(entity, before)], user.id)
     await db.commit()
     await db.refresh(entity)
     if by_type is None:

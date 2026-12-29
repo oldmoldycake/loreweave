@@ -752,6 +752,185 @@ export type EntityUpdate = {
 };
 
 /**
+ * EntityVersionContent
+ */
+export type EntityVersionContent = {
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Dev Notes
+     */
+    dev_notes: string;
+    /**
+     * Custom Fields
+     */
+    custom_fields: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * EntityVersionListItem
+ */
+export type EntityVersionListItem = {
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Author
+     */
+    author: string | null;
+    /**
+     * Changes
+     */
+    changes: Array<'type' | 'name' | 'summary' | 'body' | 'dev_notes' | 'custom_fields' | 'dates'>;
+};
+
+/**
+ * EntityVersionOut
+ */
+export type EntityVersionOut = {
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
+     * Entity Type Id
+     */
+    entity_type_id: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Dev Notes
+     */
+    dev_notes: string;
+    /**
+     * Custom Fields
+     */
+    custom_fields: {
+        [key: string]: unknown;
+    };
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Author
+     */
+    author: string | null;
+    previous: EntityVersionContent | null;
+};
+
+/**
+ * EntityVersionPage
+ *
+ * Newest first. The newest one is what the entity says now.
+ */
+export type EntityVersionPage = {
+    /**
+     * Items
+     */
+    items: Array<EntityVersionListItem>;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * EraIn
  */
 export type EraIn = {
@@ -4869,6 +5048,87 @@ export type UpdateEntityResponses = {
 };
 
 export type UpdateEntityResponse = UpdateEntityResponses[keyof UpdateEntityResponses];
+
+export type ListEntityVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/worlds/{world_id}/entities/{entity_id}/versions';
+};
+
+export type ListEntityVersionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEntityVersionsError = ListEntityVersionsErrors[keyof ListEntityVersionsErrors];
+
+export type ListEntityVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityVersionPage;
+};
+
+export type ListEntityVersionsResponse = ListEntityVersionsResponses[keyof ListEntityVersionsResponses];
+
+export type GetEntityVersionData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * Number
+         */
+        number: number;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/versions/{number}';
+};
+
+export type GetEntityVersionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEntityVersionError = GetEntityVersionErrors[keyof GetEntityVersionErrors];
+
+export type GetEntityVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityVersionOut;
+};
+
+export type GetEntityVersionResponse = GetEntityVersionResponses[keyof GetEntityVersionResponses];
 
 export type ListTagsData = {
     body?: never;

@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
 from app.api.entities import entity_out
-from app.deps import DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType, FieldDefinition
 from app.schemas.entity import EntityOut, EntityTypeOut
-from app.services import dates, wikilinks
+from app.services import dates, entity_versions, wikilinks
 from app.services import entities as entities_svc
 from app.services import fields as fields_svc
 from app.services.entities import get_entity_in_world, get_type_in_world
@@ -25,9 +25,11 @@ def _copy_name(name: str, cap: int) -> str:
 
 
 @router.post("/entities/{entity_id}/duplicate", status_code=status.HTTP_201_CREATED)
-async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> EntityOut:
+async def duplicate_entity(
+    entity_id: uuid.UUID, ctx: Editor, user: CurrentUser, db: DbSession
+) -> EntityOut:
     """Use an entity as a template: copies content, custom-field values and
-    tags — never relationships (a copy has its own social life)."""
+    tags — never relationships (a copy has its own social life) or history."""
     original = await get_entity_in_world(db, ctx.world.id, entity_id)
     if original is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
@@ -57,6 +59,7 @@ async def duplicate_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
     # A duplicate is a create: index its prose and adopt matching unresolved.
     await wikilinks.rebuild_mentions(db, clone)
     await wikilinks.adopt_unresolved_mentions(db, clone)
+    entity_versions.keep_first(db, clone, user.id)
     await db.commit()
     await db.refresh(clone)
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)

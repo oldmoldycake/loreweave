@@ -218,7 +218,7 @@ function ReferencePicker({
   if (value) {
     return (
       <Chip selected onRemove={() => onChange('')}>
-        {picked.data?.name ?? '…'}
+        {picked.isError ? 'deleted entity' : (picked.data?.name ?? '…')}
       </Chip>
     )
   }

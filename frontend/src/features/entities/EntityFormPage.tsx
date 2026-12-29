@@ -1,22 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { searchWorld } from '../../api/generated/sdk.gen'
 import {
   createEntityMutation,
   getEntityOptions,
+  getEntityVersionOptions,
   listEntitiesQueryKey,
   listEntityTypesOptions,
   listFieldDefinitionsOptions,
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
+import type { EntityOut, EntityVersionOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
+  Callout,
   Card,
   ErrorText,
   Input,
   Label,
+  PageError,
   Select,
   SkeletonDetail,
   Textarea,
@@ -43,7 +47,17 @@ import {
   EMPTY_DATES,
 } from '../dates/dates'
 import { useActiveCalendar } from '../calendars/useCalendars'
+import { savedAt } from './versions'
 import { requiredError } from '../forms/validation'
+
+/** What the form starts with. Fields it has now, but not back then, become
+ * empty; the ones of a deleted type are gone, so then the type stays. */
+function startFromVersion(entity: EntityOut, version: EntityVersionOut) {
+  const { entity_type_id, custom_fields, ...rest } = version
+  if (entity_type_id === null) return { ...entity, ...rest }
+  const cleared = Object.fromEntries(Object.keys(entity.custom_fields).map((id) => [id, null]))
+  return { ...entity, ...rest, entity_type_id, custom_fields: { ...cleared, ...custom_fields } }
+}
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
@@ -58,8 +72,23 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
     enabled: mode === 'edit',
   })
 
-  const [typeId, setTypeId] = useState('')
   const [searchParams] = useSearchParams()
+  // Restoring an old version is an edit that starts from what it said: that
+  // way there's something to be done about what isn't possible anymore, like
+  // a select option that has been removed since.
+  const versionNumber = mode === 'edit' ? searchParams.get('version') : null
+  const version = useQuery({
+    ...getEntityVersionOptions({
+      path: { world_id: worldId!, entity_id: entityId ?? '', number: Number(versionNumber) },
+    }),
+    enabled: versionNumber !== null,
+  })
+  const start = useMemo(() => {
+    if (versionNumber === null || !existing.data) return existing.data
+    return version.data && startFromVersion(existing.data, version.data)
+  }, [versionNumber, existing.data, version.data])
+
+  const [typeId, setTypeId] = useState('')
   const [name, setName] = useState(
     mode === 'create' ? (searchParams.get('name') ?? '') : '',
   )
@@ -80,15 +109,15 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   })
 
   useEffect(() => {
-    if (mode === 'edit' && existing.data) {
-      setTypeId(existing.data.entity_type_id)
-      setName(existing.data.name)
-      setSummary(existing.data.summary)
-      setBody(existing.data.body)
-      setDevNotes(existing.data.dev_notes)
-      setDates(dateDraftFrom(existing.data))
+    if (mode === 'edit' && start) {
+      setTypeId(start.entity_type_id)
+      setName(start.name)
+      setSummary(start.summary)
+      setBody(start.body)
+      setDevNotes(start.dev_notes)
+      setDates(dateDraftFrom(start))
     }
-  }, [mode, existing.data])
+  }, [mode, start])
 
   useEffect(() => {
     if (mode === 'create' && !typeId && types.data?.length) setTypeId(types.data[0].id)
@@ -100,10 +129,10 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
     if (!definitions.data) return
     if (mode === 'create') {
       setFieldDraft(defaultDraft(definitions.data))
-    } else if (existing.data) {
-      setFieldDraft(draftFromEntity(definitions.data, existing.data.custom_fields))
+    } else if (start) {
+      setFieldDraft(draftFromEntity(definitions.data, start.custom_fields))
     }
-  }, [mode, definitions.data, existing.data])
+  }, [mode, definitions.data, start])
 
   const afterSave = async (id: string) => {
     await queryClient.invalidateQueries({
@@ -139,8 +168,19 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
     [worldId],
   )
 
-  if (mode === 'edit' && existing.isPending) {
+  if (mode === 'edit' && (existing.isPending || (versionNumber !== null && version.isPending))) {
     return <SkeletonDetail />
+  }
+  if (version.isError) {
+    return (
+      <PageError
+        message={errorDetail(version.error, 'Could not load this version')}
+        action={{
+          label: 'Back to its history',
+          to: `/worlds/${worldId}/entities/${entityId}/history`,
+        }}
+      />
+    )
   }
 
   return (
@@ -148,6 +188,19 @@ export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
       <h1 className="mb-4 font-display text-2xl font-semibold text-ink">
         {mode === 'create' ? 'New entity' : `Edit ${existing.data?.name ?? ''}`}
       </h1>
+      {version.data && (
+        <Callout className="space-y-1 text-sm text-ink">
+          <p>
+            This is version {version.data.number}, from {savedAt(version.data.created_at)}. Save to
+            restore it.
+          </p>
+          <p className="text-ink-muted">
+            Tags, images and relationships stay as they are now.
+            {version.data.entity_type_id === null &&
+              ' So do the type and its fields, because the type it had back then was deleted.'}
+          </p>
+        </Callout>
+      )}
       <Card>
         <form
           className="space-y-4"
