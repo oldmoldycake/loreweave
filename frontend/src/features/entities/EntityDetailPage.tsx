@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
-import { IconCopy, IconPencil, IconTopologyStar3, IconTrash } from '@tabler/icons-react'
+import { IconCopy, IconHistory, IconPencil, IconTopologyStar3, IconTrash } from '@tabler/icons-react'
 import {
   deleteEntityMutation,
   duplicateEntityMutation,
@@ -21,6 +21,7 @@ import {
   Chip,
   ConfirmDialog,
   ErrorText,
+  LinkButton,
   PageError,
   Selvage,
   SkeletonDetail,
@@ -101,7 +102,7 @@ export default function EntityDetailPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           {portrait && (
             <img
@@ -137,7 +138,7 @@ export default function EntityDetailPage() {
               })}
           </Selvage>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to={`/worlds/${worldId}/graph?root=${entityId}`}>
             <Button variant="ghost" icon={IconTopologyStar3}>View graph</Button>
           </Link>
@@ -151,6 +152,13 @@ export default function EntityDetailPage() {
               >
                 {duplicate.isPending ? 'Duplicating…' : 'Duplicate'}
               </Button>
+              <LinkButton
+                variant="ghost"
+                icon={IconHistory}
+                to={`/worlds/${worldId}/entities/${entityId}/history`}
+              >
+                History
+              </LinkButton>
               <Link to={`/worlds/${worldId}/entities/${entityId}/edit`}>
                 <Button variant="ghost" icon={IconPencil}>Edit</Button>
               </Link>
@@ -166,7 +174,7 @@ export default function EntityDetailPage() {
                 open={confirmingDelete}
                 onOpenChange={setConfirmingDelete}
                 title={`Delete ${entity.data.name}?`}
-                description="Its relationships, mentions and media links will be removed. This cannot be undone."
+                description="Its relationships, mentions, media links and history will be removed. This cannot be undone."
                 confirmLabel="Delete"
                 danger
                 busy={remove.isPending}

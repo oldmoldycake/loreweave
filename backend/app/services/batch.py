@@ -9,16 +9,17 @@ from app.services.fields import merge_custom_fields
 
 
 async def load_entities_in_world(
-    db: AsyncSession, world_id: uuid.UUID, entity_ids: list[uuid.UUID]
+    db: AsyncSession, world_id: uuid.UUID, entity_ids: list[uuid.UUID], *, lock: bool = False
 ) -> list[Entity]:
     """All requested entities (deduplicated), or LookupError if ANY id is
-    not in this world — batches are all-or-nothing."""
+    not in this world — batches are all-or-nothing. For `lock`, see
+    get_entity_in_world; in id order, so that two batches can't end up
+    waiting for each other."""
     unique_ids = set(entity_ids)
-    entities = (
-        await db.scalars(
-            select(Entity).where(Entity.world_id == world_id, Entity.id.in_(unique_ids))
-        )
-    ).all()
+    query = select(Entity).where(Entity.world_id == world_id, Entity.id.in_(unique_ids))
+    if lock:
+        query = query.order_by(Entity.id).with_for_update(key_share=True)
+    entities = (await db.scalars(query)).all()
     if len(entities) != len(unique_ids):
         raise LookupError("Entity not found")
     return list(entities)

@@ -37,6 +37,8 @@ import { SkeletonShell } from './components/ui'
 // TimelinePage).
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
+const EntityHistoryPage = lazy(() => import('./features/entities/EntityHistoryPage'))
+const EntityVersionPage = lazy(() => import('./features/entities/EntityVersionPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
 const PublicGraphPage = lazy(() => import('./features/public/PublicGraphPage'))
 const PublicTimelinePage = lazy(() => import('./features/public/PublicTimelinePage'))
@@ -141,6 +143,8 @@ export default function App() {
               <Route path="entities/new" element={<EntityFormPage mode="create" />} />
               <Route path="entities/:entityId" element={<EntityDetailPage />} />
               <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+              <Route path="entities/:entityId/history" element={<EntityHistoryPage />} />
+              <Route path="entities/:entityId/history/:number" element={<EntityVersionPage />} />
               {/* brand={false}: AppLayout's header already shows the
                   "Loreweave" wordmark, so the standalone brand block would
                   double it up here. */}

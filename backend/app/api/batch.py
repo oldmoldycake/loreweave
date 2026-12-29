@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.deps import DbSession, WorldContext, require_world_access
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import FieldDefinition, Relationship
 from app.schemas.batch import (
     BatchAddRelationship,
@@ -16,6 +16,7 @@ from app.schemas.batch import (
     BatchSetHiddenFromPublic,
 )
 from app.services import batch as svc
+from app.services import entity_versions
 from app.services.fields import validate_custom_fields
 from app.services.relationships import canonical_pair, get_type_in_world
 from app.services.tags import get_or_create_tags, normalize_tag_name
@@ -26,11 +27,15 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
 @router.post("")
-async def batch_update_entities(payload: BatchOperation, ctx: Editor, db: DbSession) -> BatchResult:
+async def batch_update_entities(
+    payload: BatchOperation, ctx: Editor, user: CurrentUser, db: DbSession
+) -> BatchResult:
     """One transaction, all-or-nothing: the session commits exactly once at
     the end; any error before that leaves the batch unapplied."""
     try:
-        entities = await svc.load_entities_in_world(db, ctx.world.id, payload.entity_ids)
+        entities = await svc.load_entities_in_world(
+            db, ctx.world.id, payload.entity_ids, lock=isinstance(payload, BatchSetField)
+        )
     except LookupError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found") from None
 
@@ -73,8 +78,10 @@ async def batch_update_entities(payload: BatchOperation, ctx: Editor, db: DbSess
             )
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+        before = [entity_versions.snapshot(entity) for entity in entities]
         for entity in entities:
             svc.set_field(entity, key, payload.value)
+        await entity_versions.keep_changes(db, zip(entities, before, strict=True), user.id)
 
     elif isinstance(payload, BatchAddRelationship):
         rtype = await get_type_in_world(db, ctx.world.id, payload.relationship_type_id)

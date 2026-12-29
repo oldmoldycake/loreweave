@@ -16,6 +16,7 @@ the full network of alliances around one character, and more.
 - A timeline view with era zoom for dated entities and relationships
 - Maps with pins, regions, paths and labels that link to entities or to other maps
 - Dates on map features, so borders can change from year to year
+- Version history: see how an entity's text changed and who changed it, and go back to an earlier version
 - Collaboration: owner/editor/viewer roles and email or link invitations
 - Optional OIDC single sign-on alongside (or instead of) password login
 - Publish a world read-only to a public link, with per-entity hiding
@@ -168,8 +169,8 @@ A world's owner can export it at the bottom of its settings: one zip file with
 its entities, relationships, calendars, maps and images. "Import world", next
 to "New world", makes a new world out of that file, on the same server or
 another one. It's private, and yours alone. The file has hidden entities and
-dev notes in it, but not the world's members, and no accounts, so it doesn't
-replace a backup of the server.
+dev notes in it, but not the world's members, no accounts and no earlier
+versions of entities, so it doesn't replace a backup of the server.
 
 A file can be up to 1 GiB, which `WORLD_IMPORT_MAX_BYTES` in `.env` changes. If
 there's a reverse proxy in front of Loreweave, that has a limit of its own

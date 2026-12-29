@@ -91,11 +91,14 @@ async def get_type_in_world(
 
 
 async def get_entity_in_world(
-    db: AsyncSession, world_id: uuid.UUID, entity_id: uuid.UUID
+    db: AsyncSession, world_id: uuid.UUID, entity_id: uuid.UUID, *, lock: bool = False
 ) -> Entity | None:
-    return await db.scalar(
-        select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
-    )
+    """`lock` makes others who want to change it wait until this transaction
+    is done. Links to it can still be made (that's what key_share is for)."""
+    query = select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
+    if lock:
+        query = query.with_for_update(key_share=True)
+    return await db.scalar(query)
 
 
 async def get_entity_by_slug(

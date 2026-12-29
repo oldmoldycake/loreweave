@@ -2,12 +2,14 @@
 "Simple Reckoning" calendar every world starts with (the migration inlines
 its own copy of the same definition — migrations never import app code)."""
 
+import contextlib
 import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.models import (
     Calendar,
@@ -16,6 +18,7 @@ from app.models import (
     CalendarMonth,
     CalendarWeekday,
     Entity,
+    EntityVersion,
     MapFeature,
     Relationship,
     WorldMap,
@@ -388,48 +391,59 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
     Partial dates convert via their earliest moment and KEEP their
     precision (a year-only date stays year-only). Returns the number of
     converted date sides; raises BreakingEditError with the count of
-    unrepresentable dates (caller rolls back)."""
+    unrepresentable dates (caller rolls back).
+
+    The dates in old versions of entities are converted along, but don't count
+    and don't stop it: one that can't be converted stays as it is."""
     source = await get_active_calendar(db, world_id)
     if source.id == target.id:
         return 0
     src, dst = load_def(source), load_def(target)
     era_id_at = {e.position: e.id for e in dst.eras}
+
+    def convert(row, side: str) -> None:
+        month = getattr(row, f"{side}_month")
+        day = getattr(row, f"{side}_day")
+        date = (
+            engine.era_position(src, getattr(row, f"{side}_era_id")),
+            getattr(row, f"{side}_year"),
+            month - 1 if month is not None else None,
+            day,
+        )
+        engine.validate_date(src, *date)  # an old version's may not be anymore
+        world_day = engine.earliest_world_day(src, *date)
+        era_pos, new_year, new_month_pos, new_day = engine.from_world_day(dst, world_day)
+        setattr(row, f"{side}_era_id", era_id_at[era_pos])
+        setattr(row, f"{side}_year", new_year)
+        setattr(row, f"{side}_month", new_month_pos + 1 if month is not None else None)
+        setattr(row, f"{side}_day", new_day if day is not None else None)
+
     converted = 0
     failures = 0
     for model in DATED_MODELS:
         rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
             for side in ("start", "end"):
-                era_id = getattr(row, f"{side}_era_id")
-                if era_id is None:
+                if getattr(row, f"{side}_era_id") is None:
                     continue
-                month = getattr(row, f"{side}_month")
-                day = getattr(row, f"{side}_day")
-                world_day = engine.earliest_world_day(
-                    src,
-                    engine.era_position(src, era_id),
-                    getattr(row, f"{side}_year"),
-                    month - 1 if month is not None else None,
-                    day,
-                )
                 try:
-                    era_pos, new_year, new_month_pos, new_day = engine.from_world_day(
-                        dst, world_day
-                    )
+                    convert(row, side)
+                    converted += 1
                 except engine.CalendarDateError:
                     failures += 1
-                    continue
-                setattr(row, f"{side}_era_id", era_id_at[era_pos])
-                setattr(row, f"{side}_year", new_year)
-                setattr(
-                    row,
-                    f"{side}_month",
-                    new_month_pos + 1 if month is not None else None,
-                )
-                setattr(row, f"{side}_day", new_day if day is not None else None)
-                converted += 1
     if failures:
         raise BreakingEditError(failures)
+    era_ids = {e.id for e in src.eras}
+    versions = await db.scalars(
+        select(EntityVersion)
+        .options(load_only(*(getattr(EntityVersion, name) for name in dates_svc.DATE_FIELDS)))
+        .where(EntityVersion.start_era_id.in_(era_ids) | EntityVersion.end_era_id.in_(era_ids))
+    )
+    for version in versions:
+        for side in ("start", "end"):
+            if getattr(version, f"{side}_era_id") in era_ids:
+                with contextlib.suppress(engine.CalendarDateError):
+                    convert(version, side)
     source.is_active = False
     await db.flush()  # the partial unique index frees before target claims it
     target.is_active = True

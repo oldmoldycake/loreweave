@@ -59,6 +59,7 @@ describe('EntityDetailPage role gating', () => {
     expect(await screen.findByRole('link', { name: /edit/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /duplicate/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'History' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hidden from public' })).toBeInTheDocument()
   })
 
@@ -69,6 +70,7 @@ describe('EntityDetailPage role gating', () => {
     expect(screen.queryByRole('link', { name: /edit/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /duplicate/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hidden from public' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /view graph/i })).toBeInTheDocument()
     expect(screen.getByText('#hero')).toBeInTheDocument() // read-only tag chip
