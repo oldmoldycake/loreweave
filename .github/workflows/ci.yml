@@ -151,6 +151,30 @@ jobs:
           path: frontend/playwright-report
           if-no-files-found: ignore
 
+  chart:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        helm: [v3.22.2, v4.3.3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ matrix.helm }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install kubeconform
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Chart checks
+        run: |
+          helm version --short
+          bash deploy/scripts/chart-checks.sh
+
   images:
     runs-on: ubuntu-latest
     needs: [backend, frontend, browser]

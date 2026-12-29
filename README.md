@@ -343,9 +343,18 @@ pnpm e2e                                # or: pnpm e2e --ui
 
 They use `http://localhost:5173`; set `E2E_BASE_URL` for another address.
 
+The Helm chart has checks of its own, which need `helm`. With
+[`kubeconform`](https://github.com/yannh/kubeconform) installed they also hold
+what the chart renders against Kubernetes' schemas:
+
+```bash
+bash deploy/scripts/chart-checks.sh
+```
+
 `.github/workflows/ci.yml` runs the same checks on every pull request:
 backend `ruff check` and `pytest`, frontend `oxlint`, `vitest`, the
-production build (`tsc -b` + `vite build`), and the browser tests.
+production build (`tsc -b` + `vite build`), the browser tests, and the chart
+checks with Helm 3 and 4.
 
 ## License
 
