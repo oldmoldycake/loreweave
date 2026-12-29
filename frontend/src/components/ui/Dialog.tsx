@@ -45,6 +45,8 @@ export function ConfirmDialog({
   onConfirm,
   danger = false,
   busy = false,
+  confirmDisabled = false,
+  children,
 }: {
   open: boolean
   onOpenChange: (open: boolean, eventDetails?: unknown) => void
@@ -54,6 +56,10 @@ export function ConfirmDialog({
   onConfirm: () => void
   danger?: boolean
   busy?: boolean
+  /** Keeps the confirm button off, but not Cancel, until `children` (such as
+   * a "type the name" field) are filled in. */
+  confirmDisabled?: boolean
+  children?: ReactNode
 }) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -68,6 +74,7 @@ export function ConfirmDialog({
               {description}
             </AlertDialog.Description>
           )}
+          {children}
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Close
               render={<Button variant="ghost" disabled={busy} />}
@@ -76,7 +83,7 @@ export function ConfirmDialog({
             </AlertDialog.Close>
             <Button
               onClick={onConfirm}
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               variant={danger ? 'danger-solid' : 'primary'}
             >
               {confirmLabel}

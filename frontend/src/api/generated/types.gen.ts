@@ -3159,6 +3159,14 @@ export type WorldOut = {
  */
 export type WorldUpdate = {
     /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
      * Published
      */
     published?: boolean | null;
@@ -3386,6 +3394,36 @@ export type CreateWorldResponses = {
 };
 
 export type CreateWorldResponse = CreateWorldResponses[keyof CreateWorldResponses];
+
+export type DeleteWorldData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}';
+};
+
+export type DeleteWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteWorldError = DeleteWorldErrors[keyof DeleteWorldErrors];
+
+export type DeleteWorldResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWorldResponse = DeleteWorldResponses[keyof DeleteWorldResponses];
 
 export type GetWorldData = {
     body?: never;

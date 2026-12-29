@@ -4,10 +4,12 @@ import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { PageError } from '../../components/ui'
 import CalendarsSection from '../calendars/CalendarsSection'
+import DeleteWorldSection from './DeleteWorldSection'
 import InvitationsSection from './InvitationsSection'
 import MembersSection from './MembersSection'
 import PublicSharingCard from './PublicSharingCard'
 import WorldCoverCard from './WorldCoverCard'
+import WorldDetailsSection from './WorldDetailsSection'
 import { useWorldRole } from './useWorldRole'
 
 export default function WorldSettingsPage() {
@@ -22,11 +24,13 @@ export default function WorldSettingsPage() {
       <h1 className="font-display text-2xl font-semibold text-ink">
         {world.data ? `${world.data.name} — settings` : 'Settings'}
       </h1>
+      {canEdit && world.data && <WorldDetailsSection key={worldId} world={world.data} />}
       <MembersSection worldId={worldId!} isOwner={isOwner} />
       {canEdit && <WorldCoverCard worldId={worldId!} />}
       {isOwner && <InvitationsSection worldId={worldId!} />}
       {isOwner && <PublicSharingCard worldId={worldId!} />}
       <CalendarsSection worldId={worldId!} isOwner={isOwner} />
+      {isOwner && world.data && <DeleteWorldSection world={world.data} />}
     </div>
   )
 }

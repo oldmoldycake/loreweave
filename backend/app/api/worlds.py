@@ -5,7 +5,16 @@ from typing import Annotated
 
 import anyio.to_thread
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import Response
 
 from app.api.media import stream_media_object
@@ -22,6 +31,7 @@ log = structlog.get_logger()
 
 router = APIRouter(prefix="/worlds", tags=["worlds"], route_class=upload_route("map_max_bytes"))
 
+Owner = Annotated[WorldContext, Depends(require_world_access("owner"))]
 Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 Viewer = Annotated[WorldContext, Depends(require_world_access())]
 AppSettings = Annotated[Settings, Depends(get_settings)]
@@ -79,10 +89,22 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
         if ctx.role != "owner":
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can change publishing")
         ctx.world.published = payload.published
+    # The slug stays as it was, so that public links keep working.
+    if payload.name is not None:
+        ctx.world.name = payload.name
+    if payload.description is not None:
+        ctx.world.description = payload.description
     await db.commit()
     await db.refresh(ctx.world)
     ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)
     return world_out(ctx.world, ctx.role, ec, hec, led)
+
+
+@router.delete("/{world_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_world(ctx: Owner, db: DbSession, background: BackgroundTasks) -> None:
+    keys = await worlds_service.delete_world(db, ctx.world.id)
+    # After the response: a big world can have thousands of files.
+    background.add_task(media_svc.delete_objects, keys)
 
 
 async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[bytes, str]:

@@ -1,6 +1,7 @@
 import io
 import uuid
 
+import anyio
 import structlog
 from PIL import Image, ImageOps
 from sqlalchemy import func, select
@@ -155,8 +156,15 @@ async def delete_objects(keys: list[str]) -> None:
     phantom row (a failed object delete here leaves a harmless orphan,
     whereas deleting objects first and then failing the commit would leave
     live rows pointing at missing objects)."""
-    for key in keys:
-        try:
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("media_object_delete_failed", key=key)
+    at_once = anyio.Semaphore(8)
+
+    async def _delete(key: str) -> None:
+        async with at_once:
+            try:
+                await storage.delete_object(key)
+            except Exception:
+                log.warning("media_object_delete_failed", key=key)
+
+    async with anyio.create_task_group() as tasks:
+        for key in keys:
+            tasks.start_soon(_delete, key)

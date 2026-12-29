@@ -10,11 +10,14 @@ class WorldCreate(BaseModel):
 
 
 class WorldUpdate(BaseModel):
+    # All non-null, so an explicit null is rejected below.
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=10_000)
     # Owner-only (app/api/worlds.py enforces the role check on this field
-    # specifically); non-null, so an explicit null is rejected below.
+    # specifically).
     published: bool | None = None
 
-    @field_validator("published")
+    @field_validator("name", "description", "published")
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:
