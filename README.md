@@ -233,6 +233,9 @@ Releases are automated with
 bumps the version and updates `CHANGELOG.md`, and merging that PR tags
 `vX.Y.Z`, publishes the stable image tags above, and cuts a GitHub Release.
 
+Every image and library is pinned to an exact version. Once a week
+[Dependabot](.github/dependabot.yml) opens pull requests for newer ones.
+
 ## Self-host on Kubernetes (Helm)
 
 For a cluster deployment, the Helm chart lives at

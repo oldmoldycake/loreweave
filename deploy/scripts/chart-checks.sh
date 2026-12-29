@@ -4,6 +4,7 @@
 set -euo pipefail
 CHART="$(cd "$(dirname "$0")/../helm/loreweave" && pwd)"
 KIND_VALUES="$(cd "$(dirname "$0")/../kind" && pwd)/values-kind.yaml"
+COMPOSE="$(cd "$(dirname "$0")/../.." && pwd)/docker-compose.yml"
 KUBERNETES_VERSIONS=(1.31.0 1.38.0)
 fail() { echo "FAIL: $1" >&2; exit 1; }
 # has|lacks <manifests> <text> <what it's about>. Not `echo | grep -q`: grep
@@ -29,6 +30,14 @@ has "$DEFAULT" 'name: rel-loreweave-web'      "web service/deployment named -web
 has "$DEFAULT" 'TRUSTED_PROXY_COUNT: "1"'     "login limit must not trust forged addresses"
 has "$DEFAULT" 'proxy-body-size'              "ingress body-size for map uploads"
 lacks "$DEFAULT" 'component: frontend'        "frontend component should be gone"
+# The tests run against the images docker-compose.yml names, so the chart has to
+# name the very same ones.
+IMAGES="$(sed -n 's/^ *image: *//p' "$COMPOSE")"
+[ -n "$IMAGES" ] || fail "no images found in docker-compose.yml"
+for image in $IMAGES; do
+  grep -qxE " *image: \"?${image//./\\.}\"?" <<<"$DEFAULT" ||
+    fail "docker-compose.yml has $image, values.yaml another version"
+done
 # exactly one ingress path (single Service serves SPA + /api)
 [ "$(grep -c 'pathType: Prefix' <<<"$DEFAULT")" = "1" ] || fail "ingress should have exactly one path"
 
