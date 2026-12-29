@@ -19,6 +19,7 @@ import {
   SectionRule,
   useToast,
 } from '../../components/ui'
+import NewRelationshipTypeForm from '../relationships/NewRelationshipTypeForm'
 
 export default function RelationshipTypesSection({ worldId }: { worldId: string }) {
   const types = useQuery(listRelationshipTypesOptions({ path: { world_id: worldId } }))
@@ -49,10 +50,12 @@ export default function RelationshipTypesSection({ worldId }: { worldId: string 
         </ul>
       </Card>
       <p className="text-xs text-ink-faint">
-        Built-in relationship types can't be renamed or deleted; direction flags are
-        fixed at creation. New custom types are created from the relationship form on
-        any entity page.
+        Built-in relationship types can't be renamed or deleted. For your own, whether a type
+        reads the same from both ends can't be changed later.
       </p>
+      <Card>
+        <NewRelationshipTypeForm worldId={worldId} />
+      </Card>
     </section>
   )
 }

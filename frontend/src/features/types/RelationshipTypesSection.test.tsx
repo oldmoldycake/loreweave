@@ -26,6 +26,12 @@ function stubApi({ refuse = '' } = {}) {
     const text = await req.text()
     changes.push({ method: req.method, path, body: text ? JSON.parse(text) : null })
     if (refuse) return jsonResponse({ detail: refuse }, 409)
+    if (req.method === 'POST') {
+      const sent = JSON.parse(text)
+      const made = type('new', sent.forward_label, sent.inverse_label, false)
+      types = [...types, made]
+      return jsonResponse(made, 201)
+    }
     const id = path.split('/').pop()
     if (req.method === 'DELETE') {
       types = types.filter((t) => t.id !== id)
@@ -145,6 +151,64 @@ describe('RelationshipTypesSection', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByText(/^3 relationships still use/)).toBeNull())
     expect(screen.getByText('mentor of')).toBeInTheDocument()
+  })
+
+  it('creates a type with a name for either end', async () => {
+    const changes = stubApi()
+    renderWithProviders(<RelationshipTypesSection worldId="w1" />)
+    await screen.findByText('mentor of')
+    await userEvent.type(screen.getByLabelText('New relationship type'), ' patron of ')
+    await userEvent.type(screen.getByLabelText('From the other end'), 'sworn to{Enter}')
+    expect(await screen.findByText('Relationship type created')).toBeInTheDocument()
+    expect(await screen.findByText('patron of')).toBeInTheDocument()
+    expect(screen.getByText('sworn to')).toBeInTheDocument()
+    expect(screen.getByLabelText('New relationship type')).toHaveValue('')
+    expect(screen.getByLabelText('From the other end')).toHaveValue('')
+    expect(changes).toEqual([
+      {
+        method: 'POST', path: '/api/worlds/w1/relationships/types',
+        body: { forward_label: 'patron of', inverse_label: 'sworn to', is_directional: true },
+      },
+    ])
+  })
+
+  it('creates a type that reads the same from both ends', async () => {
+    const changes = stubApi()
+    renderWithProviders(<RelationshipTypesSection worldId="w1" />)
+    await userEvent.type(screen.getByLabelText('From the other end'), 'left over')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Reads the same from both ends' }))
+    expect(screen.queryByLabelText('From the other end')).toBeNull()
+    await userEvent.type(screen.getByLabelText('New relationship type'), 'neighbour of')
+    await userEvent.click(screen.getByRole('button', { name: 'Create relationship type' }))
+    expect((await screen.findByText('neighbour of')).closest('li')).toHaveTextContent('symmetric')
+    expect(changes.map((c) => c.body)).toEqual([
+      { forward_label: 'neighbour of', inverse_label: null, is_directional: false },
+    ])
+  })
+
+  it('asks for what is missing in a new type', async () => {
+    const changes = stubApi()
+    renderWithProviders(<RelationshipTypesSection worldId="w1" />)
+    const create = screen.getByRole('button', { name: 'Create relationship type' })
+    await userEvent.click(create)
+    expect(screen.getByText('New relationship type is required.')).toBeInTheDocument()
+    expect(screen.getByText('How does it read from the other end?')).toBeInTheDocument()
+    expect(screen.getByLabelText('New relationship type')).toHaveFocus()
+    await userEvent.keyboard('patron of')
+    expect(screen.queryByText('New relationship type is required.')).toBeNull()
+    await userEvent.click(create)
+    expect(screen.getByLabelText('From the other end')).toHaveFocus()
+    expect(changes).toEqual([])
+  })
+
+  it('keeps what was typed when creating is refused', async () => {
+    stubApi({ refuse: 'Not now' })
+    renderWithProviders(<RelationshipTypesSection worldId="w1" />)
+    await userEvent.type(screen.getByLabelText('New relationship type'), 'patron of')
+    await userEvent.type(screen.getByLabelText('From the other end'), 'sworn to{Enter}')
+    expect(await screen.findByText('Not now')).toBeInTheDocument()
+    expect(screen.getByLabelText('New relationship type')).toHaveValue('patron of')
+    expect(screen.getByLabelText('From the other end')).toHaveValue('sworn to')
   })
 
   it('says why there is no list', async () => {

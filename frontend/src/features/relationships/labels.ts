@@ -10,6 +10,8 @@ export type LabelOption = {
   label: string
 }
 
+export const optionKey = (o: LabelOption) => (o.inverse ? `${o.typeId}:inverse` : o.typeId)
+
 export function labelOptions(types: RelationshipTypeOut[]): LabelOption[] {
   return types.flatMap((t) =>
     t.is_symmetric
