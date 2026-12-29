@@ -5,6 +5,7 @@ import { errorDetail } from '../../api/errors'
 import { PageError } from '../../components/ui'
 import CalendarsSection from '../calendars/CalendarsSection'
 import DeleteWorldSection from './DeleteWorldSection'
+import ExportWorldSection from './ExportWorldSection'
 import InvitationsSection from './InvitationsSection'
 import MembersSection from './MembersSection'
 import PublicSharingCard from './PublicSharingCard'
@@ -30,6 +31,7 @@ export default function WorldSettingsPage() {
       {isOwner && <InvitationsSection worldId={worldId!} />}
       {isOwner && <PublicSharingCard worldId={worldId!} />}
       <CalendarsSection worldId={worldId!} isOwner={isOwner} />
+      {isOwner && <ExportWorldSection worldId={worldId!} />}
       {isOwner && world.data && <DeleteWorldSection world={world.data} />}
     </div>
   )

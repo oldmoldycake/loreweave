@@ -64,6 +64,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.mapMaxBytes` | `"52428800"` | Max world-map image upload size (bytes; 50 MiB default). |
 | `config.mapRenderMaxPx` | `"4096"` | Display-rendition cap for world maps (longest side, px); the worker also reads this. |
 | `config.mapMaxPx` | `"16384"` | Hard per-side dimension guard for uploaded world-map originals. |
+| `config.worldImportMaxBytes` | `"1073741824"` | Max size of a world file being imported (bytes; 1 GiB default). See [Upload size limits](#upload-size-limits). |
 | `config.publicRateLimitRpm` | `"240"` | Sustained rate for the main public-API rate limit (requests/min per IP); `"0"` disables the whole limiter. |
 | `config.publicRateLimitBurst` | `"40"` | Bucket capacity (burst size) for the main public-API rate limit. |
 | `config.publicMediaRateLimitRpm` | `"1200"` | Sustained rate for the separate public-media (thumb/file) rate limit; `"0"` leaves media unlimited. |
@@ -271,6 +272,17 @@ equivalent knob for your controller via `ingress.annotations` instead — e.g.
 Traefik's `traefik.ingress.kubernetes.io/router.middlewares` wired to a
 `buffering` middleware.
 
+Importing a world (`config.worldImportMaxBytes`, 1 GiB by default) can take far
+larger files than that. The Ingress default isn't raised to match, because the
+controller stores a request before the app can refuse it, and that would let
+anyone send it gigabytes. If you have a large world to import, raise
+`ingress.maxBodySize` for as long as it takes, or go around the Ingress and
+import it at <http://localhost:5173>:
+
+```bash
+kubectl port-forward service/loreweave-web 5173:8000
+```
+
 ## Rate limiting
 
 The app limits requests per visitor IP address (per /64 network for IPv6). It
@@ -320,6 +332,40 @@ of its own. The Secret must contain these keys:
 - `OIDC_CLIENT_SECRET` — required if OIDC is enabled, otherwise can be empty.
 - `POSTGRES_PASSWORD` — only required when `postgres.enabled=true` (the
   in-cluster StatefulSet reads it back out of the same Secret).
+
+## Backups
+
+Three things make up a server: the database, the uploaded images, and your
+values file with the secrets in it. With the in-cluster database and storage,
+for a release named `loreweave`:
+
+```bash
+kubectl exec loreweave-postgres-0 -- pg_dump -U loreweave -Fc loreweave > loreweave.dump
+kubectl exec loreweave-storage-0 -- tar -C /data -cf - . > loreweave-media.tar
+```
+
+Keep that order: an image that's uploaded in between is then just one too many,
+not one missing. Do this before every upgrade too. An external database or S3
+store needs a backup of its own.
+
+To restore, install the same version or a newer one with the same values, then
+replace what's in it:
+
+```bash
+# Stops the app.
+helm upgrade loreweave deploy/helm/loreweave -f your-values.yaml \
+  --set hpa.enabled=false --set web.replicas=0 --set worker.replicas=0
+
+kubectl exec loreweave-postgres-0 -- dropdb -U loreweave --force loreweave
+kubectl exec loreweave-postgres-0 -- createdb -U loreweave loreweave
+kubectl exec -i loreweave-postgres-0 -- pg_restore -U loreweave -d loreweave --exit-on-error < loreweave.dump
+kubectl exec -i loreweave-storage-0 -- tar -C /data -xf - < loreweave-media.tar
+
+# Brings the restored database up to date, and starts the app again.
+helm upgrade loreweave deploy/helm/loreweave -f your-values.yaml
+```
+
+To move a single world instead, export and import it in the app.
 
 ## Forgotten passwords
 

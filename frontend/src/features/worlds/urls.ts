@@ -5,4 +5,7 @@
  * fresh key-derived ETag and the browser revalidates a stable URL. */
 export const worldCoverUrl = (worldId: string) => `/api/worlds/${worldId}/cover`
 
+/** Everything in the world as one zip file. */
+export const worldExportUrl = (worldId: string) => `/api/worlds/${worldId}/export`
+
 export const worldCoverThumbUrl = (worldId: string) => `/api/worlds/${worldId}/cover/thumb`

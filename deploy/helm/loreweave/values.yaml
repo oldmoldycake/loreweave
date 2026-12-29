@@ -42,6 +42,7 @@ config:
   mapMaxBytes: "52428800"
   mapRenderMaxPx: "4096"
   mapMaxPx: "16384"
+  worldImportMaxBytes: "1073741824"
   publicRateLimitRpm: "240"
   publicRateLimitBurst: "40"
   publicMediaRateLimitRpm: "1200"

@@ -25,6 +25,8 @@ UPLOADS = [
     "/api/worlds/{world_id}/maps/{map_id}/image",
     "/api/worlds/{world_id}/cover",
 ]
+# Belongs to no world, so being signed in is all it takes.
+IMPORT = "/api/worlds/import"
 
 
 class Body:
@@ -54,7 +56,7 @@ def test_uploads_lists_every_route_that_takes_a_form() -> None:
         for operation in operations.values()
         if any("form" in kind for kind in operation.get("requestBody", {}).get("content", {}))
     ]
-    assert sorted(forms) == sorted(UPLOADS)
+    assert sorted(forms) == sorted([*UPLOADS, IMPORT])
 
 
 @pytest.mark.parametrize("path", UPLOADS)
@@ -108,6 +110,20 @@ async def test_upload_of_exactly_the_limit_is_accepted(client, world, monkeypatc
         data={"name": "x" * 200},
     )
     assert resp.status_code == 201
+
+
+async def test_world_import_is_limited_too(client, world, monkeypatch) -> None:
+    cap = 1024 * 1024
+    monkeypatch.setattr(get_settings(), "world_import_max_bytes", cap)
+    body = Body(10 * cap, FILE_START)
+    resp = await _upload(client, IMPORT, body, world["id"])
+    assert (resp.status_code, resp.json()["detail"]) == (413, f"File exceeds the {cap}-byte limit")
+    assert body.read <= cap + FORM_OVERHEAD_BYTES + CHUNK
+
+    client.cookies.clear()
+    body = Body(10 * cap, FILE_START)
+    assert (await _upload(client, IMPORT, body, world["id"])).status_code == 401
+    assert body.read == 0
 
 
 async def test_malformed_world_id_is_still_422(client, world) -> None:

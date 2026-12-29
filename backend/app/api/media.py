@@ -89,9 +89,7 @@ async def upload_entity_media(
     # concurrent upload block on its flush until the first transaction
     # resolves (Pillow + storage + commit) — app-wide upload serialization.
     media_id = uuid.uuid4()
-    object_key = (
-        f"worlds/{ctx.world.id}/media/{media_id}/original.{svc.ALLOWED_TYPES[content_type]}"
-    )
+    object_key = svc.original_key(ctx.world.id, media_id, svc.ALLOWED_TYPES[content_type])
     media = Media(
         id=media_id,
         world_id=ctx.world.id,
@@ -229,8 +227,7 @@ async def stream_media_object(
     try:
         stream = await storage.open_object_stream(object_key)
     except ClientError as exc:
-        code = exc.response.get("Error", {}).get("Code")
-        if code in ("NoSuchKey", "404"):
+        if storage.is_missing(exc):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Object missing from storage") from None
         raise
     return StreamingResponse(stream, media_type=content_type, headers=headers)

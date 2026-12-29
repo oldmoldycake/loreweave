@@ -993,6 +993,88 @@
         }
       }
     },
+    "/api/worlds/{world_id}/export": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Export World",
+        "description": "The whole world in one zip file, hidden entities and dev notes included.",
+        "operationId": "export_world",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/import": {
+      "post": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Import World",
+        "description": "Makes a new world, owned by the caller, from a file /export wrote.",
+        "operationId": "import_world",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_world"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/entities/types": {
       "get": {
         "tags": [
@@ -6326,6 +6408,20 @@
           "name"
         ],
         "title": "Body_create_world_map"
+      },
+      "Body_import_world": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_world"
       },
       "Body_replace_world_map_image": {
         "properties": {

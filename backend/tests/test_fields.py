@@ -365,7 +365,7 @@ async def test_non_member_gets_404(client, world) -> None:
     assert resp.status_code == 404
 
 
-@pytest.mark.parametrize("literal", ["1e400", "-1e400", "NaN"])
+@pytest.mark.parametrize("literal", ["1e400", "-1e400", "NaN", "9" * 400])
 async def test_non_finite_number_field_is_rejected(client, world, literal) -> None:
     """A number field must reject inf/nan. They reach Postgres as the JSONB
     token `Infinity`/`NaN`, which it refuses — previously an unhandled 500."""
