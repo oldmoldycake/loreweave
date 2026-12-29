@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
+    "e2e": "playwright test",
     "generate": "pnpm generate:spec && pnpm generate:client",
     "generate:spec": "cd ../backend && uv run python -m scripts.export_openapi ../frontend/openapi.json",
     "generate:client": "openapi-ts"
@@ -42,6 +43,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.2",
     "@testing-library/jest-dom": "^6.9.1",

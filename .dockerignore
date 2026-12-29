@@ -4,6 +4,9 @@
 **/__pycache__
 **/*.pyc
 frontend/dist
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
 backend/app/static
 docs
 deploy

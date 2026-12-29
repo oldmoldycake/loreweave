@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    dir: 'src', // e2e/ is for Playwright
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
   },
