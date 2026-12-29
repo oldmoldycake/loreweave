@@ -84,6 +84,25 @@ describe('GroupTree', () => {
     expect(screen.queryByText('Trade')).not.toBeInTheDocument()
   })
 
+  it('has the other groups one click away, to rename or delete', async () => {
+    renderTree()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 group not on this map' }))
+    expect(screen.getByText('Trade')).toBeInTheDocument()
+    // Nothing of it is on the map, so there's nothing to hide.
+    expect(screen.queryByRole('button', { name: 'Hide Trade' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Trade' }))
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^delete group$/i }))
+    await waitFor(() => expect(lastRequest('DELETE')).toBeDefined())
+    expect(lastRequest('DELETE')!.url).toContain('/map-groups/g2')
+  })
+
+  it('shows no colour for a new group, which has none until one is picked', () => {
+    renderTree()
+    fireEvent.click(screen.getByRole('button', { name: /new group/i }))
+    expect(screen.queryByLabelText('Custom hex color')).not.toBeInTheDocument()
+  })
+
   it('shows an Ungrouped bucket only when something is ungrouped', () => {
     renderTree()
     expect(screen.getByText('Ungrouped')).toBeInTheDocument()

@@ -1,7 +1,8 @@
 /** The map's legend, and the deterministic path to any feature the canvas makes
  * awkward to click. Groups are WORLD-scoped (spec decision 9), but a map's tree
  * lists only the groups that actually have features on it — otherwise every
- * nested city map would inherit the overworld's whole legend.
+ * nested city map would inherit the overworld's whole legend. The others are
+ * one click away, to rename or delete them.
  *
  * Visibility toggling is LOCAL and ephemeral: it is a viewing aid, not a stored
  * property. `hidden_from_public` is the stored, publishing-facing flag and is
@@ -18,6 +19,7 @@ import {
   updateMapFeatureGroupMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
+import { plural } from '../calendars/plural'
 import {
   Button,
   Checkbox,
@@ -67,60 +69,68 @@ export function GroupTree({
    * would look like a lie. Keep showing this session's creations until the user
    * navigates away. */
   const [justCreated, setJustCreated] = useState<ReadonlySet<string>>(new Set())
-  const onMap = groups.filter((g) => groupIdsOnMap.has(g.id) || justCreated.has(g.id))
+  const isOnMap = (g: SidebarGroup) => groupIdsOnMap.has(g.id) || justCreated.has(g.id)
+  const onMap = groups.filter(isOnMap)
+  /** Not part of this map's legend, but there's no other place to rename or
+   * delete them. */
+  const elsewhere = groups.filter((g) => !isOnMap(g))
+  const [showElsewhere, setShowElsewhere] = useState(false)
+
+  const row = (group: SidebarGroup) =>
+    editingId === group.id ? (
+      <GroupForm
+        key={group.id}
+        worldId={worldId}
+        mapId={mapId}
+        group={group}
+        onDone={() => setEditingId(null)}
+      />
+    ) : (
+      <div key={group.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm">
+        <span
+          className="h-2.5 w-2.5 shrink-0 rounded-sm"
+          style={{ backgroundColor: group.color ?? 'var(--color-ink-faint)' }}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 truncate text-ink">{group.name}</span>
+        {group.hidden_from_public && (
+          <IconLock
+            size={13}
+            className="shrink-0 text-ink-faint"
+            aria-label={`${group.name} is hidden from the public`}
+          />
+        )}
+        <button
+          type="button"
+          className="shrink-0 text-ink-faint hover:text-ink"
+          aria-label={`Edit ${group.name}`}
+          onClick={() => setEditingId(group.id)}
+        >
+          <IconPencil size={14} aria-hidden />
+        </button>
+        {isOnMap(group) && (
+          <button
+            type="button"
+            className="shrink-0 text-ink-faint hover:text-ink"
+            aria-label={
+              hiddenGroupIds.has(group.id) ? `Show ${group.name}` : `Hide ${group.name}`
+            }
+            aria-pressed={!hiddenGroupIds.has(group.id)}
+            onClick={() => onToggleGroup(group.id)}
+          >
+            {hiddenGroupIds.has(group.id) ? (
+              <IconEyeOff size={15} aria-hidden />
+            ) : (
+              <IconEye size={15} aria-hidden />
+            )}
+          </button>
+        )}
+      </div>
+    )
 
   return (
     <div className="space-y-1">
-      {onMap.map((group) =>
-        editingId === group.id ? (
-          <GroupForm
-            key={group.id}
-            worldId={worldId}
-            mapId={mapId}
-            group={group}
-            onDone={() => setEditingId(null)}
-          />
-        ) : (
-          <div key={group.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm">
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-sm"
-              style={{ backgroundColor: group.color ?? 'var(--color-ink-faint)' }}
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 truncate text-ink">{group.name}</span>
-            {group.hidden_from_public && (
-              <IconLock
-                size={13}
-                className="shrink-0 text-ink-faint"
-                aria-label={`${group.name} is hidden from the public`}
-              />
-            )}
-            <button
-              type="button"
-              className="shrink-0 text-ink-faint hover:text-ink"
-              aria-label={`Edit ${group.name}`}
-              onClick={() => setEditingId(group.id)}
-            >
-              <IconPencil size={14} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="shrink-0 text-ink-faint hover:text-ink"
-              aria-label={
-                hiddenGroupIds.has(group.id) ? `Show ${group.name}` : `Hide ${group.name}`
-              }
-              aria-pressed={!hiddenGroupIds.has(group.id)}
-              onClick={() => onToggleGroup(group.id)}
-            >
-              {hiddenGroupIds.has(group.id) ? (
-                <IconEyeOff size={15} aria-hidden />
-              ) : (
-                <IconEye size={15} aria-hidden />
-              )}
-            </button>
-          </div>
-        ),
-      )}
+      {onMap.map(row)}
       {ungroupedCount > 0 && (
         <div className="flex items-center gap-2 rounded px-1 py-1 text-sm">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-ink-faint/40" aria-hidden />
@@ -128,6 +138,17 @@ export function GroupTree({
           <span className="shrink-0 text-xs text-ink-faint">{ungroupedCount}</span>
         </div>
       )}
+      {elsewhere.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={showElsewhere}
+          className="rounded px-1 py-1 text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          onClick={() => setShowElsewhere(!showElsewhere)}
+        >
+          {showElsewhere ? 'Hide' : 'Show'} {plural(elsewhere.length, 'group')} not on this map
+        </button>
+      )}
+      {showElsewhere && elsewhere.map(row)}
       {creating ? (
         <GroupForm
           worldId={worldId}
@@ -160,7 +181,7 @@ function GroupForm({
   const queryClient = useQueryClient()
   const toast = useToast()
   const [name, setName] = useState(group?.name ?? '')
-  const [color, setColor] = useState(group?.color ?? '#c94f4f')
+  const [color, setColor] = useState(group?.color ?? '')
   /** null colour is a real, documented state ('inherit the neutral token'), not
    * an unset field. Track it separately so opening the form to rename a group
    * does not silently paint every feature in it red. */
@@ -240,7 +261,14 @@ function GroupForm({
         }}
       />
       {colorSet && (
-        <Button size="sm" variant="ghost" onClick={() => setColorSet(false)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setColor('')
+            setColorSet(false)
+          }}
+        >
           Use the default colour
         </Button>
       )}
