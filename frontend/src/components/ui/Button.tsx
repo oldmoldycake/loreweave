@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ComponentType, ReactNode } from 'react'
+import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { Link } from 'react-router'
 
 export type IconComponent = ComponentType<{
@@ -32,7 +32,7 @@ export function Button({
   icon: Icon,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: ComponentProps<'button'> & {
   variant?: ButtonVariant
   size?: ButtonSize
   icon?: IconComponent

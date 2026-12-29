@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconChevronRight } from '@tabler/icons-react'
 import {
@@ -9,7 +9,8 @@ import {
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Chip, ErrorText, Input, Select, useToast } from '../../components/ui'
-import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
+import { labelOptions, numericFieldsError, optionKey } from './labels'
+import NewRelationshipTypeForm from './NewRelationshipTypeForm'
 import RelationshipDetailFields from './RelationshipDetailFields'
 import { dateDraftToCreate, EMPTY_DATES } from '../dates/dates'
 import { useActiveCalendar } from '../calendars/useCalendars'
@@ -31,7 +32,10 @@ export default function AddRelationshipForm({
   const toast = useToast()
   const options = useMemo(() => labelOptions(types), [types])
   const { calendar } = useActiveCalendar(worldId)
-  const [optionIdx, setOptionIdx] = useState('0')
+  const [pickedLabel, setPickedLabel] = useState('')
+  const opt = options.find((o) => optionKey(o) === pickedLabel) ?? options[0]
+  const [creatingType, setCreatingType] = useState(false)
+  const newTypeButton = useRef<HTMLButtonElement>(null)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null)
   const [showDetails, setShowDetails] = useState(false)
@@ -58,13 +62,10 @@ export default function AddRelationshipForm({
   })
 
   const submit = () => {
-    const opt = options[Number(optionIdx)]
     if (!opt || !picked || create.isPending) return
-    if (!numericFieldsAreValid(dates, weight)) {
-      setFormError(NUMERIC_FIELD_ERROR)
-      return
-    }
-    setFormError(null)
+    const error = numericFieldsError(dates, weight)
+    setFormError(error)
+    if (error) return
     create.mutate({
       path: { world_id: worldId },
       body: {
@@ -86,9 +87,9 @@ export default function AddRelationshipForm({
         <Select
           size="sm"
           aria-label="relationship label"
-          items={options.map((o, i) => ({ value: String(i), label: o.label }))}
-          value={optionIdx}
-          onValueChange={setOptionIdx}
+          items={options.map((o) => ({ value: optionKey(o), label: o.label }))}
+          value={opt ? optionKey(opt) : ''}
+          onValueChange={setPickedLabel}
         />
         {picked ? (
           <Chip selected onRemove={() => setPicked(null)}>
@@ -103,7 +104,28 @@ export default function AddRelationshipForm({
             />
           </div>
         )}
+        <Button
+          ref={newTypeButton}
+          size="sm"
+          variant="ghost"
+          aria-expanded={creatingType}
+          onClick={() => setCreatingType((s) => !s)}
+        >
+          New type
+        </Button>
       </div>
+      {creatingType && (
+        <div className="rounded border border-hairline bg-surface p-3">
+          <NewRelationshipTypeForm
+            worldId={worldId}
+            onCreated={(type) => {
+              setPickedLabel(type.id) // as read from this entity
+              setCreatingType(false)
+              newTypeButton.current?.focus()
+            }}
+          />
+        </div>
+      )}
       {!picked && (results.data ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1">
           {(results.data ?? []).map((r) => (

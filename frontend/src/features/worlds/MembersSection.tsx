@@ -80,7 +80,11 @@ export default function MembersSection({
       setPromoting(null)
     },
   })
-  const failed = [changeRole, remove].find((m) => m.isError)
+  const removeError = (
+    <ErrorText>
+      {remove.isError ? errorDetail(remove.error, 'Member update failed') : null}
+    </ErrorText>
+  )
 
   return (
     <section className="space-y-3" aria-label="members">
@@ -148,12 +152,16 @@ export default function MembersSection({
             </li>
           ))}
         </ul>
-        <ErrorText>{failed ? errorDetail(failed.error, 'Member update failed') : null}</ErrorText>
+        <ErrorText>
+          {changeRole.isError ? errorDetail(changeRole.error, 'Member update failed') : null}
+        </ErrorText>
       </Card>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {
-          if (!open) setRemoving(null)
+          if (open) return
+          setRemoving(null)
+          remove.reset()
         }}
         title={`Remove ${removing?.display_name ?? ''}?`}
         description="They will lose access to this world."
@@ -164,7 +172,9 @@ export default function MembersSection({
           removing &&
           remove.mutate({ path: { world_id: worldId, user_id: removing.user_id } })
         }
-      />
+      >
+        {removeError}
+      </ConfirmDialog>
       <ConfirmDialog
         open={promoting !== null}
         onOpenChange={(open) => {
@@ -188,7 +198,10 @@ export default function MembersSection({
       </ConfirmDialog>
       <ConfirmDialog
         open={leaving}
-        onOpenChange={setLeaving}
+        onOpenChange={(open) => {
+          setLeaving(open)
+          remove.reset()
+        }}
         title="Leave this world?"
         description="You will lose access."
         confirmLabel="Leave"
@@ -197,7 +210,9 @@ export default function MembersSection({
         onConfirm={() => {
           if (me.data) remove.mutate({ path: { world_id: worldId, user_id: me.data.id } })
         }}
-      />
+      >
+        {removeError}
+      </ConfirmDialog>
     </section>
   )
 }

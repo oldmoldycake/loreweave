@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -101,6 +101,46 @@ describe('RelationshipsSection', () => {
     expect(body.target_entity_id).toBe(FRODO.id) // "Frodo birthplace of Sam" = Sam born-in Frodo.
   })
 
+  it('uses a type that was made on the spot', async () => {
+    const mentor = {
+      id: 'rt-new', key: 'mentor-of', forward_label: 'mentor of', inverse_label: 'pupil of',
+      is_directional: true, is_symmetric: false, is_builtin: false, sort_order: 10,
+    }
+    let types = RTYPES
+    const api = stubApi()
+    const posts: { path: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', async (req: Request) => {
+      const path = new URL(req.url).pathname
+      if (req.method === 'POST') posts.push({ path, body: await req.clone().json() })
+      if (!path.endsWith('/relationships/types')) return api(req)
+      if (req.method === 'GET') return jsonResponse(types)
+      types = [...RTYPES, mentor]
+      return jsonResponse(mentor, 201)
+    })
+    renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add relationship/i }))
+    await userEvent.type(screen.getByPlaceholderText(/find an entity/i), 'Sa')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New type' }))
+    await userEvent.type(screen.getByLabelText('New relationship type'), 'mentor of')
+    await userEvent.type(screen.getByLabelText('From the other end'), 'pupil of{Enter}')
+
+    // Picked, with everything else as it was.
+    await waitFor(() =>
+      expect(screen.getByLabelText('relationship label')).toHaveTextContent('mentor of'),
+    )
+    expect(screen.queryByLabelText('New relationship type')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New type' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
+    await screen.findByText('Relationship added')
+    expect(posts.map((p) => p.path)).toEqual([
+      '/api/worlds/w1/relationships/types', '/api/worlds/w1/relationships',
+    ])
+    expect(posts[1].body).toMatchObject({
+      relationship_type_id: 'rt-new', source_entity_id: FRODO.id, target_entity_id: SAM.id,
+    })
+  })
+
   it('removes a relationship', async () => {
     const fetchMock = stubApi({ rels: [REL('r1', 'rt-born', FRODO, SHIRE)] })
     vi.stubGlobal('fetch', fetchMock)
@@ -149,7 +189,7 @@ describe('RelationshipsSection', () => {
     await userEvent.type(screen.getByLabelText('Weight'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
-    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(await screen.findByText(/weight must be a whole number/i)).toBeInTheDocument()
     expect(
       fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'POST'),
     ).toBe(false)
@@ -164,7 +204,7 @@ describe('RelationshipsSection', () => {
     await userEvent.type(within(screen.getByTestId('date-start')).getByLabelText('Year'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
-    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(await screen.findByText(/date parts must be numbers/i)).toBeInTheDocument()
     expect(
       fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'PATCH'),
     ).toBe(false)

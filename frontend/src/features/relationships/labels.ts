@@ -1,6 +1,6 @@
 import type { EntityRef, RelationshipOut, RelationshipTypeOut } from '../../api/generated/types.gen'
 import type { CalendarDef } from '../calendars/engine'
-import { datesAreValid, fmtRange } from '../dates/dates'
+import { DATE_FIELD_ERROR, datesAreValid, fmtRange } from '../dates/dates'
 import type { RelationshipDates } from './RelationshipDetailFields'
 
 export type LabelOption = {
@@ -9,6 +9,8 @@ export type LabelOption = {
   inverse: boolean
   label: string
 }
+
+export const optionKey = (o: LabelOption) => (o.inverse ? `${o.typeId}:inverse` : o.typeId)
 
 export function labelOptions(types: RelationshipTypeOut[]): LabelOption[] {
   return types.flatMap((t) =>
@@ -40,9 +42,10 @@ export function fmtDateRange(rel: RelationshipOut, cal?: CalendarDef | null): st
   return fmtRange(rel, cal)
 }
 
-export const NUMERIC_FIELD_ERROR = 'Dates and weight must be numbers'
-
-/** Delegates date parts to the shared dates module; weight stays local. */
-export function numericFieldsAreValid(dates: RelationshipDates, weight: string): boolean {
-  return datesAreValid(dates) && (weight.trim() === '' || !Number.isNaN(Number(weight)))
+/** What's wrong with the numbers someone typed, if anything. The server only
+ * takes these, and wouldn't say which field it was. */
+export function numericFieldsError(dates: RelationshipDates, weight: string): string | null {
+  if (!datesAreValid(dates)) return DATE_FIELD_ERROR
+  if (weight.trim() === '' || (Number.isInteger(Number(weight)) && Number(weight) >= 1)) return null
+  return 'Weight must be a whole number from 1 up'
 }
