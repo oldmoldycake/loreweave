@@ -53,6 +53,10 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await expect(dialog).toBeHidden()
   })
 
+  // From here on, positions on the map count: it has to jump to its place, not
+  // glide there while they're measured.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+
   await test.step('everything on the map can be reached next to the tools', async () => {
     // Playwright refuses to click what something else covers.
     for (const name of ['Zoom in', 'Zoom out', 'Fit view', 'Filters', 'Filters'])
@@ -72,6 +76,11 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await page.mouse.dblclick(...at(0.6, 0.7))
     const inspector = page.getByRole('region', { name: 'Selected feature' })
     await expect(inspector.getByText('Line · 3 corners')).toBeVisible()
+    const saved = async (change: () => Promise<void>) => {
+      const answer = page.waitForResponse((r) => r.request().method() === 'PATCH')
+      await change()
+      expect((await answer).ok()).toBe(true)
+    }
 
     // As thick on screen as it's meant to be, whatever the zoom.
     const line = page.locator('[data-outline]')
@@ -82,18 +91,16 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await page.mouse.move(...at(0.4, 0.8))
     await page.mouse.down()
     await page.mouse.move(...at(0.45, 0.5), { steps: 5 })
-    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
-    await page.mouse.up()
-    expect((await saved).ok()).toBe(true)
+    await saved(() => page.mouse.up())
     // Putting it away saves the name.
-    await page.mouse.click(...at(0.9, 0.9))
-    await expect(page.getByText('Feature saved')).toBeVisible()
+    await saved(() => page.mouse.click(...at(0.9, 0.9)))
 
     await page.reload()
     await expect(line).toBeVisible()
     await expect(page.getByText('North road')).toBeVisible()
-    const box = (await line.boundingBox())!
-    expect(box.y).toBeLessThan(at(0, 0.55)[1])
+    await expect
+      .poll(async () => (await line.boundingBox())!.y, { message: 'top of the line' })
+      .toBeLessThan(at(0, 0.55)[1])
   })
 
   await test.step('go from the pin to the entity, and back', async () => {
