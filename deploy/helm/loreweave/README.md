@@ -87,7 +87,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `secrets.smtpPassword` | `""` | SMTP password. |
 | `secrets.oidcClientSecret` | `""` | OIDC client secret. |
 | `postgres.enabled` | `true` | Deploy in-cluster PostgreSQL as a StatefulSet. |
-| `postgres.image` | `postgres:17-alpine` | Postgres image. |
+| `postgres.image` | see `values.yaml` | Postgres image (PostgreSQL 17). |
 | `postgres.database` | `loreweave` | Database name. |
 | `postgres.username` | `loreweave` | Database user. |
 | `postgres.password` | `""` | Database password. Required when `postgres.enabled` and `existingSecret` is empty. |
@@ -96,7 +96,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `postgres.resources` | `{}` | Postgres container resource requests/limits. |
 | `externalDatabase.url` | `""` | Full `postgresql+asyncpg://` URL, used when `postgres.enabled=false`. |
 | `storage.enabled` | `true` | Deploy in-cluster S3 storage (VersityGW) as a StatefulSet. |
-| `storage.image` | `versity/versitygw:v1.12.0` | VersityGW image. |
+| `storage.image` | see `values.yaml` | VersityGW image. |
 | `storage.bucket` | `loreweave-media` | Bucket name for uploaded media; created on startup. |
 | `storage.region` | `us-east-1` | Region the server and the S3 client both use. |
 | `storage.persistence.size` | `10Gi` | PVC size for the media volume. |
@@ -108,7 +108,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `externalS3.bucket` | `loreweave-media` | External S3 bucket name. |
 | `externalS3.region` | `us-east-1` | External S3 region. |
 | `redis.enabled` | `true` | Deploy in-cluster Redis as a Deployment (no PVC — see Scaling). |
-| `redis.image` | `redis:7-alpine` | Redis image. |
+| `redis.image` | see `values.yaml` | Redis image (Redis 7). |
 | `redis.resources` | `{}` | Redis container resource requests/limits. |
 | `externalRedis.url` | `""` | `redis://` URL, used when `redis.enabled=false`. |
 | `ingress.enabled` | `true` | Render an Ingress routing a single `/` path to the `web` service (which serves both the SPA and `/api`). |
@@ -123,7 +123,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 
 By default the chart deploys a single-node PostgreSQL **StatefulSet**
 (`postgres.enabled=true`) with one PVC (`postgres.storage.size`,
-`postgres.storage.storageClassName`). It's plain upstream `postgres:17-alpine`
+`postgres.storage.storageClassName`). It's the plain upstream `postgres` image
 (PostgreSQL License — FOSS-clean) with no built-in HA, backups, or failover:
 fine for a single-node self-host, not what you want for production.
 

@@ -11,29 +11,6 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: loreweave
-          POSTGRES_PASSWORD: loreweave-dev-password
-          POSTGRES_DB: loreweave
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U loreweave"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -44,10 +21,10 @@ jobs:
         run: uv sync --frozen
       - name: Lint (ruff)
         run: uv run ruff check .
-      - name: Start object storage
-        # The compose service itself, so CI tests the image, version and
-        # flags that self-hosters run. It creates its own bucket.
-        run: docker compose up -d --wait storage
+      - name: Start the database, Redis and object storage
+        # The compose services themselves, so CI tests the images, versions
+        # and flags that self-hosters run.
+        run: docker compose up -d --wait postgres redis storage
       - name: Tests (pytest)
         run: uv run pytest -q
       - name: Worker tests (pytest -m worker)

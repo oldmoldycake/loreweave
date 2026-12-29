@@ -2,7 +2,7 @@ name: loreweave
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-loreweave}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-loreweave-dev-password}
@@ -115,7 +115,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     ports:
       - "127.0.0.1:6379:6379"
     volumes:

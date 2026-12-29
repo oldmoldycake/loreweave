@@ -81,7 +81,7 @@ secrets:
 # see README.md.
 postgres:
   enabled: true
-  image: postgres:17-alpine
+  image: postgres:17.12-alpine
   database: loreweave
   username: loreweave
   password: ""           # REQUIRED when enabled and no existingSecret
@@ -119,7 +119,7 @@ externalS3:
 # so no PVC — jobs are re-enqueued on the next upload).
 redis:
   enabled: true
-  image: redis:7-alpine
+  image: redis:7.4.12-alpine
   resources: {}
 
 externalRedis:

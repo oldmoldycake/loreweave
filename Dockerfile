@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: build the SPA ----
-FROM node:22-alpine AS frontend
+FROM node:22.24.0-alpine AS frontend
 RUN corepack enable
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
@@ -10,8 +10,11 @@ COPY frontend/ ./
 RUN pnpm build            # -> /app/dist
 
 # ---- Stage 2: build backend dependencies ----
-FROM python:3.12-slim AS backend-build
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# A stage of its own because Dependabot only updates versions on FROM lines, and
+# from Docker Hub because only there it can tell how old a version is.
+FROM astral/uv:0.14.0 AS uv
+FROM python:3.12.16-slim AS backend-build
+COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
@@ -19,7 +22,7 @@ RUN uv sync --frozen --no-dev
 COPY backend/ ./
 
 # ---- Stage 3: final runtime ----
-FROM python:3.12-slim
+FROM python:3.12.16-slim
 RUN useradd --create-home --uid 1000 loreweave
 WORKDIR /app
 COPY --from=backend-build --chown=loreweave:loreweave /app /app
