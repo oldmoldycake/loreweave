@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.text import counted
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Calendar
 from app.schemas.calendar import (
@@ -145,7 +146,11 @@ async def update_calendar(
         await db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"{exc.count} stored dates would become invalid — fix them first",
+            counted(
+                exc.count,
+                "stored date would become invalid — fix it first",
+                "stored dates would become invalid — fix them first",
+            ),
         ) from None
     except CalendarDateError as exc:
         await db.rollback()
@@ -182,7 +187,8 @@ async def activate_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -
         await db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"{exc.count} stored dates cannot be represented in this calendar",
+            f"{counted(exc.count, 'stored date', 'stored dates')} cannot be represented"
+            " in this calendar",
         ) from None
     # cal is `target`; activate_with_conversion flips is_active on it
     # directly, so it's already current — no refresh needed.

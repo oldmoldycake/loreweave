@@ -23,6 +23,8 @@ import math
 import uuid
 from dataclasses import dataclass
 
+from app.core.text import counted
+
 
 class CalendarDateError(ValueError):
     """Invalid date, unrepresentable world-day, or bad definition."""
@@ -254,7 +256,7 @@ def validate_date(
     if year < 1:
         raise CalendarDateError("year must be 1 or greater")
     if era.year_count is not None and year > era.year_count:
-        raise CalendarDateError(f"{era.name} has only {era.year_count} years")
+        raise CalendarDateError(f"{era.name} has only {counted(era.year_count, 'year', 'years')}")
     if month_pos is None:
         return
     if not 0 <= month_pos < len(cal.months):
@@ -263,7 +265,9 @@ def validate_date(
         return
     ml = month_length(cal, axis_year(cal, era_pos, year), month_pos)
     if not 1 <= day <= ml:
-        raise CalendarDateError(f"{cal.months[month_pos].name} has {ml} days in that year")
+        raise CalendarDateError(
+            f"{cal.months[month_pos].name} has {counted(ml, 'day', 'days')} in that year"
+        )
 
 
 def validate_definition(cal: CalendarDef) -> None:

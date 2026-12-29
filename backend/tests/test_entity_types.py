@@ -70,8 +70,15 @@ async def test_delete_custom_with_entities_409(client, world) -> None:
         json={"entity_type_id": deity["id"], "name": "Elbereth"},
     )
     assert resp.status_code == 201
-    resp = await client.delete(f"/api/worlds/{world['id']}/entities/types/{deity['id']}")
+    url = f"/api/worlds/{world['id']}/entities/types/{deity['id']}"
+    resp = await client.delete(url)
     assert resp.status_code == 409
+    assert resp.json()["detail"] == "1 entity still uses this type"
+    await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": deity["id"], "name": "Varda"},
+    )
+    assert (await client.delete(url)).json()["detail"] == "2 entities still use this type"
 
 
 async def test_delete_empty_custom_cascades_field_definitions(

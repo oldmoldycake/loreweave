@@ -35,7 +35,7 @@ const TALLY = {
            year_count: null, counts_backward: false }],
 }
 
-function stubApi({ activateStatus = 200, patchStatus = 200 } = {}) {
+function stubApi({ activateStatus = 200, patchStatus = 200, converted = 12 } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
@@ -46,7 +46,7 @@ function stubApi({ activateStatus = 200, patchStatus = 200 } = {}) {
           activateStatus,
         )
       return jsonResponse(
-        { calendar: { ...TALLY, is_active: true }, converted_dates: 12 },
+        { calendar: { ...TALLY, is_active: true }, converted_dates: converted },
       )
     }
     if (req?.method === 'POST' && url.endsWith('/calendars'))
@@ -98,8 +98,8 @@ describe('CalendarsSection', () => {
     expect(screen.queryByRole('button', { name: /new calendar/i })).not.toBeInTheDocument()
   })
 
-  it('activates with confirmation and shows the converted count', async () => {
-    vi.stubGlobal('fetch', stubApi())
+  it.each([[12, '12 dates'], [1, '1 date']])('activates with confirmation and shows the converted count (%i)', async (converted, count) => {
+    vi.stubGlobal('fetch', stubApi({ converted }))
     renderSection()
     await userEvent.click(
       await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
@@ -108,7 +108,9 @@ describe('CalendarsSection', () => {
       name: /Activate Tally of the Weave\?/,
     })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Activate' }))
-    expect(await screen.findByText(/12 dates converted/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(`Calendar activated — ${count} converted.`),
+    ).toBeInTheDocument()
   })
 
   it('invalidates entities, relationships and timeline caches on activate — the conversion rewrites every stored date', async () => {

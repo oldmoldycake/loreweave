@@ -152,7 +152,9 @@ async def test_delete_relationship_type_rules(client, world) -> None:
         },
     )
     assert rel.status_code == 201
-    assert (await client.delete(f"{base}/{custom['id']}")).status_code == 409
+    resp = await client.delete(f"{base}/{custom['id']}")
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "1 relationship still uses this type"
 
     # Unused custom → 204.
     await client.delete(f"/api/worlds/{world['id']}/relationships/{rel.json()['id']}")

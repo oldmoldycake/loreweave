@@ -23,6 +23,7 @@ import {
   useToast,
 } from '../../components/ui'
 import CalendarEditor from './CalendarEditor'
+import { plural } from './plural'
 import { useCalendars } from './useCalendars'
 import {
   type CalendarDraft,
@@ -34,10 +35,6 @@ import {
 /** World settings block: the active calendar, anchored extras, and the
  * owner-only builder. Breaking-edit / activation 409 counts surface
  * verbatim — they ARE the actionable copy ("N stored dates…"). */
-function plural(n: number, word: string): string {
-  return `${n} ${n === 1 ? word : `${word}s`}`
-}
-
 export default function CalendarsSection({
   worldId,
   isOwner,
@@ -77,7 +74,7 @@ export default function CalendarsSection({
   const activate = useMutation({
     ...activateCalendarMutation(),
     onSuccess: (out) => {
-      toast.success(`Calendar activated — ${out.converted_dates} dates converted.`)
+      toast.success(`Calendar activated — ${plural(out.converted_dates, 'date')} converted.`)
       setActivating(null)
       invalidate()
       // activate_with_conversion rewrites every stored entity/relationship

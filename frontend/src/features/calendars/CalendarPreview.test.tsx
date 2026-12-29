@@ -65,6 +65,12 @@ describe('CalendarPreview — engine-computed panel', () => {
     expect(segments[0].className).not.toContain('border-dashed')
   })
 
+  it('says "1 day" for a year of a single day', () => {
+    const festival = { name: 'Festival', dayCount: '1', isIntercalary: false }
+    render(<CalendarPreview draft={{ ...MULTI_ERA, months: [festival], rules: [] }} />)
+    expect(screen.getByText('1 day per year')).toBeInTheDocument()
+  })
+
   it('shows only the plain year length when there are no leap rules', () => {
     const draft: CalendarDraft = { ...MULTI_ERA, rules: [] }
     render(<CalendarPreview draft={draft} />)

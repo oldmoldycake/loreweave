@@ -199,6 +199,16 @@ def test_validate_date_messages():
         validate_date(TALLY, 1, 301)
     with pytest.raises(CalendarDateError, match="year must be 1 or greater"):
         validate_date(TALLY, 1, 0)
+    one_day = CalendarDef(
+        eras=(EraDef(0, "Age", "A", 1, False),),
+        months=(MonthDef(0, "Festival", 1, True),),
+        weekdays=(),
+        leap_rules=(),
+    )
+    with pytest.raises(CalendarDateError, match="Age has only 1 year$"):
+        validate_date(one_day, 0, 2)
+    with pytest.raises(CalendarDateError, match="Festival has 1 day in that year"):
+        validate_date(one_day, 0, 1, 0, 2)
 
 
 def test_from_world_day_unrepresentable():
