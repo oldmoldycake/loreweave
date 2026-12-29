@@ -68,6 +68,15 @@ async def revoke_session(db: AsyncSession, token: str) -> None:
     await db.commit()
 
 
+async def delete_expired_sessions(db: AsyncSession) -> int:
+    """They stopped working when they expired; this only clears them out."""
+    result = await db.execute(
+        delete(UserSession).where(UserSession.expires_at <= datetime.now(UTC))
+    )
+    await db.commit()
+    return result.rowcount
+
+
 async def get_session_user(db: AsyncSession, token: str) -> User | None:
     return await db.scalar(
         select(User)

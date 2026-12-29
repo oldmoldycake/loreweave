@@ -87,6 +87,13 @@ jobs:
         run: pnpm test
       - name: Build (tsc + vite)
         run: pnpm build
+      - name: First load stays small
+        # What index.html loads before any page shows, uncompressed. It was
+        # 3.2 MB while the whole icon library was in it.
+        run: |
+          size=$(grep -oE 'assets/[^"]+\.(js|css)' dist/index.html | sed 's#^#dist/#' | xargs cat | wc -c)
+          echo "$size bytes"
+          test "$size" -lt 1200000
       - name: Loom token sweep
         # No raw Tailwind palette classes; no rounded-md/lg/xl or shadows —
         # the house style is semantic tokens + flat hairline borders.

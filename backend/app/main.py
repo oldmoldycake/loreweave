@@ -10,9 +10,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import api_router
 from app.core.bodylimit import BodyLimitMiddleware
+from app.core.compress import CompressMiddleware
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.ratelimit import TokenBucketLimiter, client_key
+from app.core.securityheaders import SecurityHeadersMiddleware
 from app.spa import mount_spa
 
 log = structlog.get_logger()
@@ -93,6 +95,10 @@ def create_app() -> FastAPI:
 
     # Added first, which makes it innermost; it has to be (see its docstring).
     app.add_middleware(BodyLimitMiddleware)
+
+    # Next, so that it's inside the layers below: those pass responses on as
+    # streams, which hides that a small one isn't worth compressing.
+    app.add_middleware(CompressMiddleware)
 
     # HANDSHAKE-ONLY session (signed cookie, itsdangerous): Authlib stores
     # its OIDC state/nonce here between /oidc/login and /oidc/callback, plus
@@ -193,8 +199,13 @@ def create_app() -> FastAPI:
     # Single-image mode: serve the baked SPA build when present. Absent in
     # local dev (Vite serves the SPA and proxies /api), so this is a no-op.
     static_dir = Path(__file__).resolve().parent / "static"
-    if (static_dir / "index.html").is_file():
+    index = static_dir / "index.html"
+    page = index.read_text(encoding="utf-8") if index.is_file() else ""
+    if page:
         mount_spa(app, static_dir)
+
+    # Added last, which makes it outermost, so that refusals get them as well.
+    app.add_middleware(SecurityHeadersMiddleware, page=page)
     return app
 
 

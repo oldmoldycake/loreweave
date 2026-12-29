@@ -2,7 +2,7 @@ import type { TablerIcon } from '@tabler/icons-react'
 import {
   IconAnchor, IconArchive, IconAtom, IconAward, IconAxe, IconBabyCarriage, IconBackpack,
   IconBat, IconBeach, IconBolt, IconBomb, IconBone, IconBook, IconBook2, IconBookmark,
-  IconBooks, IconBottle, IconBow, IconBrain, IconBriefcase, IconBug, IconBuilding,
+  IconBooks, IconBottle, IconBow, IconBox, IconBrain, IconBriefcase, IconBug, IconBuilding,
   IconBuildingAirport, IconBuildingArch, IconBuildingBridge, IconBuildingBridge2,
   IconBuildingCastle, IconBuildingChurch, IconBuildingFortress, IconBuildingLighthouse,
   IconBuildingMonument, IconBuildingPavilion, IconBuildingWarehouse, IconBulb, IconCactus,
@@ -111,6 +111,7 @@ export const ICON_CATALOG: { name: string; Icon: TablerIcon }[] = [
   { name: 'dragon', Icon: IconDragon },
   { name: 'mouse', Icon: IconMouse },
   // Items
+  { name: 'box', Icon: IconBox }, // the default for a new type
   { name: 'sword', Icon: IconSword },
   { name: 'swords', Icon: IconSwords },
   { name: 'shield', Icon: IconShield },
