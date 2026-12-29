@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 
 ANA = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
@@ -34,6 +36,16 @@ async def test_duplicate_names_get_unique_slugs(client: httpx.AsyncClient) -> No
     second = await client.post("/api/worlds", json={"name": "Aria"})
     assert first.json()["slug"] == "aria"
     assert second.json()["slug"] == "aria-2"
+
+
+async def test_worlds_of_one_name_created_at_once(client: httpx.AsyncClient) -> None:
+    await _register(client, ANA)
+    responses = await asyncio.gather(
+        *(client.post("/api/worlds", json={"name": "Aria"}) for _ in range(6))
+    )
+    assert [r.status_code for r in responses] == [201] * 6
+    slugs = {r.json()["slug"] for r in responses}
+    assert slugs == {"aria", *(f"aria-{n}" for n in range(2, 7))}
 
 
 async def test_list_my_worlds(client: httpx.AsyncClient) -> None:

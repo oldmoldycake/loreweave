@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, Media, User, World, WorldMap, WorldMember
@@ -60,15 +61,25 @@ async def unique_slug(db: AsyncSession, name: str) -> str:
     return f"{base}-{n}"
 
 
+async def insert_with_unique_slug(db: AsyncSession, world: World) -> None:
+    """Worlds of the same name can be created at the same moment, and then both
+    see the same slug free. The later one waits for the other here, fails, and
+    gets the next slug. The caller commits."""
+    while True:
+        world.slug = await unique_slug(db, world.name)
+        try:
+            async with db.begin_nested():
+                db.add(world)
+                await db.flush()
+            return
+        except IntegrityError as exc:
+            if "uq_worlds_slug" not in str(exc.orig):
+                raise
+
+
 async def create_world(db: AsyncSession, owner: User, *, name: str, description: str) -> World:
-    world = World(
-        name=name,
-        slug=await unique_slug(db, name),
-        description=description,
-        owner_id=owner.id,
-    )
-    db.add(world)
-    await db.flush()
+    world = World(name=name, description=description, owner_id=owner.id)
+    await insert_with_unique_slug(db, world)
     db.add(WorldMember(world_id=world.id, user_id=owner.id, role="owner"))
     seed_builtin_types(db, world.id)
     seed_builtin_relationship_types(db, world.id)

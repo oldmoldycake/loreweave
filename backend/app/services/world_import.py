@@ -267,14 +267,12 @@ async def _create_rows(db: AsyncSession, ctx: _Import, payload: Any) -> World:
     world = World(
         id=ctx.world_id,
         name=payload.world.name,
-        slug=await worlds_svc.unique_slug(db, payload.world.name),
         description=payload.world.description,
         owner_id=ctx.owner_id,
         cover_object_key=cover.object_key if cover else None,
         cover_status="pending" if cover else None,
     )
-    db.add(world)
-    await db.flush()
+    await worlds_svc.insert_with_unique_slug(db, world)
     db.add(WorldMember(world_id=world.id, user_id=ctx.owner_id, role="owner"))
     calendar = await _create_calendars(db, ctx, payload.calendars)
     db.add_all(
