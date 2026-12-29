@@ -33,6 +33,15 @@ describe('Select', () => {
     expect(screen.getByRole('combobox')).toHaveTextContent('Pick a role')
   })
 
+  it('shows what an empty choice is called, not the placeholder', () => {
+    const items = [{ value: '', label: 'Ungrouped' }, ...ITEMS]
+    const { rerender } = render(<Select items={items} value="" onValueChange={() => {}} />)
+    expect(screen.getByRole('combobox')).toHaveTextContent('Ungrouped')
+    // Without such a choice, '' is nothing chosen yet.
+    rerender(<Select items={ITEMS} value="" onValueChange={() => {}} />)
+    expect(screen.getByRole('combobox')).toHaveTextContent('Select…')
+  })
+
   it('defaults to the full-width md size', () => {
     render(<Select items={ITEMS} value="editor" onValueChange={() => {}} />)
     expect(screen.getByRole('combobox')).toHaveClass('w-full', 'px-3', 'py-2', 'text-sm')
