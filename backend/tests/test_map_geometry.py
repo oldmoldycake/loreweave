@@ -78,6 +78,7 @@ def test_invalid_geometries(kind, geometry, fragment):
         ("region", {"color": "#c94f4faa", "showLabel": True, "labelOffset": [0.01, -0.02]}),
         ("path", {"color": "#3b7dd8", "width": 3, "dash": True, "arrow": False}),
         ("label", {"color": "#1c1e22", "size": 16, "rotation": -12.5}),
+        ("label", {"size": 180}),  # on a large image
     ],
 )
 def test_valid_styles(kind, style):
@@ -100,6 +101,7 @@ def test_valid_styles(kind, style):
         ("path", {"width": 0}, "width"),
         ("path", {"arrow": 1}, "arrow"),
         ("label", {"size": -2}, "size"),
+        ("label", {"size": 1001}, "size"),
         ("label", {"rotation": 400}, "rotation"),
         ("label", {"fill": "band"}, "unknown style key"),
         ("region", ["band"], "must be an object"),
