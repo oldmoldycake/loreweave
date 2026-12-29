@@ -3211,6 +3211,16 @@ export type WorldOut = {
 };
 
 /**
+ * WorldTransfer
+ */
+export type WorldTransfer = {
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * WorldUpdate
  */
 export type WorldUpdate = {
@@ -3640,6 +3650,36 @@ export type UpdateWorldResponses = {
 };
 
 export type UpdateWorldResponse = UpdateWorldResponses[keyof UpdateWorldResponses];
+
+export type TransferWorldData = {
+    body: WorldTransfer;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/transfer';
+};
+
+export type TransferWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TransferWorldError = TransferWorldErrors[keyof TransferWorldErrors];
+
+export type TransferWorldResponses = {
+    /**
+     * Successful Response
+     */
+    200: WorldOut;
+};
+
+export type TransferWorldResponse = TransferWorldResponses[keyof TransferWorldResponses];
 
 export type DeleteWorldCoverData = {
     body?: never;

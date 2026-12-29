@@ -173,7 +173,7 @@ async def delete_account(
         await auth_service.delete_user(db, user)
     except auth_service.OwnsWorldsError:
         raise HTTPException(
-            status.HTTP_409_CONFLICT, "Delete the worlds you own before your account"
+            status.HTTP_409_CONFLICT, "Hand over or delete the worlds you own first"
         ) from None
     response.delete_cookie(SESSION_COOKIE, path="/")
 

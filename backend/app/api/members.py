@@ -2,11 +2,12 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import User, WorldMember
 from app.schemas.member import MemberOut, MemberRoleUpdate
+from app.services.worlds import lock_membership
 
 router = APIRouter(prefix="/worlds/{world_id}/members", tags=["members"])
 
@@ -46,7 +47,7 @@ async def list_members(ctx: Viewer, db: DbSession) -> list[MemberOut]:
         select(WorldMember, User)
         .join(User, User.id == WorldMember.user_id)
         .where(WorldMember.world_id == ctx.world.id)
-        .order_by(WorldMember.created_at)  # the owner joined first
+        .order_by(case((WorldMember.role == "owner", 0), else_=1), WorldMember.created_at)
     )
     return [_member_out(member, user) for member, user in rows.all()]
 
@@ -55,6 +56,7 @@ async def list_members(ctx: Viewer, db: DbSession) -> list[MemberOut]:
 async def update_member_role(
     user_id: uuid.UUID, payload: MemberRoleUpdate, ctx: Owner, db: DbSession
 ) -> MemberOut:
+    await lock_membership(db, ctx.world)
     pair = await _member_pair(db, ctx.world.id, user_id)
     if pair is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")
@@ -72,6 +74,7 @@ async def remove_member(user_id: uuid.UUID, ctx: Viewer, user: CurrentUser, db: 
     # THEMSELVES — that's "leave world".
     if ctx.role != "owner" and user.id != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient role")
+    await lock_membership(db, ctx.world)
     pair = await _member_pair(db, ctx.world.id, user_id)
     if pair is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Member not found")

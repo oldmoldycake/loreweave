@@ -589,6 +589,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/transfer": {
+      "post": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Transfer World",
+        "description": "Makes another member the owner, and the caller an editor.",
+        "operationId": "transfer_world",
+        "parameters": [
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorldTransfer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/cover": {
       "post": {
         "tags": [
@@ -11321,6 +11375,20 @@
           "updated_at"
         ],
         "title": "WorldOut"
+      },
+      "WorldTransfer": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "WorldTransfer"
       },
       "WorldUpdate": {
         "properties": {

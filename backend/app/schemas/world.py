@@ -9,6 +9,11 @@ class WorldCreate(BaseModel):
     description: str = Field(default="", max_length=10_000)
 
 
+class WorldTransfer(BaseModel):
+    # The new owner, who has to be a member already.
+    user_id: uuid.UUID
+
+
 class WorldUpdate(BaseModel):
     # All non-null, so an explicit null is rejected below.
     name: str | None = Field(default=None, min_length=1, max_length=200)

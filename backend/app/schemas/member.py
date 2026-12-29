@@ -14,6 +14,6 @@ class MemberOut(BaseModel):
 
 
 class MemberRoleUpdate(BaseModel):
-    # owner is deliberately absent: the single-owner model has exactly one
-    # owner (worlds.owner_id), granted at world creation, never reassigned.
+    # owner is deliberately absent: a world has exactly one (worlds.owner_id),
+    # and making someone else the owner is POST /worlds/{id}/transfer.
     role: Literal["editor", "viewer"]

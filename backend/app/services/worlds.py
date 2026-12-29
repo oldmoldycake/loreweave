@@ -21,6 +21,14 @@ COVER_ALLOWED_TYPES: dict[str, str] = {
 _COVER_EXT_TO_TYPE = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
 
+class NotTheOwnerError(Exception):
+    pass
+
+
+class NotAMemberError(Exception):
+    pass
+
+
 def cover_original_key(world_id: uuid.UUID, rev: str, ext: str) -> str:
     # World-scoped (no map id): worlds/{world_id}/cover/{rev}/original.{ext}.
     # The {rev} segment exists for the same reason maps carry one — the
@@ -68,6 +76,36 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     await db.commit()
     await db.refresh(world)
     return world
+
+
+async def lock_membership(db: AsyncSession, world: World) -> None:
+    """Call before changing who is in a world or what they may do. Changes
+    then happen one at a time and see the current owner; otherwise someone
+    could leave just as they're made the owner."""
+    await db.refresh(world, with_for_update=True)
+
+
+async def transfer_world(
+    db: AsyncSession, world: World, owner_id: uuid.UUID, new_owner_id: uuid.UUID
+) -> str:
+    """Returns the role `owner_id` is left with."""
+    await lock_membership(db, world)
+    if world.owner_id != owner_id:  # handed over a moment ago
+        raise NotTheOwnerError
+    rows = await db.scalars(
+        select(WorldMember)
+        .where(WorldMember.world_id == world.id)
+        .where(WorldMember.user_id.in_([owner_id, new_owner_id]))
+        .execution_options(populate_existing=True)
+    )
+    members = {member.user_id: member for member in rows}
+    if new_owner_id not in members:
+        raise NotAMemberError
+    members[owner_id].role = "editor"
+    members[new_owner_id].role = "owner"
+    world.owner_id = new_owner_id
+    await db.commit()
+    return members[owner_id].role
 
 
 async def delete_world(db: AsyncSession, world_id: uuid.UUID) -> list[str]:
