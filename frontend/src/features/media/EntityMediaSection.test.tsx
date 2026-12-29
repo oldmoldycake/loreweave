@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityMediaSection from './EntityMediaSection'
 
 const BASE = {
@@ -86,6 +86,17 @@ describe('EntityMediaSection', () => {
         ),
       ).toBe(true),
     )
+  })
+
+  it('says in the dialog why a file cannot be deleted', async () => {
+    vi.stubGlobal('fetch', stubApi([READY], {
+      'DELETE /media/m1': () => jsonResponse({ detail: 'Not this one' }, 409),
+    }))
+    renderSection()
+    await expectRefusedInDialog(async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'actions for x.png' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    }, 'Delete', 'Not this one')
   })
 
   it('moves an item later, swapping sort_order with the next item', async () => {

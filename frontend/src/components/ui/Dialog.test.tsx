@@ -45,11 +45,12 @@ describe('ConfirmDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
 
-  it('busy disables both buttons', () => {
-    render(
+  it('busy disables both buttons and Escape', async () => {
+    const onOpenChange = vi.fn()
+    const { rerender } = render(
       <ConfirmDialog
         open
-        onOpenChange={() => {}}
+        onOpenChange={onOpenChange}
         title="Delete type Character?"
         confirmLabel="Delete"
         onConfirm={() => {}}
@@ -58,5 +59,19 @@ describe('ConfirmDialog', () => {
     )
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    rerender(
+      <ConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Delete type Character?"
+        confirmLabel="Delete"
+        onConfirm={() => {}}
+      />,
+    )
+    await userEvent.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
 })

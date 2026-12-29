@@ -122,7 +122,7 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
       toast.success('Type deleted')
     },
   })
-  const failed = [update, duplicate, remove].find((m) => m.isError)
+  const failed = [update, duplicate].find((m) => m.isError)
   const dirty = name !== type.name || icon !== type.icon || color !== type.color
   const RowIcon = ICON_BY_NAME.get(type.icon)
   const editorId = `type-editor-${type.id}`
@@ -195,7 +195,10 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
               </Button>
               <ConfirmDialog
                 open={confirmingDelete}
-                onOpenChange={setConfirmingDelete}
+                onOpenChange={(open) => {
+                  setConfirmingDelete(open)
+                  remove.reset()
+                }}
                 title={`Delete type ${type.name}?`}
                 description="This cannot be undone."
                 confirmLabel="Delete"
@@ -204,7 +207,11 @@ function TypeRow({ worldId, type }: { worldId: string; type: EntityTypeOut }) {
                 onConfirm={() =>
                   remove.mutate({ path: { world_id: worldId, type_id: type.id } })
                 }
-              />
+              >
+                <ErrorText>
+                  {remove.isError ? errorDetail(remove.error, 'Could not delete this type') : null}
+                </ErrorText>
+              </ConfirmDialog>
             </>
           )}
         </div>

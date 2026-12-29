@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import PublicSharingCard from './PublicSharingCard'
 
-function stubApi({ published = false, hiddenEntityCount = 2 } = {}) {
+function stubApi({ published = false, hiddenEntityCount = 2, refuse = '' } = {}) {
   const world = {
     id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
     published, role: 'owner', hidden_entity_count: hiddenEntityCount,
@@ -14,6 +14,7 @@ function stubApi({ published = false, hiddenEntityCount = 2 } = {}) {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (req?.method === 'PATCH' && url.endsWith('/api/worlds/w1')) {
+      if (refuse) return jsonResponse({ detail: refuse }, 409)
       const body = await req.clone().json()
       return jsonResponse({ ...world, ...body })
     }
@@ -122,5 +123,20 @@ describe('PublicSharingCard', () => {
       .find((arg): arg is Request => arg instanceof Request && arg.method === 'PATCH')
     expect(patch).toBeDefined()
     expect(await patch!.clone().json()).toEqual({ published: false })
+  })
+
+  it('says in the dialog why the world cannot be unpublished', async () => {
+    vi.stubGlobal('fetch', stubApi({ published: true, refuse: 'Not now' }))
+    renderWithProviders(<PublicSharingCard worldId="w1" />)
+    const toggle = await screen.findByRole('checkbox', { name: /published/i })
+    await expectRefusedInDialog(() => userEvent.click(toggle), 'Unpublish', 'Not now')
+    expect(toggle).toBeChecked()
+  })
+
+  it('says on the card why the world cannot be published', async () => {
+    vi.stubGlobal('fetch', stubApi({ refuse: 'Not now' }))
+    renderWithProviders(<PublicSharingCard worldId="w1" />)
+    await userEvent.click(await screen.findByRole('checkbox', { name: /published/i }))
+    expect(await screen.findByText('Not now')).toBeInTheDocument()
   })
 })

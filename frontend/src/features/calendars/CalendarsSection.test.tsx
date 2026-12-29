@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { ToastProvider } from '../../components/ui'
 import {
   getTimelineQueryKey,
@@ -134,19 +134,31 @@ describe('CalendarsSection', () => {
     })
   })
 
-  it('surfaces the 409 count verbatim as actionable copy', async () => {
+  it('says in the dialog why a calendar cannot be activated', async () => {
     vi.stubGlobal('fetch', stubApi({ activateStatus: 409 }))
     renderSection()
-    await userEvent.click(
-      await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
+    await expectRefusedInDialog(
+      async () =>
+        userEvent.click(
+          await screen.findByRole('button', { name: /activate Tally of the Weave/i }),
+        ),
+      'Activate', '3 stored dates cannot be represented in this calendar',
     )
-    const dialog = await screen.findByRole('alertdialog', {
-      name: /Activate Tally of the Weave\?/,
-    })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Activate' }))
-    expect(
-      await screen.findByText(/3 stored dates cannot be represented/i),
-    ).toBeInTheDocument()
+  })
+
+  it('says in the dialog why a calendar cannot be deleted', async () => {
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) =>
+      req.method === 'DELETE' ? jsonResponse({ detail: 'Not this one' }, 409) : api(req),
+    )
+    renderSection()
+    await expectRefusedInDialog(
+      async () =>
+        userEvent.click(
+          await screen.findByRole('button', { name: /delete Tally of the Weave/i }),
+        ),
+      'Delete', 'Not this one',
+    )
   })
 
   it('opens the editor prefilled and PATCHes the full definition', async () => {

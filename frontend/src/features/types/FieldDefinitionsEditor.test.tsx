@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import FieldDefinitionsEditor from './FieldDefinitionsEditor'
 import { buildConfig } from './fieldConfig'
 
@@ -53,13 +53,15 @@ const TYPES = [
     is_builtin: true, sort_order: 1 },
 ]
 
-function stubApi({ fields = FIELDS as unknown[] } = {}) {
+function stubApi({ fields = FIELDS as unknown[], refuseDelete = '' } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (req?.method === 'POST')
       return jsonResponse({ ...FIELDS[0], id: 'f-new', key: 'alignment' }, 201)
     if (req?.method === 'PATCH') return jsonResponse({ ...FIELDS[0], required: true })
+    if (req?.method === 'DELETE' && refuseDelete)
+      return jsonResponse({ detail: refuseDelete }, 409)
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
     if (url.includes('/fields')) return jsonResponse(fields)
     if (url.includes('/entities/types')) return jsonResponse(TYPES)
@@ -118,5 +120,14 @@ describe('FieldDefinitionsEditor', () => {
         (c) => c[0] instanceof Request && c[0].method === 'DELETE' && c[0].url.includes('/f-age'),
       ),
     ).toBe(true)
+  })
+
+  it('says in the dialog why a field cannot be deleted', async () => {
+    vi.stubGlobal('fetch', stubApi({ refuseDelete: 'Not this one' }))
+    renderWithProviders(<FieldDefinitionsEditor worldId="w1" typeId="t-person" />)
+    await expectRefusedInDialog(
+      async () => userEvent.click(await screen.findByRole('button', { name: /delete Age/i })),
+      'Delete', 'Not this one',
+    )
   })
 })

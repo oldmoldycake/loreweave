@@ -1,7 +1,9 @@
 import type { ReactElement, ReactNode } from 'react'
+import { expect } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { render } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '../components/ui'
 
 export function jsonResponse(body: unknown, status = 200): Response {
@@ -23,4 +25,25 @@ export function renderWithProviders(ui: ReactElement, { route = '/' } = {}) {
     </QueryClientProvider>
   )
   return render(ui, { wrapper })
+}
+
+/** Opens a confirm dialog and confirms it, which the stubbed server turns down
+ * with `reason`: that has to show up in the dialog and not behind it, and be
+ * gone once the dialog is closed, also when it's opened again. */
+export async function expectRefusedInDialog(
+  openDialog: () => unknown,
+  confirmLabel: string,
+  reason: string,
+) {
+  await openDialog()
+  const dialog = await screen.findByRole('alertdialog')
+  await userEvent.click(within(dialog).getByRole('button', { name: confirmLabel }))
+  expect(await within(dialog).findByText(reason)).toBeInTheDocument()
+  expect(screen.getAllByText(reason)).toHaveLength(1)
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(screen.queryByText(reason)).toBeNull()
+  await openDialog()
+  await screen.findByRole('alertdialog')
+  expect(screen.queryByText(reason)).toBeNull()
 }

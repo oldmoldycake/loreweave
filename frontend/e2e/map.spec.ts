@@ -29,6 +29,30 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await expect(page.getByText('Feature saved')).toBeVisible()
   })
 
+  await test.step('a dialog covers the map and everything on it', async () => {
+    const tools = page.getByRole('button', { name: /^Pin/ })
+    const pin = page.getByRole('button', { name: 'Lighthouse', exact: true })
+    const spots = await Promise.all([tools, pin].map(async (l) => (await l.boundingBox())!))
+    await page
+      .getByRole('region', { name: 'Selected feature' })
+      .getByRole('button', { name: 'Delete' })
+      .click()
+    const dialog = page.getByRole('alertdialog', { name: 'Delete this feature?' })
+    await expect(dialog).toBeVisible()
+    // Whatever is on top there has to be the dialog's, which isn't part of the page.
+    const onTop = await dialog.evaluate(
+      (el, boxes) =>
+        boxes.map((b) => {
+          const top = el.ownerDocument.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+          return top?.closest('#root') ? 'the page' : 'the dialog'
+        }),
+      spots,
+    )
+    expect(onTop).toEqual(['the dialog', 'the dialog'])
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+  })
+
   await test.step('go from the pin to the entity, and back', async () => {
     await page.reload()
     await page.getByRole('button', { name: 'Lighthouse', exact: true }).click()

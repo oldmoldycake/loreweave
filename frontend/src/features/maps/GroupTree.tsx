@@ -271,15 +271,16 @@ function GroupForm({
       </div>
       <ErrorText>
         {(create.isError ? errorDetail(create.error, 'Could not add group') : null) ??
-          (update.isError ? errorDetail(update.error, 'Could not save group') : null) ??
-          (remove.isError ? errorDetail(remove.error, 'Could not remove group') : null)}
+          (update.isError ? errorDetail(update.error, 'Could not save group') : null)}
       </ErrorText>
       {group && (
         <ConfirmDialog
           open={confirmingDelete}
-          onOpenChange={setConfirmingDelete}
+          onOpenChange={(open) => {
+            setConfirmingDelete(open)
+            remove.reset()
+          }}
           title={`Delete ${group.name}?`}
-          // ConfirmDialog takes copy as a prop, not children.
           description={
             group.hidden_from_public
               ? 'Its features stay on the map and are marked hidden from the public, so deleting this group cannot publish them by accident.'
@@ -289,7 +290,11 @@ function GroupForm({
           danger
           busy={remove.isPending}
           onConfirm={() => remove.mutate({ path: { world_id: worldId, group_id: group.id } })}
-        />
+        >
+          <ErrorText>
+            {remove.isError ? errorDetail(remove.error, 'Could not delete group') : null}
+          </ErrorText>
+        </ConfirmDialog>
       )}
     </div>
   )

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import type { CalendarDef } from '../calendars/engine'
 import { DATE_FIELD_ERROR } from '../dates/dates'
 import { FeatureInspector } from './FeatureInspector'
@@ -220,6 +220,16 @@ describe('FeatureInspector', () => {
     await waitFor(() => expect(lastRequest('DELETE')).toBeDefined())
     expect(lastRequest('DELETE')!.url).toContain('/features/f1')
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+  })
+
+  it('says in the dialog why a feature cannot be deleted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Not this one' }, 409)))
+    const { onDeleted } = renderInspector()
+    await expectRefusedInDialog(
+      () => fireEvent.click(screen.getByRole('button', { name: /^delete$/i })),
+      'Delete feature', 'Not this one',
+    )
+    expect(onDeleted).not.toHaveBeenCalled()
   })
 
   it('saves the dates, and only when they changed', async () => {

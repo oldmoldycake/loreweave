@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { useQuery } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { listMapFeatureGroupsOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { GroupTree, type SidebarGroup } from './GroupTree'
 
@@ -139,6 +139,16 @@ describe('GroupTree', () => {
     fireEvent.click(screen.getByRole('button', { name: /^delete group$/i }))
     await waitFor(() => expect(lastRequest('DELETE')).toBeDefined())
     expect(lastRequest('DELETE')!.url).toContain('/map-groups/g1')
+  })
+
+  it('says in the dialog why a group cannot be deleted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Not this one' }, 409)))
+    renderTree()
+    fireEvent.click(screen.getByRole('button', { name: /edit Political/i }))
+    await expectRefusedInDialog(
+      () => fireEvent.click(screen.getByRole('button', { name: /^delete$/i })),
+      'Delete group', 'Not this one',
+    )
   })
 
   it('shows a group it just created even though nothing uses it yet', async () => {

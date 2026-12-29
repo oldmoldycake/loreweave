@@ -62,7 +62,14 @@ export function ConfirmDialog({
   children?: ReactNode
 }) {
   return (
-    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next, eventDetails) => {
+        // Escape included: until the answer is in, there's nothing to go back to,
+        // and a refusal has to have a place to show up.
+        if (!busy) onOpenChange(next, eventDetails)
+      }}
+    >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={BACKDROP} />
         <AlertDialog.Popup className={POPUP}>

@@ -70,12 +70,17 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
           </div>
         )}
         <ErrorText>
-          {update.isError ? errorDetail(update.error, 'Could not update sharing') : null}
+          {update.isError && !confirmingUnpublish
+            ? errorDetail(update.error, 'Could not update sharing')
+            : null}
         </ErrorText>
       </Card>
       <ConfirmDialog
         open={confirmingUnpublish}
-        onOpenChange={setConfirmingUnpublish}
+        onOpenChange={(open) => {
+          setConfirmingUnpublish(open)
+          update.reset()
+        }}
         title="Unpublish this world?"
         description="The public link will stop working immediately."
         confirmLabel="Unpublish"
@@ -84,7 +89,11 @@ export default function PublicSharingCard({ worldId }: { worldId: string }) {
         onConfirm={() =>
           update.mutate({ path: { world_id: worldId }, body: { published: false } })
         }
-      />
+      >
+        <ErrorText>
+          {update.isError ? errorDetail(update.error, 'Could not unpublish this world') : null}
+        </ErrorText>
+      </ConfirmDialog>
     </section>
   )
 }

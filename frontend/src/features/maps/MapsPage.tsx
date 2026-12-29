@@ -272,14 +272,21 @@ function MapCard({
 
       <ConfirmDialog
         open={deleting}
-        onOpenChange={setDeleting}
+        onOpenChange={(open) => {
+          setDeleting(open)
+          remove.reset()
+        }}
         title={`Delete ${map.name}?`}
         description="Its pins will be removed. This cannot be undone."
         confirmLabel="Delete"
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate({ path: { world_id: worldId, map_id: map.id } })}
-      />
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete map') : null}
+        </ErrorText>
+      </ConfirmDialog>
     </Card>
   )
 }

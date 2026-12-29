@@ -77,7 +77,9 @@ export default function FieldDefinitionsEditor({
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null)
+          if (open) return
+          setDeleting(null)
+          remove.reset()
         }}
         title={`Delete field ${deleting?.label ?? ''}?`}
         description="Stored values for this field will no longer be shown."
@@ -90,10 +92,11 @@ export default function FieldDefinitionsEditor({
             path: { world_id: worldId, type_id: typeId, field_id: deleting.id },
           })
         }
-      />
-      <ErrorText>
-        {remove.isError ? errorDetail(remove.error, 'Could not delete field') : null}
-      </ErrorText>
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete field') : null}
+        </ErrorText>
+      </ConfirmDialog>
       <NewFieldForm worldId={worldId} typeId={typeId} onCreated={invalidate} />
     </div>
   )
