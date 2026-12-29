@@ -75,8 +75,8 @@ def require_world_access(min_role: str = "viewer"):
 
 
 def upload_route(max_bytes_setting: str) -> type[APIRoute]:
-    """Route class for world routers that take file uploads, given the name of
-    the setting that caps their files.
+    """Route class for routers that take file uploads, given the name of the
+    setting that caps their files. Outside a world, being signed in is enough.
 
     FastAPI parses a form, file and all, BEFORE it runs dependencies, so
     `ctx: Editor` on its own only turns a stranger away after their upload is
@@ -94,12 +94,13 @@ def upload_route(max_bytes_setting: str) -> type[APIRoute]:
                 # Its own short session: none is held while the file arrives.
                 async with request.app.state.sessionmaker() as db:
                     user = await get_current_user(request, db)
-                    try:
-                        world_id = uuid.UUID(request.path_params["world_id"])
-                    except ValueError:
-                        pass  # let the route report it as its usual 422
-                    else:
-                        await check_access(world_id, user, db)
+                    if "world_id" in request.path_params:
+                        try:
+                            world_id = uuid.UUID(request.path_params["world_id"])
+                        except ValueError:
+                            pass  # let the route report it as its usual 422
+                        else:
+                            await check_access(world_id, user, db)
                 allow_file(request.scope, getattr(get_settings(), max_bytes_setting))
                 return await handle(request)
 

@@ -4,6 +4,7 @@ import uuid
 import httpx
 import pytest
 from PIL import Image, UnidentifiedImageError
+from PIL.PngImagePlugin import PngInfo
 
 from app import worker
 from app.core.config import Settings, get_settings
@@ -255,6 +256,47 @@ def test_multi_picture_jpeg_keeps_only_the_photo():
     assert (img.format, img.size, len(img.getexif())) == ("JPEG", (32, 64), 0)
     red, green, _ = img.getpixel((16, 32))
     assert red > 150 > green  # the photo, not the black extra picture
+
+
+@pytest.mark.parametrize(
+    ("fmt", "mode"),
+    [
+        *[("JPEG", mode) for mode in ("RGB", "L", "CMYK")],
+        *[("PNG", mode) for mode in ("RGB", "RGBA", "P", "LA", "1")],
+        *[("WEBP", mode) for mode in ("RGB", "RGBA")],
+        *[("GIF", mode) for mode in ("P", "L")],
+    ],
+)
+def test_cleaned_image_is_not_cleaned_again(fmt, mode) -> None:
+    """Each re-encoding of a JPEG or WebP costs quality, and makes most larger."""
+    buf = io.BytesIO()
+    Image.effect_noise((80, 60), 60).convert(mode).save(buf, format=fmt)
+    content_type = f"image/{fmt.lower()}"
+    clean = media_svc.sanitize_image(buf.getvalue(), content_type, max_px=1000)
+    assert media_svc.check_stored_image(clean, max_px=1000) == (clean, content_type)
+
+
+def test_stored_image_with_metadata_is_cleaned() -> None:
+    exif = Image.Exif()
+    exif[271] = "SpyCam Industries"
+    notes = PngInfo()
+    notes.add_text("Author", "SpyCam")
+    photo, extra = Image.new("RGB", (64, 32)), Image.new("RGB", (64, 32))
+    for fmt, options in {
+        "JPEG": {"exif": exif},
+        "PNG": {"pnginfo": notes},
+        "WEBP": {"exif": exif},
+        "GIF": {"comment": b"SpyCam"},
+        "MPO": {"exif": exif, "save_all": True, "append_images": [extra]},
+    }.items():
+        buf = io.BytesIO()
+        photo.save(buf, format=fmt, **options)
+        assert b"SpyCam" in buf.getvalue()  # sanity
+        data, _ = media_svc.check_stored_image(buf.getvalue(), max_px=1000)
+        assert b"SpyCam" not in data, fmt
+    for too_large, max_px in ((data, 40), (b"not an image", 1000)):
+        with pytest.raises(ValueError):
+            media_svc.check_stored_image(too_large, max_px=max_px)
 
 
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF"])

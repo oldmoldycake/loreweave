@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Hard per-side dimension guard for uploaded originals.
     map_max_px: int = 16384
 
+    # A world file being imported: every image of the world, plus its text.
+    world_import_max_bytes: int = 1024 * 1024 * 1024  # 1 GiB
+
     # Rate limit for the unauthenticated /api/public/* surface (token bucket
     # per client IP). rpm=0 disables. Burst = bucket capacity.
     public_rate_limit_rpm: int = 240

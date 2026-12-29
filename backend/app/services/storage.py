@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 import anyio.to_thread
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.core.config import get_settings
 
@@ -80,6 +81,11 @@ async def open_object_stream(key: str, chunk_size: int = 64 * 1024) -> AsyncIter
             await anyio.to_thread.run_sync(body.close)
 
     return _iterate()
+
+
+def is_missing(exc: ClientError) -> bool:
+    """Whether storage works but doesn't have that key."""
+    return exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404")
 
 
 async def delete_object(key: str) -> None:

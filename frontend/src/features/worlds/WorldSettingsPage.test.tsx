@@ -72,6 +72,21 @@ function renderPage() {
 }
 
 describe('WorldSettingsPage', () => {
+  it('lets only the owner export the world', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    const { unmount } = renderPage()
+    const link = await screen.findByRole('link', { name: 'Export this world' })
+    expect(link).toHaveAttribute('href', '/api/worlds/w1/export')
+    expect(link).toHaveAttribute('download')
+    unmount()
+
+    vi.stubGlobal('fetch', stubApi({ role: 'editor' }))
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Aria — settings' })).toBeInTheDocument()
+    expect(await screen.findByText('Ana')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Export this world' })).not.toBeInTheDocument()
+  })
+
   it('shows a recovery link when the world fails to load', async () => {
     vi.stubGlobal(
       'fetch',

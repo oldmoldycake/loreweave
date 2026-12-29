@@ -51,6 +51,27 @@ def open_image(data: bytes) -> Image.Image:
     return Image.open(io.BytesIO(data), formats=tuple(_PIL_FORMAT_TO_TYPE))
 
 
+def _open_checked(data: bytes, max_px: int) -> tuple[Image.Image, str]:
+    """The opened image and its content type, once it's known to be one we
+    accept and small enough to decode."""
+    try:
+        probe = open_image(data)
+        probe.verify()  # invalidates `probe` — reopen below
+    except Image.DecompressionBombError:
+        raise ValueError("Image exceeds the total-pixel limit") from None
+    except Exception as exc:
+        raise ValueError("File is not a valid image") from exc
+    img = open_image(data)
+    if img.size[0] > max_px or img.size[1] > max_px:
+        raise ValueError(f"Image exceeds the {max_px}px per-side limit")
+    if img.size[0] * img.size[1] > MAX_TOTAL_PIXELS:
+        raise ValueError(f"Image exceeds the {MAX_TOTAL_PIXELS // 1_000_000} megapixel total limit")
+    # Phones append extra pictures (depth map, preview) to a JPEG, which Pillow
+    # reports as MPO. Only the first is the photo, and re-encoding drops the rest.
+    fmt = "JPEG" if img.format == "MPO" else img.format
+    return img, _PIL_FORMAT_TO_TYPE[fmt or ""]
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     """Two-factor validation + metadata strip. Pure CPU — callers offload
     via anyio.to_thread (use functools.partial for the max_px kwarg, since
@@ -73,24 +94,9 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
       encoders embed info['exif']/info['icc_profile'] if present), re-save
       in the ORIGINAL format.
     """
-    try:
-        probe = open_image(data)
-        probe.verify()  # invalidates `probe` — reopen below
-    except Image.DecompressionBombError:
-        raise ValueError("Image exceeds the total-pixel limit") from None
-    except Exception as exc:
-        raise ValueError("File is not a valid image") from exc
-    img = open_image(data)
-    # Phones append extra pictures (depth map, preview) to a JPEG, which Pillow
-    # reports as MPO. Only the first is the photo, and re-encoding drops the rest.
-    fmt = "JPEG" if img.format == "MPO" else img.format
-    sniffed = _PIL_FORMAT_TO_TYPE.get(fmt or "")
+    img, sniffed = _open_checked(data, max_px)
     if sniffed != declared_type:
         raise ValueError("File content does not match its declared type")
-    if img.size[0] > max_px or img.size[1] > max_px:
-        raise ValueError(f"Image exceeds the {max_px}px per-side limit")
-    if img.size[0] * img.size[1] > MAX_TOTAL_PIXELS:
-        raise ValueError(f"Image exceeds the {MAX_TOTAL_PIXELS // 1_000_000} megapixel total limit")
     try:
         # MPO counts as animated too, but must not skip the metadata strip.
         if img.format != "MPO" and getattr(img, "is_animated", False):
@@ -102,17 +108,55 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
         raise ValueError("File is not a valid image") from exc
     img.info = {}
     buf = io.BytesIO()
-    if fmt == "JPEG":
+    if sniffed == "image/jpeg":
         img.save(buf, format="JPEG", quality=95)
-    elif fmt == "PNG":
+    elif sniffed == "image/png":
         img.save(buf, format="PNG")
-    elif fmt == "WEBP":
+    elif sniffed == "image/webp":
         # Re-encode is q95 lossy; a lossless-WebP original loses that
         # property — accepted tradeoff for guaranteed metadata stripping.
         img.save(buf, format="WEBP", quality=95)
     else:  # static GIF
         img.save(buf, format="GIF")
     return buf.getvalue()
+
+
+# What Pillow reports for an image that sanitize_image wrote: how it's encoded,
+# never where or by whom it was taken.
+_HARMLESS_INFO = {
+    "jfif",
+    "jfif_version",
+    "jfif_unit",
+    "jfif_density",
+    "adobe",
+    "adobe_transform",
+    "version",
+    "background",
+    "loop",
+    "duration",
+    "timestamp",
+    "extension",
+    "transparency",
+}
+
+
+def check_stored_image(data: bytes, *, max_px: int) -> tuple[bytes, str]:
+    """(image, content type) for an image that was most likely cleaned before,
+    as those in a world file were. Kept as it is unless it carries metadata:
+    cleaning it again would cost a JPEG or WebP quality and size every time a
+    world is moved. Same limits, and the same ValueErrors, as sanitize_image."""
+    img, content_type = _open_checked(data, max_px)
+    try:
+        clean = img.format != "MPO" and not img.getexif() and set(img.info) <= _HARMLESS_INFO
+    except Exception as exc:
+        raise ValueError("File is not a valid image") from exc
+    if not clean:
+        data = sanitize_image(data, content_type, max_px=max_px)
+    return data, content_type
+
+
+def original_key(world_id: uuid.UUID, media_id: uuid.UUID, ext: str) -> str:
+    return f"worlds/{world_id}/media/{media_id}/original.{ext}"
 
 
 async def get_media_in_world(

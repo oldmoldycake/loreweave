@@ -18,6 +18,7 @@ the full network of alliances around one character, and more.
 - Collaboration: owner/editor/viewer roles and email or link invitations
 - Optional OIDC single sign-on alongside (or instead of) password login
 - Publish a world read-only to a public link, with per-entity hiding
+- Export a world to one file, and import it here or on another server
 - A dark/light "Loom" theme, first-class in both directions
 
 > **Latest version:** see [Releases](https://github.com/oldmoldycake/loreweave/releases).
@@ -110,6 +111,68 @@ docker compose exec app python -m scripts.reset_password ana@example.com
 
 It works once, for an hour. This is also the way back in if it's your own
 password you forgot.
+
+### Backups
+
+Three things make up a server: the database, the uploaded images, and `.env`
+with your passwords and keys. To save them, in the folder with
+`docker-compose.yml`:
+
+```bash
+docker compose exec -T postgres pg_dump -U loreweave -Fc loreweave > loreweave.dump
+docker compose exec -T storage tar -C /data -cf - . > loreweave-media.tar
+cp .env loreweave.env
+```
+
+Nobody has to stop working meanwhile. Keep the order, though: an image that's
+uploaded between the first two commands is then just one too many, not one
+missing. If you changed `POSTGRES_USER` or `POSTGRES_DB` in `.env`, use those
+names instead of `loreweave`.
+
+Keep the files on another machine, and keep them private. They hold everyone's
+worlds, and `loreweave.env` your passwords. Do this before every upgrade too:
+a newer version changes the database, and the older one can't read it after
+that.
+
+**To restore on a new server**, get the same version of Loreweave or a newer
+one, put the three files in its folder, and run:
+
+```bash
+cp loreweave.env .env
+docker compose up -d --wait postgres storage
+docker compose exec -T postgres pg_restore -U loreweave -d loreweave --exit-on-error < loreweave.dump
+docker compose exec -T storage tar -C /data -xf - < loreweave-media.tar
+docker compose up -d --build
+```
+
+**To go back to a backup on the same server**, its database has to be emptied
+first. That throws away everything since the backup, so make another one if
+you're not sure:
+
+```bash
+docker compose stop app worker
+docker compose exec -T postgres dropdb -U loreweave --force loreweave
+docker compose exec -T postgres createdb -U loreweave loreweave
+docker compose exec -T postgres pg_restore -U loreweave -d loreweave --exit-on-error < loreweave.dump
+docker compose exec -T storage tar -C /data -xf - < loreweave-media.tar
+docker compose up -d
+```
+
+Try restoring once before you need it. For Helm, see the
+[chart README](deploy/helm/loreweave/README.md#backups).
+
+### Moving a world
+
+A world's owner can export it at the bottom of its settings: one zip file with
+its entities, relationships, calendars, maps and images. "Import world", next
+to "New world", makes a new world out of that file, on the same server or
+another one. It's private, and yours alone. The file has hidden entities and
+dev notes in it, but not the world's members, and no accounts, so it doesn't
+replace a backup of the server.
+
+A file can be up to 1 GiB, which `WORLD_IMPORT_MAX_BYTES` in `.env` changes. If
+there's a reverse proxy in front of Loreweave, that has a limit of its own
+(1 MB for nginx, set by `client_max_body_size`).
 
 ### Upgrading from MinIO
 

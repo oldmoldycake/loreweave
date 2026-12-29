@@ -43,7 +43,7 @@ def cover_content_type(object_key: str) -> str:
     return _COVER_EXT_TO_TYPE.get(object_key.rsplit(".", 1)[-1], "application/octet-stream")
 
 
-async def _unique_slug(db: AsyncSession, name: str) -> str:
+async def unique_slug(db: AsyncSession, name: str) -> str:
     base = slugify_key(name, "world")[:200]
     taken = set(
         (
@@ -63,7 +63,7 @@ async def _unique_slug(db: AsyncSession, name: str) -> str:
 async def create_world(db: AsyncSession, owner: User, *, name: str, description: str) -> World:
     world = World(
         name=name,
-        slug=await _unique_slug(db, name),
+        slug=await unique_slug(db, name),
         description=description,
         owner_id=owner.id,
     )

@@ -22,6 +22,7 @@ from app.api import (
     tags,
     templates,
     timeline,
+    world_files,
     worlds,
 )
 
@@ -30,6 +31,7 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(admin.router)
 api_router.include_router(worlds.router)
+api_router.include_router(world_files.router)
 # Literal /entities/... prefixes before /entities/{entity_id}: routers match
 # in include order, and a path-param route would otherwise capture the
 # literal segment (v0.3 lesson with /relationships/types).

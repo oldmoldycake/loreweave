@@ -45,17 +45,10 @@ def merge_custom_fields(current: dict[str, Any], updates: dict[str, Any]) -> dic
     return merged
 
 
-async def check_field_value(
-    db: AsyncSession,
-    world_id: uuid.UUID,
-    *,
-    field_type: str,
-    config: dict[str, Any],
-    label: str,
-    value: Any,
-) -> None:
-    """Raise ValueError unless `value` fits the field type. Shared by the
-    entity write hook and the field-config default check (Task 3)."""
+def check_value_shape(field_type: str, label: str, value: Any) -> None:
+    """Raise ValueError unless a field of this type could ever have held
+    `value`. Stored values may still fail check_field_value: a select's options
+    can shrink, and a referenced entity can be deleted."""
     if field_type in ("text", "markdown"):
         if not isinstance(value, str):
             raise ValueError(f"'{label}' must be a string")
@@ -65,7 +58,11 @@ async def check_field_value(
         # JSON's `1e400` / `NaN` parse to float inf/nan, which asyncpg writes
         # into JSONB as the tokens `Infinity`/`NaN` — Postgres rejects both,
         # and an uncaught DataError is a 500 on user input.
-        if not math.isfinite(value):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:  # a whole number with hundreds of digits
+            finite = False
+        if not finite:
             raise ValueError(f"'{label}' must be a finite number")
     elif field_type == "boolean":
         if not isinstance(value, bool):
@@ -79,22 +76,42 @@ async def check_field_value(
         except ValueError:
             raise ValueError(f"'{label}' is not a valid calendar date") from None
     elif field_type == "single_select":
-        options = config.get("options", [])
-        if not isinstance(value, str) or value not in options:
+        if not isinstance(value, str):
             raise ValueError(f"'{label}' must be one of its configured options")
     elif field_type == "multi_select":
-        options = config.get("options", [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise ValueError(f"'{label}' must be a list of options")
-        if len(set(value)) != len(value) or not all(v in options for v in value):
+        if len(set(value)) != len(value):
             raise ValueError(f"'{label}' must be unique values from its configured options")
     elif field_type == "reference":
         try:
-            entity_id = uuid.UUID(str(value))
+            uuid.UUID(str(value))
         except ValueError:
             raise ValueError(f"'{label}' must be an entity id") from None
+
+
+async def check_field_value(
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    *,
+    field_type: str,
+    config: dict[str, Any],
+    label: str,
+    value: Any,
+) -> None:
+    """Raise ValueError unless `value` fits the field type. Shared by the
+    entity write hook and the field-config default check (Task 3)."""
+    check_value_shape(field_type, label, value)
+    options = config.get("options", [])
+    if field_type == "single_select":
+        if value not in options:
+            raise ValueError(f"'{label}' must be one of its configured options")
+    elif field_type == "multi_select":
+        if not all(v in options for v in value):
+            raise ValueError(f"'{label}' must be unique values from its configured options")
+    elif field_type == "reference":
         entity = await db.scalar(
-            select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
+            select(Entity).where(Entity.id == uuid.UUID(str(value)), Entity.world_id == world_id)
         )
         if entity is None:
             raise ValueError(f"'{label}' must reference an entity in this world")

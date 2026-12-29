@@ -1,7 +1,7 @@
 import re
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityMention
@@ -85,6 +85,37 @@ async def rebuild_mentions(db: AsyncSession, entity: Entity) -> None:
     for name in sorted(unresolved):
         db.add(EntityMention(source_entity_id=entity.id, unresolved_name=name))
     await db.flush()
+
+
+async def index_new_world(db: AsyncSession, world_id: uuid.UUID) -> None:
+    """rebuild_mentions for every entity of a world that was just filled, with
+    one query for all of them instead of one per link. Caller commits."""
+    rows = (
+        await db.execute(
+            select(Entity.id, Entity.name, func.lower(Entity.name), Entity.body)
+            .where(Entity.world_id == world_id)
+            .order_by(Entity.slug)
+        )
+    ).all()
+    # Same choice as resolve_name: the exact name first, then the lowest slug.
+    by_name: dict[str, uuid.UUID] = {}
+    by_lowercase: dict[str, uuid.UUID] = {}
+    for entity_id, name, lowercase, _ in rows:
+        by_name.setdefault(name, entity_id)
+        by_lowercase.setdefault(lowercase, entity_id)
+    mentions: list[dict] = []
+    for source_id, _, _, body in rows:
+        found: dict[tuple, None] = {}  # two spellings of one target count once
+        for name in parse_wikilinks(body):
+            target_id = by_name.get(name) or by_lowercase.get(name.lower())
+            if target_id != source_id:
+                found[target_id, None if target_id else name] = None
+        mentions += [
+            {"source_entity_id": source_id, "target_entity_id": t, "unresolved_name": n}
+            for t, n in found
+        ]
+    if mentions:
+        await db.execute(insert(EntityMention), mentions)
 
 
 async def adopt_unresolved_mentions(db: AsyncSession, entity: Entity) -> None:

@@ -15,6 +15,7 @@ data:
   MAP_MAX_BYTES: {{ .Values.config.mapMaxBytes | quote }}
   MAP_RENDER_MAX_PX: {{ .Values.config.mapRenderMaxPx | quote }}
   MAP_MAX_PX: {{ .Values.config.mapMaxPx | quote }}
+  WORLD_IMPORT_MAX_BYTES: {{ .Values.config.worldImportMaxBytes | quote }}
   PUBLIC_RATE_LIMIT_RPM: {{ .Values.config.publicRateLimitRpm | quote }}
   PUBLIC_RATE_LIMIT_BURST: {{ .Values.config.publicRateLimitBurst | quote }}
   PUBLIC_MEDIA_RATE_LIMIT_RPM: {{ .Values.config.publicMediaRateLimitRpm | quote }}

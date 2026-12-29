@@ -215,6 +215,16 @@ export type BodyCreateWorldMap = {
 };
 
 /**
+ * Body_import_world
+ */
+export type BodyImportWorld = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * Body_replace_world_map_image
  */
 export type BodyReplaceWorldMapImage = {
@@ -4001,6 +4011,61 @@ export type GetWorldCoverThumbResponses = {
      */
     200: unknown;
 };
+
+export type ExportWorldData = {
+    body?: never;
+    path: {
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/export';
+};
+
+export type ExportWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ExportWorldError = ExportWorldErrors[keyof ExportWorldErrors];
+
+export type ExportWorldResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportWorldResponse = ExportWorldResponses[keyof ExportWorldResponses];
+
+export type ImportWorldData = {
+    body: BodyImportWorld;
+    path?: never;
+    query?: never;
+    url: '/api/worlds/import';
+};
+
+export type ImportWorldErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ImportWorldError = ImportWorldErrors[keyof ImportWorldErrors];
+
+export type ImportWorldResponses = {
+    /**
+     * Successful Response
+     */
+    201: WorldOut;
+};
+
+export type ImportWorldResponse = ImportWorldResponses[keyof ImportWorldResponses];
 
 export type ListEntityTypesData = {
     body?: never;

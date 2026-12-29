@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
-import { IconPlus, IconWorld } from '@tabler/icons-react'
+import { IconPlus, IconUpload, IconWorld } from '@tabler/icons-react'
 import {
   createWorldMutation,
   listWorldsOptions,
@@ -18,6 +18,7 @@ import {
   Label,
   SkeletonCards,
 } from '../../components/ui'
+import ImportWorldDialog from './ImportWorldDialog'
 import { formatRelativeTime } from './relativeTime'
 import { worldCoverThumbUrl } from './urls'
 import { requiredError } from '../forms/validation'
@@ -25,30 +26,30 @@ import { requiredError } from '../forms/validation'
 export default function WorldListPage() {
   const worlds = useQuery(listWorldsOptions())
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const actions = (
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <Button variant="ghost" icon={IconUpload} onClick={() => setImporting(true)}>
+        Import world
+      </Button>
+      <Button icon={IconPlus} onClick={() => setCreating(true)}>
+        New world
+      </Button>
+    </div>
+  )
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
       <section>
-        <div className="mb-4 flex items-center justify-between gap-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="font-display text-2xl font-semibold text-ink">Your worlds</h1>
-          {worlds.isSuccess && worlds.data.length > 0 && (
-            <Button icon={IconPlus} onClick={() => setCreating(true)}>
-              New world
-            </Button>
-          )}
+          {worlds.isSuccess && worlds.data.length > 0 && actions}
         </div>
         {worlds.isPending && <SkeletonCards count={4} />}
         {worlds.isError && <ErrorText>{errorDetail(worlds.error)}</ErrorText>}
         {worlds.isSuccess &&
           (worlds.data.length === 0 ? (
-            <EmptyState
-              icon={IconWorld}
-              action={
-                <Button icon={IconPlus} onClick={() => setCreating(true)}>
-                  New world
-                </Button>
-              }
-            >
+            <EmptyState icon={IconWorld} action={actions}>
               No worlds yet — create one to start weaving.
             </EmptyState>
           ) : (
@@ -89,6 +90,7 @@ export default function WorldListPage() {
       </section>
 
       <CreateWorldDialog open={creating} onOpenChange={setCreating} />
+      <ImportWorldDialog open={importing} onOpenChange={setImporting} />
     </div>
   )
 }
