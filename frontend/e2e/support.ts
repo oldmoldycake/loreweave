@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto'
+import { test as base, expect, type APIResponse, type Page } from '@playwright/test'
+
+export { expect }
+
+export const PASSWORD = 'correct horse battery'
+
+/** An address nobody else has: tests run at the same time, on one server. */
+export const newEmail = (name: string) =>
+  `${name.toLowerCase()}-${randomUUID().slice(0, 8)}@example.com`
+
+interface Fixtures {
+  /** A browser of its own, where nobody is logged in. */
+  openBrowser: () => Promise<Page>
+  /** Someone with a new account, logged in, in a browser of their own. */
+  newPerson: (name: string) => Promise<Page>
+}
+
+export const test = base.extend<Fixtures>({
+  openBrowser: async ({ browser }, provide) => {
+    const pages: Page[] = []
+    const problems: string[] = []
+    await provide(async () => {
+      const page = await (await browser.newContext()).newPage()
+      page.on('pageerror', (error) => problems.push(`script error: ${error.message}`))
+      page.on('response', (response) => {
+        if (response.status() >= 500) problems.push(`${response.status()}: ${response.url()}`)
+      })
+      pages.push(page)
+      return page
+    })
+    for (const page of pages) {
+      await cleanUp(page)
+      await page.context().close()
+    }
+    // However well it looked: none of these may happen anywhere on the way.
+    expect(problems).toEqual([])
+  },
+
+  newPerson: async ({ openBrowser }, provide) => {
+    await provide(async (name) => {
+      const page = await openBrowser()
+      await api(page, 'POST', '/auth/register', {
+        email: newEmail(name),
+        password: PASSWORD,
+        display_name: name,
+      })
+      return page
+    })
+  },
+})
+
+/** Whoever is logged in there takes their worlds and account with them. That
+ * can't fail a test: the server's only admin can't delete their account. */
+async function cleanUp(page: Page) {
+  const headers = { 'X-Requested-With': 'XMLHttpRequest' }
+  const worlds = await page.request.get('/api/worlds')
+  if (!worlds.ok()) return
+  for (const world of await worlds.json())
+    if (world.role === 'owner') await page.request.delete(`/api/worlds/${world.id}`, { headers })
+  await page.request.post('/api/auth/delete-account', { headers, data: { password: PASSWORD } })
+}
+
+/** Does something as the person logged in on this page, without clicking
+ * through it. For what a test needs, but isn't about. */
+export async function api(
+  page: Page,
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  path: string,
+  data?: object,
+): Promise<any> {
+  const response: APIResponse = await page.request.fetch(`/api${path}`, {
+    method,
+    data,
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  })
+  expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true)
+  return response.json()
+}
+
+/** A world with entities in it, by name and then what else they should have. */
+export async function newWorld(page: Page, name: string, entities: Record<string, object> = {}) {
+  const world = await api(page, 'POST', '/worlds', { name })
+  const types: { id: string; key: string }[] = await api(
+    page, 'GET', `/worlds/${world.id}/entities/types`,
+  )
+  const ids: Record<string, string> = {}
+  for (const [entity, fields] of Object.entries(entities)) {
+    const created = await api(page, 'POST', `/worlds/${world.id}/entities`, {
+      entity_type_id: types.find((t) => t.key === 'person')!.id,
+      name: entity,
+      ...fields,
+    })
+    ids[entity] = created.id
+  }
+  return { id: world.id as string, slug: world.slug as string, url: `/worlds/${world.id}`, ids }
+}
+
+/** Picks an option of a dropdown. */
+export async function choose(page: Page, label: string, option: string) {
+  await page.getByLabel(label, { exact: true }).click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
+
+/** Nothing sticks out of the page sideways. Clicking doesn't show that:
+ * Playwright scrolls to what it clicks, in any direction. */
+export async function expectToFit(page: Page) {
+  const tooWide = () =>
+    page.getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth)
+  await expect.poll(tooWide, 'the page is wider than the screen').toBeLessThanOrEqual(0)
+}

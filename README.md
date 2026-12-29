@@ -328,9 +328,24 @@ cd frontend
 pnpm generate
 ```
 
+Browser tests (`frontend/e2e/`) click through the real thing: sign up, build
+a world, pin it on a map, share it. They need the whole stack running, and make
+their own accounts and worlds, which they delete again. Don't point them at an
+install you use: on an empty one, the first account they make stays, as its
+admin.
+
+```bash
+AUTH_RATE_LIMIT_RPM=0 docker compose up -d --build --wait
+cd frontend
+pnpm exec playwright install chromium   # once
+pnpm e2e                                # or: pnpm e2e --ui
+```
+
+They use `http://localhost:5173`; set `E2E_BASE_URL` for another address.
+
 `.github/workflows/ci.yml` runs the same checks on every pull request:
-backend `ruff check` and `pytest`, frontend `oxlint`, `vitest`, and the
-production build (`tsc -b` + `vite build`).
+backend `ruff check` and `pytest`, frontend `oxlint`, `vitest`, the
+production build (`tsc -b` + `vite build`), and the browser tests.
 
 ## License
 
