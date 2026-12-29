@@ -55,18 +55,70 @@ describe('FeatureLayer', () => {
     expect(outline.getAttribute('d')).toBe('M0.00 0.00 L1000.00 0.00 L1000.00 500.00 L0.00 500.00 Z')
   })
 
-  it('keeps stroke weight constant under zoom', () => {
-    renderLayer()
-    // Everything that actually paints. Geometry inside <defs> (the clipPath
-    // outline, an arrow marker's head) is never stroked, so vector-effect
-    // would be meaningless there.
-    const painted = Array.from(
-      document.querySelectorAll('[data-feature-id="s1"] path'),
-    ).filter((p) => p.closest('defs') === null)
-    expect(painted.length).toBeGreaterThan(0)
-    for (const path of painted) {
-      expect(path.getAttribute('vector-effect')).toBe('non-scaling-stroke')
+  it('keeps lines, dashes and handles the same size on screen at any zoom', () => {
+    const onScreen = (scale: number) => {
+      const { unmount } = renderLayer({
+        shapes: [shape({ dashed: true })],
+        selectedId: 's1',
+        editable: true,
+        scale,
+        draft: { kind: 'path', pts: [[0, 0], [1, 1]], snap: [0, 0] },
+      })
+      const sizes = (selector: string, attribute: string) =>
+        Array.from(document.querySelectorAll(selector)).map((el) =>
+          el.getAttribute(attribute)!.split(' ').map((n) => Math.round(Number(n) * scale * 10) / 10),
+        )
+      const all = [
+        sizes('[data-band] path', 'stroke-width'),
+        sizes('[data-outline]', 'stroke-width'),
+        sizes('[data-outline]', 'stroke-dasharray'),
+        sizes('[data-vertex-handle]', 'width'),
+        sizes('[data-draft-path]', 'stroke-width'),
+        sizes('[data-draft-vertex]', 'height'),
+        sizes('[data-snap-indicator]', 'r'),
+      ]
+      unmount()
+      return all
     }
+    const normal = onScreen(1)
+    expect(normal[0]).toEqual([[46], [22], [9]])
+    expect(onScreen(0.25)).toEqual(normal)
+    expect(onScreen(8)).toEqual(normal)
+  })
+
+  it('makes a selected line thicker, however thick it is', () => {
+    const width = () =>
+      Number(document.querySelector('[data-outline="s1"]')!.getAttribute('stroke-width'))
+    const wide = [shape({ kind: 'path', width: 12 })]
+    const { unmount } = renderLayer({ shapes: wide })
+    expect(width()).toBe(12)
+    unmount()
+    renderLayer({ shapes: wide, selectedId: 's1' })
+    expect(width()).toBeGreaterThan(12)
+  })
+
+  it('sizes a name by the map, unless it has a size of its own', () => {
+    const size = () => document.querySelector('[data-shape-label="s1"]')!.getAttribute('font-size')
+    const { rerender } = renderLayer()
+    expect(size()).toBe('15')
+    rerender(<FeatureLayer width={4000} height={2000} shapes={[shape()]} selectedId={null} />)
+    expect(size()).toBe('60')
+    rerender(
+      <FeatureLayer width={4000} height={2000} shapes={[shape({ size: 20 })]} selectedId={null} />,
+    )
+    expect(size()).toBe('20')
+  })
+
+  it('outlines a name with what contrasts with it', () => {
+    const outline = (color: string) => {
+      const { unmount } = renderLayer({ shapes: [shape({ color })] })
+      const stroke = document.querySelector('[data-shape-label="s1"]')!.getAttribute('stroke')
+      unmount()
+      return stroke
+    }
+    expect(outline('#7a1f1f')).toBe('#ffffff')
+    expect(outline('#f5e6a0')).toBe('#14192b')
+    expect(outline('var(--color-ink-muted)')).toBe('var(--color-ground)')
   })
 
   it('band fill is three clipped strokes plus a thin outline', () => {
@@ -227,6 +279,19 @@ describe('FeatureLayer', () => {
     const indicator = document.querySelector('[data-snap-indicator]')!
     expect(indicator.getAttribute('cx')).toBe('0.00')
     expect(indicator.getAttribute('cy')).toBe('0.00')
+  })
+
+  it("draws the handles last, so a neighbour's border can't cover them", () => {
+    renderLayer({ shapes: [shape(), shape({ id: 'front' })], selectedId: 's1', editable: true })
+    const front = document.querySelector('[data-outline="front"]')!
+    const handle = document.querySelector('[data-vertex-handle="s1"]')!
+    expect(front.compareDocumentPosition(handle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('shows the snap target before the first corner is placed', () => {
+    renderLayer({ draft: { kind: 'region', pts: [], snap: [0.5, 0.5] } })
+    expect(document.querySelector('[data-snap-indicator]')).not.toBeNull()
+    expect(document.querySelector('[data-draft-path]')).toBeNull()
   })
 
   it('draws nothing extra when not drawing', () => {

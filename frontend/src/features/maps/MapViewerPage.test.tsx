@@ -369,7 +369,7 @@ describe('MapViewerPage', () => {
 
     dragFrodoToCenter()
 
-    expect(await screen.findByText('Move failed')).toBeInTheDocument()
+    expect(await screen.findByText('no')).toBeInTheDocument() // the server's reason
     await waitFor(() => expect(frodo()?.geometry.x).toBeCloseTo(0.3))
     expect(frodo()?.geometry.y).toBeCloseTo(0.3)
   })
@@ -576,6 +576,117 @@ describe('MapViewerPage drawing', () => {
     expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(1)
   })
 
+  it('says how to draw, and how to finish', async () => {
+    mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'l' })
+    expect(screen.getByRole('status')).toHaveTextContent('Click to place corners, or hold and drag')
+    clickAt(0.1, 0.1, { altKey: true })
+    expect(screen.getByRole('status')).toHaveTextContent('Enter or a double-click finishes it.')
+    fireEvent.keyDown(window, { key: 'p' })
+    expect(screen.getByRole('status')).toHaveTextContent('Click where the pin goes.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('finishes a line on a double-click, without a corner for the second click', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'l' })
+    clickAt(0.1, 0.1, { altKey: true, detail: 1 })
+    clickAt(0.1, 0.1, { altKey: true, detail: 2 }) // too short to be a line yet
+    clickAt(0.3, 0.1, { altKey: true, detail: 1 })
+    clickAt(0.3, 0.1, { altKey: true, detail: 2 })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect((posted[0].body as { geometry: { pts: unknown[] } }).geometry.pts).toHaveLength(2)
+  })
+
+  it('closes a region that was traced all the way round', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    const canvas = await screen.findByTestId('map-canvas')
+    fireEvent.keyDown(window, { key: 'r' })
+    const point = (x: number, y: number) => ({
+      clientX: FIT_TX + FIT_K * x * 1000, clientY: FIT_TY + FIT_K * y * 500, altKey: true,
+    })
+    fireEvent.pointerDown(canvas, point(0.1, 0.1))
+    for (const [x, y] of [[0.2, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]])
+      fireEvent.pointerMove(canvas, point(x, y))
+    fireEvent.pointerMove(canvas, point(0.101, 0.105))
+    fireEvent.pointerUp(canvas, point(0.101, 0.105))
+    await waitFor(() => expect(posted).toHaveLength(1))
+    const { rings } = (posted[0].body as { geometry: { rings: number[][][] } }).geometry
+    expect(rings[0]).toHaveLength(4) // the end isn't a corner of its own
+  })
+
+  it('keeps a drawn shape when saving it fails, to try again', async () => {
+    const posted = mockRoutes()
+    renderPage()
+    await screen.findByTestId('map-canvas')
+    const online = fetch
+    let refused = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => {
+      if (input.method !== 'POST') return online(input)
+      refused += 1
+      return jsonResponse({ detail: 'Try later' }, 503)
+    }))
+    fireEvent.keyDown(window, { key: 'l' })
+    clickAt(0.1, 0.1, { altKey: true })
+    clickAt(0.3, 0.1, { altKey: true })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.keyDown(window, { key: 'Enter' }) // already on its way
+    expect(await screen.findByText('Try later')).toBeInTheDocument()
+    expect(refused).toBe(1)
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(2)
+
+    vi.stubGlobal('fetch', online)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(posted).toHaveLength(1))
+    await waitFor(() => expect(document.querySelector('[data-draft]')).toBeNull())
+  })
+
+  it('puts the last feature away, name saved, when the next one is drawn', async () => {
+    const posted = mockRoutes()
+    renderPage('/worlds/w1/maps/m1?feature=f-neighbour')
+    fireEvent.change(await screen.findByLabelText('feature label'), { target: { value: 'The Vale' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Line (L)' }))
+    expect(screen.queryByLabelText('feature label')).not.toBeInTheDocument()
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0].url).toContain('/features/f-neighbour')
+    expect(posted[0].body).toEqual({ label: 'The Vale' })
+  })
+
+  it('reshapes the selected region by a corner, snapping to others but not to itself', async () => {
+    const other = {
+      ...NEIGHBOUR,
+      id: 'f-other',
+      geometry: { rings: [[[0.1, 0.1], [0.3, 0.1], [0.3, 0.3]]] },
+    }
+    const posted = mockRoutes({ features: [other, NEIGHBOUR] })
+    renderPage('/worlds/w1/maps/m1')
+    await waitFor(() => expect(document.querySelector('[data-feature-id]')).not.toBeNull())
+    clickAt(0.7, 0.5)
+    await screen.findByLabelText('feature label')
+    const canvas = screen.getByTestId('map-canvas')
+    const drag = (from: [number, number], to: [number, number]) => {
+      const point = ([x, y]: [number, number]) => ({
+        clientX: FIT_TX + FIT_K * x * 1000, clientY: FIT_TY + FIT_K * y * 500,
+      })
+      fireEvent.pointerDown(canvas, point(from))
+      fireEvent.pointerMove(canvas, point(to))
+      fireEvent.pointerUp(canvas, point(to))
+    }
+    drag([0.5, 0.2], [0.305, 0.105])
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0].url).toContain('/features/f-neighbour')
+    expect(posted[0].body).toEqual({
+      geometry: { rings: [[[0.3, 0.1], [0.9, 0.2], [0.9, 0.8], [0.5, 0.8]]] },
+    })
+  })
+
   it('snaps a vertex onto the neighbour it lands near, borrowing the exact coordinate', async () => {
     const posted = mockRoutes()
     renderPage()
@@ -728,10 +839,10 @@ describe('MapViewerPage drawing', () => {
     clickAt(0.1, 0.1, { altKey: true })
     clickAt(0.3, 0.1, { altKey: true })
     clickAt(0.3, 0.3, { altKey: true })
-    expect(document.querySelector('[data-draft]')).not.toBeNull()
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3)
 
     fireEvent.keyDown(window, { key: 'l' }) // switch to the path tool mid-region
-    expect(document.querySelector('[data-draft]')).toBeNull()
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(0)
 
     // Enter must not commit the abandoned region
     fireEvent.keyDown(window, { key: 'Enter' })
@@ -746,10 +857,10 @@ describe('MapViewerPage drawing', () => {
     clickAt(0.1, 0.1, { altKey: true })
     clickAt(0.3, 0.1, { altKey: true })
     clickAt(0.3, 0.3, { altKey: true })
-    expect(document.querySelector('[data-draft]')).not.toBeNull()
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3)
 
     fireEvent.keyDown(window, { key: 'r' }) // same tool again, not a switch
-    expect(document.querySelector('[data-draft]')).not.toBeNull()
+    expect(document.querySelectorAll('[data-draft-vertex]')).toHaveLength(3)
   })
 
   it('does not re-render the page when the snap preview lands on the same point', async () => {

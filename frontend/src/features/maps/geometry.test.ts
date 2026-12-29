@@ -3,11 +3,16 @@ import type { Pt } from './mapData'
 import {
   borrowRun,
   centroid,
+  defaultTextSize,
+  handleAt,
+  handleIndexes,
   hitTestRings,
+  hitTestText,
   nearestSnap,
   pointInPolygon,
   ringsToPath,
   screenDistance,
+  shapeAnchor,
   simplify,
   simplifyTolerance,
   snapPoint,
@@ -417,5 +422,70 @@ describe('hitTestRings', () => {
     ]
     expect(hitTestRings([0.5, 0.5], [square, hole], true, CTX)).toBe(false)
     expect(hitTestRings([0.3, 0.3], [square, hole], true, CTX)).toBe(true)
+  })
+})
+
+describe('handles', () => {
+  // 100 corners, 1 px apart at this zoom
+  const traced: Pt[] = Array.from({ length: 100 }, (_, i) => [i / 1000, 0.5])
+  const view = { width: 1000, height: 1000, scale: 1 }
+
+  it('leaves room between them, and brings out more when zoomed in', () => {
+    const shown = handleIndexes(traced, view)
+    expect(shown[0]).toBe(0)
+    expect(shown.length).toBeLessThan(10)
+    expect(handleIndexes(traced, { ...view, scale: 20 })).toHaveLength(100)
+  })
+
+  it('finds the nearest one within reach, holes included', () => {
+    const rings: Pt[][] = [
+      [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9]],
+      [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6]],
+    ]
+    expect(handleAt([0.601, 0.503], rings, view)).toEqual({ ringIndex: 1, vertexIndex: 1 })
+    expect(handleAt([0.65, 0.5], rings, view)).toBeNull()
+  })
+
+  it("doesn't find a corner that has no handle", () => {
+    expect(handleAt(traced[5], [traced], view)).toEqual({ ringIndex: 0, vertexIndex: 0 })
+  })
+})
+
+describe('text on the map', () => {
+  it('is as big on a large image as on a small one', () => {
+    expect(defaultTextSize(1000, 500)).toBe(15)
+    expect(defaultTextSize(2600, 4000)).toBe(60)
+  })
+
+  const text = { name: 'The Grey Sea', point: [0.5, 0.5] as Pt, size: 40, rotation: 0 }
+  const view = { width: 1000, height: 1000, scale: 1 }
+
+  it('is hit on its letters, not just in the middle', () => {
+    expect(hitTestText([0.4, 0.49], text, view)).toBe(true)
+    expect(hitTestText([0.3, 0.49], text, view)).toBe(false) // left of it
+    expect(hitTestText([0.5, 0.44], text, view)).toBe(false) // above it
+    expect(hitTestText([0.5, 0.54], text, view)).toBe(false) // below it
+  })
+
+  it('is hit where it is after turning', () => {
+    const upright = { ...text, rotation: 90 }
+    expect(hitTestText([0.51, 0.4], upright, view)).toBe(true)
+    expect(hitTestText([0.4, 0.49], upright, view)).toBe(false)
+  })
+})
+
+describe('shapeAnchor', () => {
+  it('is halfway along a line, by length', () => {
+    const line = { kind: 'path' as const, point: null, rings: [[[0, 0], [0.1, 0], [1, 0]]] as Pt[][] }
+    expect(shapeAnchor(line, 1000, 500)![0]).toBeCloseTo(0.5)
+    const two = { ...line, rings: [[[0.2, 0.2], [0.4, 0.8]]] as Pt[][] }
+    const [x, y] = shapeAnchor(two, 1000, 500)!
+    expect(x).toBeCloseTo(0.3)
+    expect(y).toBeCloseTo(0.5)
+  })
+
+  it('copes with a line that has no length', () => {
+    const dot = { kind: 'path' as const, point: null, rings: [[[0.3, 0.3], [0.3, 0.3]]] as Pt[][] }
+    expect(shapeAnchor(dot, 1000, 500)).toEqual([0.3, 0.3])
   })
 })

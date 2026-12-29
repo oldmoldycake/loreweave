@@ -41,7 +41,7 @@ _STYLE_SCHEMA: dict[str, dict[str, str]] = {
         "labelOffset": "offset",
     },
     "path": {"color": "color", "width": "positive", "dash": "bool", "arrow": "bool"},
-    "label": {"color": "color", "size": "positive", "rotation": "degrees"},
+    "label": {"color": "color", "size": "text_size", "rotation": "degrees"},
     "pin": {},
 }
 
@@ -129,6 +129,10 @@ def _style_value_error(key: str, checker: str, value: object) -> str | None:
     elif checker == "positive":
         if not _is_number(value) or not 0 < value <= 100:
             return f"{key} must be a number in (0, 100]"
+    elif checker == "text_size":
+        # In pixels of the map's image, which can be thousands wide.
+        if not _is_number(value) or not 0 < value <= 1000:
+            return f"{key} must be a number in (0, 1000]"
     elif checker == "degrees":
         if not _is_number(value) or not -360 <= value <= 360:
             return f"{key} must be a number of degrees in [-360, 360]"

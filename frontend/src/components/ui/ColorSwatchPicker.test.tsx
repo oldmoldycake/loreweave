@@ -23,6 +23,12 @@ describe('ColorSwatchPicker', () => {
     expect(onChange).toHaveBeenCalled()
   })
 
+  it('marks nothing and shows no hex code while no colour is set', () => {
+    render(<ColorSwatchPicker value="" onChange={vi.fn()} />)
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+    expect(screen.queryByLabelText('Custom hex color')).toBeNull()
+  })
+
   it('shows the hex input up front for a non-palette value', () => {
     render(<ColorSwatchPicker value="#123456" onChange={vi.fn()} />)
     expect(screen.getByLabelText('Custom hex color')).toBeInTheDocument()

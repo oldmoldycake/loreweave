@@ -47,6 +47,13 @@ describe('MapSidebar', () => {
     expect(aside.className).toContain('lg:flex')
   })
 
+  it('takes its own room, so it covers nothing on the map', () => {
+    renderSidebar()
+    const aside = screen.getByRole('complementary', { name: /map tools/i })
+    expect(aside.className).not.toMatch(/absolute|fixed/)
+    expect(aside.className).toContain('shrink-0')
+  })
+
   it('shows all five tools with the active one pressed', () => {
     renderSidebar({ tool: 'region' })
     for (const name of [/select/i, /pin/i, /region/i, /line/i, /text/i]) {

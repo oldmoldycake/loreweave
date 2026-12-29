@@ -25,6 +25,9 @@ export function Select({
   className?: string
 }) {
   const sizing = size === 'sm' ? 'px-2 py-1 text-sm' : 'w-full px-3 py-2 text-sm'
+  // Base UI counts '' as nothing chosen and shows the placeholder, but here it's
+  // a choice like any other ("Ungrouped", "any"), so show what it's called.
+  const emptyChoice = value === '' ? items.find((item) => item.value === '')?.label : undefined
   return (
     <BaseSelect.Root
       items={items}
@@ -42,7 +45,7 @@ export function Select({
           error ? 'border-danger' : 'border-hairline'
         } ${className}`}
       >
-        <BaseSelect.Value placeholder={placeholder} />
+        <BaseSelect.Value placeholder={emptyChoice ?? placeholder} />
         <BaseSelect.Icon className="text-ink-faint">
           <IconSelector size={16} aria-hidden />
         </BaseSelect.Icon>

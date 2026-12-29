@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Input } from './Input'
 import { TYPE_COLOR_PALETTE } from './palette'
 
+/** An empty `value` means no colour is set: no swatch is marked, and there's no
+ * hex code to show. */
 export function ColorSwatchPicker({
   value,
   onChange,
@@ -14,7 +16,7 @@ export function ColorSwatchPicker({
   // Reveal the raw hex field only when asked for — or up front when the current
   // value isn't one of the curated hues, so existing custom colors stay editable.
   const isPaletteColor = TYPE_COLOR_PALETTE.includes(value.toLowerCase())
-  const [showCustom, setShowCustom] = useState(!isPaletteColor)
+  const [showCustom, setShowCustom] = useState(value !== '' && !isPaletteColor)
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
