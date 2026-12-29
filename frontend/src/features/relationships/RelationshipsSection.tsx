@@ -25,8 +25,7 @@ import {
 import AddRelationshipForm from './AddRelationshipForm'
 import {
   fmtDateRange,
-  NUMERIC_FIELD_ERROR,
-  numericFieldsAreValid,
+  numericFieldsError,
   otherEnd,
   relationshipLabel,
 } from './labels'
@@ -244,11 +243,9 @@ function EditRelationshipForm({
   const toIntOrNull = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
   const save = () => {
-    if (!numericFieldsAreValid(dates, weight)) {
-      setFormError(NUMERIC_FIELD_ERROR)
-      return
-    }
-    setFormError(null)
+    const error = numericFieldsError(dates, weight)
+    setFormError(error)
+    if (error) return
     update.mutate({
       path: { world_id: worldId, relationship_id: rel.id },
       body: {

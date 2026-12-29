@@ -91,7 +91,6 @@ function CustomTypeRow({
   const dirty =
     forward !== type.forward_label ||
     (type.is_directional && inverse !== type.inverse_label)
-  const failed = [update, remove].find((m) => m.isError)
   const editorId = `rel-type-editor-${type.id}`
 
   return (
@@ -178,16 +177,23 @@ function CustomTypeRow({
       )}
       <ConfirmDialog
         open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
+        onOpenChange={(open) => {
+          setConfirmingDelete(open)
+          remove.reset()
+        }}
         title={`Delete relationship type ${type.forward_label}?`}
         description="This fails if any relationships still use it."
         confirmLabel="Delete"
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate({ path: { world_id: worldId, type_id: type.id } })}
-      />
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete this type') : null}
+        </ErrorText>
+      </ConfirmDialog>
       <ErrorText>
-        {failed ? errorDetail(failed.error, 'Relationship-type update failed') : null}
+        {update.isError ? errorDetail(update.error, 'Relationship-type update failed') : null}
       </ErrorText>
     </li>
   )

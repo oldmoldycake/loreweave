@@ -149,7 +149,7 @@ describe('RelationshipsSection', () => {
     await userEvent.type(screen.getByLabelText('Weight'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
-    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(await screen.findByText(/weight must be a whole number/i)).toBeInTheDocument()
     expect(
       fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'POST'),
     ).toBe(false)
@@ -164,7 +164,7 @@ describe('RelationshipsSection', () => {
     await userEvent.type(within(screen.getByTestId('date-start')).getByLabelText('Year'), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
-    expect(await screen.findByText(/dates and weight must be numbers/i)).toBeInTheDocument()
+    expect(await screen.findByText(/date parts must be numbers/i)).toBeInTheDocument()
     expect(
       fetchMock.mock.calls.some((c) => c[0] instanceof Request && c[0].method === 'PATCH'),
     ).toBe(false)

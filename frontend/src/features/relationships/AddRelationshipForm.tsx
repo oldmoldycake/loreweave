@@ -9,7 +9,7 @@ import {
 import type { RelationshipTypeOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Button, Chip, ErrorText, Input, Select, useToast } from '../../components/ui'
-import { labelOptions, NUMERIC_FIELD_ERROR, numericFieldsAreValid } from './labels'
+import { labelOptions, numericFieldsError } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
 import { dateDraftToCreate, EMPTY_DATES } from '../dates/dates'
 import { useActiveCalendar } from '../calendars/useCalendars'
@@ -60,11 +60,9 @@ export default function AddRelationshipForm({
   const submit = () => {
     const opt = options[Number(optionIdx)]
     if (!opt || !picked || create.isPending) return
-    if (!numericFieldsAreValid(dates, weight)) {
-      setFormError(NUMERIC_FIELD_ERROR)
-      return
-    }
-    setFormError(null)
+    const error = numericFieldsError(dates, weight)
+    setFormError(error)
+    if (error) return
     create.mutate({
       path: { world_id: worldId },
       body: {
