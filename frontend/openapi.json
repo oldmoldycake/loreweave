@@ -6809,6 +6809,96 @@
       },
       "EntityMapFeatureOut": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6835,6 +6925,14 @@
         },
         "type": "object",
         "required": [
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day",
           "id",
           "kind",
           "label",
@@ -8078,6 +8176,102 @@
       },
       "MapFeatureCreate": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -8165,7 +8359,7 @@
           "geometry"
         ],
         "title": "MapFeatureCreate",
-        "description": "Geometry and style are validated against `kind` here AND again in the\nservice layer \u2014 JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so\nneither site is redundant (spec section 1, Accepted regression)."
+        "description": "The dates say when the feature is there: a border that moved is two\nregions, one until then and one from then. None means it always was, or\nstill is.\n\nGeometry and style are validated against `kind` here AND again in the\nservice layer \u2014 JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so\nneither site is redundant (spec section 1, Accepted regression)."
       },
       "MapFeatureGroupCreate": {
         "properties": {
@@ -8334,6 +8528,96 @@
       },
       "MapFeatureOut": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -8412,6 +8696,14 @@
         },
         "type": "object",
         "required": [
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day",
           "id",
           "map_id",
           "kind",
@@ -8428,6 +8720,102 @@
       },
       "MapFeatureUpdate": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
           "geometry": {
             "anyOf": [
               {
@@ -8527,7 +8915,7 @@
         },
         "type": "object",
         "title": "MapFeatureUpdate",
-        "description": "Partial update. `kind` is deliberately absent \u2014 it is a discriminator,\nnot a property, and changing it would strand the geometry.\n\ngeometry/style/sort_order/hidden_from_public reject explicit null; the four\nanchor-ish fields ACCEPT it (clearing a link), and the route re-checks that\nat least one anchor remains after merging. The geometry SHAPE is checked by\nthe route against the stored kind, which this schema cannot see."
+        "description": "Partial update. `kind` is deliberately absent \u2014 it is a discriminator,\nnot a property, and changing it would strand the geometry.\n\ngeometry/style/sort_order/hidden_from_public reject explicit null; the\ndates and the four anchor-ish fields ACCEPT it (clearing them), and the\nroute re-checks that at least one anchor remains after merging. The geometry SHAPE is checked by\nthe route against the stored kind, which this schema cannot see."
       },
       "MapRef": {
         "properties": {
@@ -9444,6 +9832,96 @@
       },
       "PublicMapFeatureOut": {
         "properties": {
+          "start_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Era Id"
+          },
+          "start_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Year"
+          },
+          "start_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Month"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "end_era_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Era Id"
+          },
+          "end_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Year"
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "end_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Day"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -9511,6 +9989,14 @@
         },
         "type": "object",
         "required": [
+          "start_era_id",
+          "start_year",
+          "start_month",
+          "start_day",
+          "end_era_id",
+          "end_year",
+          "end_month",
+          "end_day",
           "id",
           "kind",
           "label",
@@ -9521,7 +10007,7 @@
           "target_map_id"
         ],
         "title": "PublicMapFeatureOut",
-        "description": "Features surviving the visibility filter only \u2014 hand-written allowlist,\nnever a subclass of the private MapFeatureOut.\n\n`target_map_id` stays an id: the public viewer navigates by id and the map\nlist already names it. `hidden_from_public` is absent (its value is always\nFalse here, and echoing the flag would advertise that the concept exists),\nand so are the release-B date columns."
+        "description": "Features surviving the visibility filter only \u2014 hand-written allowlist,\nnever a subclass of the private MapFeatureOut.\n\n`target_map_id` stays an id: the public viewer navigates by id and the map\nlist already names it. `hidden_from_public` is absent (its value is always\nFalse here, and echoing the flag would advertise that the concept exists)."
       },
       "PublicMapGroupOut": {
         "properties": {

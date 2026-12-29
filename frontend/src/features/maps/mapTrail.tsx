@@ -3,7 +3,11 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
 export type TrailEntry = { id: string; name: string }
 
-type CrumbLink = { to: string; state: { trail: TrailEntry[] } }
+/** What one map hands to the next: the way back, and the year being looked at
+ * (null for all of them, undefined if none was picked). */
+export type MapLocationState = { trail?: TrailEntry[]; year?: number | null }
+
+type CrumbLink = { to: string; state: MapLocationState }
 
 /**
  * Breadcrumb-trail bookkeeping + absolute-path map navigation, shared by
@@ -31,15 +35,17 @@ export function useMapTrail({
   basePath,
   mapId,
   mapName,
+  year,
 }: {
   basePath: string
   mapId: string
   mapName: string | undefined
+  year: number | null | undefined
 }) {
   const location = useLocation()
   const navigate = useNavigate()
 
-  const trail: TrailEntry[] = (location.state as { trail?: TrailEntry[] } | null)?.trail ?? []
+  const trail: TrailEntry[] = (location.state as MapLocationState | null)?.trail ?? []
 
   function trailUpTo(id: string): TrailEntry[] {
     const idx = trail.findIndex((c) => c.id === id)
@@ -48,15 +54,21 @@ export function useMapTrail({
 
   function openMap(targetId: string) {
     navigate(`${basePath}/${targetId}`, {
-      state: { trail: [...trail, { id: mapId, name: mapName ?? '' }] },
+      state: { trail: [...trail, { id: mapId, name: mapName ?? '' }], year },
     })
   }
 
   function crumbLinkFor(crumb: TrailEntry): CrumbLink {
-    return { to: `${basePath}/${crumb.id}`, state: { trail: trailUpTo(crumb.id) } }
+    return { to: `${basePath}/${crumb.id}`, state: { trail: trailUpTo(crumb.id), year } }
   }
 
   return { trail, openMap, crumbLinkFor }
+}
+
+/** The feature the page was opened for, if any. */
+export function useDeepLinkId(): string | null {
+  const [searchParams] = useSearchParams()
+  return searchParams.get('feature') ?? searchParams.get('pin')
 }
 
 /** One-shot deep link: `?feature=` is the v2.0 spelling, `?pin=` stays a live
@@ -75,19 +87,18 @@ export function useDeepLinkFeature<T extends { id: string }>({
   features: T[] | undefined
   onArrive(featureId: string): void
 }) {
-  const [searchParams] = useSearchParams()
+  const featureId = useDeepLinkId()
   const deepLinkedRef = useRef(false)
   const onArriveRef = useRef(onArrive)
   onArriveRef.current = onArrive
 
   useEffect(() => {
     if (deepLinkedRef.current) return
-    const featureId = searchParams.get('feature') ?? searchParams.get('pin')
     if (!featureId) return
     if (!features?.some((f) => f.id === featureId)) return
     deepLinkedRef.current = true
     onArriveRef.current(featureId)
-  }, [features, searchParams])
+  }, [features, featureId])
 }
 
 /** The breadcrumb trail's <nav>, shared verbatim by both viewer surfaces.

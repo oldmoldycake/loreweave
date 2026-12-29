@@ -5,8 +5,10 @@
  * calendar is available (loading) or an era id is stale. */
 import {
   type CalendarDef,
+  axisYearOf,
   earliestWorldDay,
   eraPosition,
+  eraYearFromAxis,
   fromWorldDay,
   toWorldDay,
   validateDate,
@@ -96,6 +98,25 @@ export function fmtConvertedStart(
     if (parts.start_month != null)
       return `${target.months[monthPos].name}, ${abbr} ${y}`
     return `${abbr} ${y}`
+  } catch {
+    return null
+  }
+}
+
+/** The year counted straight through all eras, so that years can be compared
+ * and stepped through. Null for no year, or an era the calendar doesn't have. */
+export function axisYear(
+  cal: CalendarDef, eraId?: string | null, year?: number | null,
+): number | null {
+  const era = cal.eras.find((e) => e.id === eraId)
+  return era && year != null ? axisYearOf(cal, era.position, year) : null
+}
+
+/** And back: "SW 743". Null for a year before or after the calendar's eras. */
+export function fmtAxisYear(cal: CalendarDef, axis: number): string | null {
+  try {
+    const [eraPos, year] = eraYearFromAxis(cal, axis)
+    return `${cal.eras[eraPos].abbreviation} ${year}`
   } catch {
     return null
   }

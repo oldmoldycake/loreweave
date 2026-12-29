@@ -10,14 +10,18 @@ import { errorDetail } from '../../api/errors'
 import { ErrorText, SkeletonShell } from '../../components/ui'
 import { FindInMap } from '../maps/FindInMap'
 import { centroid } from '../maps/geometry'
-import { MapBreadcrumb, useDeepLinkFeature, useMapTrail } from '../maps/mapTrail'
+import { fmtRange } from '../dates/dates'
+import { MapBreadcrumb, useDeepLinkFeature, useDeepLinkId, useMapTrail } from '../maps/mapTrail'
 import { MapCanvas, type MapCanvasHandle } from '../maps/MapCanvas'
 import { MapLegend } from '../maps/MapLegend'
 import { toCanvasModel, type CanvasPin, type GroupInfo, type Pt } from '../maps/mapData'
 import { mapPollInterval, useMapPollGaveUp } from '../maps/mapPolling'
+import { MapYearBar } from '../maps/MapYearBar'
+import { useMapYear } from '../maps/mapYears'
 import { PinPopover } from '../maps/PinPopover'
 import { ZoomControls } from '../graph/ZoomControls'
 import { publicMapRenderUrl, publicMediaThumbUrl } from './urls'
+import { publicEngineDefFrom } from './publicCalendar'
 import { usePublicWorld } from './publicWorld'
 
 /** MapViewerPage-thin (public, read-only): no placing/dragging/PinEditor/
@@ -48,6 +52,16 @@ export default function PublicMapViewerPage() {
   )
   const features = useQuery(listPublicMapFeaturesOptions({ path }))
   const groups = useQuery(listPublicMapGroupsOptions({ path: { world_slug: world.slug } }))
+  const calendar = useMemo(
+    () => (world.calendar ? publicEngineDefFrom(world.calendar) : null),
+    [world.calendar],
+  )
+  const mapYear = useMapYear({
+    features: features.data,
+    calendar,
+    latest: true,
+    focusId: useDeepLinkId(),
+  })
 
   // world.types is already the whole world's type roster (fetched once by
   // PublicLayout) — no separate entity-types query needed, unlike the
@@ -72,22 +86,26 @@ export default function PublicMapViewerPage() {
     [groups.data],
   )
   const { pins: canvasPins, shapes: canvasShapes } = useMemo(
-    () => toCanvasModel(features.data ?? [], typesById, groupsById),
-    [features.data, typesById, groupsById],
+    () => toCanvasModel(mapYear.shown, typesById, groupsById),
+    [mapYear.shown, typesById, groupsById],
   )
 
   const findTargets = useMemo(
-    () => [
-      ...canvasPins.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-      ...canvasShapes.map((s) => ({ id: s.id, name: s.name, color: s.color })),
-    ],
-    [canvasPins, canvasShapes],
+    () =>
+      [...canvasPins, ...canvasShapes].map(({ id, name, color }) => ({
+        id,
+        name,
+        color,
+        dates: fmtRange(rawFeaturesById.get(id) ?? {}, calendar),
+      })),
+    [canvasPins, canvasShapes, rawFeaturesById, calendar],
   )
 
   const { trail, openMap, crumbLinkFor } = useMapTrail({
     basePath: `/p/${world.slug}/maps`,
     mapId: mapId!,
     mapName: map.data?.name,
+    year: mapYear.picked,
   })
 
   /** Where the camera should land for a feature id: a pin's coordinate, a
@@ -136,6 +154,7 @@ export default function PublicMapViewerPage() {
       <PinPopover
         pin={pin}
         typeName={typeName}
+        dates={fmtRange(raw ?? {}, calendar)}
         buildEntityHref={(p) => `/p/${world.slug}/e/${p.entity!.slug}`}
         buildPortraitUrl={(mediaId) => publicMediaThumbUrl(world.slug, mediaId)}
         onOpenMap={openMap}
@@ -181,23 +200,35 @@ export default function PublicMapViewerPage() {
       )}
 
       <FindInMap features={findTargets} onJump={handleJump} />
-      {/* The public counterpart of the sidebar's group tree: what the colours
-          mean, with nothing to click. */}
-      <MapLegend
-        groups={(groups.data ?? []).map((g) => ({
-          id: g.id,
-          name: g.name,
-          color: g.color,
-          fill: g.fill as 'band' | 'flat' | 'none',
-        }))}
-        groupIdsOnMap={
-          new Set(
-            (features.data ?? [])
-              .map((f) => f.group_id)
-              .filter((id): id is string => id !== null && id !== undefined),
-          )
-        }
-      />
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex flex-col items-start gap-2 pr-12">
+        {/* The public counterpart of the sidebar's group tree: what the colours
+            mean, with nothing to click. */}
+        <MapLegend
+          groups={(groups.data ?? []).map((g) => ({
+            id: g.id,
+            name: g.name,
+            color: g.color,
+            fill: g.fill as 'band' | 'flat' | 'none',
+          }))}
+          groupIdsOnMap={
+            new Set(
+              (features.data ?? [])
+                .map((f) => f.group_id)
+                .filter((id): id is string => id !== null && id !== undefined),
+            )
+          }
+        />
+        {mapYear.years && calendar && (
+          <div className="flex w-full justify-center sm:pl-12">
+            <MapYearBar
+              calendar={calendar}
+              years={mapYear.years}
+              year={mapYear.year}
+              onChange={mapYear.setYear}
+            />
+          </div>
+        )}
+      </div>
 
       <MapBreadcrumb
         trail={trail}

@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.dates import DatesOut
+
 
 class PublicTypeOut(BaseModel):
     id: uuid.UUID
@@ -247,14 +249,13 @@ class PublicMapOut(BaseModel):
     feature_count: int
 
 
-class PublicMapFeatureOut(BaseModel):
+class PublicMapFeatureOut(DatesOut):
     """Features surviving the visibility filter only — hand-written allowlist,
     never a subclass of the private MapFeatureOut.
 
     `target_map_id` stays an id: the public viewer navigates by id and the map
     list already names it. `hidden_from_public` is absent (its value is always
-    False here, and echoing the flag would advertise that the concept exists),
-    and so are the release-B date columns."""
+    False here, and echoing the flag would advertise that the concept exists)."""
 
     id: uuid.UUID
     kind: str

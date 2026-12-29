@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.dates import DatesIn, DatesOut
 from app.services.map_geometry import geometry_error, style_error
 
 # Widened from entity_type.COLOR_PATTERN: groups tolerate an alpha byte, since
@@ -69,8 +70,12 @@ class MapRef(BaseModel):
     name: str
 
 
-class MapFeatureCreate(BaseModel):
-    """Geometry and style are validated against `kind` here AND again in the
+class MapFeatureCreate(DatesIn):
+    """The dates say when the feature is there: a border that moved is two
+    regions, one until then and one from then. None means it always was, or
+    still is.
+
+    Geometry and style are validated against `kind` here AND again in the
     service layer — JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so
     neither site is redundant (spec section 1, Accepted regression)."""
 
@@ -97,13 +102,13 @@ class MapFeatureCreate(BaseModel):
         return self
 
 
-class MapFeatureUpdate(BaseModel):
+class MapFeatureUpdate(DatesIn):
     """Partial update. `kind` is deliberately absent — it is a discriminator,
     not a property, and changing it would strand the geometry.
 
-    geometry/style/sort_order/hidden_from_public reject explicit null; the four
-    anchor-ish fields ACCEPT it (clearing a link), and the route re-checks that
-    at least one anchor remains after merging. The geometry SHAPE is checked by
+    geometry/style/sort_order/hidden_from_public reject explicit null; the
+    dates and the four anchor-ish fields ACCEPT it (clearing them), and the
+    route re-checks that at least one anchor remains after merging. The geometry SHAPE is checked by
     the route against the stored kind, which this schema cannot see."""
 
     geometry: dict[str, Any] | None = None
@@ -123,7 +128,7 @@ class MapFeatureUpdate(BaseModel):
         return value
 
 
-class MapFeatureOut(BaseModel):
+class MapFeatureOut(DatesOut):
     id: uuid.UUID
     map_id: uuid.UUID
     kind: str
@@ -135,10 +140,9 @@ class MapFeatureOut(BaseModel):
     hidden_from_public: bool
     entity: FeatureEntityOut | None
     target_map: MapRef | None
-    # Date columns are deliberately NOT exposed: inert until release B.
 
 
-class EntityMapFeatureOut(BaseModel):
+class EntityMapFeatureOut(DatesOut):
     """Reverse lookup row, feeding both the entity page's 'On maps' list and
     the new Territory list (regions)."""
 

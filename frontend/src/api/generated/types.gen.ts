@@ -453,6 +453,38 @@ export type EntityListPage = {
  */
 export type EntityMapFeatureOut = {
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
      * Id
      */
     id: string;
@@ -1194,11 +1226,47 @@ export type LoginRequest = {
 /**
  * MapFeatureCreate
  *
+ * The dates say when the feature is there: a border that moved is two
+ * regions, one until then and one from then. None means it always was, or
+ * still is.
+ *
  * Geometry and style are validated against `kind` here AND again in the
  * service layer — JSONB cannot carry the 0<=x,y<=1 CHECK map_pins had, so
  * neither site is redundant (spec section 1, Accepted regression).
  */
 export type MapFeatureCreate = {
+    /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
     /**
      * Kind
      */
@@ -1331,6 +1399,38 @@ export type MapFeatureGroupUpdate = {
  */
 export type MapFeatureOut = {
     /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
+    /**
      * Id
      */
     id: string;
@@ -1380,12 +1480,44 @@ export type MapFeatureOut = {
  * Partial update. `kind` is deliberately absent — it is a discriminator,
  * not a property, and changing it would strand the geometry.
  *
- * geometry/style/sort_order/hidden_from_public reject explicit null; the four
- * anchor-ish fields ACCEPT it (clearing a link), and the route re-checks that
- * at least one anchor remains after merging. The geometry SHAPE is checked by
+ * geometry/style/sort_order/hidden_from_public reject explicit null; the
+ * dates and the four anchor-ish fields ACCEPT it (clearing them), and the
+ * route re-checks that at least one anchor remains after merging. The geometry SHAPE is checked by
  * the route against the stored kind, which this schema cannot see.
  */
 export type MapFeatureUpdate = {
+    /**
+     * Start Era Id
+     */
+    start_era_id?: string | null;
+    /**
+     * Start Year
+     */
+    start_year?: number | null;
+    /**
+     * Start Month
+     */
+    start_month?: number | null;
+    /**
+     * Start Day
+     */
+    start_day?: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id?: string | null;
+    /**
+     * End Year
+     */
+    end_year?: number | null;
+    /**
+     * End Month
+     */
+    end_month?: number | null;
+    /**
+     * End Day
+     */
+    end_day?: number | null;
     /**
      * Geometry
      */
@@ -2020,10 +2152,41 @@ export type PublicLinkOut = {
  *
  * `target_map_id` stays an id: the public viewer navigates by id and the map
  * list already names it. `hidden_from_public` is absent (its value is always
- * False here, and echoing the flag would advertise that the concept exists),
- * and so are the release-B date columns.
+ * False here, and echoing the flag would advertise that the concept exists).
  */
 export type PublicMapFeatureOut = {
+    /**
+     * Start Era Id
+     */
+    start_era_id: string | null;
+    /**
+     * Start Year
+     */
+    start_year: number | null;
+    /**
+     * Start Month
+     */
+    start_month: number | null;
+    /**
+     * Start Day
+     */
+    start_day: number | null;
+    /**
+     * End Era Id
+     */
+    end_era_id: string | null;
+    /**
+     * End Year
+     */
+    end_year: number | null;
+    /**
+     * End Month
+     */
+    end_month: number | null;
+    /**
+     * End Day
+     */
+    end_day: number | null;
     /**
      * Id
      */

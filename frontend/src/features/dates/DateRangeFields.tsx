@@ -8,6 +8,9 @@ import { dateSideError, type DateRangeDraft } from './dates'
  * (null) it renders the numeric fallback (no era column, month is a plain
  * number) so forms never block on the calendars query.
  *
+ * The four columns become two rows of two where there's no room for them (the
+ * map sidebar).
+ *
  * Layout: two grouped <fieldset>s ("From" / "To"), each a consistent grid
  * (Era · Year · Month · Day when a calendar is active; Year · Month · Day in
  * the fallback), with the two groups sharing one help line. A visible Label is
@@ -26,10 +29,13 @@ export default function DateRangeFields({
   dates,
   onChange,
   calendar,
+  hint = 'Leave blank for unknown.',
 }: {
   dates: DateRangeDraft
   onChange: (dates: DateRangeDraft) => void
   calendar: CalendarDef | null
+  /** What a blank side means here. */
+  hint?: string
 }) {
   const uid = useId()
   const patch = (key: keyof DateRangeDraft) => (value: string) =>
@@ -84,9 +90,9 @@ export default function DateRangeFields({
   ) => {
     const error = calendar ? dateSideError(calendar, dates, errSide) : null
     return (
-      <fieldset data-testid={testid} className="min-w-0">
+      <fieldset data-testid={testid} className="@container min-w-0">
         <legend className="mb-1 font-display text-sm font-medium text-ink">{legend}</legend>
-        <div className={`grid gap-2 ${calendar ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <div className={`grid gap-2 ${calendar ? 'grid-cols-2 @3xs:grid-cols-4' : 'grid-cols-3'}`}>
           {calendar && (
             selectCell(e, 'Era', [
               { value: '', label: '—' },
@@ -114,7 +120,7 @@ export default function DateRangeFields({
     <div className="space-y-3">
       {side('From', 'date-start', 'start', 'se', 'sy', 'sm', 'sd')}
       {side('To', 'date-end', 'end', 'ee', 'ey', 'em', 'ed')}
-      <p className="text-xs text-ink-faint">Leave blank for unknown.</p>
+      <p className="text-xs text-ink-faint">{hint}</p>
     </div>
   )
 }

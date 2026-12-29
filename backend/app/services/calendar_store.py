@@ -4,6 +4,7 @@ its own copy of the same definition — migrations never import app code)."""
 
 import uuid
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,7 @@ from app.models import (
     WorldMap,
 )
 from app.services import calendars as engine
+from app.services import dates as dates_svc
 from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
 
 SIMPLE_RECKONING_NAME = "Simple Reckoning"
@@ -138,6 +140,17 @@ async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar
 
 async def get_active_calendar_def(db: AsyncSession, world_id: uuid.UUID) -> CalendarDef:
     return load_def(await get_active_calendar(db, world_id))
+
+
+async def require_valid_dates(db: AsyncSession, world_id: uuid.UUID, dates: dict) -> None:
+    """Raises HTTPException 422 unless `dates` (all of DATE_FIELDS) is a range
+    that exists in the world's active calendar."""
+    cal = await get_active_calendar_def(db, world_id)
+    error = dates_svc.validate_dates(cal, dates)
+    if error is None and not dates_svc.date_range_is_valid(cal, dates):
+        error = "End date precedes start date"
+    if error is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, error)
 
 
 def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:

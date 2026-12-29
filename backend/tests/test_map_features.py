@@ -54,8 +54,7 @@ async def test_pin_feature_roundtrip_keeps_the_v1_9_enrichment_shape(maps_env): 
     assert feature["entity"]["portrait_media_id"] is None
     assert feature["entity"]["portrait_thumb_ready"] is False
     assert feature["target_map"] is None
-    # inert release-B columns must not surface
-    assert "start_era_id" not in feature and "end_year" not in feature
+    assert feature["start_era_id"] is None and feature["end_year"] is None
 
 
 async def test_all_four_kinds_and_free_and_map_link_features(maps_env):  # noqa: F811
@@ -401,3 +400,60 @@ async def test_oversized_geometry_is_rejected_at_the_route(maps_env):  # noqa: F
         json={"kind": "path", "geometry": {"pts": pts}, "label": "Too long"},
     )
     assert resp.status_code == 422
+
+
+async def test_dates_are_stored_changed_cleared_and_listed(maps_env, active_eras):  # noqa: F811
+    client, _, world = maps_env
+    ce = (await active_eras(world["id"]))["CE"]
+    map_, frodo = await _mk_map(client, world), await _mk_entity(client, world)
+    url = _features_url(world, map_)
+    dates = {
+        **{"start_era_id": ce, "start_year": 200, "start_month": None, "start_day": None},
+        **{"end_era_id": ce, "end_year": 300, "end_month": 4, "end_day": 5},
+    }
+    body = {
+        "kind": "region",
+        "geometry": {"rings": [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]]},
+        "entity_id": frodo["id"],
+    }
+    resp = await client.post(url, json={**body, **dates})
+    assert resp.status_code == 201, resp.text
+    feature = resp.json()
+    assert dates.items() <= feature.items()
+
+    # Other changes leave the dates alone, and one part can change by itself.
+    one = f"{url}/{feature['id']}"
+    assert dates.items() <= (await client.patch(one, json={"label": "The Shire"})).json().items()
+    dates["end_year"] = 310
+    assert dates.items() <= (await client.patch(one, json={"end_year": 310})).json().items()
+    assert dates.items() <= (await client.get(url)).json()[0].items()
+    lookup = f"/api/worlds/{world['id']}/entities/{frodo['id']}/map-features"
+    assert dates.items() <= (await client.get(lookup)).json()[0].items()
+
+    cleared = {name: None for name in dates}
+    assert cleared.items() <= (await client.patch(one, json=cleared)).json().items()
+    # Undated from the start works too.
+    assert cleared.items() <= (await client.post(url, json=body)).json().items()
+
+
+async def test_dates_that_make_no_sense_are_422(maps_env, active_eras):  # noqa: F811
+    client, _, world = maps_env
+    ce = (await active_eras(world["id"]))["CE"]
+    url = _features_url(world, await _mk_map(client, world))
+    body = {"kind": "pin", "geometry": {"x": 0.5, "y": 0.5}, "label": "Here"}
+    start = {"start_era_id": ce, "start_year": 200}
+    resp = await client.post(url, json={**body, **start})
+    one = f"{url}/{resp.json()['id']}"
+    for bad, message in (
+        ({"start_era_id": None}, "start year requires a start era"),
+        ({"start_day": 3}, "start day requires a start month"),
+        ({"start_month": 13}, "start date: unknown month"),
+        ({"start_era_id": str(uuid.uuid4())}, "start date: unknown era"),
+        ({"end_era_id": ce, "end_year": 199}, "End date precedes start date"),
+    ):
+        created = await client.post(url, json={**body, **start, **bad})
+        patched = await client.patch(one, json=bad)
+        for resp in (created, patched):
+            assert resp.status_code == 422, (bad, resp.text)
+            assert resp.json()["detail"] == message
+    assert (await client.patch(one, json={"start_year": 3_000_000_000})).status_code == 422

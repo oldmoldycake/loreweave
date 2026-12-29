@@ -196,6 +196,8 @@ async def full_world(jobs_recording_client):
             "group_id": group["id"],
             "label": "The Shallows",
             "hidden_from_public": True,
+            "end_era_id": first,
+            "end_year": 40,
         },
         {"kind": "path", "geometry": {"pts": [[0, 0], [1, 1]]}, "label": "Route", "sort_order": 4},
         {"kind": "label", "geometry": {"x": 0.5, "y": 0.5}, "label": "Here be dragons"},

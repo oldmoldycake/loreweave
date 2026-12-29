@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import type { CalendarDef } from '../calendars/engine'
+import { DATE_FIELD_ERROR } from '../dates/dates'
 import { FeatureInspector } from './FeatureInspector'
 
 const GROUPS = [
@@ -13,6 +15,21 @@ const GROUPS = [
     hidden_from_public: false,
   },
 ]
+
+const CALENDAR: CalendarDef = {
+  anchor_day_offset: 0,
+  epoch_weekday: 0,
+  eras: [
+    { id: 'be', position: 0, name: 'Before', abbreviation: 'BE', year_count: null, counts_backward: true },
+    { id: 'ce', position: 1, name: 'Common', abbreviation: 'CE', year_count: null, counts_backward: false },
+  ],
+  months: [
+    { position: 0, name: 'First', day_count: 31, is_intercalary: false },
+    { position: 1, name: 'Second', day_count: 31, is_intercalary: false },
+  ],
+  weekdays: [],
+  leap_rules: [],
+}
 
 const feature = (over: Record<string, unknown> = {}) => ({
   id: 'f1',
@@ -46,6 +63,7 @@ function renderInspector(over: Record<string, unknown> = {}, props = {}) {
       feature={feature(over) as never}
       groups={GROUPS}
       otherMaps={[{ id: 'm2', name: 'City' }]}
+      calendar={CALENDAR}
       onDeleted={onDeleted}
       {...props}
     />,
@@ -204,10 +222,34 @@ describe('FeatureInspector', () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())
   })
 
-  it('shows a release-B placeholder for dates without offering fields', () => {
-    renderInspector()
-    expect(screen.getByText(/dates arrive with the timeline/i)).toBeInTheDocument()
-    expect(screen.queryByLabelText(/start year/i)).not.toBeInTheDocument()
+  it('saves the dates, and only when they changed', async () => {
+    renderInspector({ start_era_id: 'ce', start_year: 200, start_month: null, start_day: null })
+    const from = within(screen.getByRole('group', { name: 'From' }))
+    const to = within(screen.getByRole('group', { name: 'To' }))
+    expect(from.getByLabelText('Year')).toHaveValue('200')
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await settle()
+    expect(lastRequest('PATCH')).toBeUndefined()
+
+    fireEvent.change(from.getByLabelText('Year'), { target: { value: '250' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(await patchBody()).toEqual({
+      ...{ start_era_id: 'ce', start_year: 250, start_month: null, start_day: null },
+      ...{ end_era_id: null, end_year: null, end_month: null, end_day: null },
+    })
+    expect(to.getByLabelText('Year')).toHaveValue('')
+  })
+
+  it('refuses a date that is not a number', async () => {
+    renderInspector({ start_era_id: 'ce', start_year: 200, start_month: 2, start_day: 3 })
+    const from = within(screen.getByRole('group', { name: 'From' }))
+    fireEvent.change(from.getByLabelText('Day'), { target: { value: 'third' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    // Next to the field, and next to the button.
+    expect(screen.getAllByText(DATE_FIELD_ERROR)).toHaveLength(2)
+    await settle()
+    expect(lastRequest('PATCH')).toBeUndefined()
   })
 
   it('shows the group fill a region actually renders with, and saving it writes nothing', async () => {

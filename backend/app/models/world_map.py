@@ -125,9 +125,8 @@ class MapFeature(TimestampMixin, Base):
     )
     sort_order: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     hidden_from_public: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
-    # Validity range, matching DATE_FIELDS in app/services/dates.py. INERT in
-    # v2.0 — never written, never read — so release B adds behaviour without a
-    # schema retrofit. RESTRICT is a DB backstop only; the calendars API blocks
+    # When the feature is there (app/services/dates.py, DATE_FIELDS); an empty
+    # side is open. RESTRICT is a DB backstop only; the calendars API blocks
     # breaking edits with 409 + an affected count first, and calendar_store's
     # DATED_MODELS includes this model so that guard stays complete.
     start_era_id: Mapped[uuid.UUID | None] = mapped_column(

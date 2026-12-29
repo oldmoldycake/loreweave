@@ -6,6 +6,7 @@ import type { CanvasPin } from './mapData'
 export function PinPopover({
   pin,
   typeName,
+  dates = '',
   buildEntityHref,
   buildPortraitUrl,
   onOpenMap,
@@ -13,6 +14,8 @@ export function PinPopover({
 }: {
   pin: CanvasPin
   typeName: string | null
+  /** When the pin is there, as text. Not the dates of its entity. */
+  dates?: string
   /** Takes the whole pin: private surface routes by entity ID, public by slug. */
   buildEntityHref(pin: CanvasPin): string
   buildPortraitUrl?(mediaId: string): string
@@ -56,6 +59,7 @@ export function PinPopover({
       ) : (
         <p className="font-semibold text-ink">{pin.name}</p>
       )}
+      {dates !== '' && <p className="text-xs text-ink-muted">On this map {dates}</p>}
       {editorSlot}
     </Card>
   )

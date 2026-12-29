@@ -18,7 +18,6 @@ from app.schemas.media import MediaRole
 from app.schemas.relationship import RelationshipCreate
 from app.schemas.relationship_type import RelationshipTypeCreate
 from app.schemas.world_map import MapFeatureCreate, MapFeatureGroupCreate
-from app.services.dates import MAX_STORED_YEAR
 from app.services.world_export import FORMAT, VERSION
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]+$", max_length=50)]
@@ -98,14 +97,6 @@ class FileMapGroup(MapFeatureGroupCreate):
 
 
 class FileMapFeature(MapFeatureCreate):
-    start_era_id: uuid.UUID | None
-    start_year: int | None = Field(le=MAX_STORED_YEAR)
-    start_month: int | None = Field(ge=1)
-    start_day: int | None = Field(ge=1)
-    end_era_id: uuid.UUID | None
-    end_year: int | None = Field(le=MAX_STORED_YEAR)
-    end_month: int | None = Field(ge=1)
-    end_day: int | None = Field(ge=1)
     created_at: AwareDatetime
     updated_at: AwareDatetime
 

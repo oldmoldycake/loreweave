@@ -1,7 +1,7 @@
 /** Properties of the selected feature, per kind. Replaces PinEditor: a
- * region's fill, opacity, stroke, entity link, group and (from release B)
- * dates do not fit a popover anchored to a polygon centroid — which was the
- * whole argument for the sidebar. PinPopover stays for VIEWING.
+ * region's fill, opacity, stroke, entity link, group and dates do not fit a
+ * popover anchored to a polygon centroid — which was the whole argument for the
+ * sidebar. PinPopover stays for VIEWING.
  *
  * Only changed fields are sent: MapFeatureUpdate is a partial-update schema and
  * the route re-validates "at least one anchor" against the merged result, so a
@@ -28,6 +28,9 @@ import {
   Select,
   useToast,
 } from '../../components/ui'
+import type { CalendarDef } from '../calendars/engine'
+import DateRangeFields from '../dates/DateRangeFields'
+import { DATE_FIELD_ERROR, dateDraftFrom, dateDraftToPatch, datesAreValid } from '../dates/dates'
 import { EntityPicker } from './EntityPicker'
 import type { SidebarGroup } from './GroupTree'
 import { resolveColor, resolveFill, type GroupInfo } from './mapData'
@@ -86,6 +89,7 @@ export function FeatureInspector({
   feature,
   groups,
   otherMaps,
+  calendar,
   group,
   typeColor,
   onDeleted,
@@ -95,6 +99,7 @@ export function FeatureInspector({
   feature: MapFeatureOut
   groups: SidebarGroup[]
   otherMaps: { id: string; name: string }[]
+  calendar: CalendarDef | null
   group?: GroupInfo
   typeColor?: string | null
   onDeleted(): void
@@ -130,6 +135,8 @@ export function FeatureInspector({
   const [arrow, setArrow] = useState(baseline('arrow') === true)
   const [size, setSize] = useState(String(baseline('size')))
   const [rotation, setRotation] = useState(String(baseline('rotation')))
+  const [dates, setDates] = useState(() => dateDraftFrom(feature))
+  const [dateError, setDateError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const invalidate = () =>
@@ -186,6 +193,13 @@ export function FeatureInspector({
     if (targetMapId !== (feature.target_map?.id ?? null)) body.target_map_id = targetMapId
     if (groupId !== (feature.group_id ?? null)) body.group_id = groupId
     if (hidden !== feature.hidden_from_public) body.hidden_from_public = hidden
+    if (!datesAreValid(dates)) {
+      setDateError(DATE_FIELD_ERROR)
+      return
+    }
+    setDateError(null)
+    if (JSON.stringify(dates) !== JSON.stringify(dateDraftFrom(feature)))
+      Object.assign(body, dateDraftToPatch(dates))
     const styleChanges = nextStyle()
     // The API takes `style` wholesale, so a partial diff must be merged onto
     // what is already stored.
@@ -302,11 +316,13 @@ export function FeatureInspector({
           />
         </>
       )}
+      <DateRangeFields
+        dates={dates}
+        onChange={setDates}
+        calendar={calendar}
+        hint="When this is on the map, first and last year included. Leave a side blank if it was always there, or still is."
+      />
       <Checkbox label="Hidden from public" checked={hidden} onCheckedChange={setHidden} />
-      {/* The schema's eight date columns exist already but are inert this
-          release — say so rather than leaving a silent gap where release B's
-          validity fields will sit. */}
-      <p className="text-xs text-ink-faint">Dates arrive with the timeline in the next release.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={save} disabled={busy}>
           Save
@@ -321,7 +337,7 @@ export function FeatureInspector({
         </Button>
       </div>
       <ErrorText>
-        {(update.isError ? errorDetail(update.error, 'Could not save feature') : null) ??
+        {dateError ?? (update.isError ? errorDetail(update.error, 'Could not save feature') : null) ??
           (remove.isError ? errorDetail(remove.error, 'Could not delete feature') : null)}
       </ErrorText>
       <ConfirmDialog

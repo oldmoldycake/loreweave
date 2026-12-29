@@ -12,7 +12,8 @@ export function FindInMap({
   features,
   onJump,
 }: {
-  features: { id: string; name: string; color: string }[]
+  /** `dates` tells apart the borders a place had at different times. */
+  features: { id: string; name: string; color: string; dates?: string }[]
   onJump(featureId: string): void
 }) {
   const [query, setQuery] = useState('')
@@ -85,9 +86,12 @@ export function FindInMap({
                         inputRef.current?.focus()
                       }}
                       className="w-full text-left px-3 py-2 rounded hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors text-sm flex items-center justify-between"
-                      aria-label={m.name}
+                      aria-label={m.dates ? `${m.name}, ${m.dates}` : m.name}
                     >
-                      <span className="font-medium">{m.name}</span>
+                      <span className="min-w-0">
+                        <span className="font-medium">{m.name}</span>
+                        {m.dates && <span className="block text-xs text-ink-muted">{m.dates}</span>}
+                      </span>
                       <span
                         aria-hidden
                         className="inline-block size-2 shrink-0 rounded-full"

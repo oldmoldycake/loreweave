@@ -1,3 +1,4 @@
+from app.services.dates import DATE_FIELDS
 from tests.test_map_features import _features_url, _mk_entity, _mk_map
 from tests.test_maps import _png, _upload_map, maps_env  # noqa: F401
 
@@ -81,6 +82,7 @@ async def test_public_features_filter_hidden(maps_env, anon):  # noqa: F811
             "group_id",
             "entity",
             "target_map_id",
+            *DATE_FIELDS,
         }
 
 
@@ -233,3 +235,15 @@ async def test_public_group_route_requires_published_world(maps_env, anon):  # n
     client, _, world = maps_env
     await client.post(f"/api/worlds/{world['id']}/map-groups", json={"name": "Political"})
     assert (await anon.get(f"/api/public/{world['slug']}/map-groups")).status_code == 404
+
+
+async def test_visitors_get_the_dates(maps_env, anon, active_eras):  # noqa: F811
+    client, _, world = maps_env
+    map_ = await _mk_map(client, world)
+    dates = {"start_era_id": (await active_eras(world["id"]))["CE"], "start_year": 200}
+    body = {"kind": "pin", "geometry": {"x": 0.1, "y": 0.1}, "label": "Old mill", **dates}
+    assert (await client.post(_features_url(world, map_), json=body)).status_code == 201
+    slug = await _published(client, world)
+    [feature] = (await anon.get(f"/api/public/{slug}/maps/{map_['id']}/features")).json()
+    assert dates.items() <= feature.items()
+    assert feature["end_year"] is None

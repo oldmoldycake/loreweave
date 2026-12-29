@@ -54,6 +54,7 @@ from app.services import relationships as relationships_svc
 from app.services import timeline as timeline_svc
 from app.services import world_maps as maps_svc
 from app.services import worlds as worlds_svc
+from app.services.dates import DATE_FIELDS
 from app.services.graph import build_graph, build_overview
 from app.services.search import search_entities
 from app.services.tags import normalize_tag_filters
@@ -649,6 +650,7 @@ async def list_public_map_features(
             group_id=feature.group_id,
             entity=_entity_card(entity, portraits.get(entity.id)) if entity else None,
             target_map_id=feature.target_map_id,
+            **{f: getattr(feature, f) for f in DATE_FIELDS},
         )
         for feature, entity in rows
     ]

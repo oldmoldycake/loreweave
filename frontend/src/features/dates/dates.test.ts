@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarDef } from '../calendars/engine'
 import {
+  axisYear,
   dateDraftFrom,
   dateDraftToCreate,
   dateDraftToPatch,
   dateSideError,
   datesAreValid,
   EMPTY_DATES,
+  fmtAxisYear,
   fmtConvertedStart,
   fmtRange,
 } from './dates'
@@ -115,5 +117,23 @@ describe('dateSideError', () => {
     expect(dateSideError(TALLY, { ...EMPTY_DATES, sy: '5' }, 'start'))
       .toMatch(/needs an era/)
     expect(dateSideError(TALLY, EMPTY_DATES, 'start')).toBeNull()
+  })
+})
+
+describe('axisYear and fmtAxisYear', () => {
+  it('count straight through the eras, and back again', () => {
+    const last = axisYear(TALLY, 'dy', 1)!
+    const first = axisYear(TALLY, 'fw', 1)!
+    expect(first - last).toBe(1)
+    expect(fmtAxisYear(TALLY, last)).toBe('DY 1')
+    expect(fmtAxisYear(TALLY, last - 9)).toBe('DY 10')
+    expect(fmtAxisYear(TALLY, first + 299)).toBe('FW 300')
+  })
+
+  it('are null for no year, an unknown era, and years the calendar never reaches', () => {
+    expect(axisYear(TALLY, 'fw', null)).toBeNull()
+    expect(axisYear(TALLY, null, 5)).toBeNull()
+    expect(axisYear(TALLY, 'gone', 5)).toBeNull()
+    expect(fmtAxisYear(TALLY, axisYear(TALLY, 'fw', 300)! + 1)).toBeNull()
   })
 })
