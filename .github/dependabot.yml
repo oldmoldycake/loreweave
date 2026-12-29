@@ -38,7 +38,7 @@ updates:
     patterns: ["*"]
     cooldown:
       default-days: 7
-    ignore: &data-services
+    ignore:
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
       - dependency-name: redis
@@ -50,7 +50,11 @@ updates:
     patterns: ["*"]
     cooldown:
       default-days: 7
-    ignore: *data-services
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
 
   # Majors come one by one, the rest together.
   - package-ecosystem: uv
