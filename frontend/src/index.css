@@ -91,6 +91,11 @@
     background-color: var(--color-ground);
     color: var(--color-ink);
   }
+  /* Keeps the page's own z-indexes to itself: dialogs and menus are rendered
+     next to #root, and have to end up above all of it. */
+  #root {
+    isolation: isolate;
+  }
   /* Search-result highlights (renderSnippet emits <mark>). */
   mark {
     border-radius: 2px;

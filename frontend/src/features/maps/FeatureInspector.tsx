@@ -337,12 +337,14 @@ export function FeatureInspector({
         </Button>
       </div>
       <ErrorText>
-        {dateError ?? (update.isError ? errorDetail(update.error, 'Could not save feature') : null) ??
-          (remove.isError ? errorDetail(remove.error, 'Could not delete feature') : null)}
+        {dateError ?? (update.isError ? errorDetail(update.error, 'Could not save feature') : null)}
       </ErrorText>
       <ConfirmDialog
         open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
+        onOpenChange={(open) => {
+          setConfirmingDelete(open)
+          remove.reset()
+        }}
         title="Delete this feature?"
         confirmLabel="Delete feature"
         danger
@@ -350,7 +352,11 @@ export function FeatureInspector({
         onConfirm={() =>
           remove.mutate({ path: { world_id: worldId, map_id: mapId, feature_id: feature.id } })
         }
-      />
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete feature') : null}
+        </ErrorText>
+      </ConfirmDialog>
     </div>
   )
 }

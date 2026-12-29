@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityDetailPage from './EntityDetailPage'
 
 const TYPES = [
@@ -178,8 +178,20 @@ describe('EntityDetailPage', () => {
     )
 
     failDelete()
-    expect(await screen.findByText('Could not delete this entity')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Could not delete this entity')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Delete' })).not.toBeDisabled()
+    // and again, as every other dialog is checked
+  })
+
+  it('says in the dialog why an entity cannot be deleted', async () => {
+    vi.stubGlobal('fetch', stubApi({
+      deleteEntity: async () => jsonResponse({ detail: 'Not this one' }, 409),
+    }))
+    renderPage()
+    await expectRefusedInDialog(
+      async () => userEvent.click(await screen.findByRole('button', { name: 'Delete' })),
+      'Delete', 'Not this one',
+    )
   })
 
   it('disables the "Hidden from public" chip while the toggle PATCH is in flight', async () => {

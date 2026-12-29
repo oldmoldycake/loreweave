@@ -172,23 +172,29 @@ export default function EntityDetailPage() {
               </Button>
               <ConfirmDialog
                 open={confirmingDelete}
-                onOpenChange={setConfirmingDelete}
+                onOpenChange={(open) => {
+                  setConfirmingDelete(open)
+                  remove.reset()
+                }}
                 title={`Delete ${entity.data.name}?`}
                 description="Its relationships, mentions, media links and history will be removed. This cannot be undone."
                 confirmLabel="Delete"
                 danger
                 busy={remove.isPending}
                 onConfirm={() => remove.mutate({ path })}
-              />
+              >
+                <ErrorText>
+                  {remove.isError ? errorDetail(remove.error, 'Could not delete this entity') : null}
+                </ErrorText>
+              </ConfirmDialog>
             </>
           )}
         </div>
       </div>
       <ErrorText>
-        {(remove.isError ? errorDetail(remove.error, 'Could not delete this entity') : null) ??
-          (duplicate.isError
-            ? errorDetail(duplicate.error, 'Could not duplicate this entity')
-            : null) ??
+        {(duplicate.isError
+          ? errorDetail(duplicate.error, 'Could not duplicate this entity')
+          : null) ??
           (toggleHiddenFromPublic.isError
             ? errorDetail(toggleHiddenFromPublic.error, 'Could not update visibility')
             : null)}

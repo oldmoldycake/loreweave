@@ -103,7 +103,7 @@ export default function EntityMediaSection({
       setDeleting(null)
     },
   })
-  const failed = [upload, patch, remove].find((m) => m.isError)
+  const failed = [upload, patch].find((m) => m.isError)
 
   const items = media.data ?? []
   const maps = items.filter((m) => m.media_role === 'map')
@@ -277,7 +277,9 @@ export default function EntityMediaSection({
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null)
+          if (open) return
+          setDeleting(null)
+          remove.reset()
         }}
         title={`Delete ${deleting?.filename ?? ''}?`}
         description="The file and its thumbnail will be removed."
@@ -288,7 +290,11 @@ export default function EntityMediaSection({
           deleting &&
           remove.mutate({ path: { world_id: worldId, media_id: deleting.id } })
         }
-      />
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete this file') : null}
+        </ErrorText>
+      </ConfirmDialog>
       <ErrorText>
         {failed ? errorDetail(failed.error, 'Media operation failed') : null}
       </ErrorText>

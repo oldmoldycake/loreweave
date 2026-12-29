@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useParams } from 'react-router'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
 import MapsPage from './MapsPage'
 
@@ -247,6 +247,17 @@ describe('MapsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /add map/i }))
     expect(await screen.findByLabelText('new map name')).toHaveValue('')
     expect(screen.queryByText('A map named this already exists')).not.toBeInTheDocument()
+  })
+
+  it('says in the dialog why a map cannot be deleted', async () => {
+    vi.stubGlobal('fetch', stubApi([OVERWORLD], {
+      'DELETE /api/worlds/w1/maps/m1': () => jsonResponse({ detail: 'Not this one' }, 409),
+    }))
+    renderPage()
+    await expectRefusedInDialog(
+      async () => userEvent.click(await screen.findByRole('button', { name: 'Delete' })),
+      'Delete', 'Not this one',
+    )
   })
 
   it('clears the rename mutation error on cancel and reopen', async () => {

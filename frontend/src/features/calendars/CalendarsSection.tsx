@@ -127,7 +127,7 @@ export default function CalendarsSection({
   }
 
   const mutationError =
-    [create, update, remove, activate].find((m) => m.isError)?.error ?? null
+    [create, update].find((m) => m.isError)?.error ?? null
   const pending = create.isPending || update.isPending
 
   return (
@@ -218,7 +218,9 @@ export default function CalendarsSection({
       <ConfirmDialog
         open={activating !== null}
         onOpenChange={(open) => {
-          if (!open) setActivating(null)
+          if (open) return
+          setActivating(null)
+          activate.reset()
         }}
         title={`Activate ${activating?.name ?? ''}?`}
         description="Every stored date is rewritten in this calendar, keeping its place on the shared timeline that links all calendars."
@@ -228,11 +230,17 @@ export default function CalendarsSection({
           activating &&
           activate.mutate({ path: { world_id: worldId, calendar_id: activating.id } })
         }
-      />
+      >
+        <ErrorText>
+          {activate.isError ? errorDetail(activate.error, 'Could not activate this calendar') : null}
+        </ErrorText>
+      </ConfirmDialog>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null)
+          if (open) return
+          setDeleting(null)
+          remove.reset()
         }}
         title={`Delete calendar ${deleting?.name ?? ''}?`}
         description="This cannot be undone."
@@ -243,7 +251,11 @@ export default function CalendarsSection({
           deleting &&
           remove.mutate({ path: { world_id: worldId, calendar_id: deleting.id } })
         }
-      />
+      >
+        <ErrorText>
+          {remove.isError ? errorDetail(remove.error, 'Could not delete this calendar') : null}
+        </ErrorText>
+      </ConfirmDialog>
     </section>
   )
 }

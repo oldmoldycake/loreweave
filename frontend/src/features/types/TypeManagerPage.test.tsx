@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
-import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { TYPE_COLOR_PALETTE } from '../../components/ui'
 import TypeManagerPage from './TypeManagerPage'
 
@@ -206,14 +206,14 @@ describe('TypeManagerPage', () => {
     expect(await patch!.clone().json()).toMatchObject({ icon: 'crown' })
   })
 
-  it('surfaces delete 409s through the confirm dialog', async () => {
+  it('says in the dialog why a type cannot be deleted', async () => {
     vi.stubGlobal('fetch', stubApi({ deleteStatus: 409 }))
     renderPage()
     await screen.findByText('Deity')
-    await userEvent.click(screen.getByRole('button', { name: /delete type Deity/i }))
-    const dialog = await screen.findByRole('alertdialog', { name: /Delete type Deity\?/ })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/3 entities still use this type/i)).toBeInTheDocument()
+    await expectRefusedInDialog(
+      () => userEvent.click(screen.getByRole('button', { name: /delete type Deity/i })),
+      'Delete', '3 entities still use this type',
+    )
   })
 
   it('deletes a custom relationship type through the confirm dialog', async () => {
