@@ -1,0 +1,102 @@
+# Weekly pull requests for new versions, a week after a version came out so
+# that a bad or hijacked release has time to be noticed and pulled.
+#
+# "fix(deps)" is for what ships to people running Loreweave: release-please
+# lists it and proposes a release. It ignores "chore" and "ci".
+version: 2
+
+# One pull request for every image. docker-compose.yml and the Helm chart name
+# the same ones, and deploy/scripts/chart-checks.sh insists that they agree.
+multi-ecosystem-groups:
+  images:
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      include: scope
+
+updates:
+  # Dockerfile. New Node majors and Python minors are moved to by hand: they
+  # also stand in ci.yml, and in backend/pyproject.toml for Python.
+  - package-ecosystem: docker
+    directory: /
+    multi-ecosystem-group: images
+    patterns: ["*"]
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # A new Postgres major can't read the old one's data, so everyone's upgrade
+  # would need instructions. Redis stays on 7 until someone has tried 8.
+  - package-ecosystem: docker-compose
+    directory: /
+    multi-ecosystem-group: images
+    patterns: ["*"]
+    cooldown:
+      default-days: 7
+    ignore: &data-services
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: helm
+    directory: /deploy/helm/loreweave
+    multi-ecosystem-group: images
+    patterns: ["*"]
+    cooldown:
+      default-days: 7
+    ignore: *data-services
+
+  # Majors come one by one, the rest together.
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      backend:
+        dependency-type: production
+        update-types: [minor, patch]
+      backend-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      frontend:
+        dependency-type: production
+        update-types: [minor, patch]
+      frontend-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
