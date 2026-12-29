@@ -109,7 +109,7 @@ describe('drafts', () => {
 describe('dateSideError', () => {
   it('flags leap-aware day overflows and incomplete hierarchies inline', () => {
     expect(dateSideError(TALLY, { ...EMPTY_DATES, se: 'fw', sy: '4', sm: '2', sd: '2' }, 'start'))
-      .toMatch(/Midwinter Rest has 1 days/)
+      .toMatch(/Midwinter Rest has 1 day in that year/)
     expect(dateSideError(TALLY, { ...EMPTY_DATES, se: 'fw', sy: '5', sm: '2', sd: '2' }, 'start'))
       .toBeNull() // leap year: Midwinter Rest has 2 days
     expect(dateSideError(TALLY, { ...EMPTY_DATES, se: 'fw' }, 'start'))

@@ -316,7 +316,7 @@ async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
     payload["months"][11]["day_count"] = 30
     resp = await client.patch(url, json=payload)
     assert resp.status_code == 409
-    assert "1 stored date" in resp.json()["detail"]
+    assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
 
     # deleting a REFERENCED era (BE; the definition stays valid — a lone
     # forward era — so this reaches the breaking check, not definition 422)
@@ -324,7 +324,7 @@ async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
     del payload["eras"][0]
     resp = await client.patch(url, json=payload)
     assert resp.status_code == 409
-    assert "1 stored date" in resp.json()["detail"]
+    assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
 
     # deleting the CE era instead leaves only a backward era — that is a
     # definition error and 422s before any counting
@@ -478,7 +478,7 @@ async def test_activate_unrepresentable_409(client, world, active_eras):
     target_id = resp.json()["id"]
     resp = await client.post(f"/api/worlds/{world['id']}/calendars/{target_id}/activate")
     assert resp.status_code == 409
-    assert "1 stored date" in resp.json()["detail"]
+    assert resp.json()["detail"] == "1 stored date cannot be represented in this calendar"
     # nothing changed: Simple Reckoning is still active
     assert (await _get_calendars(client, world["id"]))[0]["name"] == "Simple Reckoning"
 
@@ -520,4 +520,4 @@ async def test_breaking_edit_count_includes_map_features(
     payload["months"][11]["day_count"] = 30  # strands day 31
     resp = await client.patch(f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload)
     assert resp.status_code == 409
-    assert "1 stored dates" in resp.json()["detail"]
+    assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"

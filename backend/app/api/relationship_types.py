@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.text import counted
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Relationship, RelationshipType
 from app.schemas.relationship_type import (
@@ -106,7 +107,8 @@ async def delete_relationship_type(type_id: uuid.UUID, ctx: Editor, db: DbSessio
         .where(Relationship.relationship_type_id == type_id)
     )
     if in_use:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"{in_use} relationships still use this type")
+        relationships = counted(in_use, "relationship still uses", "relationships still use")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{relationships} this type")
     await db.delete(rtype)
     try:
         await db.commit()

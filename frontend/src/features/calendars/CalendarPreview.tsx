@@ -8,6 +8,7 @@ import {
   fromWorldDay,
   weekdayOf,
 } from './engine'
+import { plural } from './plural'
 
 /** Live preview panel for the calendar builder (v1.10 T4.2).
  *
@@ -224,7 +225,7 @@ export default function CalendarPreview({ draft }: { draft: CalendarDraft }) {
           <div className="space-y-1">
             <p className="text-xs text-ink-faint">Year length</p>
             <p className="text-sm text-ink">
-              {preview.baseYearLength} days per year
+              {plural(preview.baseYearLength, 'day')} per year
             </p>
             {preview.leap && (
               <p className="text-sm text-ink-muted">

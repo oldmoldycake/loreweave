@@ -10,6 +10,7 @@
  * for any realistic calendar.
  */
 import type { CalendarOut } from '../../api/generated/types.gen'
+import { plural } from './plural'
 
 export class CalendarDateError extends Error {}
 
@@ -196,13 +197,13 @@ export function validateDate(
   const era = cal.eras[eraPos]
   if (year < 1) return 'year must be 1 or greater'
   if (era.year_count != null && year > era.year_count)
-    return `${era.name} has only ${era.year_count} years`
+    return `${era.name} has only ${plural(era.year_count, 'year')}`
   if (monthPos == null) return null
   if (monthPos < 0 || monthPos >= cal.months.length) return 'unknown month'
   if (day == null) return null
   const ml = monthLength(cal, axisYearOf(cal, eraPos, year), monthPos)
   if (day < 1 || day > ml)
-    return `${cal.months[monthPos].name} has ${ml} days in that year`
+    return `${cal.months[monthPos].name} has ${plural(ml, 'day')} in that year`
   return null
 }
 

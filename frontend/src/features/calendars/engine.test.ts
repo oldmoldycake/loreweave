@@ -83,6 +83,14 @@ describe('validateDate', () => {
     expect(validateDate(TALLY, 1, 1, 8)).toMatch(/unknown month/)
     expect(validateDate(TALLY, 1, 301)).toMatch(/First Weave has only 300 years/)
     expect(validateDate(TALLY, 1, 0)).toMatch(/1 or greater/)
+    const oneDay = {
+      ...TALLY,
+      eras: [{ ...TALLY.eras[1], position: 0, name: 'Age', year_count: 1, counts_backward: false }],
+      months: [{ ...TALLY.months[0], position: 0, name: 'Festival', day_count: 1 }],
+      leap_rules: [],
+    }
+    expect(validateDate(oneDay, 0, 2)).toBe('Age has only 1 year')
+    expect(validateDate(oneDay, 0, 1, 0, 2)).toBe('Festival has 1 day in that year')
   })
 })
 

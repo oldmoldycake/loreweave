@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.text import counted
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType
 from app.schemas.entity import EntityTypeOut
@@ -83,7 +84,8 @@ async def delete_entity_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> 
         select(func.count()).select_from(Entity).where(Entity.entity_type_id == type_id)
     )
     if in_use:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"{in_use} entities still use this type")
+        entities = counted(in_use, "entity still uses", "entities still use")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{entities} this type")
     # Field definitions cascade with the type (FK ondelete=CASCADE).
     await db.delete(etype)
     try:
