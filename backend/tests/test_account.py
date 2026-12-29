@@ -1,0 +1,314 @@
+"""Changing and resetting a password, and deleting an account."""
+
+import re
+
+import httpx
+import pytest
+from sqlalchemy import text
+
+from app.core.config import Settings, get_settings
+from app.main import create_app
+from app.services.email import get_reset_email_sender
+from scripts.reset_password import reset_link
+from tests.conftest import ANA_USER, BOB_USER, CSRF_HEADER, app_client
+from tests.test_maps import _png
+
+NEW_PASSWORD = "a brand new passphrase"
+
+
+@pytest.fixture
+async def make_client(database_engine):
+    """Clients of an app with the given settings; `sent` holds its emails."""
+    clients, sent = [], []
+
+    async def _client(**settings) -> httpx.AsyncClient:
+        app = create_app()
+        app.dependency_overrides[get_settings] = lambda: Settings(**settings)
+
+        async def _record(_, *, to, reset_url):
+            sent.append((to, reset_url))
+
+        app.dependency_overrides[get_reset_email_sender] = lambda: _record
+        manager = app_client(headers=CSRF_HEADER, app=app)
+        clients.append(manager)
+        return await manager.__aenter__()
+
+    _client.sent = sent
+    yield _client
+    for manager in reversed(clients):
+        await manager.__aexit__(None, None, None)
+
+
+@pytest.fixture
+async def mail(make_client):
+    """(client with ANA_USER signed up, emails) with SMTP set up."""
+    client = await make_client(smtp_host="mail.example.com")
+    assert (await client.post("/api/auth/register", json=ANA_USER)).status_code == 201
+    return client, make_client.sent
+
+
+async def _login(client, password, email=ANA_USER["email"]) -> int:
+    resp = await client.post("/api/auth/login", json={"email": email, "password": password})
+    return resp.status_code
+
+
+async def _signed_in(client) -> bool:
+    return (await client.get("/api/auth/me")).status_code == 200
+
+
+async def _make_sso_only(database_engine, email=ANA_USER["email"]):
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET password_hash = NULL WHERE email = :e"), {"e": email}
+        )
+
+
+def _token(url: str) -> str:
+    return url.split("#")[1]
+
+
+# --- changing
+
+
+async def test_change_password_signs_out_other_devices(make_client):
+    here, elsewhere = await make_client(), await make_client()
+    await here.post("/api/auth/register", json=ANA_USER)
+    assert await _login(elsewhere, ANA_USER["password"]) == 200
+    resp = await here.post(
+        "/api/auth/password",
+        json={"current_password": ANA_USER["password"], "new_password": NEW_PASSWORD},
+    )
+    assert resp.status_code == 204
+    assert await _signed_in(here)
+    assert not await _signed_in(elsewhere)
+    assert await _login(elsewhere, ANA_USER["password"]) == 401
+    assert await _login(elsewhere, NEW_PASSWORD) == 200
+
+
+async def test_change_password_leaves_other_people_signed_in(client, world, bob):
+    bob_client, _ = bob
+    await client.post(
+        "/api/auth/password",
+        json={"current_password": ANA_USER["password"], "new_password": NEW_PASSWORD},
+    )
+    assert await _signed_in(bob_client)
+
+
+async def test_change_password_needs_the_current_one(client, world):
+    for body, expected in (
+        ({"current_password": "not it", "new_password": NEW_PASSWORD}, 403),
+        ({"current_password": ANA_USER["password"], "new_password": "short"}, 422),
+    ):
+        assert (await client.post("/api/auth/password", json=body)).status_code == expected
+    assert await _login(client, ANA_USER["password"]) == 200
+
+
+async def test_change_password_needs_a_session(client):
+    body = {"current_password": "x", "new_password": NEW_PASSWORD}
+    assert (await client.post("/api/auth/password", json=body)).status_code == 401
+
+
+async def test_sso_only_account_has_no_password_to_change(client, world, database_engine):
+    assert (await client.get("/api/auth/me")).json()["has_password"] is True
+    await _make_sso_only(database_engine)
+    assert (await client.get("/api/auth/me")).json()["has_password"] is False
+    resp = await client.post(
+        "/api/auth/password", json={"current_password": "", "new_password": NEW_PASSWORD}
+    )
+    assert resp.status_code == 409
+
+
+# --- resetting
+
+
+async def test_reset_by_email(mail):
+    client, sent = mail
+    resp = await client.post("/api/auth/password/forgot", json={"email": "ANA@example.com"})
+    assert resp.status_code == 204
+    [(to, url)] = sent
+    assert to == ANA_USER["email"]
+    # After the '#', so no server or proxy ever logs it.
+    assert re.fullmatch(r"http://localhost:5173/reset-password#[\w-]{43}", url)
+
+    body = {"token": _token(url), "new_password": NEW_PASSWORD}
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 204
+    assert not await _signed_in(client)  # every session is gone
+    assert await _login(client, ANA_USER["password"]) == 401
+    assert await _login(client, NEW_PASSWORD) == 200
+    # The link worked once.
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 400
+
+
+async def test_forgot_password_does_not_tell_who_has_an_account(mail, database_engine):
+    client, sent = mail
+    known = await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    unknown = await client.post("/api/auth/password/forgot", json={"email": "no@example.com"})
+    assert (known.status_code, known.content) == (unknown.status_code, unknown.content)
+    assert len(sent) == 1
+
+
+async def test_reset_mails_are_spaced_out(mail, database_engine):
+    client, sent = mail
+    for _ in range(3):
+        await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    assert len(sent) == 1
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE password_resets SET created_at = now() - interval '3 minutes'")
+        )
+    await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    assert len(sent) == 2
+
+
+async def test_sso_only_account_gets_no_reset_mail(mail, database_engine):
+    client, sent = mail
+    await _make_sso_only(database_engine)
+    resp = await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    assert resp.status_code == 204
+    assert sent == []
+
+
+async def test_reset_link_expires(mail, database_engine):
+    client, sent = mail
+    await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    async with database_engine.begin() as conn:
+        minutes = await conn.scalar(
+            text("SELECT extract(epoch FROM expires_at - now()) / 60 FROM password_resets")
+        )
+        assert 58 < minutes <= 60
+        await conn.execute(text("UPDATE password_resets SET expires_at = now()"))
+    body = {"token": _token(sent[0][1]), "new_password": NEW_PASSWORD}
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 400
+    assert await _login(client, ANA_USER["password"]) == 200
+
+
+async def test_changing_the_password_voids_reset_links(mail):
+    client, sent = mail
+    await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    await client.post(
+        "/api/auth/password",
+        json={"current_password": ANA_USER["password"], "new_password": NEW_PASSWORD},
+    )
+    body = {"token": _token(sent[0][1]), "new_password": "someone else's choice"}
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 400
+
+
+async def test_only_the_hash_of_the_token_is_stored(mail, database_engine):
+    client, sent = mail
+    await client.post("/api/auth/password/forgot", json={"email": ANA_USER["email"]})
+    async with database_engine.connect() as conn:
+        stored = await conn.scalar(text("SELECT token_hash FROM password_resets"))
+    assert len(stored) == 64 and stored != _token(sent[0][1])
+
+
+async def test_without_smtp_no_reset_by_email(client):
+    config = (await client.get("/api/auth/config")).json()
+    assert config["password_reset_email"] is False
+    resp = await client.post("/api/auth/password/forgot", json={"email": "a@example.com"})
+    assert resp.status_code == 403
+
+
+async def test_no_passwords_when_password_auth_is_off(make_client):
+    client = await make_client(smtp_host="mail.example.com")
+    await client.post("/api/auth/register", json=ANA_USER)
+    off = await make_client(smtp_host="mail.example.com", password_auth_enabled=False)
+    off.cookies = client.cookies
+    assert (await off.get("/api/auth/config")).json()["password_reset_email"] is False
+    for path, body in (
+        ("", {"current_password": ANA_USER["password"], "new_password": NEW_PASSWORD}),
+        ("/forgot", {"email": ANA_USER["email"]}),
+        ("/reset", {"token": "x", "new_password": NEW_PASSWORD}),
+    ):
+        assert (await off.post(f"/api/auth/password{path}", json=body)).status_code == 403
+
+
+async def test_reset_command(client, world, database_engine):
+    assert await reset_link("nobody@example.com") is None
+    url = await reset_link(" Ana@Example.com")
+    body = {"token": _token(url), "new_password": NEW_PASSWORD}
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 204
+    assert await _login(client, NEW_PASSWORD) == 200
+
+
+# --- deleting
+
+
+async def test_delete_account(client, database_engine):
+    await client.post("/api/auth/register", json=ANA_USER)
+    session = dict(client.cookies)
+    resp = await client.post("/api/auth/delete-account", json={"password": ANA_USER["password"]})
+    assert resp.status_code == 204
+    assert not client.cookies
+    client.cookies.update(session)
+    assert not await _signed_in(client)
+    async with database_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM users")) == 0
+    # The address is free again.
+    client.cookies.clear()
+    assert (await client.post("/api/auth/register", json=ANA_USER)).status_code == 201
+
+
+async def test_delete_account_needs_the_password(client):
+    await client.post("/api/auth/register", json=ANA_USER)
+    for body in ({}, {"password": "not it"}):
+        assert (await client.post("/api/auth/delete-account", json=body)).status_code == 403
+    assert await _signed_in(client)
+
+
+async def test_delete_account_without_a_password(client, database_engine):
+    await client.post("/api/auth/register", json=ANA_USER)
+    await _make_sso_only(database_engine)
+    assert (await client.post("/api/auth/delete-account", json={})).status_code == 204
+
+
+async def test_delete_account_refused_while_owning_a_world(client, world):
+    body = {"password": ANA_USER["password"]}
+    resp = await client.post("/api/auth/delete-account", json=body)
+    assert resp.status_code == 409
+    assert (await client.get(f"/api/worlds/{world['id']}")).status_code == 200
+    await client.delete(f"/api/worlds/{world['id']}")
+    assert (await client.post("/api/auth/delete-account", json=body)).status_code == 204
+
+
+async def test_what_they_added_to_other_worlds_stays(
+    client, world, bob, grant_role, database_engine
+):
+    bob_client, bob_user = bob
+    base = f"/api/worlds/{world['id']}"
+    invitation = await client.post(
+        f"{base}/invitations", json={"email": BOB_USER["email"], "role": "editor"}
+    )
+    accept = f"/api/invitations/{invitation.json()['token']}/accept"
+    assert (await bob_client.post(accept)).status_code == 200
+    types = (await bob_client.get(f"{base}/entities/types")).json()
+    entity = await bob_client.post(
+        f"{base}/entities", json={"entity_type_id": types[0]["id"], "name": "Frodo"}
+    )
+    files = {"file": ("a.png", _png(), "image/png")}
+    media = await bob_client.post(f"{base}/entities/{entity.json()['id']}/media", files=files)
+    world_map = await bob_client.post(f"{base}/maps", files=files, data={"name": "Coast"})
+    assert (media.status_code, world_map.status_code) == (201, 201)
+
+    resp = await bob_client.post(
+        "/api/auth/delete-account", json={"password": BOB_USER["password"]}
+    )
+    assert resp.status_code == 204
+    assert (await client.get(f"{base}/media/{media.json()['id']}/file")).status_code == 200
+    assert (await client.get(f"{base}/maps/{world_map.json()['id']}")).status_code == 200
+    members = (await client.get(f"{base}/members")).json()
+    assert [m["email"] for m in members] == [ANA_USER["email"]]
+
+
+async def test_password_endpoints_are_rate_limited(database_engine, monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT_RPM", "1")
+    monkeypatch.setenv("AUTH_RATE_LIMIT_BURST", "2")
+    get_settings.cache_clear()
+    try:
+        for path in ("password", "password/forgot", "password/reset", "delete-account"):
+            async with app_client(headers=CSRF_HEADER, app=create_app()) as client:
+                codes = [
+                    (await client.post(f"/api/auth/{path}", json={})).status_code for _ in range(3)
+                ]
+                assert codes[2] == 429 and 429 not in codes[:2], path
+    finally:
+        get_settings.cache_clear()

@@ -15,6 +15,25 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordForgotten(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDelete(BaseModel):
+    # Required if the account has a password to sign in with.
+    password: str | None = None
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -22,6 +41,8 @@ class UserOut(BaseModel):
     email: str
     display_name: str
     is_admin: bool
+    # False for an account that only signs in through SSO.
+    has_password: bool
     created_at: datetime
 
 
@@ -32,4 +53,6 @@ class OidcConfigOut(BaseModel):
 
 class AuthConfigOut(BaseModel):
     password_auth: bool
+    # Whether a forgotten password can be reset by email.
+    password_reset_email: bool
     oidc: OidcConfigOut

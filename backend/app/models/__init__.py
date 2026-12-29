@@ -13,7 +13,7 @@ from app.models.media import Media
 from app.models.mention import EntityMention
 from app.models.relationship import Relationship, RelationshipTag, RelationshipType
 from app.models.tag import EntityTag, Tag
-from app.models.user import User, UserSession
+from app.models.user import PasswordReset, User, UserSession
 from app.models.world import World, WorldMember
 from app.models.world_map import MapFeature, MapFeatureGroup, WorldMap
 
@@ -40,6 +40,7 @@ __all__ = [
     "Tag",
     "User",
     "UserSession",
+    "PasswordReset",
     "World",
     "WorldMap",
     "WorldMember",

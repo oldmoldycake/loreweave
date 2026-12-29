@@ -1,8 +1,9 @@
-"""Optional SMTP delivery for invitations.
+"""Optional SMTP delivery for invitations and password resets.
 
-SMTP_HOST unset = disabled (the UI copy-link flow delivers instead). Sends
-run as fire-and-forget BackgroundTasks; failures are LOGGED, never raised —
-the invitation itself already succeeded."""
+SMTP_HOST unset = disabled (the UI copy-link flow delivers invitations
+instead, and scripts/reset_password.py makes reset links). Sends run as
+fire-and-forget BackgroundTasks; failures are LOGGED, never raised — the
+invitation or link itself already exists."""
 
 from collections.abc import Awaitable, Callable
 from email.message import EmailMessage
@@ -17,6 +18,21 @@ log = structlog.get_logger()
 EmailSender = Callable[..., Awaitable[None]]
 
 
+async def _send(settings: Settings, *, to: str, subject: str, text: str) -> None:
+    message = EmailMessage()
+    message["From"] = settings.smtp_from or settings.smtp_user or "loreweave@localhost"
+    message["To"] = to
+    message["Subject"] = subject
+    message.set_content(text)
+    await aiosmtplib.send(
+        message,
+        hostname=settings.smtp_host,
+        port=settings.smtp_port,
+        username=settings.smtp_user,
+        password=settings.smtp_password,
+    )
+
+
 async def send_invitation_email(
     settings: Settings,
     *,
@@ -25,26 +41,42 @@ async def send_invitation_email(
     inviter_name: str,
     join_url: str,
 ) -> None:
-    message = EmailMessage()
-    message["From"] = settings.smtp_from or settings.smtp_user or "loreweave@localhost"
-    message["To"] = to
-    message["Subject"] = f"{inviter_name} invited you to '{world_name}' on Loreweave"
-    message.set_content(
-        f"{inviter_name} invited you to build the world '{world_name}'"
-        " together on Loreweave.\n\n"
-        f"Open this link to join:\n{join_url}\n\n"
-        "The link expires; ask for a new invitation if it stops working."
-    )
     try:
-        await aiosmtplib.send(
-            message,
-            hostname=settings.smtp_host,
-            port=settings.smtp_port,
-            username=settings.smtp_user,
-            password=settings.smtp_password,
+        await _send(
+            settings,
+            to=to,
+            subject=f"{inviter_name} invited you to '{world_name}' on Loreweave",
+            text=(
+                f"{inviter_name} invited you to build the world '{world_name}'"
+                " together on Loreweave.\n\n"
+                f"Open this link to join:\n{join_url}\n\n"
+                "The link expires; ask for a new invitation if it stops working."
+            ),
         )
     except Exception:
         log.warning("invitation_email_failed", to=to, world=world_name)
+
+
+async def send_password_reset_email(settings: Settings, *, to: str, reset_url: str) -> None:
+    try:
+        await _send(
+            settings,
+            to=to,
+            subject="Reset your Loreweave password",
+            text=(
+                "Someone asked to reset the password of your Loreweave account.\n\n"
+                f"Open this link to choose a new one:\n{reset_url}\n\n"
+                "It works once, for an hour. If it wasn't you, ignore this email:"
+                " your password stays as it is."
+            ),
+        )
+    except Exception:
+        log.warning("password_reset_email_failed", to=to, exc_info=True)
+
+
+def get_reset_email_sender() -> EmailSender:
+    """DI seam, like get_email_sender."""
+    return send_password_reset_email
 
 
 def get_email_sender() -> EmailSender:

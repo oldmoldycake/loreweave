@@ -83,6 +83,18 @@ image, so there's no separate backend port to configure.
 > command). The old backend-only host port 8800 is gone — the API is
 > same-origin under `/api` on the app's 5173 port.
 
+### Forgotten passwords
+
+With SMTP set up (`SMTP_*` in `.env`), "Forgot your password?" on the login
+page emails a reset link. Without it, make a link yourself and pass it on:
+
+```bash
+docker compose exec app python -m scripts.reset_password ana@example.com
+```
+
+It works once, for an hour. This is also the way back in if it's your own
+password you forgot.
+
 ### Upgrading from MinIO
 
 Before 2.0.0, Loreweave stored media in MinIO, whose images can no longer be

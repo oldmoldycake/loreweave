@@ -40,8 +40,10 @@ class Media(Base):
         ForeignKey("worlds.id", ondelete="CASCADE"), index=True
     )
     entity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"))
-    # Users aren't deletable in-app; plain FK (NO ACTION).
-    uploader_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Empty once the uploader has deleted their account; the image stays.
+    uploader_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     media_role: Mapped[str] = mapped_column(String(20), default="gallery")
     sort_order: Mapped[int] = mapped_column(default=0)
     filename: Mapped[str] = mapped_column(String(255))

@@ -23,8 +23,10 @@ class WorldMap(TimestampMixin, Base):
     world_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("worlds.id", ondelete="CASCADE"), index=True
     )
-    # Users aren't deletable in-app; plain FK (NO ACTION) — same as Media.
-    uploader_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Empty once the uploader has deleted their account — same as Media.
+    uploader_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     name: Mapped[str] = mapped_column(String(200))
     sort_order: Mapped[int] = mapped_column(default=0)
     filename: Mapped[str] = mapped_column(String(255))

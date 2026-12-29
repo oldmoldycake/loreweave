@@ -111,6 +111,12 @@ export default function LoginPage() {
                 aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               />
               <ErrorText id="password-error">{fieldErrors.password}</ErrorText>
+              <Link
+                className="mt-1 inline-block text-xs text-ink-muted hover:text-primary hover:underline"
+                to="/forgot-password"
+              >
+                Forgot your password?
+              </Link>
             </div>
             <ErrorText>{login.isError ? errorDetail(login.error) : null}</ErrorText>
             <Button type="submit" className="w-full" disabled={login.isPending}>

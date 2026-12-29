@@ -25,9 +25,10 @@ class Invitation(Base):
     # once from the create response (same rule as sessions.token_hash).
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    # Users aren't deletable in-app; plain FKs (NO ACTION) like
-    # entities.entity_type_id.
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Deleting an account withdraws the invitations it sent.
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    accepted_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

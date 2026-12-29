@@ -3,9 +3,12 @@ import { Navigate, Route, Routes, useParams } from 'react-router'
 import AppLayout from './AppLayout'
 import ErrorBoundary from './components/ErrorBoundary'
 import NotFoundPage from './components/NotFoundPage'
+import AccountPage from './features/account/AccountPage'
+import ForgotPasswordPage from './features/auth/ForgotPasswordPage'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
 import RequireAuth from './features/auth/RequireAuth'
+import ResetPasswordPage from './features/auth/ResetPasswordPage'
 import EntityBrowserPage from './features/entities/EntityBrowserPage'
 import EntityDetailPage from './features/entities/EntityDetailPage'
 import JoinPage from './features/invitations/JoinPage'
@@ -76,6 +79,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
           {/* No auth gate: mounts outside the authenticated layout so an
               `/api/auth/me` failure never redirects a public visitor to
@@ -109,6 +114,7 @@ export default function App() {
             }
           >
             <Route path="/" element={<WorldListPage />} />
+            <Route path="/account" element={<AccountPage />} />
             {/* Nested (not flat absolute paths) so a typo'd sub-path — e.g.
                 /worlds/abc/bogus-tab — resolves to the trailing `*` here
                 rather than the bare top-level one above: this branch has
