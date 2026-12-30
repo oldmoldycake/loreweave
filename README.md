@@ -303,15 +303,24 @@ are exposed as chart values in
 
 ## Development
 
-Backend (requires [uv](https://docs.astral.sh/uv/)); tests need the
-compose `postgres` and `storage` services running:
+Backend (requires [uv](https://docs.astral.sh/uv/)); it needs the compose
+`postgres`, `storage` and `redis` services running, the tests only the first two:
 
 ```bash
-docker compose up -d postgres storage
+docker compose up -d postgres storage redis
 cd backend
 uv sync
 uv run pytest
+uv run alembic upgrade head            # creates or updates the tables
 uv run uvicorn app.main:app --reload   # dev server on :8000
+```
+
+Uploaded images and maps stay on "processing" until a worker has gone through
+them. It runs next to the server:
+
+```bash
+cd backend
+uv run arq app.worker.WorkerSettings
 ```
 
 Frontend (requires Node 22.22+ and pnpm):
@@ -323,7 +332,8 @@ pnpm test
 pnpm dev
 ```
 
-The Vite dev server proxies `/api` to a local backend on port 8000. After
+The Vite dev server proxies `/api` to a local backend on port 8000. The
+[frontend's own README](frontend/README.md) has more on it. After
 changing any backend endpoint, regenerate the typed API client:
 
 ```bash
@@ -356,8 +366,8 @@ bash deploy/scripts/chart-checks.sh
 
 `.github/workflows/ci.yml` runs the same checks on every pull request:
 backend `ruff check` and `pytest`, frontend `oxlint`, `vitest`, the
-production build (`tsc -b` + `vite build`), the browser tests, and the chart
-checks with Helm 3 and 4.
+production build (`tsc -b` + `vite build`), the design rules, the browser
+tests, and the chart checks with Helm 3 and 4.
 
 ## License
 

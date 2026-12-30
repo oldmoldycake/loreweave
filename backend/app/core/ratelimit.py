@@ -4,7 +4,7 @@ Single-process, in-memory: correct for the compose/Helm single-backend
 deployments this protects. If the backend ever scales horizontally, each
 replica enforces its own bucket — still a meaningful cap, documented here
 rather than reaching for Redis prematurely (YAGNI). The credential-endpoint
-bucket (login/register, see app/main.py's auth_limiter) shares this same
+bucket (_AUTH_LIMITED_PATHS in app/main.py) shares this same
 per-replica property: a horizontally scaled deployment effectively allows
 `replicas × burst` attempts before every replica's bucket is drained, not
 the configured burst total.

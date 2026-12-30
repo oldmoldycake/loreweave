@@ -63,9 +63,9 @@ class Settings(BaseSettings):
     public_media_rate_limit_rpm: int = 1200
     public_media_rate_limit_burst: int = 200
 
-    # Unauthenticated credential endpoints only (login/register). Tighter than
-    # the public browse bucket: these are brute-force targets, and each miss
-    # costs a full argon2 verify. 0 disables.
+    # The credential endpoints (_AUTH_LIMITED_PATHS in app/main.py). Tighter
+    # than the public browse bucket: these are brute-force targets, and each
+    # miss costs a full argon2 verify. 0 disables.
     auth_rate_limit_rpm: int = 30
     auth_rate_limit_burst: int = 10
 
