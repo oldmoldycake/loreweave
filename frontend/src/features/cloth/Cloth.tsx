@@ -12,7 +12,8 @@ import {
 import { flushSync } from 'react-dom'
 import type { Mood } from '../moods/moods'
 import { useIsNight } from '../moods/useIsNight'
-import { hangCloth, threadAt, threadLine, type Woven } from './paint'
+import { threadAt, threadLine } from './findThread'
+import { hangCloth, type Woven } from './paint'
 import type { ClothWorld } from './weave'
 
 interface Props {
