@@ -20,6 +20,7 @@ import { stitchSize, weave, type ClothWorld, type Picture } from './weave'
 const HILL_FROM = 20
 
 const RESIZED = 80 // ms without another change of size
+const KEYBOARD = 500 // ms, longer than a phone's takes to slide away
 const FADE = 900
 const CROSSING = 520
 const CROSSINGS = 3
@@ -60,11 +61,8 @@ interface Hung extends Woven {
 const lessMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Where a phone would show its keyboard. */
-const isWriting = () =>
-  !!document.activeElement?.matches(
-    'input, textarea, [contenteditable]:not([contenteditable="false"])',
-  )
+/** Whether a phone shows its keyboard for it: not for a checkbox or a button. */
+const takesText = (element: Element | null) => !!element?.matches(':read-write')
 
 /**
  * Returns null where there's no canvas to paint on. `onHill` is told whether
@@ -92,16 +90,28 @@ export function hangCloth(
   let frame = 0 // set while the shuttle is on its way, or `next` is stitched
   let next: Hung | undefined // being stitched out of sight
   let fading: Animation | undefined
+  let closing: ReturnType<typeof setTimeout> | undefined // maybe a keyboard
 
   function place(): Place {
     const now = measure(box, look!.title)
-    // A phone's keyboard takes height away and gives it back.
+    // A phone's keyboard takes height away, and gives it back a moment after
+    // the field has lost the focus.
     const keyboard =
       hung &&
       now.width === hung.place.width &&
-      now.height !== hung.place.height &&
-      isWriting()
+      now.height < hung.place.height &&
+      (closing !== undefined || takesText(document.activeElement))
     return keyboard ? hung!.place : now
+  }
+
+  /** Looks again after a text field: it can also be the window that shrank. */
+  function leaveField({ target }: FocusEvent) {
+    if (!takesText(target as Element)) return
+    clearTimeout(closing)
+    closing = setTimeout(() => {
+      closing = undefined
+      settle()
+    }, KEYBOARD)
   }
 
   const standsOnHill = (world: ClothWorld) =>
@@ -181,13 +191,15 @@ export function hangCloth(
   /** Stitches a picture out of sight, a little in each frame, so that nobody
    * who starts to type has to wait. Shows it when it's complete. */
   function prepare() {
-    const coming = (next = compose(hung!.onHill))
+    const coming = compose(hung!.onHill)
     const { place: at, dpr } = coming
     const { cols, rows } = coming.picture
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(at.width * dpr)
     canvas.height = Math.round(at.height * dpr)
-    const out = canvas.getContext('2d')!
+    const out = canvas.getContext('2d')
+    if (!out) return hang(coming, true) // no room for another canvas this large
+    next = coming
     let top = 0
     const step = () => {
       const until = performance.now() + FRAME
@@ -283,7 +295,9 @@ export function hangCloth(
     ghost.width = cloth.width
     ghost.height = cloth.height
     ghost.style.height = cloth.style.height
-    ghost.getContext('2d')!.drawImage(cloth, 0, 0)
+    const copy = ghost.getContext('2d')
+    if (!copy) return endFade()
+    copy.drawImage(cloth, 0, 0)
     fading = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: FADE,
       easing: 'ease',
@@ -358,6 +372,7 @@ export function hangCloth(
   // A title's own font can widen its lines without changing its box.
   const fonts = document.fonts as FontFaceSet | undefined
   fonts?.addEventListener('loadingdone', settle)
+  document.addEventListener('focusout', leaveField)
 
   return {
     /** Shows `next`, now or when nobody types anymore. */
@@ -376,10 +391,12 @@ export function hangCloth(
     takeDown() {
       takenDown = true
       clearTimeout(timer)
+      clearTimeout(closing)
       stop()
       endFade()
       observer.disconnect()
       fonts?.removeEventListener('loadingdone', settle)
+      document.removeEventListener('focusout', leaveField)
     },
   }
 }

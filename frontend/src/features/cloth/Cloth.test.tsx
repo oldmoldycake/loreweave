@@ -1,7 +1,8 @@
-import { StrictMode, useRef, type ComponentProps } from 'react'
+import { StrictMode, useRef, useState, type ComponentProps } from 'react'
 import { act, fireEvent, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubCanvas } from '../../test/canvas'
+import type { Mood } from '../moods/moods'
 import Cloth from './Cloth'
 import { stitch } from './stitch'
 import { weave, type ClothWorld } from './weave'
@@ -187,28 +188,87 @@ describe('Cloth', () => {
       expect(woven()).toMatchObject({ hillTop: 300, hillRight: 400 })
     })
 
-    it('finds a title that comes after it on the page, whenever that appears', () => {
-      const { draws } = stubCanvas({ width: 800, height: 600 })
-      const onPainted = vi.fn()
-      function Page({ titled = true }) {
+    describe('that comes after it on the page', () => {
+      /** Lets React fill the ref, and the cloth look at it. */
+      const settled = () => act(async () => {})
+
+      function Page({
+        titled = true,
+        mood = 'ember',
+        tell,
+      }: {
+        titled?: boolean
+        mood?: Mood
+        tell?: (onHill: boolean) => void
+      }) {
         const title = useRef<HTMLHeadingElement>(null)
+        const [onHill, setOnHill] = useState(false)
         return (
           <>
-            <Cloth mood="ember" world={now} title={title} onPainted={onPainted} />
-            {titled && <h1 ref={title}>The Vale</h1>}
+            <Cloth
+              mood={mood}
+              world={grown}
+              title={title}
+              onPainted={(painted) => {
+                tell?.(painted.onHill)
+                setOnHill(painted.onHill)
+              }}
+            />
+            {titled && <h1 ref={title}>{onHill ? 'light' : 'dark'}</h1>}
           </>
         )
       }
-      const now = world(28)
-      const { rerender } = render(<Page />)
-      expect(onPainted.mock.calls).toEqual([[{ onHill: true }]])
-      expect(draws()).toBe(1)
-      rerender(<Page titled={false} />)
-      expect(onPainted).toHaveBeenLastCalledWith({ onHill: false })
-      expect(draws()).toBe(2)
-      rerender(<Page />)
-      expect(onPainted).toHaveBeenLastCalledWith({ onHill: true })
-      expect(draws()).toBe(3)
+      const grown = world(28)
+
+      it('finds it, whenever it appears', async () => {
+        const { draws } = stubCanvas({ width: 800, height: 600 })
+        const tell = vi.fn()
+        const { rerender } = render(<Page tell={tell} />)
+        await settled()
+        expect(tell.mock.calls).toEqual([[true]])
+        expect(draws()).toBe(1)
+        rerender(<Page tell={tell} titled={false} />)
+        await settled()
+        expect(tell).toHaveBeenLastCalledWith(false)
+        expect(draws()).toBe(2)
+        rerender(<Page tell={tell} />)
+        await settled()
+        expect(tell).toHaveBeenLastCalledWith(true)
+        expect(draws()).toBe(3)
+      })
+
+      it('gives it its color before the first picture is there', async () => {
+        stubCanvas({ width: 800, height: 600 })
+        const real = vi.mocked(stitch).getMockImplementation()!
+        onTestFinished(() => void vi.mocked(stitch).mockImplementation(real))
+        const colors: (string | null)[] = []
+        vi.mocked(stitch).mockImplementation((...all) => {
+          colors.push(document.querySelector('h1')!.textContent)
+          return real(...all)
+        })
+        render(<Page />)
+        await settled()
+        expect(colors).toEqual(['light'])
+      })
+
+      it('says and paints nothing if it is gone before it could look', async () => {
+        stubCanvas({ width: 800, height: 600 })
+        const tell = vi.fn()
+        const { unmount } = render(<Page tell={tell} />)
+        unmount()
+        await settled()
+        expect(tell).not.toHaveBeenCalled()
+        expect(pictures()).toBe(0)
+      })
+
+      it('paints only the latest of two renders', async () => {
+        stubCanvas({ width: 800, height: 600 })
+        const { rerender } = render(<Page />)
+        rerender(<Page mood="sea" />)
+        await settled()
+        expect(pictures()).toBe(1)
+        expect(woven().mood).toBe('sea')
+      })
     })
 
     it('follows a title that moves on the cloth', () => {
@@ -321,31 +381,13 @@ describe('Cloth', () => {
       expect(draws()).toBe(1)
     })
 
-    it('ignores a phone keyboard', () => {
-      const { draws, resize } = stubCanvas({ width: 400, height: 800 })
-      const { change } = hang()
-      const field = document.body.appendChild(document.createElement('textarea'))
-      onTestFinished(() => field.remove())
-      field.focus()
-      resize(400, 420)
-      wait(500)
-      expect(draws()).toBe(1)
-      // Whatever else is painted meanwhile keeps the height it had.
-      change({ mood: 'sea' })
-      expect(woven().height).toBe(800)
-      const before = pictures()
-      resize(800, 420)
-      wait(500)
-      expect(pictures()).toBe(before + 1)
-      expect(woven()).toMatchObject({ width: 800, height: 420 })
-    })
-
-    it('for a new height while nothing is being written', () => {
+    it('for a new height', () => {
       const { resize } = stubCanvas({ width: 400, height: 800 })
       hang()
       resize(400, 420)
       wait(80)
       expect(pictures()).toBe(2)
+      expect(woven().height).toBe(420)
     })
 
     it('waits for a size', () => {
@@ -365,6 +407,155 @@ describe('Cloth', () => {
       resize(800, 600)
       expect(draws()).toBe(2)
       expect(woven().mood).toBe('star')
+    })
+  })
+
+  describe('around a text field', () => {
+    /** One with the focus, where a phone would show its keyboard. */
+    function writeIn(tag = 'textarea', type?: string) {
+      const field = document.createElement(tag)
+      if (type) field.setAttribute('type', type)
+      document.body.append(field)
+      onTestFinished(() => field.remove())
+      act(() => field.focus())
+      expect(field).toHaveFocus()
+      return { leave: () => act(() => field.blur()) }
+    }
+    const heights = () => vi.mocked(weave).mock.calls.map(([o]) => o.height)
+    const SLID = 600 // the keyboard is gone, and what waited for it is done
+
+    it('leaves the cloth alone while a keyboard comes, stays and goes', () => {
+      const { draws, resize } = stubCanvas({ width: 400, height: 800 })
+      const { change } = hang()
+      const { leave } = writeIn()
+      resize(400, 600)
+      resize(400, 420)
+      wait(3000)
+      leave()
+      change({}) // whatever is rendered now sees no field with the focus
+      wait(150)
+      resize(400, 610)
+      change({})
+      wait(150)
+      resize(400, 800)
+      wait(3000)
+      expect(draws()).toBe(1)
+    })
+
+    it('loses no shuttle to a keyboard that goes away', () => {
+      const { resize } = stubCanvas({ width: 400, height: 800 })
+      const animate = vi.spyOn(Element.prototype, 'animate')
+      const { change, shuttle } = hang({ saves: 0 })
+      const { leave } = writeIn()
+      resize(400, 420)
+      wait(1000)
+      leave()
+      change({ world: world(29), saves: 1 }) // a tap on Save
+      wait(300)
+      expect(shuttle).toBeVisible()
+      resize(400, 800)
+      wait(400)
+      expect(shuttle).toBeVisible()
+      wait(CROSSED)
+      expect(shuttle).not.toBeVisible()
+      expect(heights()).toEqual([800, 800])
+      expect(woven().world.count).toBe(29)
+      expect(animate).toHaveBeenCalledTimes(1)
+    })
+
+    it('paints for a new mood with the height from before the keyboard', () => {
+      const { resize } = stubCanvas({ width: 400, height: 800 })
+      const { change } = hang()
+      const { leave } = writeIn()
+      resize(400, 420)
+      change({ mood: 'sea' })
+      leave()
+      change({ mood: 'star' })
+      expect(heights()).toEqual([800, 800, 800])
+    })
+
+    it('follows a window that gets taller, as no keyboard does that', () => {
+      const { resize } = stubCanvas({ width: 800, height: 700 })
+      const { change } = hang()
+      writeIn()
+      resize(800, 1000)
+      wait(80)
+      expect(heights()).toEqual([700, 1000])
+      change({ still: true })
+      resize(800, 1100)
+      expect(heights()).toEqual([700, 1000, 1100])
+    })
+
+    it('ends at the full height when a phone is turned with its keyboard open', () => {
+      const { resize } = stubCanvas({ width: 400, height: 800 })
+      hang()
+      const { leave } = writeIn()
+      resize(400, 420)
+      resize(800, 180)
+      wait(1000)
+      expect(woven()).toMatchObject({ width: 800, height: 180 })
+      resize(800, 400) // its own button closes it, and the field keeps the focus
+      wait(80)
+      expect(woven()).toMatchObject({ width: 800, height: 400 })
+      leave()
+      wait(SLID)
+      expect(heights()).toEqual([800, 180, 400])
+    })
+
+    it('looks again after the field: was it the window that got smaller?', () => {
+      const { resize } = stubCanvas({ width: 800, height: 700 })
+      hang()
+      const { leave } = writeIn()
+      resize(800, 500)
+      wait(3000)
+      expect(heights()).toEqual([700])
+      leave()
+      wait(300) // it could still be a keyboard
+      expect(heights()).toEqual([700])
+      wait(SLID)
+      expect(heights()).toEqual([700, 500])
+    })
+
+    it('waits as long for a height that comes just after the field', () => {
+      const { resize } = stubCanvas({ width: 800, height: 700 })
+      hang()
+      const { leave } = writeIn()
+      leave()
+      resize(800, 500)
+      wait(300)
+      expect(heights()).toEqual([700])
+      wait(SLID)
+      expect(heights()).toEqual([700, 500])
+    })
+
+    it.each([
+      ['input', 'checkbox'],
+      ['input', 'button'],
+      ['button', 'button'],
+    ])('expects no keyboard for an %s of type %s', (tag, type) => {
+      const { resize } = stubCanvas({ width: 800, height: 700 })
+      hang()
+      const { leave } = writeIn(tag, type)
+      resize(800, 500)
+      wait(80)
+      expect(heights()).toEqual([700, 500])
+      leave()
+      resize(800, 400)
+      wait(80)
+      expect(heights()).toEqual([700, 500, 400])
+    })
+
+    it.each([
+      ['input', undefined],
+      ['input', 'search'],
+      ['input', 'number'],
+    ])('expects one for an %s of type %s', (tag, type) => {
+      const { resize } = stubCanvas({ width: 800, height: 700 })
+      hang()
+      writeIn(tag, type)
+      resize(800, 500)
+      wait(3000)
+      expect(heights()).toEqual([700])
     })
   })
 
@@ -676,6 +867,26 @@ describe('Cloth', () => {
       expect([dpr, canvas.width, canvas.height]).toEqual([2, 1600, 1200])
     })
 
+    it('does without it in a browser that gives no more canvases', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const animate = vi.spyOn(Element.prototype, 'animate')
+      const { change, container } = hang()
+      const asked: number[] = []
+      vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+        function (this: HTMLCanvasElement) {
+          asked.push(this.width)
+          return null
+        },
+      )
+      change({ world: world(29) })
+      expect(draws()).toBe(2) // in one go, and without a copy to fade
+      expect(asked).toEqual([800, 800]) // a browser refuses because of the size
+      expect(pictures()).toBe(2)
+      expect(woven().world.count).toBe(29)
+      expect(animate).not.toHaveBeenCalled()
+      expect(container.querySelectorAll('canvas')[1].width).toBe(0)
+    })
+
     it('goes on while the page only renders again', () => {
       const { draws } = stubCanvas({ width: 800, height: 600 })
       slowStitching()
@@ -841,6 +1052,7 @@ describe('Cloth', () => {
       'a crossing',
       'a new picture',
       'a cover',
+      'a text field',
     ])('leaves nothing of %s behind', (what) => {
       const { resize } = stubCanvas({ width: 800, height: 600 })
       const fonts = stubFonts()
@@ -854,6 +1066,9 @@ describe('Cloth', () => {
       }
       if (what === 'a new picture') change({ world: world(29) })
       if (what === 'a cover') change({ cover: '/a' })
+      const field = document.body.appendChild(document.createElement('textarea'))
+      onTestFinished(() => field.remove())
+      if (what === 'a text field') fireEvent.focusOut(field)
       const done = () => [pictures(), onPainted.mock.calls.length]
       const before = done()
       unmount()
@@ -861,6 +1076,8 @@ describe('Cloth', () => {
       expect(images.every((i) => !i.onload && !i.onerror)).toBe(true)
       resize(300, 300)
       fonts.loaded()
+      fireEvent.focusOut(field)
+      expect(vi.getTimerCount()).toBe(0)
       wait(3000)
       expect(done()).toEqual(before)
     })

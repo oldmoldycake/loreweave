@@ -23,11 +23,13 @@ interface Props {
   focus?: string
   /** The address of the cover art's thumbnail. */
   cover?: string
-  /** What the cloth has to leave readable. */
+  /** What the cloth has to leave readable. When it moves, the cloth follows at
+   * once, on purpose also while `still`: it would be hard to read otherwise. */
   title?: RefObject<HTMLElement | null>
   /** One higher than before: `world` is woven in with the shuttle. */
   saves?: number
-  /** While true, nothing on the cloth moves. */
+  /** While true, nothing on the cloth moves. Only a new size, mood or place of
+   * the title, and day and night, are still painted, without a fade. */
   still?: boolean
   onPainted?: (painted: { onHill: boolean }) => void
   onOpen?: (entityId: string) => void
@@ -78,7 +80,6 @@ export default function Cloth({
   const shuttle = useRef<SVGSVGElement>(null)
   const hanging = useRef<ReturnType<typeof hangCloth>>(null)
   const inEffect = useRef(false)
-  const titleMissing = useRef(false)
   const [woven, setWoven] = useState<Woven>()
 
   const tellPage = useEffectEvent((onHill: boolean) => onPainted?.({ onHill }))
@@ -92,8 +93,8 @@ export default function Cloth({
         shuttle: shuttle.current!,
       },
       {
-        // The page has to change its text color in the same frame. After an
-        // effect React does so by itself; at any other time it would wait.
+        // The page has to change its text color in the same frame. After a
+        // layout effect React does so by itself; at other times it would wait.
         onHill: (onHill) =>
           inEffect.current
             ? tellPage(onHill)
@@ -107,8 +108,7 @@ export default function Cloth({
     }
   }, [])
 
-  const show = () => {
-    inEffect.current = true
+  const show = () =>
     hanging.current?.show({
       mood,
       night,
@@ -119,16 +119,22 @@ export default function Cloth({
       saves,
       still,
     })
-    inEffect.current = false
-  }
   // After every render, because the title may have moved with it. React fills
-  // the ref of a title further down the page only after the first of these.
+  // the ref of a title further down the page only after this effect, but before
+  // the browser paints.
   useLayoutEffect(() => {
-    titleMissing.current = !!title && !title.current
-    if (!titleMissing.current) show()
-  })
-  useEffect(() => {
-    if (titleMissing.current) show()
+    if (title && !title.current) {
+      let over = false
+      queueMicrotask(() => {
+        if (!over) show()
+      })
+      return () => {
+        over = true
+      }
+    }
+    inEffect.current = true
+    show()
+    inEffect.current = false
   })
 
   return (
