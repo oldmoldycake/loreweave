@@ -110,6 +110,37 @@ describe('weave', () => {
     )
   })
 
+  it.each([1, 3, 9, 15])(
+    'shows the threads of a young world of %i above its edge',
+    (count) => {
+      for (const [width, height] of [
+        [1440, 900],
+        [390, 800],
+      ]) {
+        const young = stitchSize(width, 1)
+        const { owner, cols } = weave({
+          ...size,
+          ...young,
+          width,
+          height,
+          world: world(count),
+        })
+        const edge = frontEdge(
+          cols,
+          Math.round((height * wovenShare(count)) / young.ch),
+        )
+        const bare = Array.from({ length: cols }, (_, c) => c).filter(
+          (c) =>
+            !Array.from(
+              { length: edge[c] },
+              (_, r) => owner[r * cols + c],
+            ).some((o) => o >= 0),
+        )
+        expect(bare, `columns without a thread at ${width} px`).toEqual([])
+      }
+    },
+  )
+
   it('weaves a world without entities', () => {
     const empty = weave({ ...size, world: world(0), hillTop: 300 })
     expect(empty.owner.every((o) => o === -1)).toBe(true)

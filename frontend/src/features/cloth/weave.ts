@@ -44,6 +44,8 @@ const FULL_THREADS = 45
 const FULL_DEGREE = 8
 // Narrower than this there's no room beside a title.
 const NARROW = 760
+// A cloth woven less far than this keeps its threads higher, above its edge.
+const FULL_SHARE = 0.72
 
 /** 32 bits from text, well mixed even for ids that differ in one letter. */
 export function textSeed(text: string): number {
@@ -203,7 +205,8 @@ export function weave(o: {
 
   if (cover) paintCover(picture, cover)
   else paintSky(scene)
-  paintThreads(scene, strands, o.focus)
+  const raised = Math.min(1, wovenShare(o.world.count) / FULL_SHARE)
+  paintThreads(scene, strands, raised, o.focus)
   if (cover) darkenBehindTitle(scene)
   else paintLand(scene, strands.list)
   return picture
@@ -397,6 +400,7 @@ function braid(count: number, links: [number, number][]) {
 function paintThreads(
   { picture, width, height, hillTop }: Scene,
   { list, links }: ReturnType<typeof sortStrands>,
+  raised: number, // 1, or less to draw every thread higher up
   focus?: string,
 ) {
   const { cols, rows, cw, ch, px, owner } = picture
@@ -439,7 +443,7 @@ function paintThreads(
 
     for (const t of threads) {
       const side = n === 1 ? 0 : (lane(t.e, u) / (n - 1)) * 2 - 1
-      const y = middle + side * half + Math.sin(u * 9 + t.phase) * 3
+      const y = (middle + side * half + Math.sin(u * 9 + t.phase) * 3) * raised
       // A steep thread would look thin; give it more rows.
       const slope = c ? (y - t.y) / cw : 0
       t.y = y
