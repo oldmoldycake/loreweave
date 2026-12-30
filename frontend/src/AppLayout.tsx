@@ -25,11 +25,12 @@ export default function AppLayout() {
       <TooltipProvider delay={500}>
         <div className="flex h-screen flex-col bg-ground">
           <header className="shrink-0 border-b border-hairline bg-surface">
-            <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+            <div className="flex items-center justify-between gap-3 px-[max(16px,5vw)] py-3">
               <Link to="/" className="font-display text-lg font-semibold tracking-tight text-ink">
                 Loreweave
               </Link>
-              <div className="flex items-center gap-3">
+              {/* On a small phone only the name gives way. */}
+              <div className="flex min-w-0 items-center gap-1.5 *:shrink-0 sm:gap-3">
                 {me.data?.is_admin && (
                   <Link
                     to="/admin"
@@ -42,13 +43,13 @@ export default function AppLayout() {
                   <Link
                     to="/account"
                     title="Your account"
-                    className="text-sm text-ink-muted hover:text-ink hover:underline"
+                    className="shrink! truncate text-sm text-ink-muted hover:text-ink hover:underline"
                   >
                     {me.data.display_name}
                   </Link>
                 )}
                 <ThemeToggle />
-                <Button variant="ghost" onClick={() => logout.mutate({})}>
+                <Button variant="ghost" className="max-sm:px-1.5" onClick={() => logout.mutate({})}>
                   Log out
                 </Button>
               </div>
