@@ -173,7 +173,8 @@ class PublicGraphOut(BaseModel):
 
 
 class PublicGraphOverviewOut(BaseModel):
-    """Byte-shape copy of the private `GraphOverviewOut`."""
+    """The private `GraphOverviewOut` without `mentions`, which visitors
+    don't get yet."""
 
     truncated: bool
     nodes: list[PublicGraphNode]

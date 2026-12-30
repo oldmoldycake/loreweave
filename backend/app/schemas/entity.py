@@ -19,6 +19,10 @@ class EntityTypeOut(BaseModel):
     sort_order: int
 
 
+class EntityTypeListItem(EntityTypeOut):
+    entity_count: int
+
+
 class TagOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,6 +45,7 @@ class EntityCreate(BaseModel):
     end_year: int | None = Field(default=None, le=MAX_STORED_YEAR)
     end_month: int | None = Field(default=None, ge=1)
     end_day: int | None = Field(default=None, ge=1)
+    hidden_from_public: bool = False
 
 
 class EntityUpdate(BaseModel):

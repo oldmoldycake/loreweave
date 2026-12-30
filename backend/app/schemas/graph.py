@@ -24,6 +24,13 @@ class GraphEdge(BaseModel):
     is_directional: bool
 
 
+class GraphMention(BaseModel):
+    """A [[link]] in the text of `source` that names `target`."""
+
+    source: uuid.UUID
+    target: uuid.UUID
+
+
 class GraphOut(BaseModel):
     root: uuid.UUID
     truncated: bool
@@ -35,3 +42,4 @@ class GraphOverviewOut(BaseModel):
     truncated: bool
     nodes: list[GraphNode]
     edges: list[GraphEdge]
+    mentions: list[GraphMention]

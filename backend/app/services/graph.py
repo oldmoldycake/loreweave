@@ -4,7 +4,7 @@ from sqlalchemy import func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.models import Entity, Media, Relationship, RelationshipType
+from app.models import Entity, EntityMention, Media, Relationship, RelationshipType
 
 # Hard per-response cap. Read via module global at call time (tests patch it).
 NODE_CAP = 100
@@ -187,6 +187,21 @@ async def _induced_edges(
     return edges, has_more
 
 
+async def _mentions(db: AsyncSession, included: set[uuid.UUID]) -> list[dict]:
+    """[[links]] typed in the text of one included entity that name another.
+    Members only: there's no visibility filter here."""
+    rows = await db.execute(
+        select(EntityMention.source_entity_id, EntityMention.target_entity_id)
+        .where(
+            EntityMention.source_entity_id.in_(included),
+            EntityMention.target_entity_id.in_(included),
+            EntityMention.source_entity_id != EntityMention.target_entity_id,
+        )
+        .order_by(EntityMention.source_entity_id, EntityMention.target_entity_id)
+    )
+    return [{"source": source, "target": target} for source, target in rows]
+
+
 async def build_overview(
     db: AsyncSession, world_id: uuid.UUID, *, limit: int, public_only: bool = False
 ) -> dict:
@@ -198,7 +213,8 @@ async def build_overview(
     ranking degree comes from the same both-endpoints-visible subquery
     `_node_payloads` uses for the DISPLAYED degree, so a hidden tie can't
     inflate a visible entity's rank even though it's excluded from its
-    shown count."""
+    shown count. `mentions` is left out when `public_only`: visitors don't
+    get it yet."""
     endpoints = _endpoints_subquery(world_id, public_only=public_only)
     deg = select(endpoints.c.eid, func.count().label("d")).group_by(endpoints.c.eid).subquery()
     rank_query = (
@@ -217,7 +233,10 @@ async def build_overview(
     included = set(ranked[:limit])
     edges, has_more = await _induced_edges(db, world_id, included, None, public_only=public_only)
     nodes = await _node_payloads(db, world_id, included, has_more, public_only=public_only)
-    return {"truncated": truncated, "nodes": nodes, "edges": edges}
+    overview = {"truncated": truncated, "nodes": nodes, "edges": edges}
+    if not public_only:
+        overview["mentions"] = await _mentions(db, included)
+    return overview
 
 
 async def build_graph(

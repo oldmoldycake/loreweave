@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.text import counted
 from app.deps import DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType
-from app.schemas.entity import EntityTypeOut
+from app.schemas.entity import EntityTypeListItem, EntityTypeOut
 from app.schemas.entity_type import EntityTypeCreate, EntityTypeUpdate
 from app.services import entity_types as svc
 from app.services.entities import get_type_in_world
@@ -23,13 +23,18 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 
 
 @router.get("")
-async def list_entity_types(ctx: Viewer, db: DbSession) -> list[EntityTypeOut]:
-    rows = await db.scalars(
-        select(EntityType)
+async def list_entity_types(ctx: Viewer, db: DbSession) -> list[EntityTypeListItem]:
+    rows = await db.execute(
+        select(EntityType, func.count(Entity.id))
+        .outerjoin(Entity, Entity.entity_type_id == EntityType.id)
         .where(EntityType.world_id == ctx.world.id)
+        .group_by(EntityType.id)
         .order_by(EntityType.sort_order, EntityType.name)
     )
-    return [EntityTypeOut.model_validate(t) for t in rows.all()]
+    return [
+        EntityTypeListItem(**EntityTypeOut.model_validate(t).model_dump(), entity_count=count)
+        for t, count in rows
+    ]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

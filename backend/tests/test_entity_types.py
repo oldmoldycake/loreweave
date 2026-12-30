@@ -4,6 +4,8 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from tests.test_graph import _entity
+
 BUILTIN_COUNT = 8  # person … culture, seeded by v0.2
 
 
@@ -15,6 +17,13 @@ async def _types(client: httpx.AsyncClient, world: dict) -> list[dict]:
 
 async def _create(client: httpx.AsyncClient, world: dict, **body) -> httpx.Response:
     return await client.post(f"/api/worlds/{world['id']}/entities/types", json=body)
+
+
+async def test_types_say_how_many_entities_they_have(client, world) -> None:
+    await _entity(client, world, "place", "The Shire")
+    types = await _types(client, world)
+    assert {t["key"]: t["entity_count"] for t in types if t["entity_count"]} == {"place": 1}
+    assert len(types) == BUILTIN_COUNT  # types without entities are still listed
 
 
 async def test_create_custom_type(client, world) -> None:
