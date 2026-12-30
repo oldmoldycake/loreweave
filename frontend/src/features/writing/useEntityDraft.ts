@@ -19,6 +19,7 @@ import {
   listEntityTypesOptions,
   listEntityTypesQueryKey,
   listFieldDefinitionsOptions,
+  listFieldDefinitionsQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type {
   EntityOut,
@@ -91,8 +92,13 @@ const blank = (place: Place): State => ({
 const isSamePlace = (a: Place, b: Place) =>
   a.worldId === b.worldId && a.entityId === b.entityId && a.version === b.version
 
+/** What a running save has sent may already be on the server, or never get
+ * there. So until its answer is in, the draft is unsaved whatever it says. */
+const isUnsaved = ({ draft, clean, sent }: State) => sent !== null || !isSameDraft(draft, clean)
+
 /** Whether the draft goes on when the page moves to `place`. */
-function goesOnAt({ place: from, filled, ...state }: State, place: Place): boolean {
+function goesOnAt(state: State, place: Place): boolean {
+  const { place: from, filled } = state
   if (isSamePlace(from, place)) return true
   if (!filled || from.worldId !== place.worldId) return false
   if (from.entityId !== place.entityId) {
@@ -104,7 +110,7 @@ function goesOnAt({ place: from, filled, ...state }: State, place: Place): boole
   // restored, the entity says the same as the draft.
   return (
     from.version === place.version ||
-    !isSameDraft(state.draft, state.clean) ||
+    isUnsaved(state) ||
     (place.version === null && !state.version)
   )
 }
@@ -282,19 +288,29 @@ export function useEntityDraft(
   // As a mutation, so that it can be seen from elsewhere that one is running
   // (above). It isn't held back while the browser thinks it's offline: someone
   // who saves wants to know now whether it worked.
-  const running = useMutation({
+  const { mutateAsync: run } = useMutation({
     mutationKey: ['saveDraft', worldId, entityId ?? saved?.id],
     mutationFn: (work: () => Promise<EntityOut | null>) => work(),
     networkMode: 'always',
   })
 
-  async function save(): Promise<EntityOut | null> {
-    const { work, filled, draft, saved, version, sent } = latest.current
+  // Always the same function, like `change`: a key binding of the editor is made
+  // once and keeps the first. So it reads all it needs when it runs.
+  const save = useCallback(async (): Promise<EntityOut | null> => {
+    const { work, place, filled, draft, saved, version, sent } = latest.current
     if (!filled || sent) return null
-    const problem = findProblem(draft, definitions.data ?? [])
+    const { worldId } = place
+    const definitionsKey = listFieldDefinitionsQueryKey({
+      path: { world_id: worldId, type_id: draft.typeId },
+    })
+    const definitions = queryClient.getQueryState<FieldDefinitionOut[]>(definitionsKey)
+    const refetchDefinitions = () =>
+      void queryClient.refetchQueries({ queryKey: definitionsKey, exact: true })
+
+    const problem = findProblem(draft, definitions?.data ?? [])
     update((state) => ({ ...state, problem, error: null, sent: problem ? null : draft }))
     if (problem) return null
-    if (definitions.isLoadingError) void definitions.refetch()
+    if (definitions?.status === 'error' && !definitions.data) refetchDefinitions()
 
     const updateDraft = (next: (state: State) => State) =>
       update((state) => (state.work === work ? next(state) : state))
@@ -322,9 +338,10 @@ export function useEntityDraft(
     async function send(): Promise<EntityOut | null> {
       // Someone may have deleted a field since it was typed into. The server
       // would refuse the whole entity for that.
+      const known = definitions?.fetchStatus === 'idle' ? definitions.data : undefined
       const fields = Object.fromEntries(
         Object.entries(draft.fields).filter(
-          ([id]) => !currentDefinitions || currentDefinitions.some((def) => def.id === id),
+          ([id]) => !known || known.some((def) => def.id === id),
         ),
       )
       const body = { ...draft, fields }
@@ -368,20 +385,22 @@ export function useEntityDraft(
     }
 
     try {
-      return await running.mutateAsync(send)
+      return await run(send)
     } catch (error) {
       finish(reason(error))
       // It may have been refused because the fields are others by now.
-      void definitions.refetch()
+      refetchDefinitions()
       return null
     }
-  }
+  }, [queryClient, update, run])
 
   return {
     status: ready ? 'ready' : failure ? 'failed' : 'loading',
     draft,
     change,
-    dirty: ready && !isSameDraft(state.draft, state.clean),
+    // Also after a failed save: an old version that couldn't be restored looks
+    // untouched, and someone who is just leaving wouldn't hear that it failed.
+    dirty: ready && (isUnsaved(state) || state.error !== null),
     saving: ready && state.sent !== null,
     saved,
     version: ready ? state.version : undefined,

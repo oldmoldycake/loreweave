@@ -44,7 +44,7 @@ const FIELDS_KEY = listFieldDefinitionsQueryKey({ path: { world_id: 'w1', type_i
 type Json = Record<string, unknown>
 type Refusal = { status: number; detail: string } | 'offline'
 
-/** A server with the world w1. Tests change what it has, as another tab would,
+/** A server with the world w1, and w2 with the same in it. Tests change what it has, as another tab would,
  * make it refuse things and hold back its answers. */
 function serve() {
   const held: Record<string, Promise<void>> = {}
@@ -58,7 +58,8 @@ function serve() {
     versions: { 1: OLD } as Record<string, Json>,
     refuse: {} as Record<string, Refusal>,
     trims: false,
-    garbles: false,
+    /** The route that answers with nonsense. */
+    garbles: '',
     asked: [] as string[],
     sent: [] as { route: string; body: Json }[],
     /** Works on the request at once, but answers only when told to. */
@@ -115,7 +116,7 @@ function serve() {
     const response =
       refusal && refusal !== 'offline'
         ? jsonResponse({ detail: refusal.detail }, refusal.status)
-        : jsonResponse(refusal || server.garbles ? {} : (answer(route, body) ?? null))
+        : jsonResponse(refusal || server.garbles === route ? {} : (answer(route.replace('/api/worlds/w2', ''), body) ?? null))
     await held[route]
     if (refusal === 'offline') throw new TypeError('Failed to fetch')
     return response
@@ -352,6 +353,71 @@ describe('the type and its fields', () => {
     expect(hook).toMatchObject({ dirty: false, draft: { fields: { 'f-age': 33 } } })
   })
 
+  it('sends the fields of the type picked last, also with a `save` from before', async () => {
+    // As a key binding of the editor keeps it, which is made once.
+    const router = open('/e1/edit')
+    const kept = hook.save
+    await waitFor(() => expect(hook.definitions).toHaveLength(2))
+    write({ fields: { 'f-age': '1e400' } })
+    await act(() => kept())
+    expect(hook.problem?.where).toBe('fields')
+
+    write({ typeId: 't-place' })
+    await waitFor(() => expect(hook.definitions[0]?.id).toBe('f-size'))
+    write({ fields: { 'f-size': 'huge' } })
+    await act(() => kept())
+    expect(server.sent).toEqual([
+      {
+        route: 'PATCH /entities/e1',
+        body: { entity_type_id: 't-place', custom_fields: { 'f-size': 'huge' } },
+      },
+    ])
+    expect(hook).toMatchObject({ dirty: false, draft: { fields: { 'f-size': 'huge' } } })
+
+    await go(router, '/e2/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    write({ body: 'two three' })
+    await act(() => kept())
+    expect(server.sent[1]).toEqual({ route: 'PATCH /entities/e2', body: { body: 'two three' } })
+    expect(hook.save).toBe(kept)
+  })
+
+  it('saves in the world that is open by now, also with a `save` from before', async () => {
+    const router = await start('/e1/edit')
+    const kept = hook.save
+    await act(() => router.navigate('/worlds/w2/entities/e2/edit'))
+    await waitFor(() => expect(hook).toMatchObject({ status: 'ready', draft: { body: 'two' } }))
+    write({ body: 'two three' })
+    await act(() => kept())
+    expect(server.sent).toEqual([
+      { route: 'PATCH /api/worlds/w2/entities/e2', body: { body: 'two three' } },
+    ])
+  })
+
+  it('restores a field that the list of fields does not have yet', async () => {
+    server.versions[1] = { ...OLD, custom_fields: { 'f-home': 'the sea' } }
+    await start('/e1/edit?version=1')
+    server.fields['t-person'].push(field('f-home', 't-person', 'text'))
+    const route = server.asked.find((asked) => asked.includes('/types/t-person'))!
+    const answer = server.hold(route)
+    act(() => void client.invalidateQueries({ queryKey: FIELDS_KEY }))
+    await save()
+    expect(server.sent[0].body.custom_fields).toMatchObject({ 'f-home': 'the sea' })
+    await answer()
+    expect(hook).toMatchObject({ dirty: false, draft: { fields: { 'f-home': 'the sea' } } })
+  })
+
+  it('sends the fields of a type that was picked in the same moment', async () => {
+    await start('/e1/edit')
+    await act(async () => {
+      hook.change({ typeId: 't-place' })
+      hook.change({ fields: { 'f-size': 'huge' } })
+      await hook.save()
+    })
+    expect(server.sent[0].body.custom_fields).toEqual({ 'f-size': 'huge' })
+    expect(hook.draft.fields).toEqual({ 'f-size': 'huge' })
+  })
+
   it('can be saved after a field was deleted that something was typed into', async () => {
     await start('/e1/edit')
     write({ body: 'one two', fields: { 'f-age': 34 } })
@@ -516,11 +582,11 @@ describe('saving', () => {
 
   it('can be saved again after an answer that makes no sense', async () => {
     await start('/new?name=Mira')
-    server.garbles = true
+    server.garbles = 'POST /entities'
     expect(await save()).toBeNull()
     expect(hook).toMatchObject({ saving: false, draft: { name: 'Mira' } })
     expect(hook.error).not.toBeNull()
-    server.garbles = false
+    server.garbles = ''
     expect(await save()).toMatchObject({ name: 'Mira' })
   })
 
@@ -673,6 +739,27 @@ describe('moving on', () => {
   })
 })
 
+it('stays the same draft during a save, also if only the address says `version`', async () => {
+  const router = await start('/e1/edit')
+  write({ body: 'one two' })
+  const { answer } = await startSaving('PATCH /entities/e1')
+  write({ body: 'one' })
+  await go(router, '/e1/edit?version=1')
+  await answer()
+  expect(hook).toMatchObject({ status: 'ready', dirty: true, draft: { body: 'one' } })
+})
+
+it('shows another version that is picked after one could not be restored', async () => {
+  server.versions[2] = { ...OLD, body: 'second' }
+  const router = await start('/e1/edit?version=1')
+  server.refuse['PATCH /entities/e1'] = 'offline'
+  await save()
+  expect(hook.error).not.toBeNull()
+  await go(router, '/e1/edit?version=2')
+  await waitFor(() => expect(hook).toMatchObject({ status: 'ready', draft: { body: 'second' } }))
+  expect(hook).toMatchObject({ error: null, dirty: false })
+})
+
 describe('another tab', () => {
   it('does not start over when the entity is fetched again', async () => {
     await start('/e1/edit')
@@ -709,6 +796,51 @@ describe('leaving during a save', () => {
     await screen.findByRole('alertdialog')
     await answer()
     expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+  })
+
+  it('asks although every change was undone, as the server is getting them', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two', hidden: true })
+    const { answer } = await startSaving('PATCH /entities/e1')
+    write({ body: 'one', hidden: false })
+    expect(hook).toMatchObject({ saving: true, dirty: true })
+    await userEvent.click(screen.getByRole('link', { name: 'Away' }))
+    const dialog = await screen.findByRole('alertdialog')
+    // Saved, but not what the draft says by now.
+    await answer()
+    expect(hook).toMatchObject({ saving: false, dirty: true, draft: { body: 'one', hidden: false } })
+    expect(dialog).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await save()
+    expect(server.sent[1].body).toEqual({ body: 'one', hidden_from_public: false })
+    expect(hook.dirty).toBe(false)
+  })
+
+  it('asks although a tag was put back that is just being removed', async () => {
+    server.entities.e1.tags = [{ id: 'sea', name: 'sea' }]
+    await start('/e1/edit')
+    write({ tags: [] })
+    const { answer } = await startSaving('PUT /entities/e1/tags')
+    write({ tags: ['sea'] })
+    expect(hook).toMatchObject({ saving: true, dirty: true })
+    await answer()
+    expect(hook).toMatchObject({ saving: false, dirty: true, draft: { tags: ['sea'] } })
+  })
+
+  it.each([true, false])('asks while an old version is being restored (it works: %s)', async (works) => {
+    await start('/e1/edit?version=1')
+    if (!works) server.refuse['PATCH /entities/e1'] = 'offline'
+    const { answer } = await startSaving('PATCH /entities/e1')
+    await userEvent.click(screen.getByRole('link', { name: 'Away' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await answer()
+    if (works) {
+      expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+      expect(hook.dirty).toBe(false)
+    } else {
+      expect(dialog).toBeInTheDocument()
+      expect(hook).toMatchObject({ dirty: true, error: 'Could not reach the server — try again.' })
+    }
   })
 
   it('stays if the save fails', async () => {
