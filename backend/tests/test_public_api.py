@@ -58,6 +58,12 @@ async def _set_custom_field(
     assert resp.status_code == 200, resp.text
 
 
+async def test_a_published_world_shows_its_mood(client, world, anon) -> None:
+    await client.patch(f"/api/worlds/{world['id']}", json={"mood": "parchment"})
+    await _publish(client, world)
+    assert (await anon.get(f"/api/public/{world['slug']}")).json()["mood"] == "parchment"
+
+
 async def test_public_world_404_until_published(client, world, anon) -> None:
     resp = await anon.get(f"/api/public/{world['slug']}")
     assert resp.status_code == 404

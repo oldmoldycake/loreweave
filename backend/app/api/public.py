@@ -203,6 +203,7 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
         name=world.name,
         slug=world.slug,
         description=world.description,
+        mood=world.mood,
         entity_count=entity_count,
         types=[
             PublicTypeOut(id=t.id, key=t.key, name=t.name, icon=t.icon, color=t.color)

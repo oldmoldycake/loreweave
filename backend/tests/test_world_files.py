@@ -601,6 +601,18 @@ async def test_import_without_a_queue_stops_asking(full_world, importer) -> None
     assert resp.json()["cover_status"] == "pending"
 
 
+async def test_a_mood_travels_and_older_files_get_ember(full_world, importer) -> None:
+    ana, world_id = full_world
+    bob, _ = importer
+    await ana.patch(f"/api/worlds/{world_id}", json={"mood": "star"})
+    data, images = _unzip(await _export(ana, world_id))
+    assert (data["version"], data["world"]["mood"]) == (2, "star")
+    assert (await _import(bob, _zip(data, images))).json()["mood"] == "star"
+    data["version"] = 1
+    del data["world"]["mood"]
+    assert (await _import(bob, _zip(data, images))).json()["mood"] == "ember"
+
+
 def _set(path: str, value):
     """An edit to world.json: 'entities.0.slug' and what to put there."""
 
@@ -633,10 +645,11 @@ def _image_edit(change):
 STRANGER = str(uuid.UUID(int=7))
 BAD_FILES = {
     "other json": (lambda d, i: d.clear(), "This isn't a world exported from Loreweave"),
-    "newer version": (_set("version", 2), "newer version of Loreweave"),
+    "newer version": (_set("version", 3), "newer version of Loreweave"),
     "version nonsense": (_set("version", "one"), "This isn't a world exported from Loreweave"),
     "missing part": (lambda d, i: d.pop("maps"), "mistake at maps: Field required"),
     "empty name": (_set("world.name", ""), "mistake at world.name"),
+    "unknown mood": (_set("world.mood", "volcano"), "mistake at world.mood"),
     "slug with a path": (_set("entities.0.slug", "../x"), "mistake at entities.0.slug"),
     "duplicate slug": (
         lambda d, i: d["entities"][0].update(slug=d["entities"][1]["slug"]),

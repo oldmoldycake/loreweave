@@ -18,12 +18,15 @@ class World(TimestampMixin, Base):
             "cover_status IS NULL OR cover_status IN ('pending', 'ready', 'failed')",
             name="cover_status",
         ),
+        CheckConstraint("mood IN ('ember', 'sea', 'star', 'parchment')", name="mood"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
     slug: Mapped[str] = mapped_column(String(220), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
+    # Sets the colors and backdrop of the world's pages.
+    mood: Mapped[str] = mapped_column(String(20), default="ember", server_default="ember")
     owner_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )

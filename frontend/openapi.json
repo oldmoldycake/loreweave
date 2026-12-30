@@ -11445,6 +11445,16 @@
             "type": "string",
             "title": "Description"
           },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "ember",
+              "sea",
+              "star",
+              "parchment"
+            ],
+            "title": "Mood"
+          },
           "entity_count": {
             "type": "integer",
             "title": "Entity Count"
@@ -11490,6 +11500,7 @@
           "name",
           "slug",
           "description",
+          "mood",
           "entity_count",
           "types",
           "tags"
@@ -12902,6 +12913,16 @@
             "type": "string",
             "title": "Description"
           },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "ember",
+              "sea",
+              "star",
+              "parchment"
+            ],
+            "title": "Mood"
+          },
           "owner_id": {
             "type": "string",
             "format": "uuid",
@@ -12963,6 +12984,7 @@
           "name",
           "slug",
           "description",
+          "mood",
           "owner_id",
           "published",
           "role",
@@ -13015,6 +13037,23 @@
               }
             ],
             "title": "Description"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "sea",
+                  "star",
+                  "parchment"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
           },
           "published": {
             "anyOf": [

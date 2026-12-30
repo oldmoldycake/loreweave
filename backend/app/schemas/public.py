@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.dates import DatesOut
+from app.schemas.world import Mood
 
 
 class PublicTypeOut(BaseModel):
@@ -73,6 +74,7 @@ class PublicWorldOut(BaseModel):
     name: str
     slug: str
     description: str
+    mood: Mood
     entity_count: int
     types: list[PublicTypeOut]
     tags: list[str]

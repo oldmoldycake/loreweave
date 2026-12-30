@@ -2855,6 +2855,10 @@ export type PublicWorldOut = {
      */
     description: string;
     /**
+     * Mood
+     */
+    mood: 'ember' | 'sea' | 'star' | 'parchment';
+    /**
      * Entity Count
      */
     entity_count: number;
@@ -3645,6 +3649,10 @@ export type WorldOut = {
      */
     description: string;
     /**
+     * Mood
+     */
+    mood: 'ember' | 'sea' | 'star' | 'parchment';
+    /**
      * Owner Id
      */
     owner_id: string;
@@ -3704,6 +3712,10 @@ export type WorldUpdate = {
      * Description
      */
     description?: string | null;
+    /**
+     * Mood
+     */
+    mood?: 'ember' | 'sea' | 'star' | 'parchment' | null;
     /**
      * Published
      */

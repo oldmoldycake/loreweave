@@ -17,8 +17,9 @@ from app.schemas.field import FieldDefinitionCreate
 from app.schemas.media import MediaRole
 from app.schemas.relationship import RelationshipCreate
 from app.schemas.relationship_type import RelationshipTypeCreate
+from app.schemas.world import Mood
 from app.schemas.world_map import MapFeatureCreate, MapFeatureGroupCreate
-from app.services.world_export import FORMAT, VERSION
+from app.services.world_export import FORMAT
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]+$", max_length=50)]
 
@@ -34,6 +35,8 @@ class FileHeader(BaseModel):
 class FileWorld(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str
+    # Version 1 files have none.
+    mood: Mood = "ember"
     cover: str | None
 
 
@@ -116,7 +119,7 @@ class FileMap(BaseModel):
 
 
 class WorldFile(FileHeader):
-    version: Literal[VERSION]
+    version: Literal[1, 2]
     world: FileWorld
     calendars: list[FileCalendar]
     entity_types: list[FileEntityType]

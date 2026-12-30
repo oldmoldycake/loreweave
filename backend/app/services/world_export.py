@@ -44,7 +44,7 @@ log = structlog.get_logger()
 FORMAT = "loreweave-world"
 # Raise it when an older Loreweave would misread the file or lose part of it,
 # and keep importing the versions before.
-VERSION = 1
+VERSION = 2
 
 DATA_FILE = "world.json"
 
@@ -138,7 +138,7 @@ async def _read_world(
         "version": VERSION,
         "exported_at": datetime.now(UTC),
         "world": {
-            **_pick(world, "name", "description"),
+            **_pick(world, "name", "description", "mood"),
             "cover": add_image("cover", world.cover_object_key) if world.cover_object_key else None,
         },
         "calendars": [_calendar_out(calendar) for calendar in await rows(Calendar, Calendar.name)],
