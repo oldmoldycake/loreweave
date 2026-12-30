@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { history, historyKeymap, standardKeymap } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { Annotation, EditorSelection, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from '@codemirror/view'
@@ -22,6 +22,9 @@ export default function StoryEditor({
   search,
   onLinks,
 }: {
+  /** An editor is made for one text, which may change, as after a save. To show
+   * another one, mount a new editor: unmount this one or give it another `key`.
+   * Or undo would bring the former text's words into the new one. */
   value: string
   onChange: (next: string) => void
   /** Finds the entities that `[[` offers. */
@@ -48,7 +51,14 @@ export default function StoryEditor({
         doc: text.current,
         extensions: [
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          // Not defaultKeymap: its other keys are for code. Ctrl+I, pressed for
+          // italics, would select the paragraph, and the next letter replace it.
+          // Ctrl+U does the same with a former selection, so it does nothing.
+          keymap.of([{ key: 'Mod-u', run: () => true }, ...standardKeymap, ...historyKeymap]),
+          // Nor may the browser format it: the story is what its markdown says.
+          EditorView.domEventHandlers({
+            beforeinput: ({ inputType }) => inputType.startsWith('format'),
+          }),
           inPlace,
           autocompletion({
             override: [completeLink((query) => props.current.search(query))],
@@ -75,10 +85,13 @@ export default function StoryEditor({
 
   // In the same commit as the new value, so that no letter comes in between.
   useLayoutEffect(() => {
+    // The first one, as the same text can be on its way twice. If React skipped
+    // the renders in between, the second one stays here until a newer text is
+    // back, and a text from outside that equals it would be taken for a late one.
+    // That's rare, and better than losing what someone types.
     const isLate = told.current.indexOf(value)
-    if (value === text.current) told.current = []
-    else if (isLate >= 0) told.current.splice(0, isLate + 1)
-    else {
+    if (isLate >= 0) told.current.splice(0, isLate + 1)
+    else if (value !== text.current) {
       told.current = []
       text.current = value
       replaceText(viewRef.current!, value)

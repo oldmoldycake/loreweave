@@ -26,6 +26,14 @@ function type(letters: string) {
   }
 }
 
+function eraseLetter() {
+  const { head } = editor().state.selection.main
+  editor().dispatch({ changes: { from: head - 1, to: head }, userEvent: 'delete.backward' })
+}
+
+const press = (key: string, keyCode: number, modifiers = {}) =>
+  fireEvent.keyDown(content(), { key, keyCode, ...modifiers })
+
 const cursorAt = (anchor: number, head = anchor) =>
   editor().dispatch({ selection: { anchor, head } })
 
@@ -112,6 +120,70 @@ describe('StoryEditor', () => {
   })
 })
 
+describe('StoryEditor, its keys', () => {
+  it.each([
+    ['Ctrl+I', 'i', 73, { ctrlKey: true }],
+    ['Ctrl+B', 'b', 66, { ctrlKey: true }],
+    ['Ctrl+U', 'u', 85, { ctrlKey: true }],
+    ['Ctrl+/', '/', 191, { ctrlKey: true }],
+    ['Alt+Up', 'ArrowUp', 38, { altKey: true }],
+    ['Shift+Alt+Down', 'ArrowDown', 40, { altKey: true, shiftKey: true }],
+    ['Ctrl+Shift+K', 'K', 75, { ctrlKey: true, shiftKey: true }],
+  ])('leaves text and selection alone on %s', (_, key, keyCode, modifiers) => {
+    const story = 'She kept the *gate*.\n\nThe siege went on.\n\nNineteen days.'
+    setup(story)
+    editor().focus()
+    cursorAt(0, story.length)
+    cursorAt(26, 31)
+    press(key, keyCode, modifiers)
+    expect(text()).toBe(story)
+    expect(editor().state.selection.main).toMatchObject({ anchor: 26, head: 31 })
+  })
+
+  it('lets no browser format the story by itself', () => {
+    setup('The siege')
+    for (const inputType of ['formatBold', 'formatItalic', 'formatUnderline'])
+      expect(
+        fireEvent(
+          content(),
+          new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }),
+        ),
+      ).toBe(false)
+  })
+
+  it('goes on with a list on Enter, and ends it on a second one', () => {
+    setup('- one')
+    editor().focus()
+    cursorAt(5)
+    press('Enter', 13)
+    expect(text()).toBe('- one\n- ')
+    type('two')
+    press('Enter', 13)
+    press('Enter', 13)
+    expect(text()).not.toMatch(/- $/)
+  })
+
+  it('undoes and redoes', () => {
+    setup('')
+    editor().focus()
+    type('The siege')
+    press('z', 90, { ctrlKey: true })
+    expect(text()).toBe('')
+    press('y', 89, { ctrlKey: true })
+    expect(text()).toBe('The siege')
+  })
+
+  it('closes the names after [[ on Escape, and nothing else', async () => {
+    setup('')
+    editor().focus()
+    type('[[Mi')
+    await screen.findByRole('option', { name: 'Mira' })
+    press('Escape', 27)
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument())
+    expect(text()).toBe('[[Mi')
+  })
+})
+
 describe('StoryEditor, given another text', () => {
   it('takes over what comes from outside, without passing it on', () => {
     const { give, onChange } = setup('')
@@ -135,6 +207,39 @@ describe('StoryEditor, given another text', () => {
     // Back to an earlier text, but this time the page itself wants it.
     give('ab')
     expect(text()).toBe('ab')
+  })
+
+  it('knows late renders of a text that was typed twice', () => {
+    const { give } = setup('He ')
+    cursorAt(3)
+    type('w')
+    eraseLetter()
+    type('w')
+    give('He w')
+    give('He ')
+    give('He w')
+    type('as')
+    expect(text()).toBe('He was')
+  })
+
+  it('knows them also when typing goes on in between', () => {
+    const { give } = setup('He ')
+    cursorAt(3)
+    type('w')
+    eraseLetter()
+    type('w')
+    give('He w')
+    type('a')
+    give('He ')
+    give('He w')
+    type('s')
+    give('He wa')
+    give('He was')
+    expect(text()).toBe('He was')
+    expect(editor().state.selection.main.head).toBe(6)
+    // All of them are back now, so this one is from outside.
+    give('He w')
+    expect(text()).toBe('He w')
   })
 
   it('keeps up with a page that stores every letter', () => {
