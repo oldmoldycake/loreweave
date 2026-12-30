@@ -5,6 +5,7 @@ import { useMe } from './features/auth/useAuth'
 import { Button, ToastProvider, TooltipProvider } from './components/ui'
 import ThemeToggle from './components/ThemeToggle'
 import WorldTabBar from './components/WorldTabBar'
+import WorldMood from './features/moods/WorldMood'
 
 export default function AppLayout() {
   const navigate = useNavigate()
@@ -54,6 +55,7 @@ export default function AppLayout() {
             </div>
           </header>
           <WorldTabBar />
+          <WorldMood />
           <main className="min-h-0 flex-1 overflow-y-auto">
             <Outlet />
           </main>

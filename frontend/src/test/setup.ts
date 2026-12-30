@@ -18,3 +18,7 @@ Range.prototype.getBoundingClientRect = () =>
   ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0,
      toJSON: () => ({}) }) as DOMRect
 document.elementFromPoint = () => null
+
+// jsdom has no media queries; here the system asks for nothing.
+window.matchMedia = (query: string) =>
+  Object.assign(new EventTarget(), { matches: false, media: query }) as MediaQueryList

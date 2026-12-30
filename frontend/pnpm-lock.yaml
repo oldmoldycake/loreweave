@@ -44,6 +44,18 @@ importers:
       '@fontsource-variable/source-serif-4':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource/almendra':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/cormorant-upright':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/im-fell-double-pica':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/michroma':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
@@ -320,6 +332,18 @@ packages:
 
   '@fontsource-variable/source-serif-4@5.3.2':
     resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
+
+  '@fontsource/almendra@6.0.0':
+    resolution: {integrity: sha512-PHAHwY9UQSSW3jsF44XIFdUB+ImusCuG6Z9rNiiDORy30hh2rHZgJw+WzgK4Zl8QulBTPFBHFwff0Dgoxv+A5A==}
+
+  '@fontsource/cormorant-upright@6.0.1':
+    resolution: {integrity: sha512-B4SX5rGTadAH2mYbv1cYEBkUNMCxc+9gqS7zI+FNU8yr2Mo7PUom4yP5DEKNDwGWjwD1pjnfBAz551WQzNidpw==}
+
+  '@fontsource/im-fell-double-pica@6.0.0':
+    resolution: {integrity: sha512-zfnWlMlCuAqcFYLNYw4VU0N1Wv+tE2UivP/2S8iu+ZCXHoG/Hmi7WCowjeFOolypa5l/pSelHO2imFDUR9gNrg==}
+
+  '@fontsource/michroma@6.0.1':
+    resolution: {integrity: sha512-zffX6MJtBi4vbODanOKg/WhxS9TRg+r/ntfA12k0cvHl/+I3039y8XeYKohKfAUC+h3bQUvUI/GHNCtdjhfb0A==}
 
   '@hey-api/codegen-core@0.9.1':
     resolution: {integrity: sha512-s97jL1dgTMuiMHv2BZ1X4Tgd99Mf9GOvGdNqNcGwIMmnR+PgYNoraj4Zvp134MKsNCap/m7k0r0vKKnl56pj4w==}
@@ -2213,6 +2237,14 @@ snapshots:
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
   '@fontsource-variable/source-serif-4@5.3.2': {}
+
+  '@fontsource/almendra@6.0.0': {}
+
+  '@fontsource/cormorant-upright@6.0.1': {}
+
+  '@fontsource/im-fell-double-pica@6.0.0': {}
+
+  '@fontsource/michroma@6.0.1': {}
 
   '@hey-api/codegen-core@0.9.1':
     dependencies:
