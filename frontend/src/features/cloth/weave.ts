@@ -1,7 +1,7 @@
 import type { GraphOverviewOut } from '../../api/generated/types.gen'
 import type { Mood } from '../moods/moods'
 import { paintLand } from './land'
-import { byId } from './loom'
+import { blankPicture, byId } from './loom'
 import { palette, UNKNOWN_COLOR } from './palettes'
 import { paintCover, paintSky } from './sky'
 import { darkenBehindTitle, paintThreads, sortStrands } from './threads'
@@ -11,6 +11,8 @@ import { darkenBehindTitle, paintThreads, sortStrands } from './threads'
 //
 // Order and chance come from each entity's id, never from its place in a list,
 // so that one save doesn't rearrange the whole cloth.
+
+export { gridSize } from './loom'
 
 export interface Thread {
   id: string
@@ -86,33 +88,6 @@ export function stitchSize(
   return { cw: wholePixels(cw, dpr), ch: wholePixels(cw / 2, dpr) }
 }
 
-export function gridSize(
-  width: number,
-  height: number,
-  cw: number,
-  ch: number,
-) {
-  return { cols: Math.ceil(width / cw) + 1, rows: Math.ceil(height / ch) + 1 }
-}
-
-/** A picture with nothing woven yet. */
-export function blankPicture(
-  width: number,
-  height: number,
-  cw: number,
-  ch: number,
-): Picture {
-  const { cols, rows } = gridSize(width, height, cw, ch)
-  return {
-    cols,
-    rows,
-    cw,
-    ch,
-    px: new Uint8ClampedArray(cols * rows * 3),
-    owner: new Int16Array(cols * rows).fill(-1),
-  }
-}
-
 export function weave(o: {
   width: number
   height: number
@@ -124,8 +99,9 @@ export function weave(o: {
   focus?: string
   cover?: Uint8ClampedArray // red, green, blue, alpha of each stitch
   hillTop?: number
+  hillRight?: number // the right end of what stands on the hill
 }): Picture {
-  const { width, height, cw, ch, hillTop, cover } = o
+  const { width, height, cw, ch, hillTop, hillRight, cover } = o
   const picture = blankPicture(width, height, cw, ch)
   const scene = {
     picture,
@@ -133,6 +109,7 @@ export function weave(o: {
     width,
     height,
     hillTop,
+    hillRight,
   }
   const strands = sortStrands(o.world, scene.colors)
 

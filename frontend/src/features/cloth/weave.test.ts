@@ -141,6 +141,39 @@ describe('weave', () => {
     },
   )
 
+  it('moves the other threads only a little when one entity joins with a link', () => {
+    const links = Array.from({ length: 24 }, (_, i): [number, number] => [
+      i % 7,
+      i + 4,
+    ])
+    const before = world(28, links)
+    const after = world(29, [...links, [2, 28]])
+    /** The middle row of each thread in each column where it shows. */
+    const ways = (w: ClothWorld) => {
+      const { owner, cols, rows, ch } = weave({ ...size, world: w })
+      const found = new Map<string, number[]>()
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const o = owner[r * cols + c]
+          if (o < 0) continue
+          const key = `${w.threads[o].id} ${c}`
+          found.set(key, [...(found.get(key) ?? []), r * ch])
+        }
+      return new Map(
+        [...found].map(([key, ys]) => [
+          key,
+          ys.reduce((a, b) => a + b) / ys.length,
+        ]),
+      )
+    }
+    const [was, is] = [ways(before), ways(after)]
+    const moved = [...was]
+      .filter(([key]) => is.has(key))
+      .map(([key, y]) => Math.abs(y - is.get(key)!))
+    expect(moved.length).toBeGreaterThan(was.size * 0.8)
+    expect(moved.reduce((a, b) => a + b) / moved.length).toBeLessThan(30)
+  })
+
   it('weaves a world without entities', () => {
     const empty = weave({ ...size, world: world(0), hillTop: 300 })
     expect(empty.owner.every((o) => o === -1)).toBe(true)
@@ -194,6 +227,103 @@ describe('weave', () => {
       )
     },
   )
+
+  describe.each(MOODS.map((m) => m.key))(
+    'behind a long title in %s',
+    (mood: Mood) => {
+      const cases = [
+        { width: 1440, height: 900, hillTop: 200 },
+        { width: 1440, height: 900, hillTop: 280 },
+        { width: 1024, height: 700, hillTop: 217 },
+      ].flatMap((c) =>
+        [0.3, 0.57, 0.75].flatMap((right) =>
+          [true, false].map((night) => ({
+            ...c,
+            night,
+            right,
+            hillRight: c.width * right,
+          })),
+        ),
+      )
+
+      /** The stitches a title would stand on, as colors. */
+      const behind = (
+        picture: Picture,
+        { hillTop, hillRight }: { hillTop: number; hillRight: number },
+      ) => {
+        const found: Rgb[] = []
+        for (let r = Math.floor(hillTop / picture.ch); r < picture.rows; r++)
+          for (let c = 0; c * picture.cw < hillRight; c++)
+            found.push(at(picture, c, r).split(',').map(Number) as Rgb)
+        return found
+      }
+      const luminance = (color: Rgb) => {
+        const [r, g, b] = color.map((v) => {
+          const x = Math.min(255, v) / 255
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      /** Colors the title would be too faint on, on the lightest of a stitch. */
+      const faint = (colors: Rgb[], hero: Rgb) =>
+        colors.filter(
+          (color) =>
+            (luminance(hero) + 0.05) /
+              (luminance(color.map((v) => v * 1.2) as Rgb) + 0.05) <
+            4.5,
+        ).length
+
+      it.each(cases)(
+        'is nothing but dark hill: $width px, top $hillTop, right $right, night $night',
+        (c) => {
+          const picture = weave({
+            ...c,
+            ...stitchSize(c.width, 1),
+            mood,
+            world: world(28),
+          })
+          const { land, hero } = palette(mood, c.night)
+          const dark = [asStitch(land[3]), asStitch(land[4])]
+          const colors = behind(picture, c)
+          expect(colors.filter((x) => !dark.includes(x.join()))).toEqual([])
+          expect(faint(colors, hero)).toBe(0)
+        },
+      )
+
+      it.each(cases)(
+        'is dark yarn over a white cover: $width px, top $hillTop, right $right, night $night',
+        (c) => {
+          const stitches = stitchSize(c.width, 1)
+          const { cols, rows } = gridSize(
+            c.width,
+            c.height,
+            stitches.cw,
+            stitches.ch,
+          )
+          const picture = weave({
+            ...c,
+            ...stitches,
+            mood,
+            world: world(28),
+            cover: new Uint8ClampedArray(cols * rows * 4).fill(255),
+          })
+          expect(faint(behind(picture, c), palette(mood, c.night).hero)).toBe(0)
+        },
+      )
+    },
+  )
+
+  it('is unchanged by a title that ends before the hill does', () => {
+    for (const mood of MOODS.map((m) => m.key)) {
+      const o = { ...size, mood, world: world(28), hillTop: 300 }
+      expect(weave({ ...o, hillRight: 1440 * 0.3 }).px).toEqual(weave(o).px)
+      const { cols, rows } = gridSize(1440, 900, size.cw, size.ch)
+      const cover = new Uint8ClampedArray(cols * rows * 4).fill(255)
+      expect(weave({ ...o, cover, hillRight: 1440 * 0.3 }).px).toEqual(
+        weave({ ...o, cover }).px,
+      )
+    }
+  })
 
   it('puts dark yarn behind a title over cover art', () => {
     const { cols, rows } = gridSize(1440, 900, size.cw, size.ch)

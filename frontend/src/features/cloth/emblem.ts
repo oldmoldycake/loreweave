@@ -1,8 +1,8 @@
 import type { Mood } from '../moods/moods'
-import { setStitch, textSeed } from './loom'
+import { blankPicture, setStitch, textSeed } from './loom'
 import { mix, palette, typeColor, type Rgb } from './palettes'
 import { clamp, hash } from './stitch'
-import { blankPicture, type Picture } from './weave'
+import type { Picture } from './weave'
 
 // A woven picture for an entity without a portrait: a motif for its type, on
 // stripes and mottling of its own.
@@ -47,7 +47,7 @@ const place: Motif = (x, y) => {
   return Math.abs(off - 0.5) < 0.17 && y > -0.05 && y < 0.6 ? 2 : 0
 }
 
-// A star of three to six points, some in a ring.
+// A star of five to twelve points, some in a ring.
 const event: Motif = (x, y, variant) => {
   const angle = Math.atan2(y, x) + variant * 0.4
   const d = Math.hypot(x, y)
@@ -150,7 +150,7 @@ export function weaveEmblem(o: {
       const x = (c * cw - width / 2) / size
       const y = (r * ch - height / 2) / size
       const glow = clamp(1.25 - Math.hypot(x, y))
-      const stripe = Math.floor((x * lean + y) * stripes + 50) % 2
+      const stripe = Math.floor((x * lean + y) * stripes + 50) & 1
       const fleck = hash(mottle + r * 7 + (c >> 2) * 31) - 0.5
       let color = mix(back[stripe], own, glow * 0.24 + fleck * 0.14)
       const yarn = motif(x * 1.05, y * 1.05, variant)

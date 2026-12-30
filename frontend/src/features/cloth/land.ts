@@ -3,6 +3,7 @@ import {
   hatch,
   NARROW,
   noise,
+  reachPast,
   setStitch,
   smooth,
   type Scene,
@@ -18,6 +19,8 @@ const RIDGES: Record<
   {
     /** How much of the big hill there is at `u`: 1 on the left, 0 on the right. */
     slope: (u: number) => number
+    /** How far right the slope leaves it whole. */
+    plateau: number
     /** How far one entity raises the ground, `d` being how far off it is, in widths. */
     rise: (d: number) => number
     /** How far the ridge line of `layer` dips below (or climbs above) level at x. */
@@ -25,12 +28,14 @@ const RIDGES: Record<
   }
 > = {
   jag: {
+    plateau: 0.51,
     slope: (u) =>
       0.62 * smooth((0.68 - u) / 0.17) + 0.38 * smooth((0.9 - u) / 0.2),
     rise: (d) => Math.max(0, 1 - d) * 1.5,
     dip: (x, l) => -(noise(x / 34, l) + noise(x / 11, l + 9) * 0.5) * 20,
   },
   wave: {
+    plateau: 0.44,
     slope: (u) =>
       smooth((0.82 - u) / 0.38) +
       0.035 *
@@ -41,12 +46,14 @@ const RIDGES: Record<
     dip: (x, l) => Math.sin(x / (46 + l * 14) + l * 2) * (5 + l * 1.5),
   },
   dune: {
+    plateau: 0.48,
     slope: (u) =>
       0.8 * smooth((0.78 - u) / 0.3) ** 1.5 + 0.2 * smooth((1.05 - u) / 0.35),
     rise: (d) => Math.exp(-d * d * 2.2),
     dip: (x, l) => Math.sin(x / 190 + l * 1.7) * 13,
   },
   hill: {
+    plateau: 0.5,
     slope: (u) =>
       0.5 * smooth((0.64 - u) / 0.14) +
       0.28 * smooth((0.8 - u) / 0.13) +
@@ -61,13 +68,13 @@ const RIDGE_LINES = [0.6, 0.645, 0.7, 0.76, 0.83]
 const FRONT = RIDGE_LINES.length - 1
 
 /** Land, far to near. Each entity raises the ground a little somewhere. */
-export function paintLand(
-  { picture, colors, width, height, hillTop }: Scene,
-  strands: Strand[],
-) {
+export function paintLand(scene: Scene, strands: Strand[]) {
+  const { picture, colors, width, height, hillTop } = scene
   const { cols, rows, cw, ch, owner } = picture
   const { land, rim, ridge } = colors
-  const { slope, rise, dip } = RIDGES[ridge]
+  const { slope, plateau, rise, dip } = RIDGES[ridge]
+  // Under a long title the big hill's slope starts that much further right.
+  const further = reachPast(plateau, scene)
   const narrow = width < NARROW
   const virtual = Math.max(width, 1180)
   const shift = (virtual - width) * 0.55
@@ -100,7 +107,7 @@ export function paintLand(
           ? hillTop - 30
           : Math.min(height * 0.285, hillTop - height * 0.035 - 22) +
             height * 0.035 * Math.cos(u * 8 + 0.6)
-        const share = narrow ? 1 : slope(u)
+        const share = narrow ? 1 : slope(u - further)
         y = y * (1 - share) + crest * share
       }
       for (const b of bumps) y -= rise(Math.abs(x - b.at) / b.wide) * b.tall
@@ -124,12 +131,14 @@ export function paintLand(
               ? land[3]
               : land[4]
           // The lightest faces would leave the title too faint.
-          if (u > 0.62 && hatch(c, r) < (face - 0.8) * 3 * near) color = land[2]
+          if (u - further > 0.62 && hatch(c, r) < (face - 0.8) * 3 * near)
+            color = land[2]
         }
         if (deep < ch * (l < 3 ? 2 : 1))
           color = mix(land[l], rim, 0.8 - l * 0.12)
         else if (
           ridge === 'wave' &&
+          !bigHill && // its foam would lie behind the title
           deep < 26 &&
           hash((c >> 2) * 17 + r * 5 + l) > 0.82
         )

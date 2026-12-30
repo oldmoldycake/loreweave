@@ -3,6 +3,7 @@ import {
   chance,
   hatch,
   NARROW,
+  reachPast,
   setStitch,
   smooth,
   type Scene,
@@ -190,20 +191,17 @@ export function paintThreads(
 }
 
 /** Behind a title, cover art gives way to dark yarn. */
-export function darkenBehindTitle({
-  picture,
-  colors,
-  width,
-  height,
-  hillTop,
-}: Scene) {
+export function darkenBehindTitle(scene: Scene) {
+  const { picture, colors, width, height, hillTop } = scene
   if (hillTop === undefined) return
   const { cols, rows, px, owner } = picture
   const narrow = width < NARROW
-  const from = narrow ? hillTop / height - 0.16 : 0.22
+  // Solid from just above the title down, and as far right as it reaches.
+  const from = hillTop / height - 0.16
+  const further = reachPast(0.46, scene)
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
-      const u = narrow ? 0 : c / cols
+      const u = narrow ? 0 : c / cols - further
       const k = clamp((r / rows - from) / 0.14) * clamp((0.66 - u) / 0.2)
       if (k <= 0) continue
       const i = (r * cols + c) * 3

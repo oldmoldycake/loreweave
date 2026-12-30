@@ -53,6 +53,28 @@ describe('weaveEmblem', () => {
     expect(borrowed).toContain(emblem('a', 'constructor').px.join())
   })
 
+  it('weaves shapes far wider than high', () => {
+    for (const [width, height] of [
+      [640, 70],
+      [64, 4],
+    ])
+      for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) {
+        const picture = weaveEmblem({
+          width,
+          height,
+          cw: 3,
+          ch: 2,
+          mood: 'sea',
+          night: false,
+          id,
+          typeKey: 'place',
+          typeId: 'type-1',
+          color: '#10b981',
+        })
+        expect(picture.px).toHaveLength(picture.cols * picture.rows * 3)
+      }
+  })
+
   it('has no threads to point at', () => {
     const { owner, cols, rows } = emblem('a')
     expect(owner).toHaveLength(cols * rows)

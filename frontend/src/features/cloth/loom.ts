@@ -14,6 +14,43 @@ export interface Scene {
   height: number
   /** Set where a title stands on the cloth. */
   hillTop?: number
+  hillRight?: number
+}
+
+/**
+ * How far past `u` (0 to 1 across the cloth) a title reaches: what has to move
+ * right with it, from where it would be under a short one.
+ */
+export function reachPast(u: number, { picture, hillRight }: Scene): number {
+  if (hillRight === undefined) return 0
+  return Math.max(0, hillRight / (picture.cols * picture.cw) - u)
+}
+
+export function gridSize(
+  width: number,
+  height: number,
+  cw: number,
+  ch: number,
+) {
+  return { cols: Math.ceil(width / cw) + 1, rows: Math.ceil(height / ch) + 1 }
+}
+
+/** A picture with nothing woven yet. */
+export function blankPicture(
+  width: number,
+  height: number,
+  cw: number,
+  ch: number,
+): Picture {
+  const { cols, rows } = gridSize(width, height, cw, ch)
+  return {
+    cols,
+    rows,
+    cw,
+    ch,
+    px: new Uint8ClampedArray(cols * rows * 3),
+    owner: new Int16Array(cols * rows).fill(-1),
+  }
 }
 
 /** 32 bits from text, well mixed even for ids that differ in one letter. */
