@@ -72,9 +72,10 @@ export default function WritingBar({
           >
             Details
           </Button>
+          {/* Wide enough for both words, so that nothing beside it moves. */}
           <Button
             type="button"
-            className={`relative min-w-[86px] shrink-0 max-[701px]:min-w-[78px] ${BUTTON}`}
+            className={`relative min-w-22 shrink-0 max-[701px]:min-w-[86px] ${BUTTON}`}
             onClick={writing.onSave}
           >
             {writing.saving ? 'Saving…' : 'Save'}
