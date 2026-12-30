@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createRef, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -105,6 +105,22 @@ describe('StoryEditor', () => {
     fireEvent.mouseDown(await screen.findByRole('option', { name: 'Mirabel' }))
     expect(text()).toBe(after.replace('|', ''))
     expect(editor().state.selection.main.head).toBe(after.indexOf('|'))
+  })
+
+  it('takes the focus when the page gives it, with the cursor where it was', () => {
+    const story = createRef<{ focus: () => void }>()
+    render(<StoryEditor ref={story} value="one two" onChange={vi.fn()} search={vi.fn()} />)
+    cursorAt(3)
+    expect(content()).not.toHaveFocus()
+    story.current!.focus()
+    expect(content()).toHaveFocus()
+    expect(editor().state.selection.main.head).toBe(3)
+  })
+
+  it('scrolls the cursor out from under what lies on the page', () => {
+    render(<StoryEditor value="" onChange={vi.fn()} search={vi.fn()} margins={{ top: 90, bottom: 40 }} />)
+    const margins = editor().state.facet(EditorView.scrollMargins).map((of) => of(editor()))
+    expect(margins).toContainEqual({ top: 90, bottom: 40 })
   })
 
   it('leaves Tab and Ctrl+S to the page', () => {

@@ -76,6 +76,35 @@ describe('DateRangeFields — no calendar (numeric fallback)', () => {
   })
 })
 
+describe('DateRangeFields — what is no number', () => {
+  it.each([null, CALENDAR])('is marked, with the reason', (calendar) => {
+    render(
+      <DateRangeFields
+        dates={{ ...EMPTY_DATES, sy: 'abc', ey: '12' }}
+        onChange={vi.fn()}
+        calendar={calendar}
+        notNumbers="Only numbers, please"
+      />,
+    )
+    const from = within(screen.getByRole('group', { name: 'From' }))
+    expect(from.getByLabelText('Year')).toBeInvalid()
+    expect(from.getByLabelText('Year')).toHaveAccessibleDescription('Only numbers, please')
+    expect(from.getByLabelText('Day')).toBeValid()
+    expect(within(screen.getByRole('group', { name: 'To' })).getByLabelText('Year')).toBeValid()
+  })
+
+  it('stays unmarked if the form says it itself', () => {
+    render(
+      <DateRangeFields
+        dates={{ ...EMPTY_DATES, sy: 'abc' }}
+        onChange={vi.fn()}
+        calendar={null}
+      />,
+    )
+    expect(within(screen.getByTestId('date-start')).getByLabelText('Year')).toBeValid()
+  })
+})
+
 describe('DateRangeFields — calendar loaded (era/month selects)', () => {
   it('adds the Era column and Month select, Label-named and scoped per group', () => {
     render(<DateRangeFields dates={EMPTY_DATES} onChange={vi.fn()} calendar={CALENDAR} />)

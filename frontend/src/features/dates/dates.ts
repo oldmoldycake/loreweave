@@ -164,10 +164,12 @@ export const DATE_FIELD_ERROR = 'Date parts must be numbers'
  * must never reach a payload (v0.3 lesson). Era ids are select values and
  * need no numeric guard. */
 export function datesAreValid(d: DateRangeDraft): boolean {
-  return [d.sy, d.sm, d.sd, d.ey, d.em, d.ed].every(
-    (v) => v.trim() === '' || !Number.isNaN(Number(v)),
-  )
+  return [d.sy, d.sm, d.sd, d.ey, d.em, d.ed].every(isDatePart)
 }
+
+/** Whether what's typed as a year, month or day is a number, or blank. */
+export const isDatePart = (typed: string) =>
+  typed.trim() === '' || !Number.isNaN(Number(typed))
 
 /** Inline calendar validation for one draft side; server remains the
  * authority (this is a courtesy, mirroring its messages). */

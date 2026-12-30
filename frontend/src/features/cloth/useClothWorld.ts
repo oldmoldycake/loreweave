@@ -34,8 +34,8 @@ export function useClothWorld(worldId: string, focus?: string) {
   )
 
   /** Asks the server again and gives the new world, or the one from before if
-   * that fails. */
-  async function refresh(): Promise<ClothWorld> {
+   * that fails. An entity that was only just made can already be the `focus`. */
+  async function refresh(newFocus = focus): Promise<ClothWorld> {
     // refetch() drops an answer that is still on its way: it may be older than
     // what was just saved.
     const [o, t, w] = await Promise.all([
@@ -44,7 +44,7 @@ export function useClothWorld(worldId: string, focus?: string) {
       world.refetch(),
     ])
     if (o.isSuccess && t.isSuccess && w.isSuccess)
-      return clothWorld(o.data, t.data, w.data.entity_count, focus)
+      return clothWorld(o.data, t.data, w.data.entity_count, newFocus)
     return woven ?? clothWorld(undefined, [], w.data?.entity_count ?? 0)
   }
 

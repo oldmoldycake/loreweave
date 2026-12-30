@@ -1040,6 +1040,18 @@ describe('Cloth', () => {
       expect(queryByText(name)).toBeNull()
     })
 
+    it('has the name lie on whatever else is on the page, until the page scrolls', () => {
+      stubCanvas({ width: 800, height: 600 })
+      const { container } = hang({ onOpen: vi.fn() })
+      const { thread, at } = somewhere()
+      const name = () => screen.queryByText(`Entity ${thread}`)
+      fireEvent.pointerMove(names(container), at)
+      expect(container).not.toContainElement(name())
+      expect(name()).toHaveAttribute('aria-hidden', 'true')
+      fireEvent.scroll(container)
+      expect(name()).toBeNull()
+    })
+
     it('leaves fingers alone', () => {
       stubCanvas({ width: 800, height: 600 })
       const onOpen = vi.fn()

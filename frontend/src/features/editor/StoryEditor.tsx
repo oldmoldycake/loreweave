@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react'
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
 import { history, historyKeymap, standardKeymap } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
@@ -17,11 +17,14 @@ const fromOutside = Annotation.define<boolean>()
 /** Where the story is written. It's stored as markdown, exactly as typed, and
  * shows its formatting in place. Heavy, so only load it with `lazy()` pages. */
 export default function StoryEditor({
+  ref,
   value,
   onChange,
   search,
   onLinks,
+  margins,
 }: {
+  ref?: Ref<{ focus: () => void }>
   /** An editor is made for one text, which may change, as after a save. To show
    * another one, mount a new editor: unmount this one or give it another `key`.
    * Or undo would bring the former text's words into the new one. */
@@ -32,11 +35,14 @@ export default function StoryEditor({
   /** The entities the story links to, each with the place of its first link, in
    * px from the editor's top. Called again when any of that changes. */
   onLinks?: (links: Links) => void
+  /** How close the cursor may come to where the page is cut off, in px. More
+   * where something lies on the page, like a bar. */
+  margins?: { top: number; bottom: number }
 }) {
   const container = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView>(null)
-  const props = useRef({ onChange, search, onLinks })
-  props.current = { onChange, search, onLinks }
+  const props = useRef({ onChange, search, onLinks, margins })
+  props.current = { onChange, search, onLinks, margins }
   // The text of the editor, as the page knows it or is about to.
   const text = useRef(value)
   // What onChange got and `value` hasn't been yet, oldest first.
@@ -66,6 +72,7 @@ export default function StoryEditor({
           }),
           placeholder('Start writing. Type [[ to link another entity.'),
           EditorView.lineWrapping,
+          EditorView.scrollMargins.of(() => props.current.margins ?? null),
           EditorView.contentAttributes.of({ 'aria-label': 'Story', spellcheck: 'true' }),
           EditorView.updateListener.of(({ docChanged, state, transactions }) => {
             if (!docChanged || transactions.some((t) => t.annotation(fromOutside))) return
@@ -82,6 +89,8 @@ export default function StoryEditor({
     viewRef.current = view
     return () => view.destroy()
   }, [])
+
+  useImperativeHandle(ref, () => ({ focus: () => viewRef.current!.focus() }), [])
 
   // In the same commit as the new value, so that no letter comes in between.
   useLayoutEffect(() => {

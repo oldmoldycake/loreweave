@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import type { CalendarDef } from '../calendars/engine'
 import { ErrorText, Input, Label, Select } from '../../components/ui'
-import { dateSideError, type DateRangeDraft } from './dates'
+import { dateSideError, isDatePart, type DateRangeDraft } from './dates'
 
 /** Era + year + month + day inputs for an in-world date range, driven by the
  * world's ACTIVE calendar. Fully controlled. While the calendar is loading
@@ -30,18 +30,25 @@ export default function DateRangeFields({
   onChange,
   calendar,
   hint = 'Leave blank for unknown.',
+  notNumbers,
 }: {
   dates: DateRangeDraft
   onChange: (dates: DateRangeDraft) => void
   calendar: CalendarDef | null
   /** What a blank side means here. */
   hint?: string
+  /** What to say at the parts that are no numbers. Without it the form says it
+   * in a place of its own. */
+  notNumbers?: string
 }) {
   const uid = useId()
   const patch = (key: keyof DateRangeDraft) => (value: string) =>
     onChange({ ...dates, [key]: value })
 
-  const numCell = (key: keyof DateRangeDraft, label: string) => {
+  const isWrong = (key: keyof DateRangeDraft) =>
+    notNumbers !== undefined && !isDatePart(dates[key])
+
+  const numCell = (key: keyof DateRangeDraft, label: string, errorId: string) => {
     const id = `${uid}-${key}`
     return (
       <div className="flex flex-col">
@@ -51,6 +58,8 @@ export default function DateRangeFields({
           size="sm"
           className="w-full"
           inputMode="numeric"
+          error={isWrong(key)}
+          aria-describedby={isWrong(key) ? errorId : undefined}
           value={dates[key]}
           onChange={(e) => patch(key)(e.target.value)}
         />
@@ -88,7 +97,10 @@ export default function DateRangeFields({
     m: keyof DateRangeDraft,
     d: keyof DateRangeDraft,
   ) => {
-    const error = calendar ? dateSideError(calendar, dates, errSide) : null
+    const error = [y, m, d].some(isWrong)
+      ? notNumbers
+      : calendar && dateSideError(calendar, dates, errSide)
+    const errorId = `${uid}-${errSide}-error`
     return (
       <fieldset data-testid={testid} className="@container min-w-0">
         <legend className="mb-1 font-display text-sm font-medium text-ink">{legend}</legend>
@@ -99,7 +111,7 @@ export default function DateRangeFields({
               ...calendar.eras.map((era) => ({ value: era.id ?? '', label: era.abbreviation })),
             ])
           )}
-          {numCell(y, 'Year')}
+          {numCell(y, 'Year', errorId)}
           {calendar
             ? selectCell(m, 'Month', [
                 { value: '', label: '—' },
@@ -108,10 +120,10 @@ export default function DateRangeFields({
                   label: `${month.name}${month.is_intercalary ? ' *' : ''}`,
                 })),
               ])
-            : numCell(m, 'Month')}
-          {numCell(d, 'Day')}
+            : numCell(m, 'Month', errorId)}
+          {numCell(d, 'Day', errorId)}
         </div>
-        {error && <ErrorText>{error}</ErrorText>}
+        {error && <ErrorText id={errorId}>{error}</ErrorText>}
       </fieldset>
     )
   }

@@ -113,6 +113,21 @@ describe('CustomFieldInputs', () => {
     expect(screen.getByPlaceholderText(/find an entity/i)).toBeInTheDocument()
   })
 
+  it('says what is wrong with a number, at the field', () => {
+    render(
+      <CustomFieldInputs
+        worldId="w1"
+        definitions={[NUMBER_DEF, DEF('f-height', 'Height', 'number')]}
+        draft={{ 'f-age': '1e400', 'f-height': 3 }}
+        onChange={vi.fn()}
+        notNumbers="Only numbers, please"
+      />,
+    )
+    expect(screen.getByLabelText('Age')).toHaveAccessibleDescription('Only numbers, please')
+    expect(screen.getByLabelText('Height')).toBeValid()
+    expect(screen.getAllByText('Only numbers, please')).toHaveLength(1)
+  })
+
   it('treats badInput (Firefox letters-in-number) as invalid, not as a clear', () => {
     const onChange = vi.fn()
     render(

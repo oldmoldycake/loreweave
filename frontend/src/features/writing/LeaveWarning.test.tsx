@@ -8,16 +8,18 @@ import LeaveWarning from './LeaveWarning'
 
 function Editor() {
   const [unsaved, setUnsaved] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const navigate = useNavigate()
   return (
     <>
       <h1>Editor</h1>
+      <p>{leaving ? 'Leaving' : 'Staying'}</p>
       <button onClick={() => setUnsaved(true)}>Type</button>
       <button onClick={() => setUnsaved(false)}>Finish saving</button>
       <Link to="/world">World</Link>
       <Link to="?version=2#top">Same page</Link>
       <button onClick={() => navigate('/moved', { state: { saved: true } })}>Move</button>
-      <LeaveWarning when={unsaved} />
+      <LeaveWarning when={unsaved} onLeaving={setLeaving} />
     </>
   )
 }
@@ -100,6 +102,17 @@ describe('LeaveWarning', () => {
     await press('Type')
     await act(() => router.navigate(-2))
     await dialog()
+  })
+
+  it('tells the page that someone is about to leave, until they stay', async () => {
+    await openEditor()
+    await press('Type')
+    expect(screen.getByText('Staying')).toBeInTheDocument()
+    await follow('World')
+    await dialog()
+    expect(screen.getByText('Leaving')).toBeInTheDocument()
+    await press('Cancel')
+    expect(await screen.findByText('Staying')).toBeInTheDocument()
   })
 
   it('goes on by itself once the save is through', async () => {

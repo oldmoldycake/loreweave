@@ -4,7 +4,14 @@ import { ConfirmDialog } from '../../components/ui'
 
 /** Asks before unsaved text is left behind: by a link, by going back or
  * forward, or by closing the tab. */
-export default function LeaveWarning({ when }: { when: boolean }) {
+export default function LeaveWarning({
+  when,
+  onLeaving,
+}: {
+  when: boolean
+  /** Whether someone is on the way out. The page mustn't go elsewhere then. */
+  onLeaving?: (leaving: boolean) => void
+}) {
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     // After a save the page moves to the address of the new entity and keeps the
     // text. The browser's history keeps that state, but going back there later
@@ -19,6 +26,9 @@ export default function LeaveWarning({ when }: { when: boolean }) {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [when])
+
+  const leaving = blocker.state !== 'unblocked'
+  useEffect(() => onLeaving?.(leaving), [onLeaving, leaving])
 
   // The save that was running when the question came up is through.
   useEffect(() => {

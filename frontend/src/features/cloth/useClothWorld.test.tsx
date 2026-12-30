@@ -22,7 +22,12 @@ const nodes = (count: number) =>
 
 /** A server with one world, which a test can add to and break. */
 function serve(count = 2) {
-  const server = { count, broken: '', asked: [] as string[] }
+  const server = {
+    count,
+    edges: [{ source: 'e0', target: 'e1' }],
+    broken: '',
+    asked: [] as string[],
+  }
   vi.stubGlobal('fetch', async (request: Request) => {
     const { pathname, search } = new URL(request.url)
     server.asked.push(pathname + search)
@@ -31,7 +36,7 @@ function serve(count = 2) {
     if (pathname.endsWith('/graph/overview'))
       return jsonResponse({
         nodes: nodes(server.count),
-        edges: [{ source: 'e0', target: 'e1' }],
+        edges: server.edges,
         mentions: [],
         truncated: false,
       })
@@ -94,6 +99,24 @@ describe('useClothWorld', () => {
     expect(fresh!.count).toBe(3)
     expect(fresh!.threads).toHaveLength(3)
     await waitFor(() => expect(result.current.world).toEqual(fresh))
+  })
+
+  it('puts the links of an entity first that has only just been made', async () => {
+    // Far more links than a cloth can show.
+    const server = serve(100)
+    server.edges = Array.from({ length: 99 }, (_, i) => ({ source: `e${i}`, target: `e${i + 1}` }))
+    const { result } = start()
+    await waitFor(() => expect(result.current.world).toBeDefined())
+    const linksAfter = async (focus?: string) => {
+      let fresh: ClothWorld | undefined
+      await act(async () => {
+        fresh = await result.current.refresh(focus)
+      })
+      return fresh!.links
+    }
+    const shown = new Set((await linksAfter()).flat())
+    const made = server.edges.findIndex((_, i) => !shown.has(i))
+    expect((await linksAfter(`e${made}`))[0]).toContain(made)
   })
 
   it('keeps the last known world if that fails', async () => {

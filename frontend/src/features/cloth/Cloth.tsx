@@ -9,7 +9,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import type { Mood } from '../moods/moods'
 import { useIsNight } from '../moods/useIsNight'
 import { threadAt, threadLine } from './findThread'
@@ -186,12 +186,18 @@ function ThreadNames({
   const [last, setPointed] = useState<{
     woven: Woven
     thread: number
-    x: number
+    x: number // in the window
     y: number
   }>()
   // In a new picture something else may lie there.
   const pointed = last?.woven === woven ? last : undefined
   const thread = pointed?.thread
+  // Another place on the cloth comes under the pointer.
+  useEffect(() => {
+    const forget = () => setPointed(undefined)
+    window.addEventListener('scroll', forget, true)
+    return () => window.removeEventListener('scroll', forget, true)
+  }, [])
   const line = useMemo(
     () => (thread === undefined ? undefined : threadLine(woven, thread)),
     [woven, thread],
@@ -200,7 +206,7 @@ function ThreadNames({
   const find = (e: MouseEvent) => {
     const { left, top } = e.currentTarget.getBoundingClientRect()
     const [x, y] = [e.clientX - left, e.clientY - top]
-    return { woven, thread: threadAt(woven, x, y), x, y }
+    return { woven, thread: threadAt(woven, x, y), x: e.clientX, y: e.clientY }
   }
   const point = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return
@@ -231,20 +237,24 @@ function ThreadNames({
           />
         </svg>
       )}
-      {pointed && (
-        <div
-          className="pointer-events-none absolute z-20 max-w-64 truncate rounded bg-ground px-3 py-1.5 font-semibold text-ink shadow-lg"
-          style={{
-            top: pointed.y + 18,
-            // To the left of the pointer where there's no room on its right.
-            ...(pointed.x + 272 > woven.picture.cols * woven.picture.cw
-              ? { right: `calc(100% - ${pointed.x - 8}px)` }
-              : { left: pointed.x + 16 }),
-          }}
-        >
-          {woven.world.threads[pointed.thread].name}
-        </div>
-      )}
+      {pointed &&
+        // Not in here: what comes after the cloth on the page would cover it.
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed z-20 max-w-64 truncate rounded bg-ground px-3 py-1.5 font-semibold text-ink shadow-lg"
+            style={{
+              top: pointed.y + 18,
+              // To the left of the pointer where there's no room on its right.
+              ...(pointed.x + 272 > window.innerWidth
+                ? { right: `calc(100% - ${pointed.x - 8}px)` }
+                : { left: pointed.x + 16 }),
+            }}
+          >
+            {woven.world.threads[pointed.thread].name}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
