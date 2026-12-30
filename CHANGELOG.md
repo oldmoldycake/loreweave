@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.0](https://github.com/oldmoldycake/loreweave/compare/v2.1.0...v2.2.0) (2026-12-30)
+
+
+### Features
+
+* **account:** change your display name and email address ([e38bf96](https://github.com/oldmoldycake/loreweave/commit/e38bf9612e2cbca262ce9b8cf03ba098336a3354))
+* **account:** change your display name and email address ([fbc34ce](https://github.com/oldmoldycake/loreweave/commit/fbc34ce06914c296a00703b81528c8462df65e98))
+
+
+### Bug Fixes
+
+* **entities:** stop the entity list from pulling people back ([2c5e290](https://github.com/oldmoldycake/loreweave/commit/2c5e290774397413deb79f8117e375c24742f6e5))
+
 ## [2.1.0](https://github.com/oldmoldycake/loreweave/compare/v2.0.0...v2.1.0) (2026-12-30)
 
 
