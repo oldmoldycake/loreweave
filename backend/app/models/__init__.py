@@ -15,12 +15,13 @@ from app.models.mention import EntityMention
 from app.models.relationship import Relationship, RelationshipTag, RelationshipType
 from app.models.server_settings import ServerSettings
 from app.models.tag import EntityTag, Tag
-from app.models.user import PasswordReset, User, UserSession
+from app.models.user import EmailChange, PasswordReset, User, UserSession
 from app.models.world import World, WorldMember
 from app.models.world_map import MapFeature, MapFeatureGroup, WorldMap
 
 __all__ = [
     "FIELD_TYPES",
+    "EmailChange",
     "Entity",
     "EntityMention",
     "EntityTag",

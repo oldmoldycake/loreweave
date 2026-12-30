@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,11 +15,13 @@ from app.core.security import (
     hash_session_token,
     verify_password,
 )
-from app.models import PasswordReset, ServerSettings, User, UserSession, World
+from app.models import EmailChange, PasswordReset, ServerSettings, User, UserSession, World
 
 SignUp = Literal["open", "invited", "off"]
+EmailChangeMode = Literal["by_link", "at_once", "off"]
 
 PASSWORD_RESET_TTL = timedelta(hours=1)
+EMAIL_CHANGE_TTL = timedelta(days=1)
 
 # How often one account can be sent a reset link, so that nobody can fill
 # someone else's inbox with them.
@@ -49,6 +52,19 @@ async def sign_up(db: AsyncSession, settings: Settings) -> SignUp:
         return "open"
     # On an empty server there's nobody to invite the first person.
     return "open" if await db.scalar(select(User.id).limit(1)) is None else "invited"
+
+
+def email_change_mode(settings: Settings) -> EmailChangeMode:
+    """How an account that has a password gets a new address."""
+    if not settings.password_auth_enabled:
+        return "off"
+    if settings.smtp_host is not None:
+        return "by_link"
+    # A first SSO sign-in leads to the account with that address (see oidc.py).
+    # So nobody may claim an unproven one here, unless signing up lets them too.
+    if settings.oidc_enabled and not settings.registration_enabled:
+        return "off"
+    return "at_once"
 
 
 async def register_user(db: AsyncSession, *, email: str, password: str, display_name: str) -> User:
@@ -98,11 +114,12 @@ async def revoke_session(db: AsyncSession, token: str) -> None:
 
 
 async def delete_expired_sessions(db: AsyncSession) -> int:
-    """And unused password reset links. Both stopped working when they
-    expired; this only clears them out."""
+    """And unused links to reset a password or confirm an address. They all
+    stopped working when they expired; this only clears them out."""
     now = datetime.now(UTC)
     result = await db.execute(delete(UserSession).where(UserSession.expires_at <= now))
     await db.execute(delete(PasswordReset).where(PasswordReset.expires_at <= now))
+    await db.execute(delete(EmailChange).where(EmailChange.expires_at <= now))
     await db.commit()
     return result.rowcount
 
@@ -170,6 +187,69 @@ async def reset_password(db: AsyncSession, token: str, password: str) -> bool:
         return False
     user = await db.get_one(User, user_id)
     await set_password(db, user, password)
+    return True
+
+
+async def set_display_name(db: AsyncSession, user: User, display_name: str) -> None:
+    user.display_name = display_name
+    await db.commit()
+    await db.refresh(user)
+
+
+async def is_email_taken(db: AsyncSession, email: str) -> bool:
+    found = await db.scalar(select(User.id).where(User.email == _normalize_email(email)))
+    return found is not None
+
+
+async def set_email(db: AsyncSession, user: User, email: str) -> None:
+    """Voids any reset links still out there: they went to the old address."""
+    try:
+        user.email = _normalize_email(email)
+        await db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise EmailAlreadyRegisteredError from exc
+    await db.refresh(user)
+
+
+async def create_email_change(db: AsyncSession, user: User, email: str) -> str:
+    """Returns the raw token, which is not stored (see UserSession)."""
+    token = generate_session_token()
+    values = {
+        "token_hash": hash_session_token(token),
+        "email": _normalize_email(email),
+        "expires_at": datetime.now(UTC) + EMAIL_CHANGE_TTL,
+    }
+    await db.execute(
+        insert(EmailChange)
+        .values(user_id=user.id, **values)
+        .on_conflict_do_update(index_elements=[EmailChange.user_id], set_=values)
+    )
+    await db.commit()
+    return token
+
+
+def email_change_url(app_base_url: str, token: str) -> str:
+    """See password_reset_url for the '#'."""
+    return f"{app_base_url.rstrip('/')}/confirm-email#{token}"
+
+
+async def confirm_email_change(db: AsyncSession, user: User, token: str) -> bool:
+    """Only for the account that asked. If the address was mistyped, the link
+    went to a stranger, who could reset the password once it's confirmed."""
+    email = await db.scalar(
+        delete(EmailChange)
+        .where(
+            EmailChange.token_hash == hash_session_token(token),
+            EmailChange.user_id == user.id,
+            EmailChange.expires_at > datetime.now(UTC),
+        )
+        .returning(EmailChange.email)
+    )
+    if email is None:
+        return False
+    await set_email(db, user, email)
     return True
 
 

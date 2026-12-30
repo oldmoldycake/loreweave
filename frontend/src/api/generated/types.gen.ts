@@ -85,6 +85,10 @@ export type AuthConfigOut = {
      * Password Reset Email
      */
     password_reset_email: boolean;
+    /**
+     * Email Change
+     */
+    email_change: 'by_link' | 'at_once' | 'off';
     oidc: OidcConfigOut;
 };
 
@@ -343,6 +347,40 @@ export type CalendarPayload = {
      * Leap Rules
      */
     leap_rules?: Array<LeapRuleIn>;
+};
+
+/**
+ * EmailChangeOut
+ */
+export type EmailChangeOut = {
+    /**
+     * Email Sent
+     */
+    email_sent: boolean;
+};
+
+/**
+ * EmailChangeRequest
+ */
+export type EmailChangeRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
+ * EmailConfirm
+ */
+export type EmailConfirm = {
+    /**
+     * Token
+     */
+    token: string;
 };
 
 /**
@@ -1935,6 +1973,16 @@ export type PasswordResetRequest = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * ProfileUpdate
+ */
+export type ProfileUpdate = {
+    /**
+     * Display Name
+     */
+    display_name: string;
 };
 
 /**
@@ -3783,6 +3831,81 @@ export type MeResponses = {
 };
 
 export type MeResponse = MeResponses[keyof MeResponses];
+
+export type UpdateMeData = {
+    body: ProfileUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me';
+};
+
+export type UpdateMeErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateMeError = UpdateMeErrors[keyof UpdateMeErrors];
+
+export type UpdateMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserOut;
+};
+
+export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
+
+export type ChangeEmailData = {
+    body: EmailChangeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/email';
+};
+
+export type ChangeEmailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChangeEmailError = ChangeEmailErrors[keyof ChangeEmailErrors];
+
+export type ChangeEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: EmailChangeOut;
+};
+
+export type ChangeEmailResponse = ChangeEmailResponses[keyof ChangeEmailResponses];
+
+export type ConfirmEmailData = {
+    body: EmailConfirm;
+    path?: never;
+    query?: never;
+    url: '/api/auth/email/confirm';
+};
+
+export type ConfirmEmailErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ConfirmEmailError = ConfirmEmailErrors[keyof ConfirmEmailErrors];
+
+export type ConfirmEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserOut;
+};
+
+export type ConfirmEmailResponse = ConfirmEmailResponses[keyof ConfirmEmailResponses];
 
 export type ChangePasswordData = {
     body: PasswordChange;

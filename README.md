@@ -101,6 +101,17 @@ account, so only make people admins if you'd trust them with that.
 `REGISTRATION_ENABLED=false` in `.env` switches the sign-up form off
 altogether, for invited people too.
 
+### Changing a name or email address
+
+Click your name at the top to change it, your email address or your password.
+A new address needs your password, and with SMTP set up (`SMTP_*` in `.env`)
+it only counts once you open the link sent to it.
+
+If you sign in with SSO, your email address comes from there and can't be
+changed here. It also can't on a server that has SSO, no SMTP, and
+`REGISTRATION_ENABLED=false`: a first SSO sign-in leads to the account with
+that address, so someone could claim another person's.
+
 ### Forgotten passwords
 
 With SMTP set up (`SMTP_*` in `.env`), "Forgot your password?" on the login

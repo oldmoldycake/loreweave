@@ -11,14 +11,19 @@ const ME = {
 }
 const world = (id: string, name: string, role: string) => ({ id, name, role })
 
-/** Answers GETs, and records the body of every POST by path. */
-function stubApi({ me = {}, worlds = [] as object[], post = () => new Response(null, { status: 204 }) } = {}) {
+/** Answers GETs, and records the body of every other request by path. */
+function stubApi({
+  me = {},
+  config = {},
+  worlds = [] as object[],
+  post = () => new Response(null, { status: 204 }),
+} = {}) {
   const posts: Record<string, unknown> = {}
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation(async (req: Request) => {
       const path = new URL(req.url).pathname
-      if (req.method === 'POST') {
+      if (req.method !== 'GET') {
         posts[path] = await req.clone().json()
         return post()
       }
@@ -27,7 +32,9 @@ function stubApi({ me = {}, worlds = [] as object[], post = () => new Response(n
         return jsonResponse({
           password_auth: true,
           password_reset_email: false,
+          email_change: 'at_once',
           oidc: { enabled: true, provider_name: 'Authentik' },
+          ...config,
         })
       return jsonResponse(worlds)
     }),
@@ -47,7 +54,89 @@ function renderPage() {
 
 afterEach(() => vi.unstubAllGlobals())
 
+async function askForEmail(address: string, password = 'my password') {
+  await userEvent.type(await screen.findByLabelText('New email'), address)
+  if (password) await userEvent.type(screen.getByLabelText('Your password'), password)
+  await userEvent.click(screen.getByRole('button', { name: 'Change email' }))
+}
+
 describe('AccountPage', () => {
+  it('changes the name', async () => {
+    const sent = stubApi({ post: () => jsonResponse({ ...ME, display_name: 'Ana K.' }) })
+    renderPage()
+    const name = await screen.findByLabelText('Display name')
+    expect(name).toHaveValue('Ana')
+    await userEvent.clear(name)
+    await userEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    expect(screen.getByText('Display name is required.')).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(sent).toEqual({})
+    await userEvent.type(name, ' Ana K. ')
+    await userEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    await waitFor(() => expect(name).toHaveValue('Ana K.'))
+    expect(sent['/api/auth/me']).toEqual({ display_name: ' Ana K. ' })
+  })
+
+  it('changes the email at once when the server sends no emails', async () => {
+    const sent = stubApi({ post: () => jsonResponse({ email_sent: false }) })
+    renderPage()
+    await askForEmail('new@example.com')
+    await waitFor(() => expect(screen.getByLabelText('New email')).toHaveValue(''))
+    expect(screen.getByLabelText('Your password')).toHaveValue('')
+    expect(sent['/api/auth/email']).toEqual({ email: 'new@example.com', password: 'my password' })
+  })
+
+  it('says that a link was sent, and lets one correct the address', async () => {
+    stubApi({
+      config: { email_change: 'by_link' },
+      post: () => jsonResponse({ email_sent: true }),
+    })
+    renderPage()
+    expect(await screen.findByText(/We'll send a link to the new address/)).toBeInTheDocument()
+    await askForEmail('nwe@example.com')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'We sent a link to nwe@example.com. Open it within a day to confirm the address.' +
+        ' Until then you still log in with ana@example.com.',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Use another address' }))
+    expect(screen.getByLabelText('New email')).toHaveValue('nwe@example.com')
+    expect(screen.getByLabelText('Your password')).toHaveValue('')
+  })
+
+  it('checks the new email before sending anything', async () => {
+    const sent = stubApi()
+    renderPage()
+    const email = await screen.findByLabelText('New email')
+    await askForEmail('Ana@example.com')
+    expect(screen.getByText('This is already your email.')).toBeInTheDocument()
+    expect(email).toHaveFocus()
+    await userEvent.clear(email)
+    await userEvent.clear(screen.getByLabelText('Your password'))
+    await askForEmail('new@example.com', '')
+    expect(screen.getByText('Your password is required.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Your password')).toHaveFocus()
+    expect(sent).toEqual({})
+  })
+
+  it('shows why the server refused the new email', async () => {
+    stubApi({ post: () => jsonResponse({ detail: 'Email is already registered' }, 409) })
+    renderPage()
+    await askForEmail('bob@example.com')
+    expect(await screen.findByText('Email is already registered')).toBeInTheDocument()
+    expect(screen.getByLabelText('New email')).toHaveValue('bob@example.com')
+  })
+
+  it.each([
+    ['the server can not check it', {}, { email_change: 'off' }, /can't send emails to check/],
+    ['the account signs in through SSO', { has_password: false }, {}, /so your email can't be/],
+  ])('offers no new email when %s', async (_, me, config, reason) => {
+    stubApi({ me, config })
+    renderPage()
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    expect(screen.queryByLabelText('New email')).toBeNull()
+    expect(screen.getByLabelText('Display name')).toBeInTheDocument()
+  })
+
   it('changes the password', async () => {
     const posts = stubApi()
     renderPage()
@@ -110,7 +199,7 @@ describe('AccountPage', () => {
   it('has an SSO account type its email instead', async () => {
     const posts = stubApi({ me: { has_password: false } })
     renderPage()
-    expect(await screen.findByText(/You sign in with Authentik/)).toBeInTheDocument()
+    expect(await screen.findByText(/so there's no password here/)).toBeInTheDocument()
     expect(screen.queryByLabelText('New password')).toBeNull()
     await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }))
     const confirm = await screen.findByRole('button', { name: 'Delete account' })

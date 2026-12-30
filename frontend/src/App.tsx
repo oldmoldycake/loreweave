@@ -4,6 +4,7 @@ import AppLayout from './AppLayout'
 import ErrorBoundary from './components/ErrorBoundary'
 import NotFoundPage from './components/NotFoundPage'
 import AccountPage from './features/account/AccountPage'
+import ConfirmEmailPage from './features/account/ConfirmEmailPage'
 import AdminPage from './features/admin/AdminPage'
 import ForgotPasswordPage from './features/auth/ForgotPasswordPage'
 import LoginPage from './features/auth/LoginPage'
@@ -84,6 +85,7 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/confirm-email" element={<ConfirmEmailPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
           {/* No auth gate: mounts outside the authenticated layout so an
               `/api/auth/me` failure never redirects a public visitor to

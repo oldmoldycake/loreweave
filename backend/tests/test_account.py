@@ -1,19 +1,27 @@
-"""Changing and resetting a password, and deleting an account."""
+"""Changing a name, email address or password, resetting a password, and
+deleting an account."""
 
 import re
 
 import httpx
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
-from app.services.email import get_reset_email_sender
+from app.services.auth import delete_expired_sessions
+from app.services.email import (
+    get_address_changed_email_sender,
+    get_confirm_address_email_sender,
+    get_reset_email_sender,
+)
 from scripts.reset_password import reset_link
 from tests.conftest import ANA_USER, BOB_USER, CSRF_HEADER, app_client
 from tests.test_maps import _png
 
 NEW_PASSWORD = "a brand new passphrase"
+NEW_EMAIL = "ana.new@example.com"
 
 
 @pytest.fixture
@@ -28,7 +36,15 @@ async def make_client(database_engine):
         async def _record(_, *, to, reset_url):
             sent.append((to, reset_url))
 
+        async def _record_confirm(_, *, to, confirm_url):
+            sent.append((to, confirm_url))
+
+        async def _record_changed(_, *, to):
+            sent.append((to, "changed"))
+
         app.dependency_overrides[get_reset_email_sender] = lambda: _record
+        app.dependency_overrides[get_confirm_address_email_sender] = lambda: _record_confirm
+        app.dependency_overrides[get_address_changed_email_sender] = lambda: _record_changed
         manager = app_client(headers=CSRF_HEADER, app=app)
         clients.append(manager)
         return await manager.__aenter__()
@@ -67,7 +83,176 @@ def _token(url: str) -> str:
     return url.split("#")[1]
 
 
-# --- changing
+async def _change_email(client, email=NEW_EMAIL, password=ANA_USER["password"]) -> httpx.Response:
+    return await client.post("/api/auth/email", json={"email": email, "password": password})
+
+
+async def _confirm(client, url) -> int:
+    resp = await client.post("/api/auth/email/confirm", json={"token": _token(url)})
+    return resp.status_code
+
+
+async def _email(client) -> str:
+    return (await client.get("/api/auth/me")).json()["email"]
+
+
+# --- the name
+
+
+async def test_change_the_name(client, world):
+    resp = await client.patch("/api/auth/me", json={"display_name": "  Ana Karenina "})
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "Ana Karenina"
+    [member] = (await client.get(f"/api/worlds/{world['id']}/members")).json()
+    assert member["display_name"] == "Ana Karenina"
+
+
+async def test_a_name_can_not_be_blank_or_too_long(client, world):
+    for name in ("", "   ", "x" * 121):
+        resp = await client.patch("/api/auth/me", json={"display_name": name})
+        assert resp.status_code == 422
+    client.cookies.clear()
+    assert (await client.patch("/api/auth/me", json={"display_name": "Eve"})).status_code == 401
+    resp = await client.post("/api/auth/register", json={**BOB_USER, "display_name": "  "})
+    assert resp.status_code == 422
+
+
+# --- the email address, on a server that can't send emails
+
+
+async def test_change_the_email_at_once(client, world):
+    assert (await client.get("/api/auth/config")).json()["email_change"] == "at_once"
+    resp = await _change_email(client, " Ana.New@Example.com")
+    assert (resp.status_code, resp.json()) == (200, {"email_sent": False})
+    assert await _email(client) == NEW_EMAIL
+    assert await _login(client, ANA_USER["password"]) == 401
+    assert await _login(client, ANA_USER["password"], NEW_EMAIL) == 200
+
+
+async def test_change_the_email_refusals(client, world, bob, database_engine):
+    for resp, expected in (
+        (await _change_email(client, password="not it"), 403),
+        (await _change_email(client, "not an address"), 422),
+        (await _change_email(client, "BOB@example.com"), 409),
+        (await _change_email(client, ANA_USER["email"]), 409),
+    ):
+        assert resp.status_code == expected
+    await _make_sso_only(database_engine)
+    assert (await _change_email(client, password="")).status_code == 409
+    assert await _email(client) == ANA_USER["email"]
+    client.cookies.clear()
+    assert (await _change_email(client)).status_code == 401
+
+
+async def test_changing_the_email_voids_reset_links(client, world):
+    # The link may have gone to whoever has the old address.
+    url = await reset_link(ANA_USER["email"])
+    assert (await _change_email(client)).status_code == 200
+    body = {"token": _token(url), "new_password": NEW_PASSWORD}
+    assert (await client.post("/api/auth/password/reset", json=body)).status_code == 400
+
+
+async def test_who_can_change_their_email(make_client):
+    """An unproven address can be claimed only where signing up allows it too:
+    with SSO, it decides which account a first sign-in leads to."""
+    sso = {
+        "oidc_enabled": True,
+        "oidc_issuer": "https://sso.example.com",
+        "oidc_client_id": "x",
+        "oidc_client_secret": "x",
+        "session_secret": "x" * 32,
+    }
+    closed = {"registration_enabled": False}
+    here = await make_client()
+    await here.post("/api/auth/register", json=ANA_USER)
+    for settings, mode in (
+        (closed, "at_once"),
+        (sso, "at_once"),
+        (sso | closed, "off"),
+        (sso | closed | {"smtp_host": "mail.example.com"}, "by_link"),
+        ({"smtp_host": "mail.example.com", "password_auth_enabled": False} | sso, "off"),
+    ):
+        client = await make_client(**settings)
+        client.cookies = here.cookies
+        assert (await client.get("/api/auth/config")).json()["email_change"] == mode
+        resp = await _change_email(client, ANA_USER["email"])
+        assert resp.status_code == (403 if mode == "off" else 409)
+        if mode == "off":
+            assert await _confirm(client, "#x") == 403
+
+
+# --- the email address, with a link
+
+
+async def test_change_the_email_by_link(mail):
+    client, sent = mail
+    resp = await _change_email(client, "Ana.New@example.com")
+    assert (resp.status_code, resp.json()) == (200, {"email_sent": True})
+    [(to, url)] = sent
+    assert to.lower() == NEW_EMAIL
+    assert re.fullmatch(r"http://localhost:5173/confirm-email#[\w-]{43}", url)
+    # Nothing has changed until it's opened.
+    assert await _email(client) == ANA_USER["email"]
+    assert await _login(client, ANA_USER["password"], NEW_EMAIL) == 401
+
+    assert await _confirm(client, url) == 200
+    assert await _email(client) == NEW_EMAIL
+    assert await _login(client, ANA_USER["password"], NEW_EMAIL) == 200
+    assert sent[1:] == [(ANA_USER["email"], "changed")]
+    assert await _confirm(client, url) == 400  # it worked once
+
+
+async def test_only_the_account_itself_can_confirm(mail, make_client):
+    client, sent = mail
+    stranger = await make_client(smtp_host="mail.example.com")
+    await _change_email(client)
+    url = sent[0][1]
+    assert await _confirm(stranger, url) == 401
+    await stranger.post("/api/auth/register", json=BOB_USER)
+    assert await _confirm(stranger, url) == 400
+    assert await _email(stranger) == BOB_USER["email"]
+    assert await _confirm(client, url) == 200
+
+
+async def test_asking_again_replaces_the_link(mail):
+    client, sent = mail
+    await _change_email(client, "typo@example.com")
+    await _change_email(client)
+    assert await _confirm(client, sent[0][1]) == 400
+    assert await _confirm(client, sent[1][1]) == 200
+    assert await _email(client) == NEW_EMAIL
+
+
+async def test_the_address_was_taken_before_confirming(mail, make_client):
+    client, sent = mail
+    await _change_email(client)
+    other = await make_client()
+    await other.post("/api/auth/register", json={**BOB_USER, "email": NEW_EMAIL})
+    assert await _confirm(client, sent[0][1]) == 409
+    assert await _email(client) == ANA_USER["email"]
+    assert len(sent) == 1
+
+
+async def test_confirmation_link_expires(mail, database_engine):
+    client, sent = mail
+    await _change_email(client)
+    async with database_engine.begin() as conn:
+        row = await conn.execute(
+            text("SELECT token_hash, expires_at - now() AS left FROM email_changes")
+        )
+        token_hash, left = row.one()
+        assert len(token_hash) == 64 and token_hash != _token(sent[0][1])
+        assert 23.9 < left.total_seconds() / 3600 <= 24
+        await conn.execute(text("UPDATE email_changes SET expires_at = now()"))
+    assert await _confirm(client, sent[0][1]) == 400
+    assert await _email(client) == ANA_USER["email"]
+    async with AsyncSession(database_engine) as db:
+        await delete_expired_sessions(db)
+    async with database_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM email_changes")) == 0
+
+
+# --- changing the password
 
 
 async def test_change_password_signs_out_other_devices(make_client):
@@ -304,7 +489,7 @@ async def test_password_endpoints_are_rate_limited(database_engine, monkeypatch)
     monkeypatch.setenv("AUTH_RATE_LIMIT_BURST", "2")
     get_settings.cache_clear()
     try:
-        for path in ("password", "password/forgot", "password/reset", "delete-account"):
+        for path in ("password", "password/forgot", "password/reset", "email", "delete-account"):
             async with app_client(headers=CSRF_HEADER, app=create_app()) as client:
                 codes = [
                     (await client.post(f"/api/auth/{path}", json={})).status_code for _ in range(3)

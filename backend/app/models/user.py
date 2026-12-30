@@ -39,6 +39,22 @@ class UserSession(Base):
     )
 
 
+class EmailChange(Base):
+    """A new address that still has to be confirmed. The row goes once it is."""
+
+    __tablename__ = "email_changes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # SHA-256 hex, like sessions: the raw token only ever lives in the link.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Unique: asking again replaces the address asked for before.
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    email: Mapped[str] = mapped_column(String(320))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PasswordReset(Base):
     """A reset link that was handed out. The row goes once it's used."""
 

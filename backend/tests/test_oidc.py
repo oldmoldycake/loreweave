@@ -218,6 +218,7 @@ async def test_auth_config_default(client) -> None:
         "password_auth": True,
         "sign_up": "open",
         "password_reset_email": False,
+        "email_change": "at_once",
         "oidc": {"enabled": False, "provider_name": "SSO"},
     }
 
@@ -233,6 +234,7 @@ async def test_auth_config_reflects_flags(database_engine) -> None:
             "password_auth": False,
             "sign_up": "off",
             "password_reset_email": False,
+            "email_change": "off",
             "oidc": {"enabled": True, "provider_name": "Keycloak"},
         }
 

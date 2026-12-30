@@ -20,17 +20,26 @@ from app.deps import SESSION_COOKIE, CurrentUser, DbSession
 from app.schemas.auth import (
     AccountDelete,
     AuthConfigOut,
+    EmailChangeOut,
+    EmailChangeRequest,
+    EmailConfirm,
     LoginRequest,
     OidcConfigOut,
     PasswordChange,
     PasswordForgotten,
     PasswordResetRequest,
+    ProfileUpdate,
     RegisterRequest,
     UserOut,
 )
 from app.services import auth as auth_service
 from app.services import oidc as oidc_service
-from app.services.email import EmailSender, get_reset_email_sender
+from app.services.email import (
+    EmailSender,
+    get_address_changed_email_sender,
+    get_confirm_address_email_sender,
+    get_reset_email_sender,
+)
 from app.services.invitations import get_valid_invitation
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -105,6 +114,73 @@ async def logout(request: Request, response: Response, db: DbSession) -> None:
 
 @router.get("/me")
 async def me(user: CurrentUser) -> UserOut:
+    return UserOut.model_validate(user)
+
+
+@router.patch("/me")
+async def update_me(payload: ProfileUpdate, user: CurrentUser, db: DbSession) -> UserOut:
+    await auth_service.set_display_name(db, user, payload.display_name)
+    return UserOut.model_validate(user)
+
+
+def _require_email_change(settings: Settings) -> auth_service.EmailChangeMode:
+    mode = auth_service.email_change_mode(settings)
+    if mode == "off":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Email addresses can't be changed on this server"
+        )
+    return mode
+
+
+@router.post("/email")
+async def change_email(
+    payload: EmailChangeRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    background: BackgroundTasks,
+    send_email: Annotated[EmailSender, Depends(get_confirm_address_email_sender)],
+) -> EmailChangeOut:
+    mode = _require_email_change(settings)
+    if user.password_hash is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This account has no password")
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password")
+    if await auth_service.is_email_taken(db, payload.email):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered")
+    if mode == "by_link":
+        token = await auth_service.create_email_change(db, user, payload.email)
+        confirm_url = auth_service.email_change_url(settings.app_base_url, token)
+        background.add_task(send_email, settings, to=payload.email, confirm_url=confirm_url)
+        return EmailChangeOut(email_sent=True)
+    try:
+        await auth_service.set_email(db, user, payload.email)
+    except auth_service.EmailAlreadyRegisteredError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered") from None
+    return EmailChangeOut(email_sent=False)
+
+
+@router.post("/email/confirm")
+async def confirm_email(
+    payload: EmailConfirm,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    background: BackgroundTasks,
+    send_email: Annotated[EmailSender, Depends(get_address_changed_email_sender)],
+) -> UserOut:
+    _require_email_change(settings)
+    old_email = user.email
+    try:
+        confirmed = await auth_service.confirm_email_change(db, user, payload.token)
+    except auth_service.EmailAlreadyRegisteredError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered") from None
+    if not confirmed:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "This link has expired, was already used, or is for another account",
+        )
+    background.add_task(send_email, settings, to=old_email)
     return UserOut.model_validate(user)
 
 
@@ -197,6 +273,7 @@ async def get_auth_config(db: DbSession, settings: AppSettings) -> AuthConfigOut
         password_auth=settings.password_auth_enabled,
         sign_up=await auth_service.sign_up(db, settings),
         password_reset_email=_can_email_resets(settings),
+        email_change=auth_service.email_change_mode(settings),
         oidc=OidcConfigOut(
             enabled=settings.oidc_enabled,
             provider_name=settings.oidc_provider_name,
