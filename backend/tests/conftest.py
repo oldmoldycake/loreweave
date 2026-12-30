@@ -34,6 +34,7 @@ APP_TABLES = [
     "users",
     "sessions",
     "password_resets",
+    "email_changes",
     "server_settings",
     "worlds",
     "world_members",

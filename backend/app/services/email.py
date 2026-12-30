@@ -1,4 +1,4 @@
-"""Optional SMTP delivery for invitations and password resets.
+"""Optional SMTP delivery for invitations and account emails.
 
 SMTP_HOST unset = disabled (the UI copy-link flow delivers invitations
 instead, and scripts/reset_password.py makes reset links). Sends run as
@@ -74,9 +74,53 @@ async def send_password_reset_email(settings: Settings, *, to: str, reset_url: s
         log.warning("password_reset_email_failed", to=to, exc_info=True)
 
 
+async def send_confirm_address_email(settings: Settings, *, to: str, confirm_url: str) -> None:
+    try:
+        await _send(
+            settings,
+            to=to,
+            subject="Confirm your new email address for Loreweave",
+            text=(
+                "Someone asked to use this address for their Loreweave account.\n\n"
+                f"If it was you, open this link to confirm it:\n{confirm_url}\n\n"
+                "It works once, for a day, and only while you're logged in to that"
+                " account. If it wasn't you, ignore this email."
+            ),
+        )
+    except Exception:
+        log.warning("confirm_address_email_failed", to=to, exc_info=True)
+
+
+async def send_address_changed_email(settings: Settings, *, to: str) -> None:
+    try:
+        await _send(
+            settings,
+            to=to,
+            subject="Your Loreweave account has a new email address",
+            text=(
+                f"Your Loreweave account on {settings.app_base_url} now uses another"
+                " email address. You can't log in with this one any more.\n\n"
+                "If you didn't change it, someone else knows your password. Ask an"
+                " admin of the server for a link to reset it."
+            ),
+        )
+    except Exception:
+        log.warning("address_changed_email_failed", to=to, exc_info=True)
+
+
 def get_reset_email_sender() -> EmailSender:
     """DI seam, like get_email_sender."""
     return send_password_reset_email
+
+
+def get_confirm_address_email_sender() -> EmailSender:
+    """DI seam, like get_email_sender."""
+    return send_confirm_address_email
+
+
+def get_address_changed_email_sender() -> EmailSender:
+    """DI seam, like get_email_sender."""
+    return send_address_changed_email
 
 
 def get_email_sender() -> EmailSender:

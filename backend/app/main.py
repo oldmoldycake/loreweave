@@ -24,7 +24,7 @@ _DEV_SECRET = "dev-only-change-me"
 _PUBLIC_PREFIX = "/api/public/"
 
 # The credential endpoints (app/api/auth.py's router is mounted at /api/auth).
-# Login is a brute-force target, as are the two that ask for the current
+# Login is a brute-force target, as are the three that ask for the current
 # password; register is account-flooding, and a forgotten password sends mail.
 # None lives under _PUBLIC_PREFIX, so they need their own check in the
 # rate-limit middleware below.
@@ -32,6 +32,7 @@ _AUTH_LIMITED_PATHS = (
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/password",
+    "/api/auth/email",
     "/api/auth/password/forgot",
     "/api/auth/password/reset",
     "/api/auth/delete-account",

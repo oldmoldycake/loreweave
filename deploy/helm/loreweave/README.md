@@ -311,11 +311,12 @@ sub-surface — thumbnail/file streaming — so a browse page's burst of `<img>`
 requests can't 429 the rest of the public API (`PUBLIC_MEDIA_RATE_LIMIT_RPM`,
 `PUBLIC_MEDIA_RATE_LIMIT_BURST`).
 
-A third bucket throttles signing up, logging in, changing or resetting a
-password and deleting an account (`AUTH_RATE_LIMIT_RPM`,
-`AUTH_RATE_LIMIT_BURST`). This bucket is also per-replica like the others — a
-horizontally scaled backend allows `replicas × burst` attempts, not the
-configured burst total (see `app/core/ratelimit.py`).
+A third bucket throttles signing up, logging in, changing an email address,
+changing or resetting a password and deleting an account
+(`AUTH_RATE_LIMIT_RPM`, `AUTH_RATE_LIMIT_BURST`). This bucket is also
+per-replica like the others — a horizontally scaled backend allows
+`replicas × burst` attempts, not the configured burst total (see
+`app/core/ratelimit.py`).
 
 ## Secrets management
 

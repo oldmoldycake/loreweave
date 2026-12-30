@@ -43,7 +43,11 @@ export default function PublicEntitiesPage() {
     setSearchInput(urlQuery)
   }, [urlQuery])
   useEffect(() => {
+    const path = window.location.pathname
     const handle = setTimeout(() => {
+      // Someone who just followed a link is at its address already, but this
+      // page may still be up. Writing to the URL now would bring them back.
+      if (window.location.pathname !== path) return
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
