@@ -1,5 +1,6 @@
 import { StrictMode, useRef, useState, type ComponentProps } from 'react'
-import { act, fireEvent, render } from '@testing-library/react'
+import { flushSync } from 'react-dom'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stubCanvas } from '../../test/canvas'
 import type { Mood } from '../moods/moods'
@@ -437,6 +438,30 @@ describe('Cloth', () => {
       resize(400, 610)
       change({})
       wait(150)
+      resize(400, 800)
+      wait(3000)
+      expect(draws()).toBe(1)
+    })
+
+    it('leaves it alone also when the field renders the page as it loses the focus', () => {
+      const { draws, resize } = stubCanvas({ width: 400, height: 800 })
+      const same = world(28)
+      function Page() {
+        const [left, setLeft] = useState(false)
+        return (
+          <>
+            <textarea data-left={left} onBlur={() => flushSync(() => setLeft(true))} />
+            <Cloth mood="ember" world={same} />
+          </>
+        )
+      }
+      render(<Page />)
+      const field = screen.getByRole('textbox')
+      act(() => field.focus())
+      resize(400, 420)
+      act(() => field.blur())
+      expect(field).toHaveAttribute('data-left', 'true')
+      wait(300)
       resize(400, 800)
       wait(3000)
       expect(draws()).toBe(1)

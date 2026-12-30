@@ -372,7 +372,8 @@ export function hangCloth(
   // A title's own font can widen its lines without changing its box.
   const fonts = document.fonts as FontFaceSet | undefined
   fonts?.addEventListener('loadingdone', settle)
-  document.addEventListener('focusout', leaveField)
+  // Before the field's own handlers: one of them may render the page.
+  document.addEventListener('focusout', leaveField, true)
 
   return {
     /** Shows `next`, now or when nobody types anymore. */
@@ -396,7 +397,7 @@ export function hangCloth(
       endFade()
       observer.disconnect()
       fonts?.removeEventListener('loadingdone', settle)
-      document.removeEventListener('focusout', leaveField)
+      document.removeEventListener('focusout', leaveField, true)
     },
   }
 }
