@@ -37,6 +37,11 @@ async def files(tmp_path: Path):
         headers = {"ETag": '"abc"'}
         return StreamingResponse(chunks(), media_type="image/webp", headers=headers)
 
+    @app.get("/api/unknown")
+    async def unknown() -> Response:
+        # A font, to an image whose Python doesn't know its file type.
+        return Response(b"f" * 5000, media_type="application/octet-stream")
+
     @app.get("/api/big.json")
     async def big() -> FileResponse:
         return FileResponse(tmp_path / "assets" / "app.js", media_type="application/json")
@@ -72,7 +77,7 @@ async def test_cache_headers_survive(files) -> None:
     assert again.status_code == 304
 
 
-@pytest.mark.parametrize("url", ["/assets/font.woff2", "/api/image", "/api/tiny"])
+@pytest.mark.parametrize("url", ["/assets/font.woff2", "/api/unknown", "/api/image", "/api/tiny"])
 async def test_what_compression_would_not_help_is_left_alone(files, url) -> None:
     r = await files.get(url)
     assert r.status_code == 200

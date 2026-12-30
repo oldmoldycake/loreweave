@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useInfiniteQuery, useIsFetching, useQuery } from '@tanstack/react-query'
+import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { IconLoader2, IconSearch, IconSparkles } from '@tabler/icons-react'
 import {
@@ -9,6 +9,7 @@ import {
   searchWorldQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
+import { useOffsetPages } from '../../api/offsetPages'
 import {
   Badge,
   Button,
@@ -126,8 +127,8 @@ export default function EntityBrowserPage() {
   const tags = useQuery(
     listTagsOptions({ path: { world_id: worldId! }, query: { limit: 200 } }),
   )
-  const entities = useInfiniteQuery({
-    ...listEntitiesInfiniteOptions({
+  const entities = useOffsetPages(
+    listEntitiesInfiniteOptions({
       path: { world_id: worldId! },
       query: {
         type: typeKey ?? undefined,
@@ -136,15 +137,7 @@ export default function EntityBrowserPage() {
         limit: PAGE_SIZE,
       },
     }),
-    initialPageParam: 0,
-    // pageParam is the offset to fetch; a query-key change (filters/sort)
-    // is a brand-new query in TanStack Query, so it naturally restarts
-    // from page one — accumulated pages reset for free on sort/filter change.
-    getNextPageParam: (lastPage, allPages) => {
-      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
-      return loaded < lastPage.total ? loaded : undefined
-    },
-  })
+  )
   const items = entities.data?.pages.flatMap((page) => page.items) ?? []
   const total = entities.data?.pages.at(-1)?.total ?? 0
   const typeById = new Map((types.data ?? []).map((t) => [t.id, t]))

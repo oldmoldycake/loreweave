@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { IconHistory } from '@tabler/icons-react'
 import {
@@ -6,6 +6,7 @@ import {
   listEntityVersionsInfiniteOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
+import { useOffsetPages } from '../../api/offsetPages'
 import { Badge, Button, EmptyState, ErrorText, PageError, SkeletonDetail } from '../../components/ui'
 import { formatRelativeTime } from '../worlds/relativeTime'
 import { authorName, changesLabel, savedAt } from './versions'
@@ -18,14 +19,9 @@ export default function EntityHistoryPage() {
   const entityUrl = `/worlds/${worldId}/entities/${entityId}`
 
   const entity = useQuery(getEntityOptions({ path }))
-  const versions = useInfiniteQuery({
-    ...listEntityVersionsInfiniteOptions({ path, query: { limit: PAGE_SIZE } }),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, allPages) => {
-      const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0)
-      return loaded < lastPage.total ? loaded : undefined
-    },
-  })
+  const versions = useOffsetPages(
+    listEntityVersionsInfiniteOptions({ path, query: { limit: PAGE_SIZE } }),
+  )
 
   if (entity.isPending || versions.isPending) return <SkeletonDetail />
   if (entity.isError || !versions.data)
