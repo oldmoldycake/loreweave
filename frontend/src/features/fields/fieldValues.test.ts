@@ -55,6 +55,8 @@ describe('numberFieldsAreValid', () => {
   it('accepts finite numbers, blanks and unset number fields', () => {
     expect(numberFieldsAreValid(defs, { 'f-age': 33 })).toBe(true)
     expect(numberFieldsAreValid(defs, { 'f-age': '' })).toBe(true)
+    // An old version is restored without the fields it didn't have.
+    expect(numberFieldsAreValid(defs, { 'f-age': null })).toBe(true)
     expect(numberFieldsAreValid(defs, {})).toBe(true)
   })
 

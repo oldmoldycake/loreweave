@@ -70,6 +70,16 @@ describe('header', () => {
   })
 })
 
+it('shows its own error page when a page breaks', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.stubGlobal('fetch', async (request: Request) =>
+    jsonResponse(request.url.endsWith('/api/worlds') ? [null] : {}),
+  )
+  renderWithProviders(<App />)
+  expect(await screen.findByRole('heading', { name: 'Something went wrong.' })).toBeInTheDocument()
+  log.mockRestore()
+})
+
 describe('the home of a world', () => {
   const worlds = ['Aria', 'Beta'].map((name) => ({
     ...WORLD,

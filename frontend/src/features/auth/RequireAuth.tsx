@@ -9,7 +9,9 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
   if (me.isPending) {
     return <SkeletonShell />
   }
-  if (me.isError) {
+  // Only without anyone known. If a later check fails, the page has to stay:
+  // there may be unsaved text on it.
+  if (me.isError && !me.data) {
     return <Navigate to="/login" replace />
   }
   return children

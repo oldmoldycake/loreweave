@@ -1,0 +1,754 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { Link, Route, Routes, useParams } from 'react-router'
+import {
+  getEntityQueryKey,
+  listEntitiesOptions,
+  listFieldDefinitionsQueryKey,
+} from '../../api/generated/@tanstack/react-query.gen'
+import type { EntityOut, FieldDefinitionOut } from '../../api/generated/types.gen'
+import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { useClothWorld } from '../cloth/useClothWorld'
+import LeaveWarning from './LeaveWarning'
+import { useEntityDraft } from './useEntityDraft'
+
+const TYPES = ['person', 'place'].map((key, sort_order) => ({
+  id: `t-${key}`, key, name: key, icon: 'user', color: '#3e5ba9', is_builtin: true, sort_order,
+  entity_count: 0,
+}))
+const field = (id: string, type: string, field_type: string, config = {}) => ({
+  id, entity_type_id: type, key: id, label: id, field_type, config, required: false, sort_order: 0,
+  created_at: '2026-07-11T12:00:00Z', updated_at: '2026-07-11T12:00:00Z',
+}) as FieldDefinitionOut
+const NO_DATES = {
+  start_era_id: null, start_year: null, start_month: null, start_day: null,
+  end_era_id: null, end_year: null, end_month: null, end_day: null,
+}
+const entity = (over: Partial<EntityOut> = {}): EntityOut => ({
+  id: 'e1', entity_type_id: 't-person', name: 'Mira', slug: 'mira', summary: '', body: 'one',
+  dev_notes: '', hidden_from_public: false, custom_fields: { 'f-age': 33 }, ...NO_DATES, tags: [],
+  created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
+  ...over,
+})
+const OLD = {
+  number: 1, created_at: '2026-07-11T12:00:00Z', author: 'Ana', previous: null, ...NO_DATES,
+  entity_type_id: 't-person', name: 'Mirabel', summary: '', body: 'none', dev_notes: '',
+  custom_fields: {},
+}
+
+const ENTITY_KEY = getEntityQueryKey({ path: { world_id: 'w1', entity_id: 'e1' } })
+const FIELDS_KEY = listFieldDefinitionsQueryKey({ path: { world_id: 'w1', type_id: 't-person' } })
+
+type Json = Record<string, unknown>
+type Refusal = { status: number; detail: string } | 'offline'
+
+/** A server with the world w1. Tests change what it has, as another tab would,
+ * make it refuse things and hold back its answers. */
+function serve() {
+  const held: Record<string, Promise<void>> = {}
+  const server = {
+    types: TYPES as unknown[],
+    fields: {
+      't-person': [field('f-age', 't-person', 'number')],
+      't-place': [field('f-size', 't-place', 'text')],
+    } as Record<string, FieldDefinitionOut[]>,
+    entities: { e1: entity(), e2: entity({ id: 'e2', name: 'Tomas', body: 'two' }) } as Record<string, EntityOut>,
+    versions: { 1: OLD } as Record<string, Json>,
+    refuse: {} as Record<string, Refusal>,
+    trims: false,
+    garbles: false,
+    asked: [] as string[],
+    sent: [] as { route: string; body: Json }[],
+    /** Works on the request at once, but answers only when told to. */
+    hold(route: string) {
+      let answer!: () => void
+      held[route] = new Promise((resolve) => (answer = resolve))
+      return async () => {
+        delete held[route]
+        await act(async () => answer())
+      }
+    },
+  }
+
+  function answer(route: string, body: Json): unknown {
+    const [method, path] = route.split(' ')
+    const [, , id, part, number] = path.split('/')
+    if (path === '/entities/types') return server.types
+    if (path.startsWith('/entities/types/')) return server.fields[part]
+    if (path === '/entities' && method === 'GET')
+      return { items: Object.values(server.entities), total: Object.keys(server.entities).length }
+    if (path === '/entities')
+      return (server.entities.e9 = entity({ custom_fields: {}, ...body, id: 'e9' }))
+    if (path === '/graph/overview') return { nodes: [], edges: [], mentions: [], truncated: false }
+    if (path === '') return { id: 'w1', entity_count: Object.keys(server.entities).length }
+    if (part === 'versions') return server.versions[number]
+    const was = server.entities[id]
+    if (part === 'tags') {
+      const tags = [...(body.names as string[])].sort().map((name) => ({ id: name, name }))
+      server.entities[id] = { ...was, tags }
+      return tags
+    }
+    if (method === 'PATCH') {
+      const custom = { ...was.custom_fields, ...(body.custom_fields as Json) }
+      const known = server.fields[(body.entity_type_id as string) ?? was.entity_type_id]
+      server.entities[id] = {
+        ...was,
+        ...body,
+        ...(server.trims && { name: String(body.name).trim() }),
+        // As the server does: null clears, and other types' fields go.
+        custom_fields: Object.fromEntries(
+          Object.entries(custom).filter(([k, v]) => v !== null && known.some((d) => d.id === k)),
+        ),
+      }
+    }
+    return server.entities[id]
+  }
+
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const route = `${request.method} ${new URL(request.url).pathname.replace('/api/worlds/w1', '')}`
+    const body = request.method === 'GET' ? {} : await request.json()
+    if (request.method === 'GET') server.asked.push(route)
+    else server.sent.push({ route, body })
+    const refusal = server.refuse[route]
+    const response =
+      refusal && refusal !== 'offline'
+        ? jsonResponse({ detail: refusal.detail }, refusal.status)
+        : jsonResponse(refusal || server.garbles ? {} : (answer(route, body) ?? null))
+    await held[route]
+    if (refusal === 'offline') throw new TypeError('Failed to fetch')
+    return response
+  })
+  return server
+}
+
+let server: ReturnType<typeof serve>
+beforeEach(() => {
+  server = serve()
+  statuses = []
+})
+afterEach(() => vi.unstubAllGlobals())
+
+let hook: ReturnType<typeof useEntityDraft>
+let statuses: string[]
+let client: QueryClient
+
+function Page() {
+  const { worldId, entityId } = useParams()
+  hook = useEntityDraft(worldId!, entityId)
+  statuses.push(hook.status)
+  return (
+    <>
+      <p>the page</p>
+      <Link to="/elsewhere">Away</Link>
+      <LeaveWarning when={hook.dirty} />
+    </>
+  )
+}
+
+function Client() {
+  client = useQueryClient()
+  return null
+}
+
+function open(route: string) {
+  return renderWithProviders(
+    <>
+      <Client />
+      <Routes>
+        <Route path="/worlds/:worldId/entities/new" element={<Page />} />
+        <Route path="/worlds/:worldId/entities/:entityId/edit" element={<Page />} />
+        <Route path="/elsewhere" element={<p>elsewhere</p>} />
+      </Routes>
+    </>,
+    { route: `/worlds/w1/entities${route}` },
+  ).router
+}
+
+/** Opens the page and waits until it can be written on. */
+async function start(route: string) {
+  const router = open(route)
+  await waitFor(() => expect(hook.status).toBe('ready'))
+  await waitFor(() => expect(hook.definitions).not.toEqual([]))
+  return router
+}
+
+const write = (patch: Parameters<typeof hook.change>[0]) => act(() => hook.change(patch))
+const save = () => act(() => hook.save())
+const routes = () => server.sent.map((s) => s.route)
+const go = (router: ReturnType<typeof open>, to: string, options = {}) =>
+  act(() => router.navigate(`/worlds/w1/entities${to}`, options))
+
+/** Starts a save whose answer is held back. */
+async function startSaving(route: string) {
+  const answer = server.hold(route)
+  let result!: ReturnType<typeof hook.save>
+  await act(async () => void (result = hook.save()))
+  return { answer, result }
+}
+
+describe('opening', () => {
+  it('fills in the entity, with nothing unsaved', async () => {
+    server.entities.e1 = entity({ hidden_from_public: true, tags: [{ id: 'x', name: 'sea' }] })
+    open('/e1/edit')
+    expect(hook).toMatchObject({ status: 'loading', dirty: false, saved: undefined })
+    // Nothing to write on or save yet.
+    write({ body: 'too early' })
+    expect(await save()).toBeNull()
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft).toMatchObject({
+      typeId: 't-person', name: 'Mira', body: 'one', fields: { 'f-age': 33 }, tags: ['sea'], hidden: true,
+    })
+    expect(hook).toMatchObject({ dirty: false, saving: false, error: null, problem: null })
+    expect(hook.saved?.id).toBe('e1')
+    expect(server.sent).toEqual([])
+  })
+
+  it('waits for what the server says now, if the browser still has an older copy', async () => {
+    const router = open('/elsewhere')
+    await act(() => router.navigate('/elsewhere'))
+    client.setQueryData(ENTITY_KEY, entity())
+    server.entities.e1.body = 'one, and a chapter from another tab'
+    await go(router, '/e1/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft.body).toBe('one, and a chapter from another tab')
+  })
+
+  it('starts from an old version, and from ?name=', async () => {
+    const router = await start('/e1/edit?version=1')
+    expect(hook.version).toMatchObject({ number: 1 })
+    expect(hook.draft).toMatchObject({ name: 'Mirabel', body: 'none' })
+    expect(hook.dirty).toBe(false)
+
+    await go(router, '/new?name=The%20Keeper')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft).toMatchObject({ name: 'The Keeper', body: '', typeId: 't-person' })
+    expect(hook.version).toBeUndefined()
+    expect(hook.dirty).toBe(false)
+  })
+
+  it.each([
+    ['GET /entities/e1', '/e1/edit', { status: 404, detail: 'Entity not found' }, 'Entity not found'],
+    ['GET /entities/e1', '/e1/edit', 'offline', 'Could not load this entity — try reloading.'],
+    ['GET /entities/e1/versions/7', '/e1/edit?version=7', { status: 404, detail: 'Version not found' }, 'Version not found'],
+    ['GET /entities/types', '/new', 'offline', 'Could not load entity types — try reloading.'],
+  ] as const)('is of no use without %s', async (route, address, refusal, error) => {
+    server.refuse[route] = refusal
+    open(address)
+    await waitFor(() => expect(hook.status).toBe('failed'))
+    expect(hook.error).toBe(error)
+    expect(await save()).toBeNull()
+    expect(server.sent).toEqual([])
+  })
+
+  it('can write in an entity whose type and fields do not load, and leaves those alone', async () => {
+    server.refuse['GET /entities/types'] = 'offline'
+    server.refuse['GET /entities/types/t-person/fields'] = 'offline'
+    open('/e1/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    await waitFor(() => expect(hook.error).toBe('Could not load entity types — try reloading.'))
+    write({ body: 'one two' })
+    server.refuse = {}
+    expect(await save()).toMatchObject({ body: 'one two', custom_fields: { 'f-age': 33 } })
+    expect(server.sent).toEqual([{ route: 'PATCH /entities/e1', body: { body: 'one two' } }])
+    // Saving asks for them again.
+    await waitFor(() => expect(hook.definitions).toHaveLength(1))
+    expect(hook).toMatchObject({ error: null, dirty: false, types: TYPES })
+  })
+})
+
+describe('the type and its fields', () => {
+  beforeEach(() => {
+    server.fields['t-person'].push(field('f-state', 't-person', 'text', { default: 'alive' }))
+    server.fields['t-place'][0].config = { default: 'small' }
+  })
+
+  it('fills in the defaults of a new entity, which are not unsaved', async () => {
+    await start('/new')
+    await waitFor(() => expect(hook.draft.fields).toEqual({ 'f-state': 'alive' }))
+    expect(hook.dirty).toBe(false)
+    write({ name: 'Mira', fields: { 'f-state': 'gone' } })
+    write({ typeId: 't-place' })
+    await waitFor(() => expect(hook.draft.fields).toEqual({ 'f-size': 'small' }))
+    expect(hook).toMatchObject({ dirty: true, draft: { name: 'Mira' } })
+    write({ typeId: 't-person', name: '' })
+    expect(hook.draft.fields).toEqual({ 'f-state': 'alive' })
+    expect(hook.dirty).toBe(false)
+  })
+
+  it('fills in the stored values of an existing one, and no defaults', async () => {
+    await start('/e1/edit')
+    expect(hook.draft.fields).toEqual({ 'f-age': 33 })
+    write({ body: 'one two', fields: { 'f-age': 34 } })
+    write({ typeId: 't-place' })
+    await waitFor(() => expect(hook.definitions[0]?.id).toBe('f-size'))
+    expect(hook.draft).toMatchObject({ fields: {}, body: 'one two' })
+    expect(hook.dirty).toBe(true)
+    write({ typeId: 't-person' })
+    expect(hook.draft.fields).toEqual({ 'f-age': 33 })
+  })
+
+  it('keeps what was typed when the same type is picked, or its fields are fetched again', async () => {
+    await start('/new')
+    await waitFor(() => expect(hook.draft.fields).toEqual({ 'f-state': 'alive' }))
+    write({ fields: { 'f-state': 'lost at sea' } })
+    write({ typeId: 't-person' })
+    server.fields['t-person'] = [field('f-state', 't-person', 'text', { default: 'unknown' })]
+    await act(() => client.invalidateQueries())
+    await waitFor(() => expect(hook.definitions).toHaveLength(1))
+    expect(hook.draft.fields).toEqual({ 'f-state': 'lost at sea' })
+  })
+
+  it('saves a new entity without waiting for its fields; the defaults follow, unsaved', async () => {
+    const answer = server.hold('GET /entities/types/t-person/fields')
+    open('/new?name=Mira')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(await save()).toMatchObject({ id: 'e9' })
+    expect(server.sent[0].body.custom_fields).toEqual({})
+    expect(hook.dirty).toBe(false)
+    await answer()
+    await waitFor(() => expect(hook.draft.fields).toEqual({ 'f-state': 'alive' }))
+    expect(hook.dirty).toBe(true)
+    await save()
+    expect(server.sent[1]).toEqual({
+      route: 'PATCH /entities/e9',
+      body: { entity_type_id: 't-person', custom_fields: { 'f-state': 'alive' } },
+    })
+  })
+
+  it('puts late defaults only where nothing was typed', async () => {
+    const router = open('/elsewhere')
+    await act(() => router.navigate('/elsewhere'))
+    client.setQueryData(FIELDS_KEY, [...server.fields['t-person']])
+    server.fields['t-person'].push(field('f-new', 't-person', 'text', { default: 'new' }))
+    const answer = server.hold('GET /entities/types/t-person/fields')
+    await go(router, '/new')
+    await waitFor(() => expect(hook.definitions).toHaveLength(2))
+    write({ fields: { 'f-state': 'lost at sea' } })
+    await answer()
+    await waitFor(() =>
+      expect(hook.draft.fields).toEqual({ 'f-state': 'lost at sea', 'f-new': 'new' }),
+    )
+  })
+
+  it('can write without the fields, and says that they are missing', async () => {
+    server.refuse['GET /entities/types/t-person/fields'] = { status: 500, detail: 'broken' }
+    open('/e1/edit')
+    await waitFor(() =>
+      expect(hook.error).toBe('Could not load the fields of this type — try reloading.'),
+    )
+    expect(hook.status).toBe('ready')
+  })
+
+  it('does not touch stored fields it has not seen the definitions of', async () => {
+    server.hold('GET /entities/types/t-person/fields')
+    open('/e1/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    write({ body: 'one two' })
+    await save()
+    expect(server.sent[0].body).toEqual({ body: 'one two' })
+    expect(server.entities.e1.custom_fields).toEqual({ 'f-age': 33 })
+    expect(hook).toMatchObject({ dirty: false, draft: { fields: { 'f-age': 33 } } })
+  })
+
+  it('can be saved after a field was deleted that something was typed into', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two', fields: { 'f-age': 34 } })
+    server.fields['t-person'] = []
+    server.refuse['PATCH /entities/e1'] = { status: 422, detail: 'Unknown field definition: f-age' }
+    expect(await save()).toBeNull()
+    expect(hook.error).toBe('Unknown field definition: f-age')
+    await waitFor(() => expect(hook.definitions).toEqual([]))
+    server.refuse = {}
+    expect(await save()).toMatchObject({ body: 'one two' })
+    expect(server.sent[1].body).toEqual({ body: 'one two' })
+    expect(hook.dirty).toBe(false)
+  })
+})
+
+describe('saving', () => {
+  it('stops at a missing name, a bad number and a bad date', async () => {
+    await start('/new')
+    write({ name: ' ' })
+    expect(await save()).toBeNull()
+    expect(hook.problem).toEqual({ where: 'name', message: 'Name is required.' })
+    write({ body: 'x' })
+    expect(hook.problem).not.toBeNull()
+    write({ name: 'Mira', fields: { 'f-age': '1e400' } })
+    expect(hook.problem).toBeNull()
+
+    await save()
+    expect(hook.problem).toEqual({ where: 'fields', message: 'Number fields must be finite numbers' })
+    write({ typeId: 't-place' })
+    expect(hook.problem).toBeNull()
+
+    write({ dates: { ...hook.draft.dates, sy: 'abc' } })
+    await save()
+    expect(hook.problem).toEqual({ where: 'dates', message: 'Date parts must be numbers' })
+    write({ dates: { ...hook.draft.dates, sy: '' } })
+    expect(hook.problem).toBeNull()
+    expect(server.sent).toEqual([])
+  })
+
+  it('sends hidden with the first request', async () => {
+    await start('/new')
+    write({ name: 'Mira', hidden: true })
+    await save()
+    expect(server.sent).toHaveLength(1)
+    expect(server.sent[0]).toMatchObject({ route: 'POST /entities', body: { hidden_from_public: true } })
+    write({ hidden: false })
+    await save()
+    expect(server.sent[1]).toEqual({ route: 'PATCH /entities/e9', body: { hidden_from_public: false } })
+  })
+
+  it('makes one entity when saved twice in a row', async () => {
+    await start('/new')
+    write({ name: 'Mira' })
+    let results: unknown[] = []
+    await act(async () => {
+      results = await Promise.all([hook.save(), hook.save()])
+    })
+    expect(results).toEqual([expect.objectContaining({ id: 'e9' }), null])
+    // Nor does the next one make another, even if the page is still at `new`.
+    write({ body: 'She waits.' })
+    await save()
+    expect(routes()).toEqual(['POST /entities', 'PATCH /entities/e9'])
+  })
+
+  it('saves what was changed in the same moment', async () => {
+    await start('/e1/edit')
+    await act(async () => {
+      hook.change({ body: 'one two' })
+      await hook.save()
+    })
+    expect(server.sent[0].body).toEqual({ body: 'one two' })
+  })
+
+  it('keeps what is typed while a save is running', async () => {
+    await start('/e1/edit')
+    write({ body: 'one' })
+    const { answer, result } = await startSaving('PATCH /entities/e1')
+    expect(hook.saving).toBe(true)
+    write({ body: 'one two' })
+    expect(await save()).toBeNull()
+    await answer()
+    expect(await result).toMatchObject({ body: 'one' })
+    expect(hook).toMatchObject({ saving: false, dirty: true, draft: { body: 'one two' } })
+
+    // Saving again right after sends the rest.
+    expect(await save()).toMatchObject({ body: 'one two' })
+    expect(server.sent[1].body).toEqual({ body: 'one two' })
+    expect(hook.dirty).toBe(false)
+  })
+
+  it('takes over what the server made of it, where nothing was typed since', async () => {
+    await start('/e1/edit')
+    server.trims = true
+    write({ name: ' Mira K ', summary: 'A' })
+    const { answer } = await startSaving('PATCH /entities/e1')
+    write({ summary: 'A keeper' })
+    await answer()
+    expect(hook.draft).toMatchObject({ name: 'Mira K', summary: 'A keeper' })
+    expect(hook.dirty).toBe(true)
+    write({ summary: 'A' })
+    expect(hook.dirty).toBe(false)
+  })
+
+  it('saves tags after the entity, and can try only those again', async () => {
+    await start('/new')
+    write({ name: 'Mira', tags: ['sea', 'keeper'] })
+    server.refuse['PUT /entities/e9/tags'] = { status: 422, detail: 'Tag name must be 1-100 characters' }
+    expect(await save()).toBeNull()
+    expect(hook).toMatchObject({
+      error: 'Saved, but not the tags: Tag name must be 1-100 characters',
+      dirty: true,
+      saving: false,
+      saved: { id: 'e9', tags: [] },
+    })
+    write({ body: 'She waits.' })
+    server.refuse = {}
+    expect(await save()).toMatchObject({ id: 'e9', body: 'She waits.', tags: [{ name: 'keeper' }, { name: 'sea' }] })
+    expect(server.sent.slice(2)).toEqual([
+      { route: 'PATCH /entities/e9', body: { body: 'She waits.' } },
+      { route: 'PUT /entities/e9/tags', body: { names: ['sea', 'keeper'] } },
+    ])
+    expect(hook).toMatchObject({ error: null, dirty: false, draft: { tags: ['keeper', 'sea'] } })
+  })
+
+  it('sends tags only if they differ, and keeps the ones added meanwhile', async () => {
+    server.entities.e1.tags = [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }]
+    await start('/e1/edit')
+    write({ tags: ['b', 'a'] })
+    expect(hook.dirty).toBe(false)
+    await save()
+    expect(routes()).toEqual(['PATCH /entities/e1'])
+
+    write({ tags: ['a', 'b', 'c'] })
+    const { answer } = await startSaving('PUT /entities/e1/tags')
+    write({ tags: ['a', 'b', 'c', 'd'] })
+    await answer()
+    expect(hook).toMatchObject({ dirty: true, draft: { tags: ['a', 'b', 'c', 'd'] } })
+  })
+
+  it.each([
+    ['offline', 'Could not reach the server — try again.'],
+    [{ status: 401, detail: 'Not authenticated' }, 'Not authenticated'],
+    [{ status: 409, detail: 'Could not allocate a unique slug — try again' }, 'Could not allocate a unique slug — try again'],
+    [{ status: 422, detail: "'Age' is required" }, "'Age' is required"],
+  ] as const)('keeps everything when a save fails (%o), and saves it the next time', async (refusal, error) => {
+    await start('/new')
+    write({ name: 'Mira', body: 'one' })
+    server.refuse['POST /entities'] = refusal
+    const { answer, result } = await startSaving('POST /entities')
+    write({ body: 'one two' })
+    await answer()
+    expect(await result).toBeNull()
+    expect(hook).toMatchObject({ error, dirty: true, saving: false, draft: { name: 'Mira', body: 'one two' } })
+
+    server.refuse = {}
+    const next = await startSaving('POST /entities')
+    expect(hook.error).toBeNull()
+    await next.answer()
+    expect(await next.result).toMatchObject({ body: 'one two' })
+    expect(hook).toMatchObject({ error: null, dirty: false })
+  })
+
+  it('can be saved again after an answer that makes no sense', async () => {
+    await start('/new?name=Mira')
+    server.garbles = true
+    expect(await save()).toBeNull()
+    expect(hook).toMatchObject({ saving: false, draft: { name: 'Mira' } })
+    expect(hook.error).not.toBeNull()
+    server.garbles = false
+    expect(await save()).toMatchObject({ name: 'Mira' })
+  })
+
+  it('says at once that a save failed when the browser is offline, instead of waiting', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two' })
+    server.refuse['PATCH /entities/e1'] = 'offline'
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => void window.dispatchEvent(new Event('offline')))
+    try {
+      expect(await save()).toBeNull()
+      expect(hook).toMatchObject({ saving: false, error: 'Could not reach the server — try again.' })
+    } finally {
+      vi.restoreAllMocks()
+      act(() => void window.dispatchEvent(new Event('online')))
+    }
+  })
+
+  it('restores an old version, also without any change', async () => {
+    const router = await start('/e1/edit?version=1')
+    const { answer, result } = await startSaving('PATCH /entities/e1')
+    write({ body: 'none at all' })
+    await answer()
+    expect(await result).toMatchObject({ name: 'Mirabel', custom_fields: {} })
+    // All of the version, and nothing it doesn't know about.
+    expect(server.sent).toEqual([
+      {
+        route: 'PATCH /entities/e1',
+        body: {
+          entity_type_id: 't-person', name: 'Mirabel', summary: '', body: 'none', dev_notes: '',
+          custom_fields: { 'f-age': null }, ...NO_DATES,
+        },
+      },
+    ])
+    expect(hook).toMatchObject({ version: undefined, dirty: true })
+
+    await go(router, '/e1/edit', { replace: true })
+    expect(hook).toMatchObject({ status: 'ready', dirty: true, draft: { body: 'none at all' } })
+    await save()
+    expect(server.sent[1].body).toEqual({ body: 'none at all' })
+  })
+
+  it('goes on without loading again once an old version is restored', async () => {
+    const router = await start('/e1/edit?version=1')
+    await save()
+    expect(hook).toMatchObject({ dirty: false, version: undefined, draft: { body: 'none' } })
+    statuses = []
+    await go(router, '/e1/edit', { replace: true })
+    expect(new Set(statuses)).toEqual(new Set(['ready']))
+    expect(hook.draft.body).toBe('none')
+  })
+
+  it('has the lists on their way before it is done, and lets a newer request win', async () => {
+    let cloth!: ReturnType<typeof useClothWorld>
+    function Cloth() {
+      cloth = useClothWorld('w1')
+      return null
+    }
+    const List = () => <p>{useQuery(listEntitiesOptions({ path: { world_id: 'w1' } })).data?.total}</p>
+    const show = (list: boolean) => (
+      <>
+        <Client />
+        <Cloth />
+        {list && <List />}
+        <Routes>
+          <Route path="/worlds/:worldId/entities/new" element={<Page />} />
+        </Routes>
+      </>
+    )
+    const { rerender } = renderWithProviders(show(true), { route: '/worlds/w1/entities/new' })
+    await screen.findByText('2')
+    await waitFor(() => expect(cloth.world?.count).toBe(2))
+    // As on the page: the list isn't on screen while someone writes.
+    rerender(show(false))
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    write({ name: 'Mira' })
+
+    server.asked = []
+    const answerOld = server.hold('GET ')
+    let count = 0
+    await act(async () => {
+      await hook.save()
+      expect(server.asked).toEqual(
+        expect.arrayContaining(['GET /entities', 'GET /entities/types', 'GET ', 'GET /graph/overview']),
+      )
+      void answerOld()
+      count = (await cloth.refresh()).count
+    })
+    expect(count).toBe(3)
+    rerender(show(true))
+    expect(screen.getByText('3')).toBeInTheDocument()
+  })
+})
+
+describe('moving on', () => {
+  it('stays the same draft from `new` to the entity it made', async () => {
+    const router = await start('/new?name=Mira')
+    const { answer, result } = await startSaving('POST /entities')
+    write({ body: 'more' })
+    await answer()
+    expect((await result)?.id).toBe('e9')
+
+    statuses = []
+    await go(router, '/e9/edit', { replace: true, state: { saved: true } })
+    await waitFor(() => expect(server.asked).toContain('GET /entities/e9'))
+    await act(async () => {})
+    expect(new Set(statuses)).toEqual(new Set(['ready']))
+    expect(hook).toMatchObject({ dirty: true, draft: { name: 'Mira', body: 'more' }, saved: { id: 'e9' } })
+    await save()
+    expect(routes()).toEqual(['POST /entities', 'PATCH /entities/e9'])
+  })
+
+  it('starts over for another entity, and for the next new one', async () => {
+    const router = await start('/new?name=Mira')
+    await save()
+    await go(router, '/e9/edit', { state: { saved: true } })
+    await go(router, '/e2/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft).toMatchObject({ name: 'Tomas', body: 'two' })
+    expect(hook.saved?.id).toBe('e2')
+    await go(router, '/new')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft).toMatchObject({ name: '', body: '' })
+    expect(hook.saved).toBeUndefined()
+  })
+
+  it('does not mix up two entities when the answer for the first comes late', async () => {
+    const router = await start('/e1/edit')
+    write({ body: 'one two' })
+    const { answer } = await startSaving('PATCH /entities/e1')
+    await go(router, '/e2/edit', { state: { saved: true } })
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    write({ body: 'two three' })
+    expect(await save()).toMatchObject({ id: 'e2', body: 'two three' })
+    await answer()
+    expect(hook).toMatchObject({ dirty: false, saved: { id: 'e2' }, draft: { name: 'Tomas', body: 'two three' } })
+  })
+
+  it('opens an old version at the same address only over saved text', async () => {
+    const router = await start('/e1/edit')
+    write({ body: 'one two' })
+    await go(router, '/e1/edit?version=1')
+    expect(hook).toMatchObject({ status: 'ready', dirty: true, draft: { body: 'one two' } })
+    await save()
+    expect(hook.draft.body).toBe('one two')
+    await go(router, '/e1/edit')
+    await go(router, '/e1/edit?version=1')
+    await waitFor(() => expect(hook.version).toBeDefined())
+    expect(hook.draft.body).toBe('none')
+  })
+})
+
+describe('another tab', () => {
+  it('does not start over when the entity is fetched again', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two' })
+    server.entities.e1 = entity({ body: 'three', summary: 'From another tab.' })
+    server.asked = []
+    await act(() => client.invalidateQueries())
+    expect(server.asked).toContain('GET /entities/e1')
+    expect(hook).toMatchObject({ status: 'ready', dirty: true, draft: { body: 'one two', summary: '' } })
+  })
+
+  it('does not undo what was saved there', async () => {
+    await start('/e1/edit')
+    write({ summary: 'A keeper.' })
+    server.entities.e1 = entity({
+      body: 'one, and a chapter', hidden_from_public: true, custom_fields: { 'f-age': 40 },
+      tags: [{ id: 'sea', name: 'sea' }],
+    })
+    await save()
+    expect(server.sent).toEqual([{ route: 'PATCH /entities/e1', body: { summary: 'A keeper.' } }])
+    expect(hook.draft).toMatchObject({
+      summary: 'A keeper.', body: 'one, and a chapter', hidden: true, fields: { 'f-age': 40 }, tags: ['sea'],
+    })
+    expect(hook.dirty).toBe(false)
+  })
+})
+
+describe('leaving during a save', () => {
+  it('asks, and goes on once everything is saved', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two' })
+    const { answer } = await startSaving('PATCH /entities/e1')
+    await userEvent.click(screen.getByRole('link', { name: 'Away' }))
+    await screen.findByRole('alertdialog')
+    await answer()
+    expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+  })
+
+  it('stays if the save fails', async () => {
+    await start('/e1/edit')
+    write({ body: 'one two' })
+    server.refuse['PATCH /entities/e1'] = 'offline'
+    const { answer } = await startSaving('PATCH /entities/e1')
+    await userEvent.click(screen.getByRole('link', { name: 'Away' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await answer()
+    expect(dialog).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(hook).toMatchObject({ dirty: true, draft: { body: 'one two' } })
+  })
+
+  it.each(['before', 'after'])('still finishes, and coming back %s it shows the text', async (when) => {
+    const router = await start('/e1/edit')
+    write({ body: 'one two', tags: ['sea'] })
+    const { answer } = await startSaving('PATCH /entities/e1')
+    await userEvent.click(screen.getByRole('link', { name: 'Away' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await screen.findByText('elsewhere')
+
+    // Back while the server still says what it said before the save, and that
+    // reaches the browser before the answer to the save, or only after it.
+    const stored = server.entities.e1
+    server.entities.e1 = entity()
+    const answerOld = server.hold('GET /entities/e1')
+    await go(router, '/e1/edit')
+    await waitFor(() => expect(server.asked.filter((r) => r === 'GET /entities/e1')).toHaveLength(2))
+    if (when === 'before') {
+      await answerOld()
+      await waitFor(() => expect(client.isFetching({ queryKey: ENTITY_KEY })).toBe(0))
+    }
+    expect(hook.status).toBe('loading')
+    server.entities.e1 = stored
+    await answer()
+    await answerOld()
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(routes()).toEqual(['PATCH /entities/e1', 'PUT /entities/e1/tags'])
+    expect(hook.draft).toMatchObject({ body: 'one two', tags: ['sea'] })
+  })
+})

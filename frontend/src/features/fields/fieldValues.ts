@@ -5,7 +5,7 @@ export type FieldValue = string | number | boolean | string[] | null
 /** Form state: definition id → raw draft value. */
 export type FieldDraft = Record<string, FieldValue>
 
-const isEmpty = (value: FieldValue | undefined): boolean =>
+export const isEmpty = (value: FieldValue | undefined): boolean =>
   value === '' || value === null || value === undefined ||
   (Array.isArray(value) && value.length === 0)
 
@@ -58,7 +58,7 @@ export function numberFieldsAreValid(
   return definitions.every((def) => {
     if (def.field_type !== 'number') return true
     const value = draft[def.id]
-    if (value === undefined || value === '') return true
+    if (isEmpty(value)) return true
     return typeof value === 'number' && Number.isFinite(value)
   })
 }

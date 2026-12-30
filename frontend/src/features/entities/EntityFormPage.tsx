@@ -11,7 +11,6 @@ import {
   listFieldDefinitionsOptions,
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
-import type { EntityOut, EntityVersionOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import {
   Button,
@@ -47,17 +46,9 @@ import {
   EMPTY_DATES,
 } from '../dates/dates'
 import { useActiveCalendar } from '../calendars/useCalendars'
+import { startFromVersion } from '../writing/draft'
 import { savedAt } from './versions'
 import { requiredError } from '../forms/validation'
-
-/** What the form starts with. Fields it has now, but not back then, become
- * empty; the ones of a deleted type are gone, so then the type stays. */
-function startFromVersion(entity: EntityOut, version: EntityVersionOut) {
-  const { entity_type_id, custom_fields, ...rest } = version
-  if (entity_type_id === null) return { ...entity, ...rest }
-  const cleared = Object.fromEntries(Object.keys(entity.custom_fields).map((id) => [id, null]))
-  return { ...entity, ...rest, entity_type_id, custom_fields: { ...cleared, ...custom_fields } }
-}
 
 export default function EntityFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const { worldId, entityId } = useParams()
