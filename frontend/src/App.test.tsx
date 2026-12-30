@@ -1,7 +1,21 @@
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import App from './App'
+import type Cloth from './features/cloth/Cloth'
 import { jsonResponse, renderWithProviders } from './test/helpers'
+
+// Like the real one it keeps the cover it has when it gets another, and it's
+// painted when a test says so.
+let paintOnHill: () => void
+vi.mock('./features/cloth/Cloth', () => ({
+  default: function FakeCloth({ cover, onPainted }: Parameters<typeof Cloth>[0]) {
+    const [first] = useState(cover)
+    paintOnHill = () => onPainted!({ onHill: true })
+    return <i data-testid="cloth" data-cover={first} />
+  },
+}))
 
 const WORLD_ID = 'w1'
 const WORLD = {
@@ -53,5 +67,71 @@ describe('header', () => {
     renderWithProviders(<App />, { route: '/' })
     expect(await screen.findByRole('link', { name: 'Ana' })).toHaveAttribute('href', '/account')
     expect(screen.queryByRole('link', { name: 'Admin' }) !== null).toBe(isAdmin)
+  })
+})
+
+describe('the home of a world', () => {
+  const worlds = ['Aria', 'Beta'].map((name) => ({
+    ...WORLD,
+    id: name.toLowerCase(),
+    name,
+    mood: 'ember',
+    entity_count: 28,
+    cover_status: 'ready',
+  }))
+
+  function stubWorlds() {
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/auth/me') return jsonResponse({ id: 'u1', display_name: 'Ana' })
+      if (pathname === '/api/worlds') return jsonResponse(worlds)
+      if (pathname.endsWith('/graph/overview'))
+        return jsonResponse({ nodes: [], edges: [], mentions: [], truncated: false })
+      if (pathname.endsWith('/entities')) return jsonResponse({ items: [], total: 0 })
+      return jsonResponse(worlds.find((w) => pathname === `/api/worlds/${w.id}`) ?? [])
+    })
+  }
+
+  const title = (name: string) => screen.findByRole('heading', { name, level: 1 })
+  const cloth = () => screen.findByTestId('cloth')
+
+  async function switchTo(world: string, from: string) {
+    await userEvent.click(screen.getByRole('button', { name: from }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: world }))
+  }
+
+  it('has nothing left of the world before', async () => {
+    stubWorlds()
+    renderWithProviders(<App />, { route: '/worlds/beta' })
+    await title('Beta')
+    await cloth()
+    await switchTo('Aria', 'Beta')
+    const aria = await title('Aria')
+    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/aria/cover/thumb')
+    act(() => paintOnHill())
+    expect(aria.parentElement).toHaveClass('text-hero')
+
+    // Everything about Beta is known by now, so there's no skeleton between.
+    await switchTo('Beta', 'Aria')
+    expect((await title('Beta')).parentElement).toHaveClass('text-ink')
+    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/beta/cover/thumb')
+  })
+
+  it('opens at the top, wherever the page before was scrolled to', async () => {
+    stubWorlds()
+    renderWithProviders(<App />, { route: '/worlds/aria' })
+    await title('Aria')
+    await userEvent.click(screen.getByRole('link', { name: 'Loreweave' }))
+    const main = screen.getByRole('main')
+
+    main.scrollTop = 667
+    await userEvent.click(await screen.findByRole('link', { name: /Aria/ }))
+    await title('Aria')
+    expect(main.scrollTop).toBe(0)
+
+    main.scrollTop = 667
+    await switchTo('Beta', 'Aria')
+    await title('Beta')
+    await waitFor(() => expect(main.scrollTop).toBe(0))
   })
 })

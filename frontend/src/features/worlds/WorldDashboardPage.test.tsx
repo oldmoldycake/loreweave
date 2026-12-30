@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
 import { stubCanvas } from '../../test/canvas'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
@@ -83,6 +83,8 @@ function stubApi({
   return server
 }
 
+const threeHoursAgo = () => new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
+
 const Address = () => <p data-testid="address">{useLocation().pathname}</p>
 
 function renderPage() {
@@ -102,7 +104,10 @@ const colorOf = (element: Element) =>
 const hrefs = (links: HTMLElement[]) => links.map((l) => l.getAttribute('href'))
 
 beforeEach(() => void vi.mocked(Cloth).mockClear())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('WorldDashboardPage', () => {
   it('renders the world name and description', async () => {
@@ -124,15 +129,41 @@ describe('WorldDashboardPage', () => {
   })
 
   it('shows entity count and last-edited time', async () => {
-    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
     stubApi({
       world: WORLD({ entity_count: 12 }),
-      entities: [ENTITY({ updated_at: threeHoursAgo }), ENTITY({ id: 'e2', name: 'Bramble' })],
+      entities: [ENTITY({ updated_at: threeHoursAgo() }), ENTITY({ id: 'e2', name: 'Bramble' })],
     })
     renderPage()
     expect(await screen.findByText('12 entities')).toBeInTheDocument()
     const line = await screen.findByText(/3 hours ago/)
     expect(line.parentElement).toHaveTextContent('Aldous, edited 3 hours ago')
+  })
+
+  it('cuts a long name so that it and the time fit in one line', async () => {
+    // As if a line had room for so many letters: what's after them wraps.
+    let room = 37
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const before = this.previousElementSibling?.textContent ?? ''
+      return before && (before + this.textContent).length > room ? 22 : 0
+    })
+    stubApi({
+      world: WORLD({ entity_count: 1 }),
+      entities: [ENTITY({ name: 'The Night the Bells Fell', updated_at: threeHoursAgo() })],
+    })
+    renderPage()
+    const line = (await screen.findByText(/, edited/)).parentElement!
+    expect(line).toHaveTextContent('The Night the Be…, edited 3 hours ago')
+
+    // The space before a cut goes as well.
+    room = 35
+    fireEvent(window, new Event('resize'))
+    expect(line).toHaveTextContent('The Night the…, edited 3 hours ago')
+
+    room = 100
+    fireEvent(window, new Event('resize'))
+    expect(line).toHaveTextContent('The Night the Bells Fell, edited 3 hours ago')
   })
 
   it('shows the entity count without an edited time when there are no entities yet', async () => {

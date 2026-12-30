@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
@@ -15,6 +15,7 @@ import {
   Skeleton,
   SkeletonShell,
 } from '../../components/ui'
+import { useStartAtTop } from '../../components/useStartAtTop'
 import Cloth from '../cloth/Cloth'
 import EntityPicture from '../cloth/EntityPicture'
 import { HILL_FROM } from '../cloth/paint'
@@ -41,6 +42,7 @@ const FIRST_SHAPE = 'aspect-video min-[701px]:aspect-[4/5]'
 /** A world's home, like a title screen: its name over its cloth, and one button
  * that leads straight back to writing. */
 export default function WorldDashboardPage() {
+  useStartAtTop()
   const { worldId } = useParams()
   const path = { world_id: worldId! }
   const world = useQuery(getWorldOptions({ path }))
@@ -178,7 +180,8 @@ function Hero({
       // Already as it will be on the cloth, so that nothing jumps when it comes.
       className={`relative flex min-h-[max(560px,100%)] items-end px-[max(16px,5vw)] pt-14 ${
         world.entity_count < HILL_FROM
-          ? 'pb-14 [@media(max-height:599px)]:pb-[86px]'
+          ? // The hero is taller than a low window shows: this lifts the buttons into view.
+            'pb-14 [@media(max-height:599px)]:pb-[86px]'
           : 'pb-[132px] min-[701px]:pb-[max(130px,20vh)] [@media(max-height:799px)]:pb-[86px]'
       }`}
     >
@@ -231,16 +234,11 @@ function Hero({
         </div>
         {!empty && (
           // Always one line high, also before it's known.
-          <p className="mt-3 flex min-h-[1.5em] text-[15px] leading-normal">
+          <div className="mt-3 h-[1.5em] overflow-hidden text-[15px] leading-normal">
             {latest && (
-              <>
-                <span className="line-clamp-1 break-all">{latest.name}</span>
-                <span className="shrink-0 whitespace-pre">
-                  , edited {formatRelativeTime(latest.updated_at)}
-                </span>
-              </>
+              <LatestEdit name={latest.name} when={formatRelativeTime(latest.updated_at)!} />
             )}
-          </p>
+          </div>
         )}
       </div>
     </header>
@@ -253,6 +251,47 @@ function ButtonPlace({ children }: { children: ReactNode }) {
     <span aria-hidden="true" className="skeleton-shimmer rounded bg-current/15">
       <span className={`invisible ${buttonClasses('primary', 'md')} ${BIG}`}>{children}</span>
     </span>
+  )
+}
+
+/** The entity edited last, in one line. A long name is cut here, because CSS
+ * leaves a gap between its "…" and what follows. */
+function LatestEdit({ name, when }: { name: string; when: string }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const [start, rest] = line.current!.children as HTMLCollectionOf<HTMLElement>
+    const letters = [...name]
+    /** Shows so many letters, and says whether the rest is still in their line. */
+    const show = (n: number) => {
+      start.textContent =
+        n < letters.length ? `${letters.slice(0, n).join('').trimEnd()}…` : name
+      return rest.offsetTop <= start.offsetTop
+    }
+    const fit = () => {
+      let [fits, tooMany] = [0, letters.length]
+      if (show(tooMany)) return
+      while (tooMany - fits > 1) {
+        const n = (fits + tooMany) >> 1
+        if (show(n)) fits = n
+        else tooMany = n
+      }
+      show(fits)
+    }
+    fit()
+    const fonts = document.fonts as FontFaceSet | undefined
+    fonts?.addEventListener('loadingdone', fit)
+    window.addEventListener('resize', fit)
+    return () => {
+      fonts?.removeEventListener('loadingdone', fit)
+      window.removeEventListener('resize', fit)
+    }
+  }, [name, when])
+
+  return (
+    <p ref={line} className="break-all">
+      <span>{name}</span>
+      <span className="whitespace-nowrap">, edited {when}</span>
+    </p>
   )
 }
 

@@ -77,6 +77,14 @@ function KeyedPublicMapViewerPage() {
   return <PublicMapViewerPage key={mapId} />
 }
 
+// The tab bar's menu goes straight from one world to the next. With both cached,
+// the title and cloth of the first would stay, and its cover until the second
+// one's has loaded.
+function KeyedWorldDashboardPage() {
+  const { worldId } = useParams()
+  return <WorldDashboardPage key={worldId} />
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -134,7 +142,7 @@ export default function App() {
                 No element on this parent: React Router renders an implicit
                 <Outlet/> for it. */}
             <Route path="/worlds/:worldId">
-              <Route index element={<WorldDashboardPage />} />
+              <Route index element={<KeyedWorldDashboardPage />} />
               <Route path="settings" element={<WorldSettingsPage />} />
               <Route path="members" element={<MembersRedirect />} />
               <Route path="graph" element={<GraphPage />} />
