@@ -19,7 +19,6 @@ import PublicEntityPage from './features/public/PublicEntityPage'
 import PublicLayout from './features/public/PublicLayout'
 import PublicNotFound from './features/public/PublicNotFound'
 import TypeManagerPage from './features/types/TypeManagerPage'
-import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
 import WorldSettingsPage from './features/worlds/WorldSettingsPage'
 import { SkeletonShell } from './components/ui'
@@ -37,6 +36,8 @@ import { SkeletonShell } from './components/ui'
 // `source` prop to inject a public data mode into (unlike GraphPage/
 // TimelinePage).
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
+// The world home brings the code that weaves a world's cloth.
+const WorldDashboardPage = lazy(() => import('./features/worlds/WorldDashboardPage'))
 const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
 const EntityHistoryPage = lazy(() => import('./features/entities/EntityHistoryPage'))
 const EntityVersionPage = lazy(() => import('./features/entities/EntityVersionPage'))

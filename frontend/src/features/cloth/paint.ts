@@ -17,7 +17,7 @@ import { stitchSize, weave, type ClothWorld, type Picture } from './weave'
 
 // From this many entities on, a title stands on the hill. Below, the cloth is
 // too short and ends above it.
-const HILL_FROM = 20
+export const HILL_FROM = 20
 
 const RESIZED = 80 // ms without another change of size
 const KEYBOARD = 500 // ms, longer than a phone's takes to slide away
