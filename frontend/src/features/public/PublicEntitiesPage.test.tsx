@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jsonResponse } from '../../test/helpers'
 import type { PublicWorldOut } from '../../api/generated/types.gen'
@@ -94,6 +94,7 @@ function renderPage(route = '/p/aria', world: PublicWorldOut = WORLD) {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  window.history.replaceState(null, '', '/')
 })
 
 describe('PublicEntitiesPage', () => {
@@ -106,6 +107,20 @@ describe('PublicEntitiesPage', () => {
     expect(screen.getAllByText('Person').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('A hobbit of the Shire.')).toBeInTheDocument()
     expect(screen.getByText('#hobbit')).toBeInTheDocument()
+  })
+
+  it('leaves the URL alone once a link was followed', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText('Frodo')
+    vi.useFakeTimers()
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'sam' } })
+    // The browser is at the new address before this page is gone.
+    window.history.pushState(null, '', '/p/aria/e/frodo')
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    const urls = fetchMock.mock.calls.map(([req]) => (req as Request).url)
+    expect(urls.filter((url) => url.includes('/search'))).toEqual([])
   })
 
   it('requests a type-filtered list when a type chip is clicked', async () => {

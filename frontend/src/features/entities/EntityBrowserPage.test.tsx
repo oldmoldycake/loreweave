@@ -83,6 +83,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
   localStorage.clear()
+  window.history.replaceState(null, '', '/')
 })
 
 // Drives real browser back navigation within the in-memory history stack, and
@@ -250,6 +251,18 @@ describe('EntityBrowserPage', () => {
     })
 
     expect(screen.getByTestId('location-search').textContent).toBe('?q=castle')
+  })
+
+  it('leaves the URL alone once a link was followed', async () => {
+    vi.stubGlobal('fetch', stubApi([ENTITY('Frodo', 't-person')]))
+    renderWithHistory(['/worlds/w1/entities'], 0)
+    await screen.findByText('Frodo')
+    vi.useFakeTimers()
+    fireEvent.change(screen.getByPlaceholderText('Search this world…'), { target: { value: 'elf' } })
+    // The browser is at the new address before this page is gone.
+    window.history.pushState(null, '', '/worlds/w1/entities/new')
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(screen.getByTestId('location-search')).toBeEmptyDOMElement()
   })
 
   it('type filter chips expose pressed state', async () => {
