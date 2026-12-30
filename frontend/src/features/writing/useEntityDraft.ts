@@ -54,9 +54,9 @@ interface Place {
 }
 
 interface State {
-  /** Stays the same object until the draft starts over. A save checks it, so
-   * that its answer can't end up in another entity's draft. */
-  work: object
+  /** Stays the same until the draft starts over. A save checks it, so that its
+   * answer can't end up in another entity's draft. */
+  id: number
   place: Place
   /** Whether everything it starts with has been loaded. */
   filled: boolean
@@ -75,8 +75,10 @@ interface State {
   error: string | null
 }
 
+let lastId = 0
+
 const blank = (place: Place): State => ({
-  work: {},
+  id: ++lastId,
   place,
   filled: false,
   draft: EMPTY_DRAFT,
@@ -151,6 +153,8 @@ export function useEntityDraft(
   worldId: string,
   entityId: string | undefined,
 ): {
+  /** Another one as soon as the draft starts over, but not for a first save. */
+  id: number
   status: 'loading' | 'ready' | 'failed'
   draft: EntityDraft
   change: (patch: Partial<EntityDraft>) => void
@@ -297,7 +301,7 @@ export function useEntityDraft(
   // Always the same function, like `change`: a key binding of the editor is made
   // once and keeps the first. So it reads all it needs when it runs.
   const save = useCallback(async (): Promise<EntityOut | null> => {
-    const { work, place, filled, draft, saved, version, sent } = latest.current
+    const { id, place, filled, draft, saved, version, sent } = latest.current
     if (!filled || sent) return null
     const { worldId } = place
     const definitionsKey = listFieldDefinitionsQueryKey({
@@ -313,7 +317,7 @@ export function useEntityDraft(
     if (definitions?.status === 'error' && !definitions.data) refetchDefinitions()
 
     const updateDraft = (next: (state: State) => State) =>
-      update((state) => (state.work === work ? next(state) : state))
+      update((state) => (state.id === id ? next(state) : state))
     const finish = (error: string | null) =>
       updateDraft((state) => ({ ...state, sent: null, error }))
 
@@ -395,6 +399,7 @@ export function useEntityDraft(
   }, [queryClient, update, run])
 
   return {
+    id: here ? state.id : 0, // between the two
     status: ready ? 'ready' : failure ? 'failed' : 'loading',
     draft,
     change,

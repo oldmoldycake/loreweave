@@ -23,6 +23,18 @@ const EDIT = '/worlds/w1/entities/e1/edit'
 const CREATE = 'POST /entities'
 const UPDATE = 'PATCH /entities/e1'
 
+const EDIT_NEXT = '/worlds/w1/entities/e2/edit'
+const OVERVIEW = 'GET /graph/overview'
+
+/** jsdom has no width, so this answers what CSS would ask. */
+const windowIs = (width: number) =>
+  vi.stubGlobal('matchMedia', (media: string) =>
+    Object.assign(new EventTarget(), {
+      media,
+      matches: width < Number(/^\(width < (\d+)px\)$/.exec(media)?.[1] ?? 0),
+    }),
+  )
+
 const CALENDAR = {
   id: 'cal-1', name: 'Reckoning', description: '', anchor_day_offset: 0, epoch_weekday: 0,
   is_active: true,
@@ -292,6 +304,30 @@ describe('the page', () => {
     expect(text()).toBe('two')
   })
 
+  it('leaves behind all that belongs to an entity', async () => {
+    const { router } = open(`${EDIT}?version=1`)
+    await ready()
+    await openPanel()
+    await userEvent.type(screen.getByLabelText('Tags'), 'se')
+    write('!')
+    // With the keyboard alone, which doesn't end typing.
+    await act(() => router.navigate(EDIT_NEXT))
+    expect(isTyping()).toBe(true)
+    expect(screen.getByText(/^This is version 1/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(name()).toHaveValue('Tomas'))
+    expect(screen.queryByText(/^This is version 1/)).toBeNull()
+    expect(panel()).toBeNull()
+    expect(isTyping()).toBe(false)
+    expect(cloth()).toMatchObject({ still: false })
+    expect(screen.getByText('1 word, saved')).toBeInTheDocument()
+
+    await openPanel()
+    expect(screen.getByLabelText('Tags')).toHaveValue('')
+    await userEvent.keyboard('{Escape}')
+    expect(button('Details')).toHaveFocus()
+  })
+
   it('counts the words of the story, without its marks', async () => {
     server.entities.e1.body = '## The siege\n\n**Nineteen** days with [[Mira of Aria|her]] -- so.'
     open(EDIT)
@@ -460,6 +496,82 @@ describe('the panel', () => {
     expect(year()).toHaveFocus()
     await userEvent.clear(year())
     expect(screen.queryByText('Date parts must be numbers')).toBeNull()
+  })
+
+  // Up to 700 px it comes from below and lies over the sheet.
+  describe.each([
+    { width: 700, stays: false },
+    { width: 701, stays: true },
+  ])('in a window of $width px', ({ width, stays }) => {
+    beforeEach(() => windowIs(width))
+    const isOpen = () => panel() !== null
+
+    it(`${stays ? 'stays' : 'gives way'} when the name stops a save`, async () => {
+      open(NEW)
+      await ready()
+      await openPanel()
+      await userEvent.type(screen.getByLabelText('Tags'), 'sea')
+      await save()
+      expect(screen.getByText('Name is required.')).toBeInTheDocument()
+      expect(name()).toHaveFocus()
+      expect(isOpen()).toBe(stays)
+      await userEvent.type(name(), 'Nan')
+      await save()
+      await screen.findByText('Entity created')
+      expect(sent('PUT /entities/e9/tags')).toEqual([{ names: ['sea'] }])
+    })
+
+    it(`${stays ? 'stays' : 'gives way'} when the focus moves into the sheet`, async () => {
+      open(EDIT)
+      await ready()
+      await openPanel()
+      act(() => screen.getByRole('checkbox', { name: 'Hidden from public' }).focus())
+      expect(isOpen()).toBe(true)
+      await userEvent.tab()
+      expect(button('Type: Person')).toHaveFocus()
+      expect(isOpen()).toBe(stays)
+      await userEvent.tab()
+      expect(name()).toHaveFocus()
+
+      if (!stays) await openPanel()
+      await userEvent.type(screen.getByLabelText('Tags'), 'sea')
+      act(() => editor().focus())
+      expect(story()).toHaveFocus()
+      expect(isOpen()).toBe(stays)
+      if (!stays) await openPanel()
+      expect(button('remove sea')).toBeInTheDocument()
+    })
+
+    it('opens from the title and closes back to it', async () => {
+      open(EDIT)
+      await ready()
+      await press('Type: Person')
+      expect(within(panel()!).getByLabelText('Type')).toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+      expect(isOpen()).toBe(false)
+      expect(button('Type: Person')).toHaveFocus()
+    })
+  })
+
+  it('takes the cursor out of the text, also where a click does not', async () => {
+    open(EDIT)
+    await ready()
+    act(() => editor().focus())
+    fireEvent.click(button('Details')) // Safari gives no focus to buttons
+    expect(panel()).toBeInTheDocument()
+    expect(button('Details')).toHaveFocus()
+  })
+
+  it('stays as it is over the first save', async () => {
+    const { address } = open(NEW)
+    await userEvent.type(await ready(), 'Nan')
+    await openPanel()
+    await userEvent.type(screen.getByLabelText('Tags'), 'sea{Control>}s{/Control}')
+    await waitFor(() => expect(address()).toBe('/worlds/w1/entities/e9/edit'))
+    await userEvent.keyboard('salt')
+    expect(screen.getByLabelText('Tags')).toHaveFocus()
+    expect(screen.getByLabelText('Tags')).toHaveValue('salt')
+    expect(button('remove sea')).toBeInTheDocument()
   })
 
   it('blocks a number that is not finite, at its field', async () => {
@@ -655,6 +767,25 @@ describe('the cloth', () => {
       expect(props.world === world).toBe(props.saves === 0)
   })
 
+  it('weaves two quick saves at once', async () => {
+    open(EDIT)
+    await ready()
+    await waitFor(() => expect(cloth().focus).toBe('e1'))
+    const answer = server.hold(OVERVIEW)
+    for (const letter of ['a', 'b']) {
+      write(letter)
+      await save()
+      await waitFor(() => expect(button(/^Save/)).not.toHaveTextContent('Saving…'))
+    }
+    expect(sent(UPDATE)).toHaveLength(2)
+    expect(cloth().saves).toBe(0)
+    await answer()
+    await waitFor(() => expect(cloth().saves).toBe(1))
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(cloth().saves).toBe(1)
+  })
+
   it('does not weave a save that failed', async () => {
     open(EDIT)
     await ready()
@@ -678,6 +809,35 @@ describe('the cloth', () => {
     expect(await screen.findByText('the entity page')).toBeInTheDocument()
     expect(address()).toBe('/worlds/w1/entities/e2')
   })
+
+  it.each([UPDATE, OVERVIEW])(
+    'keeps the save of one entity off the page of the next (slow: %s)',
+    async (slow) => {
+      const { address } = open(EDIT)
+      await ready()
+      await waitFor(() => expect(cloth().focus).toBe('e1'))
+      write('!')
+      const answer = server.hold(slow)
+      await save()
+      if (slow === OVERVIEW) await screen.findByText('Entity saved')
+      await userEvent.click(screen.getByRole('link', { name: 'Tomas' }))
+      if (slow === UPDATE) await userEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+      await waitFor(() => expect(name()).toHaveValue('Tomas'))
+      await answer()
+      // It did work, and it's the only thing that is said.
+      expect(await screen.findByText('Entity saved')).toBeInTheDocument()
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(cloth()).toMatchObject({ focus: 'e2', saves: 0 })
+      for (const [props] of vi.mocked(Cloth).mock.calls) expect(props.saves).toBe(0)
+      expect(screen.getByText('1 word, saved')).toBeInTheDocument()
+      // The cloth still knows whose page this is.
+      act(() => cloth().onOpen!('e2'))
+      expect(address()).toBe(EDIT_NEXT)
+      act(() => cloth().onOpen!('e1'))
+      expect(address()).toBe('/worlds/w1/entities/e1')
+    },
+  )
 
   it('belongs to the entity on the page', async () => {
     open(EDIT)

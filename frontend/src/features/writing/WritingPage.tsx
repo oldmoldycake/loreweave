@@ -2,6 +2,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,6 +15,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import '@fontsource-variable/source-serif-4/wght-italic.css'
 import { searchWorld } from '../../api/generated/sdk.gen'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
+import type { WorldOut } from '../../api/generated/types.gen'
 import { Callout, PageError, Skeleton, useToast } from '../../components/ui'
 import { useStartAtTop } from '../../components/useStartAtTop'
 import { useActiveCalendar } from '../calendars/useCalendars'
@@ -38,29 +40,103 @@ const MARGINS = { top: 120, bottom: 96 }
 
 const STRIPES = 'var(--color-hairline) 0 4px, var(--warp) 4px 6px'
 
+// Where the panel comes from below and lies over the sheet: `max-[701px]`.
+const PANEL_COVERS_SHEET = '(width < 701px)'
+
 /** A sheet to write on, lying on the cloth of the world. The page of a new
  * entity stays when that's saved, and becomes the page of the entity. */
 export default function WritingPage() {
   useStartAtTop()
   const { worldId, entityId } = useParams() as { worldId: string; entityId?: string }
+  const navigate = useNavigate()
+  const world = useQuery(getWorldOptions({ path: { world_id: worldId } })).data
+  const { typing, onType, rest } = useTyping()
+  const work = useEntityDraft(worldId, entityId)
+  const { cloth, weave } = usePageCloth(worldId, entityId, work.status === 'ready')
+
+  return (
+    <div
+      data-typing={typing || undefined}
+      className="group/page flow-root max-[1180px]:pb-[30vh]"
+    >
+      {/* This and the bar stay in the window while the sheet scrolls. Without a
+          height of their own they take no room from it. */}
+      <div className="sticky top-0 h-0">
+        <div className="relative h-dvh">
+          {world && cloth && (
+            <Cloth
+              mood={world.mood}
+              world={cloth.world}
+              focus={cloth.focus}
+              cover={world.cover_status === 'ready' ? worldCoverThumbUrl(worldId) : undefined}
+              saves={cloth.saves}
+              still={typing}
+              onOpen={(id) => {
+                if (id !== cloth.focus) navigate(`/worlds/${worldId}/entities/${id}`)
+              }}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-ground opacity-22 motion-safe:transition-opacity motion-safe:duration-1200 motion-safe:group-data-typing/page:opacity-55" />
+        </div>
+      </div>
+      <Writing
+        key={work.id}
+        worldId={worldId}
+        entityId={entityId}
+        world={world}
+        work={work}
+        weave={weave}
+        typing={typing}
+        onType={onType}
+        rest={rest}
+      />
+    </div>
+  )
+}
+
+/** The bar, the panel and the sheet, for one draft. All that belongs to it is
+ * in here, so that the next one starts with nothing of it. */
+function Writing({
+  worldId,
+  entityId,
+  world,
+  work,
+  weave,
+  typing,
+  onType,
+  rest,
+}: {
+  worldId: string
+  entityId: string | undefined
+  world: WorldOut | undefined
+  work: ReturnType<typeof useEntityDraft>
+  weave: ReturnType<typeof usePageCloth>['weave']
+} & ReturnType<typeof useTyping>) {
   const entities = `/worlds/${worldId}/entities`
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const toast = useToast()
   const night = useIsNight()
-  const world = useQuery(getWorldOptions({ path: { world_id: worldId } })).data
   const { calendar } = useActiveCalendar(worldId)
-  const { typing, onType, rest } = useTyping()
   const { status, draft, change, dirty, saving, saved, version, types, definitions, problem, error, save } =
-    useEntityDraft(worldId, entityId)
+    work
   const ready = status === 'ready'
 
   // A tag that is typed but not added yet is unsaved text like any other.
   const [tagText, setTagText] = useState('')
-  if (tagText && !ready) setTagText('')
   const unsaved = dirty || tagText.trim() !== ''
 
-  const { cloth, weave } = usePageCloth(worldId, entityId, ready)
+  // What goes on outside of here ends with it, in the same moment: the typing,
+  // and saves that someone didn't wait for.
+  const isHere = useRef(true)
+  useLayoutEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+      rest()
+    }
+  }, [rest])
+  const lastSave = useRef(0)
 
   async function onSave() {
     rest()
@@ -73,7 +149,8 @@ export default function WritingPage() {
     const entity = await save()
     if (!entity) return
     toast.success(isNew ? 'Entity created' : 'Entity saved')
-    await weave(entity.id)
+    const mine = ++lastSave.current
+    await weave(entity.id, () => isHere.current && mine === lastSave.current)
   }
 
   const [leaving, setLeaving] = useState(false)
@@ -104,14 +181,13 @@ export default function WritingPage() {
   const story = useRef<{ focus: () => void }>(null)
 
   const uid = useId()
-  const [panelIsOpen, setPanelIsOpen] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(false)
   const details = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
-  const panelOpen = ready && panelIsOpen
 
   function openPanel(by: HTMLButtonElement | null) {
     opener.current = by
-    setPanelIsOpen(true)
+    setPanelOpen(true)
   }
   function openAtType(event: MouseEvent<HTMLButtonElement>) {
     const button = event.currentTarget
@@ -121,7 +197,11 @@ export default function WritingPage() {
   function closePanel() {
     // Someone who is writing goes on writing.
     if (!sheet.current?.contains(document.activeElement)) opener.current?.focus()
-    setPanelIsOpen(false)
+    setPanelOpen(false)
+  }
+  // Nobody should write, or be sent, where the panel hides it.
+  function onSheetFocus() {
+    if (window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
   }
 
   useEffect(() => {
@@ -153,30 +233,7 @@ export default function WritingPage() {
   const nameError = problem?.where === 'name' ? problem.message : undefined
 
   return (
-    <div
-      data-typing={typing || undefined}
-      className="group/page flow-root max-[1180px]:pb-[30vh]"
-    >
-      {/* Both of these stay in the window while the sheet scrolls. Without a
-          height of their own they take no room from it. */}
-      <div className="sticky top-0 h-0">
-        <div className="relative h-dvh">
-          {world && cloth && (
-            <Cloth
-              mood={world.mood}
-              world={cloth.world}
-              focus={cloth.focus}
-              cover={world.cover_status === 'ready' ? worldCoverThumbUrl(worldId) : undefined}
-              saves={cloth.saves}
-              still={typing}
-              onOpen={(id) => {
-                if (id !== cloth.focus) navigate(`${entities}/${id}`)
-              }}
-            />
-          )}
-          <div className="pointer-events-none absolute inset-0 bg-ground opacity-22 motion-safe:transition-opacity motion-safe:duration-1200 motion-safe:group-data-typing/page:opacity-55" />
-        </div>
-      </div>
+    <>
       <div className="pointer-events-none sticky top-0 z-20 h-0">
         <div className="flex h-dvh flex-col">
           <WritingBar
@@ -194,8 +251,12 @@ export default function WritingPage() {
                     panelId: `${uid}-panel`,
                     panelOpen,
                     details,
-                    onDetails: (event) =>
-                      panelOpen ? closePanel() : openPanel(event.currentTarget),
+                    onDetails: ({ currentTarget }) => {
+                      if (panelOpen) return closePanel()
+                      // Safari doesn't on a click, and the cursor would stay in the text.
+                      currentTarget.focus()
+                      openPanel(currentTarget)
+                    },
                   }
                 : undefined
             }
@@ -229,6 +290,7 @@ export default function WritingPage() {
 
       <div
         ref={sheet}
+        onFocus={onSheetFocus}
         style={{ '--warp': `rgb(${warp.join(' ')})` } as CSSProperties}
         className="relative mx-auto w-[min(740px,100%)] bg-ground px-[clamp(20px,5vw,72px)] pt-[calc(60px+max(9vh-32px,16px))] pb-14 max-[940px]:mt-[200px] max-[940px]:pt-7 min-[1180px]:min-h-dvh min-[1180px]:pb-[45vh]"
       >
@@ -336,7 +398,7 @@ export default function WritingPage() {
         )}
       </div>
       <LeaveWarning when={unsaved} onLeaving={setLeaving} />
-    </div>
+    </>
   )
 }
 
@@ -353,16 +415,10 @@ function usePageCloth(worldId: string, entityId: string | undefined, ready: bool
   if (world && (!cloth || (!ready && cloth.focus !== entityId)))
     setCloth({ world, focus: entityId, saves: cloth?.saves ?? 0 })
 
-  // Only the last save counts, and only while its entity is on the page.
-  const turn = useRef(0)
-  useEffect(() => {
-    if (!ready) turn.current++
-  }, [ready])
-
-  async function weave(saved: string) {
-    const mine = ++turn.current
+  /** Weaves in what was saved, if that's still wanted when the world is there. */
+  async function weave(saved: string, isWanted: () => boolean) {
     const fresh = await refresh(saved)
-    if (mine === turn.current)
+    if (isWanted())
       setCloth((before) => ({ world: fresh, focus: saved, saves: (before?.saves ?? 0) + 1 }))
   }
   return { cloth, weave }

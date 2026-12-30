@@ -21,17 +21,20 @@ let server: ReturnType<typeof serve>
 beforeEach(() => {
   server = serve()
   statuses = []
+  ids = []
 })
 afterEach(() => vi.unstubAllGlobals())
 
 let hook: ReturnType<typeof useEntityDraft>
 let statuses: string[]
+let ids: number[]
 let client: QueryClient
 
 function Page() {
   const { worldId, entityId } = useParams()
   hook = useEntityDraft(worldId!, entityId)
   statuses.push(hook.status)
+  ids.push(hook.id)
   return (
     <>
       <p>the page</p>
@@ -604,6 +607,25 @@ describe('moving on', () => {
     await waitFor(() => expect(hook.status).toBe('ready'))
     expect(hook.draft).toMatchObject({ name: '', body: '' })
     expect(hook.saved).toBeUndefined()
+  })
+
+  it('has another id for each draft, from the first moment at the next address', async () => {
+    const router = await start('/new?name=Mira')
+    const { id } = hook
+    await save()
+    await go(router, '/e9/edit', { state: { saved: true } })
+    write({ body: 'more' })
+    await save()
+    expect(new Set(ids)).toEqual(new Set([id]))
+
+    ids = []
+    await go(router, '/e2/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(ids).not.toContain(id)
+    const next = hook.id
+    ids = []
+    await go(router, '/e2/edit?version=1')
+    expect(ids).not.toContain(next)
   })
 
   it('does not mix up two entities when the answer for the first comes late', async () => {
