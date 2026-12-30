@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: build the SPA ----
-FROM node:22.24.0-alpine AS frontend
-RUN corepack enable
+FROM node:26.15.1-alpine AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+# The pnpm that package.json names as its "packageManager".
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
 RUN pnpm build            # -> /app/dist

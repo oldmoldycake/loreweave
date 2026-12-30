@@ -323,7 +323,7 @@ cd backend
 uv run arq app.worker.WorkerSettings
 ```
 
-Frontend (requires Node 22.22+ and pnpm):
+Frontend (requires Node 26 and pnpm):
 
 ```bash
 cd frontend

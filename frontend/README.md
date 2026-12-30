@@ -6,7 +6,7 @@ nothing in here is deployed on its own.
 
 ## Getting started
 
-You need Node 22.22+, pnpm and a backend on port 8000; the
+You need Node 26, pnpm and a backend on port 8000; the
 [main README](../README.md#development) says how to start one.
 
 ```bash
