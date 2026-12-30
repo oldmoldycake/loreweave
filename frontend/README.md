@@ -1,32 +1,67 @@
-# React + TypeScript + Vite
+# Loreweave's web app
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React and TypeScript, built with Vite and styled with Tailwind CSS. The
+`loreweave` image contains the finished build, and the backend serves it, so
+nothing in here is deployed on its own.
 
-Currently, two official plugins are available:
+## Getting started
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+You need Node 22.22+, pnpm and a backend on port 8000; the
+[main README](../README.md#development) says how to start one.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm install
+pnpm dev     # http://localhost:5173, passes /api on to the backend
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The Docker Compose app uses port 5173 too. While it runs, `pnpm dev` picks the
+next free port and says which.
+
+| Command | What it does |
+|---|---|
+| `pnpm lint` | oxlint |
+| `pnpm test` | Unit tests (vitest); `pnpm test src/features/maps` runs a part of them |
+| `pnpm build` | Checks the types and builds into `dist/` |
+| `./scripts/check-ui-foundations.sh` | The design rules below |
+| `pnpm e2e` | Browser tests against a running Loreweave, see the [main README](../README.md#development) |
+| `pnpm generate` | Rebuilds the API client from the backend's code |
+
+CI runs all but the last on every pull request.
+
+## Where things are
+
+- `src/App.tsx`: every page and its address. Large pages load when they're first
+  opened. CI fails if what everyone loads at the start passes 1.2 MB.
+- `src/features/`: a folder for each part of the app, with its tests beside the
+  code. `public/` is what visitors of a published world see.
+- `src/components/ui/`: buttons, dialogs, inputs and so on. Look here before
+  making a new one. Those with a behavior of their own, like dialogs, selects
+  and sliders, are built on [Base UI](https://base-ui.com).
+- `src/api/`: the client for the backend.
+- `src/test/`: test setup, and helpers like `renderWithProviders`.
+- `e2e/`: the browser tests.
+
+## Talking to the backend
+
+Everything in `src/api/generated/` comes from `openapi.json`, which comes from
+the backend. Don't edit either by hand: after changing an endpoint, run
+`pnpm generate` and commit what it changes. CI fails if `openapi.json` doesn't
+match the backend.
+
+Components use the generated functions through TanStack Query. For a list with a
+"load more" button there's `useOffsetPages`.
+
+Stay on TypeScript 6 for now. The generator (`@hey-api/openapi-ts` 0.99) crashes
+with 7, and CI doesn't run it, so it wouldn't notice.
+
+## Design rules
+
+- **Colors** are names like `text-ink`, `bg-surface` or `border-hairline`, set in
+  `src/index.css` for light and dark. Tailwind's own colors are switched off, so
+  `bg-red-500` does nothing.
+- **Everything lies flat**, with thin borders and `rounded` corners. Only what
+  floats above the page or a map casts a shadow, like menus and dialogs. The
+  script has a list of those files; add yours if it needs one.
+- **Colors of entity types** are the user's choice, so `Badge` mixes them to stay
+  readable. `node scripts/check-badge-contrast.mjs` checks the contrast after a
+  change to the mix or the colors.

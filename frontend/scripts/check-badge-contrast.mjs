@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Badge contrast checker — verifies WCAG AA (4.5:1) for the derived
-// text/wash colors that `Badge` in src/components/ui.tsx computes from a
+// text/wash colors that `Badge` in src/components/ui/Badge.tsx computes from a
 // DB-driven entity-type `color`:
 //
 //   backgroundColor: color-mix(in oklab, color 16%, var(--color-surface))
@@ -9,10 +9,9 @@
 // Replicates CSS `color-mix(in oklab, ...)` as linear interpolation of
 // OKLab coordinates using Bjorn Ottosson's reference sRGB<->OKLab matrices
 // (the math CSS Color 4 cites normatively), then computes WCAG 2.x relative
-// luminance and contrast ratios. See .superpowers/sdd/task-1-report.md,
-// section "## Fix report", for the full derivation and the N-sweep that
-// picked 30%/16% as the largest mix ratios that still clear 4.5:1 for every
-// sRGB color in both themes (32% already fails at 4.37:1 near-white).
+// luminance and contrast ratios. 30%/16% are the largest mix ratios
+// that still clear 4.5:1 for every sRGB color in both themes (32% already
+// fails at 4.37:1 near-white).
 //
 // Checks: the 8 seeded entity-type colors, #23305a/#c9a227 (used elsewhere
 // in the token set), and the known global worst case #ffffff — each against
