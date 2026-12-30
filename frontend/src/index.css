@@ -81,7 +81,9 @@
 
 /* A world's mood (features/moods) swaps the colors inside that world. It
    picks neither day nor night: that stays each person's choice.
-   contrast.test.ts checks that text stays readable in all of them. */
+   contrast.test.ts checks that text stays readable in all of them.
+   The lettering has a second selector, `data-lettering`, so that the picker
+   can show each mood's own on a page that wears another. */
 :root[data-mood='ember'] {
   --color-ground: light-dark(#fbe3d5, #240d18);
   --color-surface: light-dark(#f5d3c1, #341623);
@@ -98,6 +100,9 @@
   --color-note-wash: light-dark(#eccfb1, #3f2624);
   --color-hero: light-dark(#fff0e2, #fff0e2);
   --color-hill: light-dark(#4a1c29, #220c19);
+}
+:root[data-mood='ember'],
+[data-lettering='ember'] {
   --font-title: 'Almendra', var(--font-prose);
   --title-scale: 1.1;
   --title-weight: 700;
@@ -119,6 +124,9 @@
   --color-note-wash: light-dark(#d6dec4, #263c3c);
   --color-hero: light-dark(#effcf6, #effcf6);
   --color-hill: light-dark(#0f3b4d, #041e2a);
+}
+:root[data-mood='sea'],
+[data-lettering='sea'] {
   --font-title: 'Cormorant Upright', var(--font-prose);
   --title-scale: 1.06;
   --title-weight: 600;
@@ -140,6 +148,9 @@
   --color-note-wash: light-dark(#dad8d0, #2b2e40);
   --color-hero: light-dark(#f6f7ff, #f6f7ff);
   --color-hill: light-dark(#2b3569, #0c1330);
+}
+:root[data-mood='star'],
+[data-lettering='star'] {
   --font-title: 'Michroma', var(--font-sans);
   --title-scale: 0.66;
   --title-weight: 400;
@@ -161,6 +172,9 @@
   --color-note-wash: light-dark(#e0c98e, #3a3725);
   --color-hero: light-dark(#fbf1cf, #f8edca);
   --color-hill: light-dark(#29474a, #1d2d2a);
+}
+:root[data-mood='parchment'],
+[data-lettering='parchment'] {
   --font-title: 'IM Fell Double Pica', var(--font-prose);
   --title-scale: 0.98;
   --title-weight: 400;

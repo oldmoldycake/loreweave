@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
+import { stubCanvas } from '../../test/canvas'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { weave } from '../cloth/weave'
 import WorldSettingsPage from './WorldSettingsPage'
+
+vi.mock('../cloth/weave', async (original) => {
+  const real = await original<typeof import('../cloth/weave')>()
+  return { ...real, weave: vi.fn(real.weave) }
+})
 
 const MEMBERS = [
   { user_id: 'u1', email: 'ana@example.com', display_name: 'Ana',
@@ -28,24 +35,47 @@ function stubApi({
   role = 'owner',
   meId = 'u1',
   published = false,
+  entities = 0,
+  overviewFails = false,
+  // What the server says to a change of the world.
+  patch = (world: object, body: object): Response | Promise<Response> =>
+    jsonResponse({ ...world, ...body }),
   transfer = (world: object) => jsonResponse({ ...world, owner_id: 'u2', role: 'editor' }),
 } = {}) {
   const world = {
     id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
+    mood: 'ember', entity_count: entities,
     published, role, created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
   }
+  // As a server does, so that what's asked afterwards shows what was stored.
+  let stored: object = world
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : null
     const url = String(req ? req.url : input)
     if (url.endsWith('/api/auth/me'))
       return jsonResponse({ id: meId, email: 'x@example.com', display_name: 'Me' })
     if (req?.method === 'PATCH' && url.endsWith('/api/worlds/w1')) {
-      const body = await req.clone().json()
-      return jsonResponse({ ...world, ...body })
+      const answer = await patch(stored, await req.clone().json())
+      if (answer.ok) stored = await answer.clone().json()
+      return answer
     }
     if (req?.method === 'POST' && url.endsWith('/api/worlds/w1/transfer'))
       return transfer(world)
-    if (url.endsWith('/api/worlds/w1')) return jsonResponse(world)
+    if (url.endsWith('/api/worlds/w1')) return jsonResponse(stored)
+    if (url.includes('/graph/overview')) {
+      if (overviewFails) return jsonResponse({ detail: 'broken' }, 500)
+      const nodes = Array.from({ length: entities }, (_, i) => ({
+        id: `e${i}`, name: `Entity ${i}`, entity_type_id: 't1',
+      }))
+      return jsonResponse({
+        nodes,
+        edges: entities ? [{ source: 'e0', target: `e${entities - 1}` }, { source: 'e0', target: 'e1' }] : [],
+        mentions: [],
+        truncated: false,
+      })
+    }
+    if (url.includes('/entities/types'))
+      return jsonResponse([{ id: 't1', key: 'place', name: 'Place', color: '#10b981' }])
     if (req?.method === 'POST' && url.endsWith('/invitations'))
       return jsonResponse(CREATED, 201)
     if (url.includes('/invitations')) return jsonResponse(INVITATIONS)
@@ -59,7 +89,24 @@ function stubApi({
   })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  // First, while what the swatches draw with is still there.
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.mocked(weave).mockClear()
+  delete document.documentElement.dataset.theme
+})
+
+const moodGroup = () => screen.findByRole('group', { name: 'Mood' })
+const moodButton = (group: HTMLElement, name: string) =>
+  within(group).getByRole('button', { name })
+const patches = (fetchMock: ReturnType<typeof stubApi>) =>
+  Promise.all(
+    fetchMock.mock.calls
+      .map((c) => c[0] as Request)
+      .filter((r) => r.method === 'PATCH')
+      .map((r) => r.clone().json()),
+  )
 
 function renderPage() {
   return renderWithProviders(
@@ -267,5 +314,114 @@ describe('WorldSettingsPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make owner' }))
     expect(await within(dialog).findByText('Member not found')).toBeInTheDocument()
     expect(screen.getByText('Delete this world')).toBeInTheDocument()
+  })
+
+  it('changes the mood for editors as soon as they pick one', async () => {
+    const fetchMock = stubApi({ role: 'editor' })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const group = await moodGroup()
+    expect(moodButton(group, 'Ember')).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(moodButton(group, 'Deep sea'))
+    await waitFor(() =>
+      expect(moodButton(group, 'Deep sea')).toHaveAttribute('aria-pressed', 'true'),
+    )
+    expect(moodButton(group, 'Ember')).toHaveAttribute('aria-pressed', 'false')
+    expect(await patches(fetchMock)).toEqual([{ mood: 'sea' }])
+  })
+
+  it('sends a second pick only after the first is answered', async () => {
+    const answers: (() => void)[] = []
+    const fetchMock = stubApi({
+      patch: (world, body) =>
+        new Promise((resolve) =>
+          answers.push(() => resolve(jsonResponse({ ...world, ...body }))),
+        ),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const group = await moodGroup()
+    await userEvent.click(moodButton(group, 'Deep sea'))
+    // Back to the mood still stored, which has to be asked for as well.
+    await userEvent.click(moodButton(group, 'Ember'))
+    expect(await patches(fetchMock)).toEqual([{ mood: 'sea' }])
+    // Nothing changes before the server has answered.
+    expect(moodButton(group, 'Ember')).toHaveAttribute('aria-pressed', 'true')
+    answers[0]()
+    await waitFor(() => expect(answers).toHaveLength(2))
+    expect(await patches(fetchMock)).toEqual([{ mood: 'sea' }, { mood: 'ember' }])
+    answers[1]()
+    await waitFor(() =>
+      expect(moodButton(group, 'Ember')).toHaveAttribute('aria-pressed', 'true'),
+    )
+  })
+
+  it('asks for nothing when the pressed mood is clicked again', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await userEvent.click(moodButton(await moodGroup(), 'Ember'))
+    expect(await patches(fetchMock)).toEqual([])
+  })
+
+  it('keeps the old mood and says why when it could not be changed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubApi({ patch: () => jsonResponse({ detail: 'Editors only' }, 403) }),
+    )
+    renderPage()
+    const group = await moodGroup()
+    await userEvent.click(moodButton(group, 'Starlight'))
+    expect(await screen.findByText('Editors only')).toBeInTheDocument()
+    expect(moodButton(group, 'Ember')).toHaveAttribute('aria-pressed', 'true')
+    expect(moodButton(group, 'Starlight')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('does not offer moods to viewers', async () => {
+    vi.stubGlobal('fetch', stubApi({ role: 'viewer', meId: 'u2' }))
+    renderPage()
+    await screen.findByText('Ana')
+    expect(screen.queryByRole('group', { name: 'Mood' })).not.toBeInTheDocument()
+  })
+
+  it("weaves each mood's swatch from at most ten of the world's entities", async () => {
+    const { draws } = stubCanvas({ width: 180, height: 84 })
+    vi.stubGlobal('fetch', stubApi({ entities: 30 }))
+    renderPage()
+    await moodGroup()
+    await waitFor(() => expect(draws()).toBe(4))
+    const woven = vi.mocked(weave).mock.calls.map(([o]) => o)
+    expect(woven.map((o) => o.mood)).toEqual(['ember', 'sea', 'star', 'parchment'])
+    expect(woven[0].night).toBe(false)
+    // The link to the thirtieth entity goes with its thread.
+    expect(woven[0].world.threads).toHaveLength(10)
+    expect(woven[0].world.links).toEqual([[0, 1]])
+    // Drawn small from a picture four times the size, so that all of it shows.
+    expect(woven[0]).toMatchObject({ width: 720, height: 336 })
+
+    document.documentElement.dataset.theme = 'dark'
+    await waitFor(() => expect(draws()).toBe(8))
+    expect(vi.mocked(weave).mock.lastCall![0].night).toBe(true)
+  })
+
+  it('weaves a sky for a world with nothing in it yet', async () => {
+    const { draws } = stubCanvas({ width: 180, height: 84 })
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    await moodGroup()
+    await waitFor(() => expect(draws()).toBe(4))
+  })
+
+  it('leaves the swatches plain when the entities cannot be loaded', async () => {
+    const { draws } = stubCanvas({ width: 180, height: 84 })
+    const fetchMock = stubApi({ entities: 3, overviewFails: true })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const group = await moodGroup()
+    await userEvent.click(moodButton(group, 'Parchment'))
+    await waitFor(() =>
+      expect(moodButton(group, 'Parchment')).toHaveAttribute('aria-pressed', 'true'),
+    )
+    expect(draws()).toBe(0)
   })
 })
