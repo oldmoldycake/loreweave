@@ -22,11 +22,16 @@ const encodeName = (name: string): string =>
   // link destinations — escape them manually.
   encodeURIComponent(name).replace(/\(/g, '%28').replace(/\)/g, '%29')
 
+/** The entity's name in the target of a wikilink, as the server looks it up. */
+export function targetName(target: string): string {
+  return target.replace(WHITESPACE_RUN, ' ').trim()
+}
+
 /** Rewrite [[Name]] / [[Name|display]] into standard markdown links with a
  * wikilink: pseudo-protocol that WikiLinkMarkdown intercepts. */
 export function preprocessWikilinks(markdown: string): string {
   return markdown.replace(WIKILINK_RE, (match, target: string, display?: string) => {
-    const name = target.replace(WHITESPACE_RUN, ' ').trim()
+    const name = targetName(target)
     if (!name) return match
     const text = (display ?? '').trim() || name
     return `[${text}](wikilink:${encodeName(name)})`

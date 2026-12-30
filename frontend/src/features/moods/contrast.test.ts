@@ -99,6 +99,8 @@ function pairs(c: (name: string) => Rgb): [string, Rgb, Rgb][] {
       all.push([`${text} on a primary wash over ${behind}`, c(text), washed])
     all.push([`danger on a danger wash over ${behind}`, c('danger'), tint(c('danger'), 0.1, c(behind))])
   }
+  // `::selection` in index.css; the story turns all its text into ink there.
+  all.push(['ink on selected text', c('ink'), tint(c('primary'), 0.28, c('ground'))])
   for (const text of ['ink', 'ink-muted', 'note-ink']) add(text, 'note-wash')
   for (const behind of ['primary', 'primary-strong', 'danger']) add('on-accent', behind)
   add('hill', 'hero')
