@@ -17,7 +17,8 @@ multi-ecosystem-groups:
 
 updates:
   # Dockerfile. New Node majors and Python minors are moved to by hand: they
-  # also stand in ci.yml, and in backend/pyproject.toml for Python.
+  # also stand in ci.yml and the READMEs, in "@types/node" for Node, and in
+  # backend/pyproject.toml for Python.
   - package-ecosystem: docker
     directory: /
     multi-ecosystem-group: images
@@ -92,6 +93,9 @@ updates:
       frontend-dev:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
