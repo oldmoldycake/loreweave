@@ -16,6 +16,7 @@ vi.mock('./stitch', async (original) => {
   return { ...real, stitch: vi.fn(real.stitch) }
 })
 const woven = () => vi.mocked(weave).mock.lastCall![0]
+const pictures = () => vi.mocked(weave).mock.calls.length
 const edge = () => [...vi.mocked(stitch).mock.lastCall![2].edge!]
 
 const world = (count: number): ClothWorld => ({
@@ -50,13 +51,15 @@ function hang(props: Partial<ComponentProps<typeof Cloth>> = {}) {
   }
 }
 
-const frames = (count: number) =>
-  act(() => {
-    for (let i = 0; i < count; i++) vi.advanceTimersToNextFrame()
-  })
+/** React renders after each frame, as in a browser. */
+const frames = (count: number) => {
+  for (let i = 0; i < count; i++) act(() => vi.advanceTimersToNextFrame())
+}
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
-// Three crossings of 520 ms, and the frames in which they turn around.
-const CROSSED = 1700
+// Three crossings of 520 ms, the frames in which they turn around, and the new
+// picture, which takes a few frames of its own.
+const CROSSED = 1800
+const PAINTED = 50
 
 function lessMotion() {
   vi.stubGlobal('matchMedia', (media: string) =>
@@ -235,7 +238,7 @@ describe('Cloth', () => {
     })
 
     it('says so when the world has grown onto the hill, before it is painted', () => {
-      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const { draws, resize } = stubCanvas({ width: 800, height: 600 })
       const animate = vi.spyOn(Element.prototype, 'animate')
       const told: [boolean, number][] = []
       const { change, shuttle } = hang({
@@ -252,31 +255,60 @@ describe('Cloth', () => {
       // No crossing and no fade: light text would lie on the old, light picture.
       expect(draws()).toBe(2)
       expect(shuttle).not.toBeVisible()
+
+      resize(700, 600)
+      change({ world: world(19) })
+      wait(80)
+      expect(told.at(-1)).toEqual([false, 2])
+      expect(draws()).toBe(3)
       expect(animate).not.toHaveBeenCalled()
     })
   })
 
   describe('repaints', () => {
-    it('for a new mood, world or width, with the old picture fading out', () => {
+    it('for a new world, focus or width, with the old picture fading out', () => {
       const { draws, resize } = stubCanvas({ width: 800, height: 600 })
       const animate = vi.spyOn(Element.prototype, 'animate')
       const { change } = hang()
       expect(animate).not.toHaveBeenCalled() // there's no old picture yet
 
-      change({ mood: 'sea' })
-      expect([draws(), animate.mock.calls.length]).toEqual([2, 1])
-      expect(animate.mock.lastCall![1]).toMatchObject({ duration: 900 })
       change({ world: world(29) })
-      expect([draws(), animate.mock.calls.length]).toEqual([3, 2])
+      wait(PAINTED)
+      expect([pictures(), animate.mock.calls.length]).toEqual([2, 1])
+      expect(animate.mock.lastCall![1]).toMatchObject({ duration: 900 })
+      change({ focus: 'e3' })
+      wait(PAINTED)
+      expect([pictures(), animate.mock.calls.length]).toEqual([3, 2])
+      expect(woven().focus).toBe('e3')
 
+      const before = draws()
       resize(700, 600)
       wait(70)
       resize(650, 600)
       wait(70)
-      expect(draws()).toBe(3)
+      expect(draws()).toBe(before)
       wait(10)
-      expect([draws(), animate.mock.calls.length]).toEqual([4, 3])
-      expect(woven()).toMatchObject({ width: 650, mood: 'sea' })
+      expect([pictures(), animate.mock.calls.length]).toEqual([4, 3])
+      expect(woven().width).toBe(650)
+    })
+
+    it('at once and without fading for a new mood, or day and night', async () => {
+      // The text has changed its color already, and would lie on the old one.
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const root = document.documentElement
+      root.dataset.theme = 'light'
+      onTestFinished(() => void delete root.dataset.theme)
+      const animate = vi.spyOn(Element.prototype, 'animate')
+      const { change } = hang({ ...titleAt(300, 500), world: world(3) })
+      change({ mood: 'sea' })
+      expect(draws()).toBe(2)
+      expect(woven()).toMatchObject({ mood: 'sea', night: false })
+      await act(async () => {
+        root.dataset.theme = 'dark'
+      })
+      expect(draws()).toBe(3)
+      expect(woven().night).toBe(true)
+      expect(animate).not.toHaveBeenCalled()
     })
 
     it('not without a reason', () => {
@@ -301,19 +333,19 @@ describe('Cloth', () => {
       // Whatever else is painted meanwhile keeps the height it had.
       change({ mood: 'sea' })
       expect(woven().height).toBe(800)
-      const before = draws()
+      const before = pictures()
       resize(800, 420)
       wait(500)
-      expect(draws()).toBe(before + 1)
+      expect(pictures()).toBe(before + 1)
       expect(woven()).toMatchObject({ width: 800, height: 420 })
     })
 
     it('for a new height while nothing is being written', () => {
-      const { draws, resize } = stubCanvas({ width: 400, height: 800 })
+      const { resize } = stubCanvas({ width: 400, height: 800 })
       hang()
       resize(400, 420)
       wait(80)
-      expect(draws()).toBe(2)
+      expect(pictures()).toBe(2)
     })
 
     it('waits for a size', () => {
@@ -382,7 +414,8 @@ describe('Cloth', () => {
       }
       Element.prototype.animate = () => fade as unknown as Animation
       const { change } = hang()
-      change({ mood: 'sea' })
+      change({ world: world(29) })
+      wait(PAINTED)
       change({ still: true })
       expect(fade.playState).toBe('paused')
       change({ still: false })
@@ -463,6 +496,7 @@ describe('Cloth', () => {
       change({ world: world(31), saves: 3 })
       wait(CROSSED - 160)
       expect(shuttle).not.toBeVisible()
+      expect(vi.getTimerCount()).toBe(0)
       expect(weave).toHaveBeenCalledTimes(2)
       expect(woven().world.count).toBe(31)
       const after = draws()
@@ -476,10 +510,183 @@ describe('Cloth', () => {
       lessMotion()
       const { change, shuttle } = hang({ saves: 0 })
       change({ world: world(29), saves: 1 })
+      frames(1)
       expect(draws()).toBe(2)
       expect(woven().world.count).toBe(29)
       expect(shuttle).not.toBeVisible()
       expect(animate).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('when nobody is waiting for the picture', () => {
+    /** Lets stitching take time: 100 ms for a whole picture. Returns how much
+     * of one was stitched since it was last asked, and on which canvas. */
+    function slowStitching() {
+      let now = 0
+      let share = 0
+      vi.spyOn(performance, 'now').mockImplementation(() => now)
+      const real = vi.mocked(stitch).getMockImplementation()!
+      vi.mocked(stitch).mockImplementation((ctx, picture, o) => {
+        real(ctx, picture, o)
+        const { width, height } = ctx.canvas
+        const { x0 = 0, x1 = width, y0 = 0, y1 = height } = o.area ?? {}
+        const wide = Math.min(width, x1) - Math.max(0, x0)
+        const high = Math.min(height, y1) - Math.max(0, y0)
+        const part = (wide * high) / (width * height)
+        now += part * 100
+        share += part
+      })
+      onTestFinished(() => {
+        vi.mocked(performance.now).mockRestore()
+        vi.mocked(stitch).mockImplementation(real)
+      })
+      return () => {
+        const since = share
+        share = 0
+        return since
+      }
+    }
+
+    it('never stitches a whole one in a single frame after a save', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const stitched = slowStitching()
+      const { change, shuttle } = hang({ saves: 0 })
+      expect(stitched()).toBeCloseTo(1) // the first picture is one that is waited for
+      change({ world: world(29), saves: 1 })
+      const each: number[] = []
+      const shown: number[] = []
+      for (let i = 0; i < 200 && vi.getTimerCount(); i++) {
+        frames(1)
+        each.push(stitched())
+        if (shuttle.style.visibility === 'hidden') shown.push(draws())
+      }
+      expect(Math.max(...each)).toBeLessThan(0.2)
+      // The picture is prepared out of sight, and comes in one piece at the end:
+      // a copy of the old one that fades, and the new one.
+      expect(shown.length).toBeGreaterThan(5)
+      expect(new Set(shown.slice(0, -1)).size).toBe(1)
+      expect(shown.at(-1)).toBe(shown[0] + 2)
+      expect(woven().world.count).toBe(29)
+      expect(each.slice(-shown.length).reduce((a, b) => a + b)).toBeGreaterThan(1)
+    })
+
+    it('drops it when someone types, and starts over with the latest world', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const stitched = slowStitching()
+      const { change } = hang()
+      change({ world: world(29) })
+      frames(3)
+      expect(pictures()).toBe(2)
+      stitched()
+      change({ still: true })
+      change({ world: world(30) })
+      frames(50)
+      expect(stitched()).toBe(0)
+      expect(draws()).toBe(1) // nothing half-done on the page
+      change({ still: false })
+      frames(50)
+      expect(draws()).toBe(3)
+      expect(pictures()).toBe(3)
+      expect(woven().world.count).toBe(30)
+      expect(stitched()).toBeGreaterThan(0.99)
+    })
+
+    it('does not send the shuttle again for a save it has already crossed for', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      slowStitching()
+      const { change, shuttle } = hang({ saves: 0 })
+      change({ world: world(29), saves: 1 })
+      for (let i = 0; i < 200 && pictures() < 2; i++) frames(1)
+      expect(pictures()).toBe(2)
+      expect(shuttle).not.toBeVisible()
+      frames(2)
+      const before = draws()
+      change({ still: true })
+      frames(20)
+      expect(draws()).toBe(before)
+      change({ still: false })
+      for (let i = 0; i < 40; i++) {
+        frames(1)
+        expect(shuttle).not.toBeVisible()
+      }
+      expect(draws()).toBe(before + 2)
+      expect(woven().world.count).toBe(29)
+    })
+
+    it('drops it for something newer', () => {
+      const { draws, resize } = stubCanvas({ width: 800, height: 600 })
+      slowStitching()
+      const { change } = hang()
+      change({ world: world(29) })
+      frames(3)
+      change({ world: world(30) })
+      frames(50)
+      expect(draws()).toBe(3) // only the second one was ever shown
+      expect(woven().world.count).toBe(30)
+
+      change({ world: world(31) })
+      frames(3)
+      change({ mood: 'sea' })
+      expect(draws()).toBe(4) // at once, and with the latest world
+      expect(woven()).toMatchObject({ mood: 'sea', world: { count: 31 } })
+
+      change({ world: world(32) })
+      frames(3)
+      for (let wide = 790; wide >= 700; wide -= 10) {
+        resize(wide, 600)
+        frames(3)
+      }
+      expect(draws()).toBe(4)
+      frames(50)
+      expect(draws()).toBe(6)
+      expect(woven()).toMatchObject({ width: 700, world: { count: 32 } })
+    })
+
+    it('makes way for the shuttle when there is another save', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      const stitched = slowStitching()
+      const { change, shuttle } = hang({ saves: 0 })
+      change({ world: world(29) })
+      frames(3)
+      change({ saves: 1 }) // the world with it is still on its way
+      const each: number[] = []
+      stitched()
+      for (let i = 0; i < 90; i++) {
+        frames(1)
+        each.push(stitched())
+        expect(shuttle).toBeVisible()
+      }
+      expect(Math.max(...each)).toBeLessThan(0.05) // the shuttle's rows only
+      const before = draws()
+      change({ world: world(30) })
+      wait(CROSSED)
+      expect(draws()).toBeGreaterThan(before)
+      expect(woven().world.count).toBe(30)
+      expect(pictures()).toBe(3)
+    })
+
+    it('is prepared as large as it will be shown', () => {
+      stubCanvas({ width: 800, height: 600 })
+      const { change } = hang()
+      vi.stubGlobal('devicePixelRatio', 2) // the window is on another screen now
+      onTestFinished(() => void vi.unstubAllGlobals())
+      change({ world: world(29) })
+      wait(PAINTED)
+      const [{ canvas }, , { dpr }] = vi.mocked(stitch).mock.lastCall!
+      expect([dpr, canvas.width, canvas.height]).toEqual([2, 1600, 1200])
+    })
+
+    it('goes on while the page only renders again', () => {
+      const { draws } = stubCanvas({ width: 800, height: 600 })
+      slowStitching()
+      const { change } = hang()
+      change({ world: world(29) })
+      for (let i = 0; i < 20; i++) {
+        frames(1)
+        change({ onPainted: () => {} })
+      }
+      expect(pictures()).toBe(2)
+      expect(draws()).toBe(3)
     })
   })
 
@@ -537,8 +744,12 @@ describe('Cloth', () => {
       act(() => images[0].onload!())
       expect(draws()).toBe(1)
       change({ still: false })
-      expect(draws()).toBe(2)
+      wait(PAINTED)
+      expect(pictures()).toBe(2)
       expect(woven().cover).toBeDefined()
+      change({ cover: '/b' })
+      wait(PAINTED)
+      expect(pictures()).toBe(2)
       change({ cover: undefined })
       expect(woven().cover).toBeUndefined()
     })
@@ -610,6 +821,7 @@ describe('Cloth', () => {
       const { thread, at } = somewhere()
       fireEvent.pointerMove(names(container), at)
       change({ world: world(29) })
+      wait(PAINTED)
       expect(queryByText(`Entity ${thread}`)).toBeNull()
     })
 
@@ -624,8 +836,13 @@ describe('Cloth', () => {
   })
 
   describe('when the page is left', () => {
-    it.each(['a resize', 'a crossing', 'a cover'])('leaves nothing of %s behind', (what) => {
-      const { draws, resize } = stubCanvas({ width: 800, height: 600 })
+    it.each([
+      'a resize',
+      'a crossing',
+      'a new picture',
+      'a cover',
+    ])('leaves nothing of %s behind', (what) => {
+      const { resize } = stubCanvas({ width: 800, height: 600 })
       const fonts = stubFonts()
       const images = stubImages()
       const onPainted = vi.fn()
@@ -635,15 +852,17 @@ describe('Cloth', () => {
         change({ world: world(29), saves: 1 })
         frames(3)
       }
+      if (what === 'a new picture') change({ world: world(29) })
       if (what === 'a cover') change({ cover: '/a' })
-      const before = [draws(), onPainted.mock.calls.length]
+      const done = () => [pictures(), onPainted.mock.calls.length]
+      const before = done()
       unmount()
       expect(vi.getTimerCount()).toBe(0)
       expect(images.every((i) => !i.onload && !i.onerror)).toBe(true)
       resize(300, 300)
       fonts.loaded()
       wait(3000)
-      expect([draws(), onPainted.mock.calls.length]).toEqual(before)
+      expect(done()).toEqual(before)
     })
 
     it('starts over cleanly when React runs its effects twice', () => {
@@ -661,7 +880,7 @@ describe('Cloth', () => {
       expect(onPainted).toHaveBeenCalledTimes(1)
       resize(500, 600)
       wait(80)
-      expect(draws()).toBe(2)
+      expect(pictures()).toBe(2)
       unmount()
       expect(vi.getTimerCount()).toBe(0)
     })

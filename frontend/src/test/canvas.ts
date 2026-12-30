@@ -3,8 +3,9 @@ import { onTestFinished, vi } from 'vitest'
 
 /**
  * Lets pages paint in jsdom, which has neither canvases nor sizes: until the
- * test ends every element is as large as `size`, and a canvas counts how often
- * something was drawn on it.
+ * test ends every element is as large as `size`, and `draws` counts how often
+ * something was drawn on a canvas in the page. What is prepared on one that
+ * isn't in the page yet doesn't count.
  */
 export function stubCanvas(size: { width: number; height: number }) {
   let { width, height } = size
@@ -17,9 +18,9 @@ export function stubCanvas(size: { width: number; height: number }) {
       width: w,
       height: h,
     }),
-    putImageData: () => void draws++,
+    putImageData: () => void (canvas.isConnected && draws++),
     fillRect: () => {},
-    drawImage: () => {},
+    drawImage: () => void (canvas.isConnected && draws++),
     getImageData: (_x: number, _y: number, w: number, h: number) => ({
       data: new Uint8ClampedArray(w * h * 4).fill(200),
     }),

@@ -25,6 +25,8 @@ const FADE = 900
 const CROSSING = 520
 const CROSSINGS = 3
 const SHUTTLE = { width: 74, height: 18 }
+const FRAME = 8 // ms in one frame, after which the band it's at is finished
+const BAND = 8 // rows
 
 export interface Look {
   mood: Mood
@@ -185,13 +187,12 @@ export function hangCloth(
 
   let look: Look | undefined // as asked for
   let hung: Hung | undefined // as painted
-  // As it is on the canvas, also in the middle of a crossing.
-  let edge: Int16Array = new Int16Array()
   let told: boolean | undefined
   let telling = false
   let takenDown = false
   let timer: ReturnType<typeof setTimeout> | undefined
-  let frame = 0 // set while the shuttle is on its way
+  let frame = 0 // set while the shuttle is on its way, or `next` is stitched
+  let next: Hung | undefined // being stitched out of sight
   let fading: Animation | undefined
 
   function place(): Place {
@@ -208,17 +209,32 @@ export function hangCloth(
   const standsOnHill = (world: ClothWorld) =>
     !!look!.title && world.count >= HILL_FROM
 
-  function stopShuttle() {
+  /** Stops the shuttle, and drops the picture that was being stitched. */
+  function stop() {
     cancelAnimationFrame(frame)
     frame = 0
+    next = undefined
     shuttle.style.visibility = 'hidden'
+  }
+
+  /** The latest world, or while someone types the one that is there. */
+  function wanted() {
+    if (look!.still && hung) return hung
+    // The old cover stays until the new one has loaded.
+    const { world, focus, saves, cover = hung?.cover ?? null } = look!
+    return { world, focus, saves, cover }
+  }
+
+  function shows(it: Hung) {
+    const { world, focus, cover } = wanted()
+    return it.world === world && it.focus === focus && it.cover === cover
   }
 
   /** Paints what differs from what was asked for, as far as it may change now. */
   function settle() {
     clearTimeout(timer)
     if (!look || telling) return
-    if (look.still) stopShuttle()
+    if (look.still || (next && !shows(next))) stop()
     const now = place()
     if (!now.width || !now.height) return
     if (!hung) {
@@ -229,36 +245,30 @@ export function hangCloth(
     // The page changes color or its text reflows at this same moment, so none
     // of this waits for someone to stop typing.
     if (look.mood !== hung.mood || look.night !== hung.night)
-      return paint(!look.still)
+      return paint(false)
     if (!sameSize(now, hung.place)) {
+      if (next) stop()
       if (look.still) return paint(false)
       timer = setTimeout(paint, RESIZED, true)
       return
     }
     if (!sameTitle(now, hung.place)) return paint(false)
 
-    if (look.still || frame) return // a crossing ends on the latest world
-    if (look.saves > hung.saves) return cross()
+    if (look.still || (frame && !next)) return // a crossing ends on the latest
+    // The title changes color and moves when it comes to stand on the hill.
+    if (standsOnHill(look.world) !== hung.onHill) return paint(false)
+    if (look.saves > hung.saves && !lessMotion()) return cross()
     hung.saves = look.saves
-    if (
-      look.world !== hung.world ||
-      look.focus !== hung.focus ||
-      (look.cover !== undefined && look.cover !== hung.cover)
-    )
-      paint(true)
+    if (!next && !shows(hung)) prepare()
   }
 
+  /** Paints at once, because the page is waiting. */
   function paint(fade: boolean) {
     clearTimeout(timer)
-    stopShuttle()
+    stop()
     if (!box.clientWidth || !box.clientHeight) return // hidden meanwhile
-    const asked = look!
-    const { world, focus, saves } = asked.still && hung ? hung : asked
-    const cover =
-      hung && (asked.still || asked.cover === undefined)
-        ? hung.cover
-        : (asked.cover ?? null)
-    const onHill = standsOnHill(world)
+    const asked = look
+    const onHill = standsOnHill(wanted().world)
     if (onHill !== told) {
       told = onHill
       telling = true
@@ -266,13 +276,41 @@ export function hangCloth(
       telling = false
       if (takenDown) return
     }
+    hang(compose(onHill), fade)
+    if (look !== asked) settle()
+  }
 
+  /** Stitches a picture out of sight, a little in each frame, so that nobody
+   * who starts to type has to wait. Shows it when it's complete. */
+  function prepare() {
+    const coming = (next = compose(hung!.onHill))
+    const { place: at, dpr } = coming
+    const { cols, rows } = coming.picture
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(at.width * dpr)
+    canvas.height = Math.round(at.height * dpr)
+    const out = canvas.getContext('2d')!
+    let top = 0
+    const step = () => {
+      const until = performance.now() + FRAME
+      for (; top < rows && performance.now() < until; top += BAND)
+        sew(out, coming, { from: 0, to: cols, top, end: top + BAND })
+      if (top < rows) return void (frame = requestAnimationFrame(step))
+      stop()
+      hang(coming, true, canvas)
+    }
+    frame = requestAnimationFrame(step)
+  }
+
+  /** Weaves what's wanted, for the place as it is now. */
+  function compose(onHill: boolean): Hung {
+    const { world, focus, cover, saves } = wanted()
     const at = place()
     const { width, height, title } = at
-    const { mood, night } = asked
+    const { mood, night } = look!
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const { cw, ch } = stitchSize(width, dpr)
-    edge = cut(world.count, onHill, at, dpr)
+    const edge = cut(world.count, onHill, at, dpr)
     const picture = weave({
       width,
       height,
@@ -289,17 +327,9 @@ export function hangCloth(
       hillRight: onHill ? title?.right : undefined,
       bottom: Math.max(...edge) * ch,
     })
-
-    endFade()
-    // Text changes its color with the hill, and would lie on the old picture.
-    if (fade && hung?.onHill === onHill && !lessMotion()) fadeOut()
-    cloth.width = Math.round(width * dpr)
-    cloth.height = Math.round(height * dpr)
-    // Not the height of the page: a keyboard would squeeze the picture.
-    cloth.style.height = `${height}px`
-    hung = {
+    return {
       picture,
-      edge: edge.slice(),
+      edge,
       mood,
       night,
       world,
@@ -310,17 +340,33 @@ export function hangCloth(
       onHill,
       dpr,
     }
-    sew()
-    tell.woven(hung)
-    if (look !== asked) settle()
   }
 
-  /** Puts stitches on the canvas; `area` in stitches, or all of them. */
-  function sew(area?: { from: number; to: number; top: number; end?: number }) {
-    const { picture, mood, night, dpr } = hung!
+  /** Puts a picture in the place of the old one, from a canvas if it's there. */
+  function hang(coming: Hung, fade: boolean, from?: HTMLCanvasElement) {
+    const { place: at, onHill, dpr } = coming
+    endFade()
+    // Text changes its color with the hill, and would lie on the old picture.
+    if (fade && hung?.onHill === onHill && !lessMotion()) fadeOut()
+    cloth.width = Math.round(at.width * dpr)
+    cloth.height = Math.round(at.height * dpr)
+    // Not the height of the page: a keyboard would squeeze the picture.
+    cloth.style.height = `${at.height}px`
+    hung = coming
+    if (from) ctx!.drawImage(from, 0, 0)
+    else sew(ctx!, hung)
+    tell.woven(hung)
+  }
+
+  /** Puts stitches on a canvas; `area` in stitches, or all of them. */
+  function sew(
+    out: CanvasRenderingContext2D,
+    { picture, edge, mood, night, dpr }: Hung,
+    area?: { from: number; to: number; top: number; end?: number },
+  ) {
     const { ground, warp } = palette(mood, night)
     const { cw, ch } = picture
-    stitch(ctx!, picture, {
+    stitch(out, picture, {
       dpr,
       edge,
       ground,
@@ -356,20 +402,21 @@ export function hangCloth(
   /** The shuttle crosses a few times and leaves new rows of the old picture
    * behind. Then the new one fades in. */
   function cross() {
+    stop()
     const { picture, place: at, dpr, onHill } = hung!
-    const { world } = look!
-    if (lessMotion() || standsOnHill(world) !== onHill) return paint(true)
     const { cols, ch } = picture
-    const goal = cut(world.count, onHill, at, dpr)
-    const to = hung!.edge.map((r, c) => Math.max(r, goal[c]))
+    // From the edge as it is, which an earlier crossing may have left halfway.
+    const { edge } = (hung = { ...hung!, edge: hung!.edge.slice() })
+    const goal = cut(look!.world.count, onHill, at, dpr)
+    const to = goal.map((r, c) => Math.max(r, edge[c]))
     // At least one row for each crossing, even if it's one that was there.
     const from = edge.map((r, c) => clamp(r, 0, Math.max(0, to[c] - CROSSINGS)))
     const top = Math.min(...from) - 1
     const [first, last] = [Math.max(...from), Math.max(...to)]
     if (from.some((r, c) => r < edge[c])) {
       const end = Math.max(...edge) + 1
-      edge = from.slice()
-      sew({ from: 0, to: cols, top, end })
+      edge.set(from)
+      sew(ctx!, hung, { from: 0, to: cols, top, end })
     }
 
     let pass = 0
@@ -384,7 +431,7 @@ export function hangCloth(
       for (let c = a; c < b; c++)
         edge[c] =
           from[c] + Math.round(((to[c] - from[c]) * (pass + 1)) / CROSSINGS)
-      sew({ from: a - 1, to: b + 1, top })
+      sew(ctx!, hung!, { from: a - 1, to: b + 1, top })
       done = passed
 
       const way = t * (at.width + SHUTTLE.width + 6)
@@ -395,7 +442,11 @@ export function hangCloth(
       shuttle.style.transform = `translate(${x}px, ${y}px)${turned}`
       shuttle.style.visibility = 'visible'
       if (t === 1) {
-        if (++pass === CROSSINGS) return paint(true)
+        if (++pass === CROSSINGS) {
+          stop()
+          hung!.saves = look!.saves
+          return settle()
+        }
         began = undefined
         done = 0
       }
@@ -427,7 +478,7 @@ export function hangCloth(
     takeDown() {
       takenDown = true
       clearTimeout(timer)
-      stopShuttle()
+      stop()
       endFade()
       observer.disconnect()
       fonts?.removeEventListener('loadingdone', settle)
