@@ -26,7 +26,7 @@ next free port and says which.
 | `pnpm e2e` | Browser tests against a running Loreweave, see the [main README](../README.md#development) |
 | `pnpm generate` | Rebuilds the API client from the backend's code |
 
-CI runs all but the last on every pull request.
+CI checks all of it on every pull request.
 
 ## Where things are
 
@@ -45,14 +45,16 @@ CI runs all but the last on every pull request.
 
 Everything in `src/api/generated/` comes from `openapi.json`, which comes from
 the backend. Don't edit either by hand: after changing an endpoint, run
-`pnpm generate` and commit what it changes. CI fails if `openapi.json` doesn't
-match the backend.
+`pnpm generate` and commit what it changes. CI fails if they don't match the
+backend.
 
 Components use the generated functions through TanStack Query. For a list with a
 "load more" button there's `useOffsetPages`.
 
-Stay on TypeScript 6 for now. The generator (`@hey-api/openapi-ts` 0.99) crashes
-with 7, and CI doesn't run it, so it wouldn't notice.
+There are two TypeScripts in `package.json`. `tsc` is version 7, installed as
+`@typescript/native`. The generator (`@hey-api/openapi-ts` 0.99) can't use that
+yet, so what's installed as `typescript` is version 6. Once it can, `typescript`
+can be 7 and the other line can go.
 
 ## Design rules
 

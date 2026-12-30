@@ -58,6 +58,13 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: API client drift check
+        # The committed client must be what openapi.json gives; the backend job
+        # compares openapi.json itself. Also notices if the generator breaks.
+        run: |
+          pnpm generate:client
+          git add --intent-to-add src/api/generated
+          git diff --exit-code --stat -- src/api/generated
       - name: Lint (oxlint)
         run: pnpm lint
       - name: Tests (vitest)
