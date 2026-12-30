@@ -75,6 +75,24 @@ describe('weaveEmblem', () => {
       }
   })
 
+  it('survives a box without a size', () => {
+    for (const typeKey of BUILT_IN)
+      expect(() =>
+        weaveEmblem({
+          width: 0,
+          height: 0,
+          cw: 3,
+          ch: 2,
+          mood: 'star',
+          night: true,
+          id: 'a',
+          typeKey,
+          typeId: 'type-1',
+          color: '#10b981',
+        }),
+      ).not.toThrow()
+  })
+
   it('has no threads to point at', () => {
     const { owner, cols, rows } = emblem('a')
     expect(owner).toHaveLength(cols * rows)

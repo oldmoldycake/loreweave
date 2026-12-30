@@ -22,3 +22,7 @@ document.elementFromPoint = () => null
 // jsdom has no media queries; here the system asks for nothing.
 window.matchMedia = (query: string) =>
   Object.assign(new EventTarget(), { matches: false, media: query }) as MediaQueryList
+
+// Nor can it paint, and it says so in the output each time. What draws has to
+// do without a canvas anyway; test/canvas.ts has one for tests that need it.
+HTMLCanvasElement.prototype.getContext = () => null

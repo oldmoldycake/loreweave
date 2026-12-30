@@ -141,6 +141,38 @@ describe('weave', () => {
     },
   )
 
+  it('keeps the threads above an edge that a title pushes up', () => {
+    // Nine entities would be woven to 59% of the height; the title is at 40%.
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 800],
+    ]) {
+      const young = stitchSize(width, 1)
+      const bottom = height * 0.4 - 26
+      const { owner, cols } = weave({
+        ...size,
+        ...young,
+        width,
+        height,
+        world: world(9),
+        bottom,
+      })
+      const edge = frontEdge(cols, Math.floor(bottom / young.ch))
+      for (let thread = 0; thread < 9; thread++) {
+        const hidden = Array.from({ length: cols }, (_, c) => c).filter(
+          (c) =>
+            !Array.from(
+              { length: edge[c] },
+              (_, r) => owner[r * cols + c],
+            ).includes(thread),
+        )
+        expect(hidden, `columns without thread ${thread} at ${width} px`).toEqual(
+          [],
+        )
+      }
+    }
+  })
+
   it('moves the other threads only a little when one entity joins with a link', () => {
     const links = Array.from({ length: 24 }, (_, i): [number, number] => [
       i % 7,

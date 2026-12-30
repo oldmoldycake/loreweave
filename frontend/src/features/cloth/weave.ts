@@ -77,7 +77,7 @@ export function wovenShare(count: number): number {
   return 0.94 - 0.8 * Math.exp(-count / 11)
 }
 
-const wholePixels = (size: number, dpr: number) =>
+export const wholePixels = (size: number, dpr: number) =>
   Math.max(2, Math.round(size * dpr)) / dpr
 
 export function stitchSize(
@@ -100,6 +100,7 @@ export function weave(o: {
   cover?: Uint8ClampedArray // red, green, blue, alpha of each stitch
   hillTop?: number
   hillRight?: number // the right end of what stands on the hill
+  bottom?: number // where the cloth ends, if not at wovenShare(count)
 }): Picture {
   const { width, height, cw, ch, hillTop, hillRight, cover } = o
   const picture = blankPicture(width, height, cw, ch)
@@ -115,7 +116,8 @@ export function weave(o: {
 
   if (cover) paintCover(picture, cover)
   else paintSky(scene)
-  const raised = Math.min(1, wovenShare(o.world.count) / FULL_SHARE)
+  const bottom = o.bottom ?? wovenShare(o.world.count) * height
+  const raised = Math.min(1, bottom / (FULL_SHARE * height))
   paintThreads(scene, strands, raised, o.focus)
   if (cover) darkenBehindTitle(scene)
   else paintLand(scene, strands.list)
