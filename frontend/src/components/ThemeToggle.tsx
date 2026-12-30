@@ -45,12 +45,14 @@ export function applyThemePreference(pref: ThemePreference): void {
   }
 }
 
-export default function ThemeToggle() {
+export default function ThemeToggle({ className }: { className?: string }) {
   const [pref, setPref] = useState<ThemePreference>(readThemePreference)
   const cycle = () => {
     const next = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length]
     applyThemePreference(next)
     setPref(next)
   }
-  return <IconButton label={LABEL[pref]} icon={ICON[pref]} onClick={cycle} />
+  return (
+    <IconButton label={LABEL[pref]} icon={ICON[pref]} className={className} onClick={cycle} />
+  )
 }

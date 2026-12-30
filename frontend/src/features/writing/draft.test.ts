@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EntityOut } from '../../api/generated/types.gen'
 import { EMPTY_DATES } from '../dates/dates'
 import {
+  addTags,
   catchUp,
   draftFrom,
   draftToCreate,
@@ -110,5 +111,12 @@ describe('catchUp', () => {
     // Also of the type before, picked again while the other was being saved.
     const place = change({ typeId: 't-place', fields: { 'f-size': 'small' } })
     expect(catchUp(stored, place, place)).toEqual(stored)
+  })
+})
+
+describe('addTags', () => {
+  it('adds each once, as the server will store it', () => {
+    expect(addTags(['sea'], ' #Sea Folk, sea,, OLD ,old,# ')).toEqual(['sea', 'sea-folk', 'old'])
+    expect(addTags(['sea'], ' , ')).toEqual(['sea'])
   })
 })

@@ -36,7 +36,7 @@ check "raw palette class; use a token like text-ink or bg-surface" "-($palette)-
 # or a map casts a shadow: popups, dialogs, toasts, map controls, held pins.
 floating=()
 for f in Dialog Select Slider Toast Tooltip WorldTabBar IconPicker EntityMediaSection GraphPage \
-  DrawHint MapCanvas MapLegend MapYearBar PinPopover mapTrail Cloth; do
+  DrawHint MapCanvas MapLegend MapYearBar PinPopover mapTrail Cloth DetailsPanel; do
   floating+=(--exclude="$f.tsx")
 done
 check "shadow on something that isn't listed as floating" "(^|[\"'\` :!]|drop-|inset-|text-)shadow([-\"'\` ]|\$)" "${code[@]}" "${floating[@]}"

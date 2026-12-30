@@ -189,3 +189,12 @@ export function catchUp(draft: EntityDraft, sent: EntityDraft, stored: EntityDra
     hidden: pick('hidden'),
   }
 }
+
+/** With what was typed as tags, one or several with commas. In the form that the
+ * server gives them, so that each is there only once and none changes later. */
+export function addTags(tags: string[], typed: string): string[] {
+  const added = typed
+    .split(',')
+    .map((tag) => tag.replace(/^[\s#]+/, '').trim().toLowerCase().replace(/\s+/g, '-'))
+  return [...new Set([...tags, ...added])].filter((tag) => tag !== '')
+}

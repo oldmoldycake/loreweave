@@ -11,7 +11,6 @@ import {
 } from '@codemirror/view'
 import type { MarkdownConfig } from '@lezer/markdown'
 import { foldName, targetName, WIKILINK_RE } from '../wikilinks/wikilinkText'
-import { wikilinkMarkdownExtension } from './editorTheme'
 
 type Tree = ReturnType<typeof syntaxTree>
 type SyntaxNode = Tree['topNode']
@@ -34,11 +33,12 @@ const LINK_HERE = new RegExp(WIKILINK_RE.source, 'y')
 const storyMarkdown: MarkdownConfig = {
   // The page doesn't know these, which come with markdownLanguage.
   remove: ['Subscript', 'Superscript', 'Emoji'],
+  defineNodes: ['Wikilink'],
   parseInline: [
     {
-      // Instead of the parser that comes with the node: that one takes all up to
-      // the next `]]`, so a link just begun would swallow the one after it.
       name: 'Wikilink',
+      // Or `[Mira]` would be taken for a link to the web, in brackets.
+      before: 'Link',
       parse(cx, next, pos) {
         if (next !== 91 /* [ */) return -1
         LINK_HERE.lastIndex = pos - cx.offset
@@ -388,7 +388,7 @@ const POINTING = ['mousedown', 'mouseup', 'mousemove', 'dragend'] as const
 export const inPlace: Extension = [
   markdown({
     base: markdownLanguage,
-    extensions: [wikilinkMarkdownExtension, storyMarkdown],
+    extensions: storyMarkdown,
     completeHTMLTags: false,
   }),
   formatting,

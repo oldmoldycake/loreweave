@@ -38,7 +38,7 @@ import { SkeletonShell } from './components/ui'
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
 // The world home brings the code that weaves a world's cloth.
 const WorldDashboardPage = lazy(() => import('./features/worlds/WorldDashboardPage'))
-const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
+const WritingPage = lazy(() => import('./features/writing/WritingPage'))
 const EntityHistoryPage = lazy(() => import('./features/entities/EntityHistoryPage'))
 const EntityVersionPage = lazy(() => import('./features/entities/EntityVersionPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
@@ -83,6 +83,13 @@ function KeyedPublicMapViewerPage() {
 function KeyedWorldDashboardPage() {
   const { worldId } = useParams()
   return <WorldDashboardPage key={worldId} />
+}
+
+// By world only: the page stays when a new entity gets its address with the first
+// save. It starts over by itself for another entity.
+function KeyedWritingPage() {
+  const { worldId } = useParams()
+  return <WritingPage key={worldId} />
 }
 
 export default function App() {
@@ -151,9 +158,9 @@ export default function App() {
               <Route path="maps/:mapId" element={<KeyedMapViewerPage />} />
               <Route path="types" element={<TypeManagerPage />} />
               <Route path="entities" element={<EntityBrowserPage />} />
-              <Route path="entities/new" element={<EntityFormPage mode="create" />} />
+              <Route path="entities/new" element={<KeyedWritingPage />} />
               <Route path="entities/:entityId" element={<EntityDetailPage />} />
-              <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+              <Route path="entities/:entityId/edit" element={<KeyedWritingPage />} />
               <Route path="entities/:entityId/history" element={<EntityHistoryPage />} />
               <Route path="entities/:entityId/history/:number" element={<EntityVersionPage />} />
               {/* brand={false}: AppLayout's header already shows the

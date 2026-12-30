@@ -20,19 +20,6 @@ export function defaultDraft(definitions: FieldDefinitionOut[]): FieldDraft {
   return draft
 }
 
-/** Edit-mode seed: the entity's stored values for the type's definitions
- * (orphaned keys are already stripped server-side, but filter anyway). */
-export function draftFromEntity(
-  definitions: FieldDefinitionOut[],
-  values: Record<string, unknown>,
-): FieldDraft {
-  const draft: FieldDraft = {}
-  for (const def of definitions) {
-    if (def.id in values) draft[def.id] = values[def.id] as FieldValue
-  }
-  return draft
-}
-
 /** Create payload: empties are simply not sent. */
 export function draftToPayload(draft: FieldDraft): Record<string, FieldValue> {
   const out: Record<string, FieldValue> = {}

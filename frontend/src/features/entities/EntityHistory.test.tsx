@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
-import EntityFormPage from './EntityFormPage'
+import WritingPage from '../writing/WritingPage'
 import EntityHistoryPage from './EntityHistoryPage'
 import EntityVersionPage from './EntityVersionPage'
 
@@ -54,6 +54,8 @@ function stubApi(routes: Record<string, unknown>) {
     if (path === '/entities/types') return jsonResponse(TYPES)
     if (path === '/entities/types/t-person/fields') return jsonResponse(FIELDS)
     if (path === '/entities/e1') return jsonResponse(ENTITY)
+    if (path === '/graph/overview')
+      return jsonResponse({ nodes: [], edges: [], mentions: [], truncated: false })
     if (path === '/entities/e1/links') return jsonResponse({ resolved: [], unresolved: [] })
     return jsonResponse([])
   }))
@@ -64,7 +66,7 @@ function renderAt(route: string) {
   renderWithProviders(
     <Routes>
       <Route path="/worlds/:worldId/entities/:entityId" element={<p>the entity page</p>} />
-      <Route path="/worlds/:worldId/entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+      <Route path="/worlds/:worldId/entities/:entityId/edit" element={<WritingPage />} />
       <Route path="/worlds/:worldId/entities/:entityId/history" element={<EntityHistoryPage />} />
       <Route path="/worlds/:worldId/entities/:entityId/history/:number" element={<EntityVersionPage />} />
     </Routes>,
@@ -194,11 +196,12 @@ describe('Restoring', () => {
     })
     renderAt('/edit?version=1')
     expect(await screen.findByText(/This is version 1, from .* Save to restore it\./)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(await screen.findByLabelText('Age')).toHaveValue(33)
     expect(screen.getByLabelText('Name')).toHaveValue('Frodo')
     expect(patches).toEqual([])
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('the entity page')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    expect(await screen.findByText('Entity saved')).toBeInTheDocument()
     expect(patches).toEqual([
       {
         ...old,
@@ -216,19 +219,20 @@ describe('Restoring', () => {
     })
     renderAt('/edit?version=1')
     expect(await screen.findByText(/So do the type and its fields/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(await screen.findByLabelText('Age')).toHaveValue(50)
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByText('the entity page')
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await screen.findByText('Entity saved')
     expect(patches[0]).toMatchObject({
       entity_type_id: 't-person', body: 'A hobbit.',
       custom_fields: { 'f-age': 50, 'f-alive': true },
     })
   })
 
-  it('does not offer the form for a version that is not there', async () => {
+  it('does not offer the page for a version that is not there', async () => {
     stubApi({ '/entities/e1/versions/9': jsonResponse({ detail: 'Version not found' }, 404) })
     renderAt('/edit?version=9')
     expect(await screen.findByText('Version not found')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument()
   })
 })

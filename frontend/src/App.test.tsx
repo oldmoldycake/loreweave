@@ -4,6 +4,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import type Cloth from './features/cloth/Cloth'
+import { serve } from './test/entityServer'
 import { jsonResponse, renderWithProviders } from './test/helpers'
 
 // Like the real one it keeps the cover it has when it gets another, and it's
@@ -143,5 +144,37 @@ describe('the home of a world', () => {
     await switchTo('Beta', 'Aria')
     await title('Beta')
     await waitFor(() => expect(main.scrollTop).toBe(0))
+  })
+})
+
+describe('the writing page', () => {
+  const name = () => screen.findByRole('textbox', { name: 'Name' })
+
+  it('has the window for itself, and stays when a new entity is saved', async () => {
+    serve()
+    const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/new?name=Nan' })
+    const field = await name()
+    expect(field).toHaveValue('Nan')
+    expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'World sections' })).toBeNull()
+    expect(document.documentElement).toHaveAttribute('data-mood', 'ember')
+
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    expect(await screen.findByText('Entity created')).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/worlds/w1/entities/e9/edit'))
+    expect(await name()).toBe(field)
+    expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull()
+
+    await act(() => router.navigate('/worlds/w1/entities/e9/history'))
+    expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'World sections' })).toBeInTheDocument()
+  })
+
+  it('takes nothing along into another world', async () => {
+    serve()
+    const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/e1/edit' })
+    const field = await name()
+    await act(() => router.navigate('/worlds/w2/entities/e1/edit'))
+    expect(await name()).not.toBe(field)
   })
 })
