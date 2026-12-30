@@ -1,5 +1,61 @@
 # Changelog
 
+## [2.1.0](https://github.com/oldmoldycake/loreweave/compare/v2.0.0...v2.1.0) (2026-12-30)
+
+
+### Features
+
+* admin page for accounts and sign-ups ([c20440f](https://github.com/oldmoldycake/loreweave/commit/c20440fc468fe7f82855b80dc869bc6ddfd8b3cf))
+* **admin:** manage accounts and sign-ups on an admin page ([db01d09](https://github.com/oldmoldycake/loreweave/commit/db01d0940d8bc887047f76c079eddbc03b33a36a))
+* **auth:** change or reset a password, and delete an account ([22bbe77](https://github.com/oldmoldycake/loreweave/commit/22bbe7754b0abe72b3d7635169d4d0f9a4c63c1d))
+* create your own relationship types ([e51565e](https://github.com/oldmoldycake/loreweave/commit/e51565e431d6501ebff3b466e59935de9afa2151))
+* create your own relationship types ([8cecb17](https://github.com/oldmoldycake/loreweave/commit/8cecb1791e8e17f4fcd5abfcd5ed56d71fcc7aa4))
+* dates on map features, so borders can change over time ([c7e3343](https://github.com/oldmoldycake/loreweave/commit/c7e3343d08491809aaf39c828933002cfc70c25e))
+* dates on map features, so borders can change over time ([b15ad18](https://github.com/oldmoldycake/loreweave/commit/b15ad182e9fd2b86f5bcdba61870b11b97fc9e0b))
+* drag corners and text on maps, and fix what got in the way ([400ba5c](https://github.com/oldmoldycake/loreweave/commit/400ba5cbd544215da83b662d9ed596dac32a0b1a))
+* export a world to one file, and import it as a new world ([98c5b33](https://github.com/oldmoldycake/loreweave/commit/98c5b33083ae24deedaef2bce6ea9a5d80901c71))
+* export and import worlds, and a backup guide ([a70a74d](https://github.com/oldmoldycake/loreweave/commit/a70a74dc00ac5ed8657855780775fc72328c742b))
+* faster pages, security headers and self-repairing images ([f414fe3](https://github.com/oldmoldycake/loreweave/commit/f414fe39bf202808150d6c8ae7acd943ebbf5f4f))
+* hand a world over to another member ([f190291](https://github.com/oldmoldycake/loreweave/commit/f190291a6b2f0da0d8c1e66ddbf9ada67769c8f5))
+* reshape regions and lines on a map by dragging their corners ([9c09cbd](https://github.com/oldmoldycake/loreweave/commit/9c09cbd4f79e86d8b339d5ffbca5dcdd86451a2e))
+* **security:** tell browsers what the app's pages may do ([4643c9a](https://github.com/oldmoldycake/loreweave/commit/4643c9a204c20e17dd15dbe441f4d131692a1c18))
+* version history for entities ([dff3ea0](https://github.com/oldmoldycake/loreweave/commit/dff3ea0f4d64b8aac548df92bde7835bacf0b093))
+* version history for entities ([76a0526](https://github.com/oldmoldycake/loreweave/commit/76a0526d7943e6edcbaff055b825276defb7a358))
+* world settings, password reset and account deletion ([1723eaa](https://github.com/oldmoldycake/loreweave/commit/1723eaa6b09e7f4542115cbc53438335119d2c56))
+* **worlds:** hand a world over to another member ([5822848](https://github.com/oldmoldycake/loreweave/commit/5822848a76d0060fb712a7a74d6f23e1d67efbca))
+* **worlds:** rename, describe and delete a world ([ee62057](https://github.com/oldmoldycake/loreweave/commit/ee62057f3de850343c36c1a5ffe23101fa9d8781))
+
+
+### Bug Fixes
+
+* allow larger text on large maps ([88cbdcb](https://github.com/oldmoldycake/loreweave/commit/88cbdcb77c42c910f451c9ebc2602472c6df66a0))
+* **auth:** delete expired sessions ([ab86dc6](https://github.com/oldmoldycake/loreweave/commit/ab86dc66dc42f827e19519e0bda94c0dff5bd2e7))
+* **deps:** bump the backend and frontend libraries, with the fixes they need ([2dff53b](https://github.com/oldmoldycake/loreweave/commit/2dff53bd43c50938b3373dde676e59ca98b83325))
+* **deps:** bump the backend libraries ([ddf77ec](https://github.com/oldmoldycake/loreweave/commit/ddf77ec97fcbfaafe96de415173571d1d7f5a2c9))
+* **deps:** bump the frontend libraries ([7ffc4c8](https://github.com/oldmoldycake/loreweave/commit/7ffc4c88d191dba99fea2f35227e33cf9a34b9cb))
+* don't lose what was typed about something on a map ([b4ced98](https://github.com/oldmoldycake/loreweave/commit/b4ced98d0d61b1428d8c37fd633c19eda380fbb8))
+* draw lines, corners and names on a map at the right size at any zoom ([9c09cbd](https://github.com/oldmoldycake/loreweave/commit/9c09cbd4f79e86d8b339d5ffbca5dcdd86451a2e))
+* finish a line or region with a double-click, and place one pin, not two ([9c09cbd](https://github.com/oldmoldycake/loreweave/commit/9c09cbd4f79e86d8b339d5ffbca5dcdd86451a2e))
+* ignore a pin or text placed next to the map ([9c09cbd](https://github.com/oldmoldycake/loreweave/commit/9c09cbd4f79e86d8b339d5ffbca5dcdd86451a2e))
+* keep map groups that aren't on this map within reach ([fa869cc](https://github.com/oldmoldycake/loreweave/commit/fa869ccc1aba5b204122e9d9e4a83f15314e0e5d))
+* keep the map editor's tools off the map ([9c09cbd](https://github.com/oldmoldycake/loreweave/commit/9c09cbd4f79e86d8b339d5ffbca5dcdd86451a2e))
+* pin the images to exact versions ([aa3b71b](https://github.com/oldmoldycake/loreweave/commit/aa3b71bc14fea6e367135f67b290aba54281c912))
+* pin the images to exact versions, with weekly update proposals ([99b78c1](https://github.com/oldmoldycake/loreweave/commit/99b78c1c2dfade70b6c6d3d1026010e1cc591fdc))
+* say why a member or relationship type can't be removed, and which weights work ([1b906e6](https://github.com/oldmoldycake/loreweave/commit/1b906e6738a486664643364f3ef9ab50b725dbc8))
+* show in a dropdown what its empty choice is called ([5757f75](https://github.com/oldmoldycake/loreweave/commit/5757f75aea2123b6e0a4cedd2eeb41e63447f3a7))
+* show why something was refused in the dialog, not behind it ([2e8c2cb](https://github.com/oldmoldycake/loreweave/commit/2e8c2cb48f21b514352980883eb4ad61eb228ec5))
+* show why something was refused in the dialog, not behind it ([0a47dbb](https://github.com/oldmoldycake/loreweave/commit/0a47dbba542d47df373c7b545380aafb72fd3dd6))
+* word messages properly when the count is one ([870b733](https://github.com/oldmoldycake/loreweave/commit/870b73303ccd2258260629ab375cc3f371bd2864))
+* word messages properly when the count is one ([7f5740f](https://github.com/oldmoldycake/loreweave/commit/7f5740fee26f457ddd382c459bed41c51a47d658))
+* **worker:** recover images stuck in "processing" ([fa1336b](https://github.com/oldmoldycake/loreweave/commit/fa1336bddcd8d90fcb75a8646cfd031589526f18))
+* **worlds:** creating worlds of the same name at the same moment ([20f413f](https://github.com/oldmoldycake/loreweave/commit/20f413f26d4ae4c2d4ea9be786f581f187915ad1))
+
+
+### Performance Improvements
+
+* **api:** compress pages, scripts and API responses ([23cfc89](https://github.com/oldmoldycake/loreweave/commit/23cfc89b3fd881efea4bd797ab67be846bcc7271))
+* **frontend:** stop loading the whole icon library on every page ([ceaa315](https://github.com/oldmoldycake/loreweave/commit/ceaa315c9b4d0a78fd74f125b3b0d7da38b83671))
+
 ## [2.0.0](https://github.com/oldmoldycake/loreweave/compare/v1.10.0...v2.0.0) (2026-12-27)
 
 
