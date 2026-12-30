@@ -1,7 +1,8 @@
 import type { Mood } from '../moods/moods'
+import { setStitch, textSeed } from './loom'
 import { mix, palette, typeColor, type Rgb } from './palettes'
 import { clamp, hash } from './stitch'
-import { blankPicture, setStitch, textSeed, type Picture } from './weave'
+import { blankPicture, type Picture } from './weave'
 
 // A woven picture for an entity without a portrait: a motif for its type, on
 // stripes and mottling of its own.
