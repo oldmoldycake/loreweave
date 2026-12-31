@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityDetailPage from './EntityDetailPage'
@@ -278,5 +279,30 @@ describe('EntityDetailPage, when something fails after it has loaded', () => {
 
     expect(await screen.findByText('Entity not found')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Frodo' })).toBeNull()
+  })
+
+  it('stays gone while fetching the entity again fails, whatever the reason', async () => {
+    const answers = [
+      jsonResponse({ detail: 'Entity not found' }, 404),
+      jsonResponse({ detail: 'Internal error' }, 500),
+      jsonResponse(FRODO),
+    ]
+    let asked = 0
+    await open((req) => (req.url.endsWith('/entities/e-frodo') ? answers[asked++] : null))
+    const fetchAgain = async () => {
+      const before = asked
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+      await waitFor(() => expect(asked).toBe(before + 1))
+      await act(() => new Promise((done) => setTimeout(done, 20)))
+    }
+
+    await fetchAgain()
+    expect(screen.getByText('Entity not found')).toBeInTheDocument()
+    await fetchAgain()
+    expect(screen.getByText('Entity not found')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Frodo' })).toBeNull()
+    await fetchAgain()
+    expect(screen.getByRole('heading', { name: 'Frodo' })).toBeInTheDocument()
   })
 })
