@@ -153,6 +153,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   >(null)
   const dragState = useRef({
     id: null as string | null,
+    pointerId: -1,
     moved: false,
     startX: 0,
     startY: 0,
@@ -185,6 +186,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   const gripRef = useRef<{
     shape: CanvasShape
     grip: Grip
+    pointerId: number
     /** From the text's own point to where it was picked up. */
     offset: Pt
     startX: number
@@ -554,6 +556,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       const point = held.shape.point ?? pt
       gripRef.current = {
         ...held,
+        pointerId: e.pointerId,
         offset: [pt[0] - point[0], pt[1] - point[1]],
         startX: e.clientX,
         startY: e.clientY,
@@ -578,6 +581,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     pointerInsideRef.current = true
     const held = gripRef.current
     if (held) {
+      if (e.pointerId !== held.pointerId) return
       if (!held.moved && !isDragGesture(held.startX, held.startY, e.clientX, e.clientY)) return
       held.moved = true
       setReshaped({
@@ -607,6 +611,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   function handleSurfacePointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const held = gripRef.current
     if (held) {
+      if (e.pointerId !== held.pointerId) return
       // A plain click on a text still goes through, to what's under it.
       skipClickRef.current = held.moved || held.grip !== 'text'
       if (held.moved) {
@@ -628,14 +633,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     onDrawRun?.(state.pts, { altKey: e.altKey, scale: transformRef.current.k })
   }
 
-  /** Capture loss / touch interruption. Without this the run stays `active`
-   * forever: pointermove keeps taking the run branch, so the snap preview
-   * freezes while pts grows on every move until the next pointerdown. */
-  function handleSurfacePointerCancel() {
+  /** Gives up the stroke, the corner or the pin in hand; a corner or a pin
+   * goes back to where it was. For a pointer that the system takes away, and
+   * before every press:
+   *  - a release can get lost, and a later one would then draw or save what
+   *    the pointer passed in the meantime;
+   *  - a drag with a pen need not end in a click, which is what clears
+   *    `moved`, and the next tap would be taken for that click;
+   *  - a second finger means the map, not what the first pointer holds. */
+  function letGo() {
     runRef.current = { active: false, moved: false, startX: 0, startY: 0, pts: [] }
     gripRef.current = null
     setReshaped((prev) => (prev?.live ? null : prev))
-    dragState.current = { id: null, moved: false, startX: 0, startY: 0 }
+    dragState.current = { id: null, pointerId: -1, moved: false, startX: 0, startY: 0 }
     setDragPos((prev) => (prev?.live ? null : prev))
   }
 
@@ -649,12 +659,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // it moves the map, wherever it lands.
     if (e.button !== 0 || opensMenu(e) || e.pointerType === 'touch') return
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    dragState.current = { id, moved: false, startX: e.clientX, startY: e.clientY }
+    dragState.current = {
+      id,
+      pointerId: e.pointerId,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+    }
   }
 
   function handlePinPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
     const state = dragState.current
-    if (!draggable || state.id === null) return
+    if (!draggable || state.id === null || e.pointerId !== state.pointerId) return
     if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) > MOVE_THRESHOLD) {
       state.moved = true
       // Same projection the drop uses, so the marker under the pointer and the
@@ -665,6 +681,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   function handlePinPointerUp(id: string, e: React.PointerEvent<HTMLButtonElement>) {
     const state = dragState.current
+    if (e.pointerId !== state.pointerId) return // a finger that was there before the drag
     if (draggable && state.id === id && state.moved) {
       const pos = toNormalized(e.clientX, e.clientY)
       onPinMoved?.(id, pos)
@@ -689,7 +706,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (drawing) return // the vertex was handled by handleBackgroundClick
     if (e.detail > 1) return // a double-click would select it and let go again
     const state = dragState.current
-    if (state.moved) {
+    // With a pin still in hand, it's the tap of another finger.
+    if (state.moved && state.id === null) {
       state.moved = false
       return // drop, not a click
     }
@@ -705,7 +723,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // The dragged pin projects from its live pointer position, not its stale
     // stored one, so it renders under the cursor mid-drag.
     const src = dragPos && pin.id === dragPos.id ? dragPos : pin
-    return { ...pin, sx: k * src.x * width, sy: k * src.y * height }
+    // In a cluster it would lose its button, and with it the pointer.
+    const alone = pin.id === dragPos?.id
+    return { ...pin, alone, sx: k * src.x * width, sy: k * src.y * height }
   })
   const onScreen = <T extends { sx: number; sy: number }>(item: T): T => ({
     ...item,
@@ -761,10 +781,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       className={`relative h-full w-full touch-none overflow-clip bg-ground ${cursor}`}
       data-testid="map-canvas"
       onClick={handleBackgroundClick}
+      onPointerDownCapture={letGo}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
-      onPointerCancel={handleSurfacePointerCancel}
+      onPointerCancel={letGo}
       onPointerLeave={() => {
         pointerInsideRef.current = false
       }}

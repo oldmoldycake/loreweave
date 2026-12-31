@@ -620,6 +620,8 @@ function mouse(target: Element | Document, type: string, init: MouseEventInit) {
   Object.defineProperty(event, 'view', { value: window })
   fireEvent(target, event)
 }
+// After a drag, d3 swallows every click on the page until the next timer.
+afterEach(() => new Promise((done) => setTimeout(done)))
 /** Drags the background to the right by a tenth of the map: how far it went. */
 function pan(button: number, keys: MouseEventInit = {}) {
   const canvas = screen.getByTestId('map-canvas')
@@ -733,6 +735,49 @@ describe('MapCanvas editing', () => {
     expect(pan(0)).toBe(0)
   })
 
+  it('draws nothing from a stroke whose release got lost', () => {
+    const onDrawRun = vi.fn()
+    renderCanvas({ pins: [], tool: 'region', onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    const stray = () => {
+      fireEvent.pointerDown(canvas, at(0.2, 0.2))
+      fireEvent.pointerMove(canvas, at(0.4, 0.4))
+    }
+    stray()
+    expect(pan(1)).toBe(70)
+    stray()
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(pan(0)).toBe(70)
+    expect(onDrawRun).not.toHaveBeenCalled()
+  })
+
+  it('a corner follows only the pointer that picked it up', () => {
+    const onShapeMoved = vi.fn()
+    renderCanvas({ ...selected, shapes: [region({ rings: [ring] })], onShapeMoved })
+    const canvas = screen.getByTestId('map-canvas')
+    const [pen, finger] = [{ pointerId: 2 }, { pointerId: 3, pointerType: 'touch' }]
+    const outline = () => document.querySelector('[data-outline="r1"]')!.getAttribute('d')
+    const home = outline()
+
+    // A finger that was there first leaves it alone.
+    fireEvent.pointerDown(canvas, { ...at(0.1, 0.9), ...finger })
+    fireEvent.pointerDown(canvas, { ...at(0.6, 0.2), ...pen })
+    fireEvent.pointerMove(canvas, { ...at(0.75, 0.1), ...pen })
+    fireEvent.pointerMove(canvas, { ...at(0.2, 0.9), ...finger })
+    expect(outline()).toContain('L750.00 50.00')
+    fireEvent.pointerUp(canvas, { ...at(0.2, 0.9), ...finger })
+    expect(onShapeMoved).not.toHaveBeenCalled()
+
+    // One put down later ends it, and the corner goes back.
+    fireEvent.pointerDown(canvas, { ...at(0.1, 0.9), ...finger })
+    expect(outline()).toBe(home)
+    fireEvent.pointerMove(canvas, { ...at(0.2, 0.9), ...finger })
+    fireEvent.pointerUp(canvas, { ...at(0.2, 0.9), ...finger })
+    fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    expect(outline()).toBe(home)
+    expect(onShapeMoved).not.toHaveBeenCalled()
+  })
+
   it('leaves Space alone while typing, and away from the map', () => {
     render(<input aria-label="search" />)
     renderCanvas({ pins: [], tool: 'region' })
@@ -820,6 +865,93 @@ describe('MapCanvas moved by hand', () => {
     touch(button, 'touchend', at(0.6, 0.5))
     touch(button, 'touchmove', at(0.7, 0.5))
     expect(Math.round(view()[0] - from)).toBe(70)
+  })
+
+  describe('by a pen, with a finger near', () => {
+    const two = [pin(), pin({ id: 'p2', name: 'Bilbo', x: 0.2, y: 0.2 })]
+    const pen = { pointerType: 'pen', pointerId: 2 }
+    const finger = { pointerType: 'touch', pointerId: 3 }
+
+    function setUp() {
+      const onPinMoved = vi.fn()
+      const { onSelect } = renderCanvas({ pins: two, draggable: true, onPinMoved })
+      const [frodo, bilbo] = [pinButton(), pinButton('Bilbo')]
+      return { onPinMoved, onSelect, frodo, bilbo, home: place(frodo) }
+    }
+    function pickUp(button: HTMLElement) {
+      fireEvent.pointerDown(button, { ...at(0.5, 0.5), ...pen })
+      fireEvent.pointerMove(button, { ...at(0.6, 0.6), ...pen })
+      expect(place(button)).toEqual([470, 335])
+    }
+
+    it('a tap opens a card right after the pen has moved a pin', () => {
+      const { onPinMoved, onSelect, frodo, bilbo } = setUp()
+      pickUp(frodo)
+      fireEvent.pointerUp(frodo, { ...at(0.6, 0.6), ...pen }) // no click follows, as with a mouse
+      expect(onPinMoved).toHaveBeenCalledTimes(1)
+      fireEvent.pointerDown(bilbo, { ...at(0.2, 0.2), ...finger })
+      fireEvent.pointerUp(bilbo, { ...at(0.2, 0.2), ...finger })
+      fireEvent.click(bilbo)
+      expect(onSelect).toHaveBeenCalledWith('p2')
+    })
+
+    it('a finger moves the map, not the pin whose release got lost', () => {
+      const { onPinMoved, frodo, home } = setUp()
+      pickUp(frodo)
+      expect(swipe('touch')).toBe(70)
+      expect(place(frodo)).toEqual([home[0] + 70, home[1]])
+      expect(onPinMoved).not.toHaveBeenCalled()
+    })
+
+    it.each(['on another pin', 'next to it'])('a finger put down %s ends the drag, and the pin goes back', (where) => {
+      const { onPinMoved, frodo, bilbo, home } = setUp()
+      const target = where === 'on another pin' ? bilbo : screen.getByTestId('map-canvas')
+      pickUp(frodo)
+      fireEvent.pointerDown(target, { ...at(0.2, 0.2), ...finger })
+      expect(place(frodo)).toEqual(home)
+      fireEvent.pointerMove(target, { ...at(0.3, 0.3), ...finger })
+      fireEvent.pointerMove(frodo, { ...at(0.7, 0.7), ...pen })
+      fireEvent.pointerUp(target, { ...at(0.3, 0.3), ...finger })
+      fireEvent.pointerUp(frodo, { ...at(0.7, 0.7), ...pen })
+      expect(place(frodo)).toEqual(home)
+      expect(onPinMoved).not.toHaveBeenCalled()
+    })
+
+    it('a finger that was there first leaves the drag alone', () => {
+      const { onPinMoved, onSelect, frodo, bilbo } = setUp()
+      fireEvent.pointerDown(bilbo, { ...at(0.2, 0.2), ...finger })
+      pickUp(frodo)
+      fireEvent.pointerMove(bilbo, { ...at(0.21, 0.21), ...finger })
+      expect(place(frodo)).toEqual([470, 335])
+      fireEvent.pointerUp(bilbo, { ...at(0.21, 0.21), ...finger })
+      fireEvent.click(bilbo)
+      expect(onSelect).toHaveBeenCalledWith('p2')
+      fireEvent.pointerUp(frodo, { ...at(0.6, 0.6), ...pen })
+      expect(onPinMoved).toHaveBeenCalledTimes(1)
+      const [id, { x, y }] = onPinMoved.mock.calls[0]
+      expect([id, x.toFixed(2), y.toFixed(2)]).toEqual(['p1', '0.60', '0.60'])
+    })
+  })
+
+  it('a pin stays in sight while it is dragged over others, and joins them once it is stored there', () => {
+    const [bilbo, sam] = [pin({ id: 'a', name: 'Bilbo' }), pin({ id: 'z', name: 'Sam', x: 0.505 })]
+    const canvas = (moved: CanvasPin) => (
+      <MapCanvas width={1000} height={500} imageUrl="x" pins={[bilbo, moved, sam]} shapes={[]}
+        selectedId={null} onSelect={() => {}} draggable onPinMoved={onPinMoved} />
+    )
+    const onPinMoved = vi.fn()
+    const { rerender } = render(canvas(pin({ x: 0.1, y: 0.1 })))
+    const names = () => [...document.querySelectorAll('.map-pin')].map((el) => el.getAttribute('aria-label'))
+    const [button, before] = [pinButton(), names()]
+    fireEvent.pointerDown(button, at(0.1, 0.1))
+    fireEvent.pointerMove(button, at(0.51, 0.51))
+    // In the same place in the page too: a button that's moved loses the pointer.
+    expect(names()).toEqual(before)
+    fireEvent.pointerUp(button, at(0.51, 0.51))
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+    expect(names()).toEqual(before)
+    rerender(canvas(pin({ x: 0.51, y: 0.51 })))
+    expect(names()).toEqual(['3 pins'])
   })
 
   it('a finger on a pin draws nothing and moves nothing while drawing', () => {

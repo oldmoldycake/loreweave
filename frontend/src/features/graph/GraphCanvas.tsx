@@ -383,6 +383,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }
 
   function handlePointerDown(id: string, e: React.PointerEvent<SVGGElement>) {
+    // After a drag, a finger sends no click that would clear `moved`.
+    dragState.current = { active: false, moved: false, startX: 0, startY: 0 }
     if (e.button !== 0 || opensMenu(e)) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { active: true, moved: false, startX: e.clientX, startY: e.clientY }

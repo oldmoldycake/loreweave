@@ -214,6 +214,19 @@ describe('GraphCanvas', () => {
     expect(drag.move).toHaveBeenCalledTimes(1)
   })
 
+  it('a click selects a node right after a finger has moved another, also with Ctrl', () => {
+    const onSelect = vi.fn()
+    draw({ onSelect })
+    const [a, b] = ['n-a', 'n-b'].map((name) => screen.getByRole('button', { name }))
+    fireEvent.pointerDown(a, { pointerType: 'touch', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(a, { pointerType: 'touch', clientX: 150, clientY: 100 })
+    fireEvent.pointerUp(a, { pointerType: 'touch', clientX: 150, clientY: 100 }) // no click follows
+    fireEvent.pointerDown(b, { ctrlKey: true })
+    fireEvent.pointerUp(b, { ctrlKey: true })
+    fireEvent.click(b, { ctrlKey: true })
+    expect(onSelect).toHaveBeenCalledWith('b')
+  })
+
   it('zooms with the wheel over a node, and moves unless the press opens the menu', () => {
     const { container } = draw()
     const svg = container.querySelector('svg')!

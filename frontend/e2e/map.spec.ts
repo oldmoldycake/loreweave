@@ -257,6 +257,29 @@ test('looking around a map moves nothing on it', async ({ newPerson }) => {
   expect(changes).toEqual([])
 })
 
+test('a pin can be dropped next to others, and joins them', async ({ newPerson }) => {
+  const page = await newPerson('Ana')
+  const { changes, pin, dot } = await mapWithPins(page, {
+    Lighthouse: { x: 0.2, y: 0.2 },
+    Harbour: { x: 0.6, y: 0.6 },
+    Market: { x: 0.605, y: 0.6 },
+  })
+  const [x, y] = await dot('Harbour')
+  await page.mouse.move(...(await dot('Lighthouse')))
+  await page.mouse.down()
+  await page.mouse.move(x + 9, y + 12, { steps: 8 })
+  // It's still there, and still follows the mouse.
+  await page.mouse.move(x + 6, y + 9, { steps: 3 })
+  expect(await dot('Lighthouse')).toEqual([x + 6, y + 2]) // held by its foot
+  await page.mouse.up()
+  await expect(page.getByText('Pin moved')).toBeVisible()
+  await expect(pin('3 pins')).toBeVisible()
+  expect(changes).toHaveLength(1)
+  const { geometry } = JSON.parse(changes[0])
+  expect(geometry.x).toBeCloseTo(0.6, 1)
+  expect(geometry.y).toBeCloseTo(0.6, 1)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
