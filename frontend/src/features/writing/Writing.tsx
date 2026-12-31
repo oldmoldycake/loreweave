@@ -146,7 +146,7 @@ export default function Writing({
     setPanelOpen(false)
   }
   // Nobody should write, or be sent, where the panel hides it.
-  function onSheetFocus() {
+  function uncoverSheet() {
     if (window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
   }
   function onCardFocus({ target }: FocusEvent) {
@@ -158,8 +158,10 @@ export default function Writing({
   }
 
   useEffect(() => {
-    if (problem?.where === 'name') name.current?.focus()
-    else if (problem) openPanel(details.current) // which goes to the field
+    if (problem?.where === 'name') {
+      name.current?.focus()
+      uncoverSheet() // if it had the focus already
+    } else if (problem) openPanel(details.current) // which goes to the field
   }, [problem])
 
   const saveKey = useEffectEvent((event: KeyboardEvent) => {
@@ -245,7 +247,7 @@ export default function Writing({
           cards beside it, also without cards: it would jump with the first. */}
       <div
         ref={sheet}
-        onFocus={onSheetFocus}
+        onFocus={uncoverSheet}
         style={{ '--warp': `rgb(${warp.join(' ')})` } as CSSProperties}
         className="relative mx-auto w-[min(740px,100%)] bg-ground px-(--pad) pt-[calc(60px+max(9vh-32px,16px))] pb-14 [--pad:clamp(20px,5vw,72px)] max-[940px]:mt-[200px] max-[940px]:pt-7 min-[1180px]:right-[148px] min-[1180px]:grid min-[1180px]:min-h-dvh min-[1180px]:grid-cols-1 min-[1180px]:content-start min-[1180px]:pb-[45vh]"
       >

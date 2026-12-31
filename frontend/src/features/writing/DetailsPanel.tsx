@@ -7,6 +7,10 @@ import DateRangeFields from '../dates/DateRangeFields'
 import CustomFieldInputs from '../fields/CustomFieldInputs'
 import { addTags, type DraftProblem, type EntityDraft } from './draft'
 
+// The kit's fields, as high as a finger needs. A checkbox is, with its label.
+const FIELDS =
+  '[&_:is(input:not([aria-hidden]),[role=combobox])]:min-h-11 [&_label:has([role=checkbox])]:min-h-11'
+
 /** All there is to an entity besides its text. Lies on the page and leaves the
  * rest of it usable. */
 export default function DetailsPanel({
@@ -55,7 +59,7 @@ export default function DetailsPanel({
       ref={panel}
       id={id}
       aria-labelledby={`${uid}-title`}
-      className="pointer-events-auto mt-3 mr-[max(12px,2.2vw)] mb-4 min-h-0 w-[min(360px,calc(100%-24px))] space-y-5 self-end overflow-y-auto overscroll-contain rounded bg-surface px-[18px] pt-3.5 pb-5 shadow-xl max-[701px]:mt-auto max-[701px]:mr-0 max-[701px]:mb-0 max-[701px]:max-h-[78vh] max-[701px]:w-full max-[701px]:rounded-b-none"
+      className={`pointer-events-auto mt-3 mr-[max(12px,2.2vw)] mb-4 min-h-0 w-[min(360px,calc(100%-24px))] space-y-5 self-end overflow-y-auto overscroll-contain rounded bg-surface px-[18px] pt-3.5 pb-5 shadow-xl max-[701px]:mt-auto max-[701px]:mr-0 max-[701px]:mb-0 max-[701px]:max-h-[78vh] max-[701px]:w-full max-[701px]:rounded-b-none ${FIELDS}`}
     >
       <div className="mb-2 flex items-center justify-between">
         <h2 id={`${uid}-title`} className="font-display text-lg font-semibold text-ink">
@@ -151,7 +155,7 @@ export default function DetailsPanel({
           checked={draft.hidden}
           onCheckedChange={(hidden) => change({ hidden })}
         />
-        <p className="mt-1 text-xs text-ink-faint">
+        <p className="-mt-1.5 text-xs text-ink-faint">
           Visitors don't see it, even if the world is published.
         </p>
       </div>

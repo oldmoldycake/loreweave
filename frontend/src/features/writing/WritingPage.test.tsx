@@ -553,6 +553,20 @@ describe('the panel', () => {
     })
   })
 
+  it('gives way in a window that got narrower, also if the name has the focus already', async () => {
+    windowIs(701)
+    open(NEW)
+    await ready()
+    await openPanel()
+    act(() => name().focus())
+    expect(panel()).toBeInTheDocument()
+    windowIs(700) // a phone is turned upright
+    fireEvent.keyDown(name(), { key: 's', ctrlKey: true })
+    expect(screen.getByText('Name is required.')).toBeInTheDocument()
+    expect(name()).toHaveFocus()
+    expect(panel()).toBeNull()
+  })
+
   it('takes the cursor out of the text, also where a click does not', async () => {
     open(EDIT)
     await ready()
