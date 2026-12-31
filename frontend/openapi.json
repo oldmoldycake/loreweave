@@ -6853,6 +6853,7 @@
               "$ref": "#/components/schemas/EraIn"
             },
             "type": "array",
+            "maxItems": 100,
             "minItems": 1,
             "title": "Eras"
           },
@@ -6861,6 +6862,7 @@
               "$ref": "#/components/schemas/MonthIn"
             },
             "type": "array",
+            "maxItems": 400,
             "minItems": 1,
             "title": "Months"
           },
@@ -6871,6 +6873,7 @@
               "minLength": 1
             },
             "type": "array",
+            "maxItems": 100,
             "title": "Weekdays"
           },
           "leap_rules": {
@@ -6878,6 +6881,7 @@
               "$ref": "#/components/schemas/LeapRuleIn"
             },
             "type": "array",
+            "maxItems": 100,
             "title": "Leap Rules"
           }
         },
@@ -11764,6 +11768,7 @@
               "type": "string"
             },
             "type": "array",
+            "maxItems": 50,
             "title": "Tags"
           }
         },
@@ -12210,7 +12215,8 @@
                 "items": {
                   "type": "string"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 50
               },
               {
                 "type": "null"

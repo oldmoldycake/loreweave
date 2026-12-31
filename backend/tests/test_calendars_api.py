@@ -4,6 +4,7 @@ every stored date through the shared day-axis in one transaction."""
 
 import uuid
 
+import pytest
 from sqlalchemy import text
 
 
@@ -208,7 +209,7 @@ async def test_too_many_leap_rules_is_rejected(client, world):
     ]
     resp = await client.post(f"/api/worlds/{world['id']}/calendars", json=payload)
     assert resp.status_code == 422, resp.text
-    assert "leap" in resp.json()["detail"].lower()
+    assert resp.json()["detail"][0]["loc"] == ["body", "leap_rules"]
 
 
 async def test_anchor_day_offset_beyond_js_safe_integers_is_rejected(client, world):
@@ -521,3 +522,26 @@ async def test_breaking_edit_count_includes_map_features(
     resp = await client.patch(f"/api/worlds/{world['id']}/calendars/{active['id']}", json=payload)
     assert resp.status_code == 409
     assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
+
+
+@pytest.mark.parametrize(
+    ("part", "limit"), [("eras", 100), ("months", 400), ("weekdays", 100), ("leap_rules", 100)]
+)
+async def test_calendar_lists_have_a_limit(client, world, part, limit):
+    def payload(length: int) -> dict:
+        data = _tally_payload()
+        if part == "eras":
+            era = {"name": "Age", "abbreviation": "A", "year_count": 10}
+            data[part] = [era] * (length - 1) + [{**era, "year_count": None}]
+        else:
+            # Only the first: a repeated shrinking leap rule would be refused.
+            data[part] = data[part][:1] * length
+        return data
+
+    url = f"/api/worlds/{world['id']}/calendars"
+    resp = await client.post(url, json=payload(limit))
+    assert resp.status_code == 201, resp.text
+
+    resp = await client.post(url, json=payload(limit + 1))
+    assert resp.status_code == 422, resp.text
+    assert [(e["type"], e["loc"]) for e in resp.json()["detail"]] == [("too_long", ["body", part])]

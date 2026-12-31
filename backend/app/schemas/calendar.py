@@ -3,10 +3,16 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.lists import FailFastList
+from app.services.calendars import MAX_LEAP_RULES
+
 # The TS engine twin (frontend/src/features/calendars/engine.ts) reads this as
 # a JS number, so anything past 2^53-1 is silently rounded by JSON.parse and
 # the two engines diverge by a day. Bound it where the twin can still be exact.
 JS_MAX_SAFE_INTEGER = 9_007_199_254_740_991
+
+# Far more than a calendar needs. World files are held to the same limit.
+MAX_ERAS = 100
 
 
 class EraIn(BaseModel):
@@ -39,10 +45,12 @@ class CalendarPayload(BaseModel):
     description: str = ""
     anchor_day_offset: int = Field(default=0, ge=-JS_MAX_SAFE_INTEGER, le=JS_MAX_SAFE_INTEGER)
     epoch_weekday: int = Field(default=0, ge=0)
-    eras: list[EraIn] = Field(min_length=1)
-    months: list[MonthIn] = Field(min_length=1)
-    weekdays: list[Annotated[str, Field(min_length=1, max_length=50)]] = Field(default_factory=list)
-    leap_rules: list[LeapRuleIn] = Field(default_factory=list)
+    eras: FailFastList[EraIn] = Field(min_length=1, max_length=MAX_ERAS)
+    months: FailFastList[MonthIn] = Field(min_length=1, max_length=400)
+    weekdays: FailFastList[Annotated[str, Field(min_length=1, max_length=50)]] = Field(
+        default_factory=list, max_length=100
+    )
+    leap_rules: FailFastList[LeapRuleIn] = Field(default_factory=list, max_length=MAX_LEAP_RULES)
 
 
 class EraOut(BaseModel):

@@ -1,6 +1,9 @@
 """What's in the world.json of an exported world (app/services/world_export.py
 writes it). It lies in a zip, next to the images it names.
 
+Every list stops at its first mistake (FailFastList), so that a bad file is
+cheap to refuse however long it is. Keep it so for new ones.
+
 Ids only tie the parts of one file together: an import gives everything a new
 one. Values follow the rules of the API, except where the app itself lets a
 stored value drift from them. A file it exported must always import again."""
@@ -10,10 +13,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app.schemas.calendar import CalendarPayload, EraIn
+from app.schemas.calendar import MAX_ERAS, CalendarPayload, EraIn
 from app.schemas.entity import EntityCreate
 from app.schemas.entity_type import EntityTypeCreate
 from app.schemas.field import FieldDefinitionCreate
+from app.schemas.lists import FailFastList
 from app.schemas.media import MediaRole
 from app.schemas.relationship import RelationshipCreate
 from app.schemas.relationship_type import RelationshipTypeCreate
@@ -46,7 +50,7 @@ class FileEra(EraIn):
 
 class FileCalendar(CalendarPayload):
     is_active: bool
-    eras: list[FileEra] = Field(min_length=1)
+    eras: FailFastList[FileEra] = Field(min_length=1, max_length=MAX_ERAS)
 
 
 class FileField(FieldDefinitionCreate):
@@ -60,7 +64,7 @@ class FileEntityType(EntityTypeCreate):
     key: Key
     is_builtin: bool
     sort_order: int
-    fields: list[FileField]
+    fields: FailFastList[FileField]
 
 
 class FileImage(BaseModel):
@@ -75,8 +79,8 @@ class FileEntity(EntityCreate):
     id: uuid.UUID
     slug: str = Field(pattern=r"^[a-z0-9-]+$", max_length=220)
     hidden_from_public: bool
-    tags: list[str]
-    images: list[FileImage]
+    tags: FailFastList[str]
+    images: FailFastList[FileImage]
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -114,21 +118,21 @@ class FileMap(BaseModel):
     filename: str = Field(max_length=255)
     width: int = Field(ge=1)
     height: int = Field(ge=1)
-    features: list[FileMapFeature]
+    features: FailFastList[FileMapFeature]
     created_at: AwareDatetime
 
 
 class WorldFile(FileHeader):
     version: Literal[1, 2]
     world: FileWorld
-    calendars: list[FileCalendar]
-    entity_types: list[FileEntityType]
-    tags: list[str]
-    entities: list[FileEntity]
-    relationship_types: list[FileRelationshipType]
-    relationships: list[FileRelationship]
-    map_groups: list[FileMapGroup]
-    maps: list[FileMap]
+    calendars: FailFastList[FileCalendar]
+    entity_types: FailFastList[FileEntityType]
+    tags: FailFastList[str]
+    entities: FailFastList[FileEntity]
+    relationship_types: FailFastList[FileRelationshipType]
+    relationships: FailFastList[FileRelationship]
+    map_groups: FailFastList[FileMapGroup]
+    maps: FailFastList[FileMap]
 
     def image_files(self) -> list[str]:
         """Every image named in here, as often as it's named."""

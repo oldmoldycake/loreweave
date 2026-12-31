@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.entity import TagOut
+from app.schemas.lists import FailFastList
 from app.services.dates import MAX_STORED_YEAR
 
 
@@ -30,7 +31,7 @@ class RelationshipCreate(BaseModel):
     end_day: int | None = Field(default=None, ge=1)
     note: str = ""
     weight: int | None = Field(default=None, ge=1)
-    tags: list[str] = Field(default_factory=list)
+    tags: FailFastList[str] = Field(default_factory=list, max_length=50)
 
 
 class RelationshipUpdate(BaseModel):
@@ -46,7 +47,7 @@ class RelationshipUpdate(BaseModel):
     end_day: int | None = Field(default=None, ge=1)
     note: str | None = None
     weight: int | None = Field(default=None, ge=1)
-    tags: list[str] | None = None
+    tags: FailFastList[str] | None = Field(default=None, max_length=50)
 
     @field_validator("note", "tags")
     @classmethod

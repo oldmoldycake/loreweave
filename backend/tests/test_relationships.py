@@ -253,6 +253,19 @@ async def test_patch_updates_and_clears(client, database_engine, world, active_e
     assert [t["name"] for t in resp.json()["tags"]] == ["canon", "revised"]
 
 
+async def test_tags_have_a_limit(client, database_engine, world) -> None:
+    frodo = await _entity(client, world, "person", "Frodo")
+    shire = await _entity(client, world, "place", "The Shire")
+    tags = [f"t{i}" for i in range(51)]
+    resp = await _link(client, database_engine, world, "born-in", frodo, shire, tags=tags)
+    assert resp.status_code == 422, resp.text
+
+    resp = await _link(client, database_engine, world, "born-in", frodo, shire, tags=tags[:50])
+    assert resp.status_code == 201, resp.text
+    url = f"/api/worlds/{world['id']}/relationships/{resp.json()['id']}"
+    assert (await client.patch(url, json={"tags": tags})).status_code == 422
+
+
 async def test_patch_cannot_rewire(client, database_engine, world) -> None:
     frodo = await _entity(client, world, "person", "Frodo")
     sam = await _entity(client, world, "person", "Sam")

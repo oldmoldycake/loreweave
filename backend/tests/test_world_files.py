@@ -1,21 +1,27 @@
 """Exporting a world to a file, and importing one."""
 
+import copy
 import io
 import json
+import tracemalloc
 import uuid
 import zipfile
 
 import pytest
 from botocore.exceptions import ClientError
 from PIL import Image
+from pydantic import ValidationError
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
+from app.api.world_files import _parse
 from app.core.config import get_settings
 from app.main import create_app
+from app.schemas.world_file import WorldFile
 from app.services import storage, world_import
 from app.services.jobs import get_enqueuer
+from app.services.world_import import WorldFileError
 from tests.conftest import ANA_USER, CSRF_HEADER, app_client
 from tests.test_maps import _gif, _png
 
@@ -648,6 +654,8 @@ BAD_FILES = {
     "newer version": (_set("version", 3), "newer version of Loreweave"),
     "version nonsense": (_set("version", "one"), "This isn't a world exported from Loreweave"),
     "missing part": (lambda d, i: d.pop("maps"), "mistake at maps: Field required"),
+    "not a list": (_set("maps", {}), "mistake at maps: Input should be a valid array"),
+    "not an object": (_set("world", []), "mistake at world: Input should be an object"),
     "empty name": (_set("world.name", ""), "mistake at world.name"),
     "unknown mood": (_set("world.mood", "volcano"), "mistake at world.mood"),
     "slug with a path": (_set("entities.0.slug", "../x"), "mistake at entities.0.slug"),
@@ -667,6 +675,12 @@ BAD_FILES = {
     "object in a field": (_first("text", {"a": 1}), "'Motto' must be a string"),
     "bad reference": (_first("reference", "mara"), "'Captain' must be an entity id"),
     "unknown field": (_set("entities.0.custom_fields", {STRANGER: 1}), "isn't in the file"),
+    "many unknown config keys": (
+        lambda d, i: next(t for t in d["entity_types"] if t["fields"])["fields"][0].update(
+            config={f"x{n}": 1 for n in range(9)}
+        ),
+        "Unknown config keys: x0, x1, x2, x3, x4 and 4 more",
+    ),
     "unknown field config": (
         lambda d, i: next(t for t in d["entity_types"] if t["fields"])["fields"][0].update(
             config={"x": 1}
@@ -726,6 +740,65 @@ async def test_bad_files_leave_nothing_behind(full_world, importer, written) -> 
         assert (await bob.get("/api/worlds")).json() == [], case
         assert written() == set(), case
     assert jobs == []
+
+
+async def test_a_million_bad_items_are_one_mistake(importer) -> None:
+    bob, _ = importer
+    empty = dict.fromkeys(
+        ("calendars", "entity_types", "tags", "relationship_types", "relationships"), []
+    )
+    data = json.dumps(
+        {
+            "format": "loreweave-world",
+            "version": 2,
+            "world": {"name": "Big", "description": "", "cover": None},
+            **empty,
+            "entities": [0] * 1_000_000,
+            "map_groups": [],
+            "maps": [],
+        }
+    ).encode()
+
+    with pytest.raises(ValidationError) as caught:
+        WorldFile.model_validate_json(data)
+    assert caught.value.error_count() == 1
+
+    resp = await _import(bob, _zip(data, {}))
+    assert resp.status_code == 422
+    detail = "The file has a mistake at entities.0: Input should be an object"
+    assert resp.json()["detail"] == detail
+
+
+def test_missing_parts_dont_each_copy_the_file() -> None:
+    # Each of the nine mistakes here is about the whole file, a million items long.
+    data = b'{"format":"loreweave-world","version":2,"junk":[' + b"0," * 999_999 + b"0]}"
+    tracemalloc.start()
+    try:
+        with pytest.raises(WorldFileError, match="mistake at world: Field required"):
+            _parse(data)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 30_000_000  # the list is 8 MB
+
+
+async def test_every_list_stops_at_its_first_mistake(full_world) -> None:
+    ana, world_id = full_world
+    exported, _ = _unzip(await _export(ana, world_id))
+    typed = next(i for i, t in enumerate(exported["entity_types"]) if t["fields"])
+    paths = [
+        *("calendars", "entity_types", "tags", "entities", "relationship_types"),
+        *("relationships", "map_groups", "maps"),
+        *(f"calendars.0.{name}" for name in ("eras", "months", "weekdays", "leap_rules")),
+        f"entity_types.{typed}.fields",
+        *("entities.0.tags", "entities.0.images", "relationships.0.tags", "maps.0.features"),
+    ]
+    for path in paths:
+        data = copy.deepcopy(exported)
+        _set(path, [0, 0])(data, {})
+        with pytest.raises(ValidationError) as caught:
+            WorldFile.model_validate_json(json.dumps(data))
+        assert caught.value.error_count() == 1, path
 
 
 async def test_files_that_arent_world_files(importer) -> None:

@@ -240,7 +240,10 @@ async def validate_field_config(
             config = {**config, "target_entity_type_id": str(target_id)}
     unknown = set(config) - allowed_keys
     if unknown:
-        raise ValueError(f"Unknown config keys: {', '.join(sorted(unknown))}")
+        # Only a few: an imported file can hold any number of them.
+        names = ", ".join(sorted(unknown)[:5])
+        more = f" and {len(unknown) - 5} more" if len(unknown) > 5 else ""
+        raise ValueError(f"Unknown config keys: {names}{more}")
     default = config.get("default")
     if default is not None:
         await check_field_value(
