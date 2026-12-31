@@ -1,9 +1,14 @@
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQueryClient } from '@tanstack/react-query'
 import { Route, Routes, useParams } from 'react-router'
-import { getWorldMapQueryKey } from '../../api/generated/@tanstack/react-query.gen'
+import {
+  getWorldMapQueryKey,
+  listEntityMapFeaturesQueryKey,
+  listMapFeaturesQueryKey,
+} from '../../api/generated/@tanstack/react-query.gen'
 import type { WorldMapOut } from '../../api/generated/types.gen'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
@@ -300,6 +305,51 @@ describe('MapsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /add map/i }))
     expect(await screen.findByLabelText('new map name')).toHaveValue('')
     expect(screen.queryByText('A map named this already exists')).not.toBeInTheDocument()
+  })
+
+  it('says before a deletion what goes with the map', async () => {
+    vi.stubGlobal('fetch', stubApi([OVERWORLD]))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Delete Overworld?' })).toHaveTextContent(
+      'Everything drawn on it goes too, and so do pins and shapes on other maps that only lead here. This cannot be undone.',
+    )
+  })
+
+  it('forgets what it knew about shapes once a map is deleted', async () => {
+    vi.stubGlobal('fetch', stubApi([OVERWORLD, UNDERDARK], {
+      'DELETE /api/worlds/w1/maps/m2': () => new Response(null, { status: 204 }),
+    }))
+    const path = { world_id: 'w1' }
+    const onAnotherMap = listMapFeaturesQueryKey({ path: { ...path, map_id: 'm1' } })
+    const ofAnEntity = listEntityMapFeaturesQueryKey({ path: { ...path, entity_id: 'e1' } })
+    const deletedMap = getWorldMapQueryKey({ path: { ...path, map_id: 'm2' } })
+    let client!: ReturnType<typeof useQueryClient>
+    // As left behind by the pages visited before this one.
+    function Visited() {
+      client = useQueryClient()
+      useState(() => {
+        for (const key of [onAnotherMap, ofAnEntity]) client.setQueryData<unknown>(key, [])
+        client.setQueryData<unknown>(deletedMap, UNDERDARK)
+      })
+      return <MapsPage />
+    }
+    renderWithProviders(
+      <Routes>
+        <Route path="/worlds/:worldId/maps" element={<Visited />} />
+      </Routes>,
+      { route: '/worlds/w1/maps' },
+    )
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Delete' }))[1])
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByText('Map deleted')).toBeInTheDocument()
+    for (const key of [onAnotherMap, ofAnEntity, deletedMap]) {
+      expect(client.getQueryState(key)).toBeUndefined()
+    }
   })
 
   it('says in the dialog why a map cannot be deleted', async () => {

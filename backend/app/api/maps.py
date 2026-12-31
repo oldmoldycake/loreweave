@@ -22,7 +22,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
@@ -287,17 +287,29 @@ async def update_world_map(
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_map(map_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    world_map = await svc.get_map_in_world(db, ctx.world.id, map_id)
+    # Locked until the commit: meanwhile nobody can link a new shape here, and
+    # no worker or replacement can add objects that would be left behind.
+    world_map = await db.scalar(
+        select(WorldMap)
+        .where(WorldMap.id == map_id, WorldMap.world_id == ctx.world.id)
+        .with_for_update()
+    )
     if world_map is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
+    # A shape with an entity or a label of its own stays, without its link. One
+    # with only the link goes with the map: the database wants one of the three.
+    await db.execute(
+        update(MapFeature)
+        .where(
+            MapFeature.target_map_id == map_id,
+            or_(MapFeature.entity_id.is_not(None), MapFeature.label.regexp_match(r"\S")),
+        )
+        .values(target_map_id=None)
+    )
     keys = [k for k in (world_map.object_key, world_map.render_key, world_map.thumb_key) if k]
     await db.delete(world_map)
     await db.commit()
-    for key in keys:
-        try:  # AFTER commit — best-effort; an orphaned object beats a phantom row
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("map_object_delete_failed", key=key)
+    await media_svc.delete_objects(keys)
 
 
 @router.post("/{map_id}/image")

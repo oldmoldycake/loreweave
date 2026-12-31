@@ -16,6 +16,7 @@ from app.services.jobs import get_enqueuer
 from app.worker import process_cover_image
 from tests.conftest import CSRF_HEADER, app_client
 from tests.test_maps import (  # noqa: F401  (fixture + helpers reuse)
+    _delete_as_another_change_commits,
     _during_the_next_upload,
     _gif,
     _png,
@@ -241,6 +242,40 @@ async def test_delete_cover_clears_fields_and_objects(maps_env, database_engine)
 async def test_delete_cover_404_when_absent(maps_env):  # noqa: F811
     client, _, world = maps_env
     assert (await client.delete(f"/api/worlds/{world['id']}/cover")).status_code == 404
+
+
+async def test_deleting_a_cover_just_as_it_changes(maps_env, database_engine):  # noqa: F811
+    client, _, world = maps_env
+    await _upload_cover(client, world)
+    new_key = f"worlds/{world['id']}/cover/next/original.png"
+    await storage.put_object(new_key, _png(), "image/png")
+    resp = await _delete_as_another_change_commits(
+        database_engine,
+        client,
+        f"/api/worlds/{world['id']}/cover",
+        "UPDATE worlds SET cover_object_key = :key WHERE id = :i",
+        key=new_key,
+        i=world["id"],
+    )
+    assert resp.status_code == 204
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(new_key)
+
+
+async def test_deleting_the_cover_of_a_world_deleted_meanwhile(
+    maps_env,  # noqa: F811
+    database_engine,
+):
+    client, _, world = maps_env
+    await _upload_cover(client, world)
+    resp = await _delete_as_another_change_commits(
+        database_engine,
+        client,
+        f"/api/worlds/{world['id']}/cover",
+        "DELETE FROM worlds WHERE id = :i",
+        i=world["id"],
+    )
+    assert resp.status_code == 404, resp.text
 
 
 async def test_cover_role_matrix(maps_env, bob, grant_role):  # noqa: F811

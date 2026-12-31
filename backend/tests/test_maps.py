@@ -67,6 +67,24 @@ def _during_the_next_upload(monkeypatch, step) -> None:
     monkeypatch.setattr(storage, "put_object", step_then_put)
 
 
+async def _delete_as_another_change_commits(database_engine, client, url, change, **params):
+    """Sends the DELETE while `change` still holds the row it touched, so the
+    request has to wait for it, then commits."""
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity"
+        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    async with database_engine.connect() as holder, database_engine.connect() as watcher:
+        await holder.execute(text(change), params)
+        request = asyncio.create_task(client.delete(url))
+        async with asyncio.timeout(5):
+            while not request.done() and not await watcher.scalar(waiting):
+                await watcher.rollback()  # or the same snapshot is read again
+                await asyncio.sleep(0.01)
+        await holder.commit()
+        return await request
+
+
 async def test_upload_map_stamps_dimensions_and_enqueues(maps_env):
     client, jobs, world = maps_env
     resp = await _upload_map(client, world, data=_png(size=(200, 100)))
@@ -240,6 +258,37 @@ async def test_a_map_can_be_edited_while_its_new_image_is_stored(maps_env, monke
     _during_the_next_upload(monkeypatch, edit)
     resp = await _replace(client, world, map_id)
     assert (resp.status_code, resp.json()["name"]) == (200, "Shore"), resp.text
+
+
+async def test_deleting_a_map_just_as_its_image_changes(maps_env, database_engine):
+    client, _, world = maps_env
+    map_id = (await _upload_map(client, world)).json()["id"]
+    new_key = f"worlds/{world['id']}/maps/{map_id}/next/original.png"
+    await storage.put_object(new_key, _png(), "image/png")
+    resp = await _delete_as_another_change_commits(
+        database_engine,
+        client,
+        f"/api/worlds/{world['id']}/maps/{map_id}",
+        "UPDATE maps SET object_key = :key WHERE id = :i",
+        key=new_key,
+        i=map_id,
+    )
+    assert resp.status_code == 204
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(new_key)
+
+
+async def test_deleting_a_map_that_disappears_meanwhile(maps_env, database_engine):
+    client, _, world = maps_env
+    map_id = (await _upload_map(client, world)).json()["id"]
+    resp = await _delete_as_another_change_commits(
+        database_engine,
+        client,
+        f"/api/worlds/{world['id']}/maps/{map_id}",
+        "DELETE FROM maps WHERE id = :i",
+        i=map_id,
+    )
+    assert resp.status_code == 404, resp.text
 
 
 async def test_a_map_has_another_version_whenever_its_image_changes(

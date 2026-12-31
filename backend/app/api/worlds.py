@@ -214,7 +214,11 @@ async def upload_world_cover(
 
 @router.delete("/{world_id}/cover", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
-    world = ctx.world
+    # Locked until the commit, as in upload_world_cover: a worker or an upload
+    # finishing meanwhile would leave objects behind.
+    world = await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
+    if world is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
     if world.cover_object_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
     keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
@@ -222,11 +226,7 @@ async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
     world.cover_thumb_key = None
     world.cover_status = None
     await db.commit()
-    for key in keys:
-        try:  # AFTER commit — same best-effort contract as map delete
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("cover_object_delete_failed", key=key)
+    await media_svc.delete_objects(keys)
 
 
 @router.get("/{world_id}/cover")

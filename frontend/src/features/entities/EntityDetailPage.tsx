@@ -177,7 +177,7 @@ export default function EntityDetailPage() {
                   remove.reset()
                 }}
                 title={`Delete ${entity.data.name}?`}
-                description="Its relationships, mentions, media links and history will be removed. This cannot be undone."
+                description="Its relationships, mentions, media links and history, and its pins and regions on maps, will be removed. This cannot be undone."
                 confirmLabel="Delete"
                 danger
                 busy={remove.isPending}
