@@ -325,3 +325,46 @@ async def test_tag_change_and_batch_at_once(client, database_engine, world, othe
 
     assert [r.status_code for r in await asyncio.gather(*calls)] == [200, 200]
     assert await _tags_of(client, world, frodo) == ["new"]
+
+
+async def test_replacing_tags_waits_for_its_turn(client, database_engine, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+    url = _tags_url(world, frodo)
+    await client.patch(url, json={"add": ["old"]})
+
+    async with _held(database_engine, frodo):
+        # Only takes away, which the database would let through on its own.
+        replacing = asyncio.create_task(client.put(url, json={"names": []}))
+        await asyncio.sleep(0.3)
+        assert not replacing.done()
+
+    assert (await replacing).status_code == 200
+
+
+@pytest.mark.parametrize("change", ["patch", "put", "batch"])
+async def test_tag_change_and_delete_at_once(client, database_engine, world, change) -> None:
+    frodo = await _person(client, world, "Frodo")
+    url = _tags_url(world, frodo)
+    await client.patch(url, json={"add": ["old"]})
+    changes = {
+        "patch": ("PATCH", url, {"remove": ["old"]}),
+        "put": ("PUT", url, {"names": []}),
+        "batch": (
+            "POST",
+            f"/api/worlds/{world['id']}/entities/batch",
+            {"operation": "remove_tags", "tags": ["old"], "entity_ids": [frodo["id"]]},
+        ),
+    }
+    method, change_url, body = changes[change]
+
+    async with _held(database_engine, frodo):
+        changing = asyncio.create_task(client.request(method, change_url, json=body))
+        # First in line for the entity.
+        await asyncio.sleep(0.2)
+        deleting = asyncio.create_task(
+            client.delete(f"/api/worlds/{world['id']}/entities/{frodo['id']}")
+        )
+        await asyncio.sleep(0.3)
+
+    assert (await changing).status_code == 200
+    assert (await deleting).status_code == 204
