@@ -16,6 +16,8 @@ _WORD_RE = re.compile(r"[\w']+", re.UNICODE)
 # A quote, or a minus that starts a word: syntax that only
 # `websearch_to_tsquery` understands. The hyphen in "Al-Rashid" isn't one.
 _OPERATOR_RE = re.compile(r'"|(?<!\S)-\w')
+# A dash between two words: `websearch_to_tsquery` would exclude the second.
+_LONE_MINUS_RE = re.compile(r"(?<!\S)-+(?!\S)")
 
 
 def _prefix_expression(q: str) -> str | None:
@@ -39,10 +41,12 @@ def _prefix_expression(q: str) -> str | None:
 
 def _name_term(q: str) -> str:
     """The text that names are compared with: the query without extra
-    whitespace, and without the quotes when one pair wraps all of it."""
+    whitespace, and without the quotes when one pair wraps all of it. The
+    second of them may still be to come."""
     term = " ".join(q.split())
-    if term.count('"') == 2 and term.startswith('"') and term.endswith('"'):
-        term = term[1:-1].strip()
+    quotes = term.count('"')
+    if term.startswith('"') and (quotes == 1 or (quotes == 2 and term.endswith('"'))):
+        term = term.strip('"').strip()
     return term
 
 
@@ -89,7 +93,7 @@ async def search_entities(
     term = _name_term(q)
     if not term:
         return []
-    web_tsq = func.websearch_to_tsquery(_ENGLISH, q)
+    web_tsq = func.websearch_to_tsquery(_ENGLISH, _LONE_MINUS_RE.sub(" ", q))
     prefix_src = None if _OPERATOR_RE.search(q) else _prefix_expression(q)
     text_match = Entity.search_tsv.op("@@")(web_tsq)
     rank = func.ts_rank(Entity.search_tsv, web_tsq)

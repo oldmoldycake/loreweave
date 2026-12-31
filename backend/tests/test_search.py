@@ -85,6 +85,20 @@ async def test_quotes_and_minus_work_as_written(client, world) -> None:
     assert "«crown»" in rows[0]["snippet"]
 
 
+async def test_lone_minus_excludes_nothing(client, world) -> None:
+    await _entity(client, world, "Bram", body="He fled from the wastes.")
+    await _entity(client, world, "Mira", body="She fled from the city.")
+    for q in ("fled - wastes", "fled -- wastes"):
+        assert await _names(client, world, q) == ["Bram"], q
+    assert await _names(client, world, "- wastes") == ["Bram"]
+
+
+async def test_name_is_found_while_its_quotes_are_typed(client, world) -> None:
+    await _entity(client, world, "The Silver Crown")
+    for q in ('"silver cro', '"silver crown', '"silver crown"'):
+        assert await _names(client, world, q) == ["The Silver Crown"], q
+
+
 async def test_quoted_or_spaced_name_is_found(client, world) -> None:
     await _entity(client, world, "The Below")
     assert await _names(client, world, '"The Below"') == ["The Below"]
@@ -125,3 +139,13 @@ async def test_public_name_match_snippet_hides_hidden_wikilink(client, world, an
     resp = await anon.get(f"/api/public/{world['slug']}/search?q=Will")
     assert [r["name"] for r in resp.json()] == ["Will"]
     assert "Secret Keeper" not in resp.text
+
+
+async def test_public_results_keep_their_order_beside_hidden_entities(client, world, anon) -> None:
+    await _entity(client, world, "Scribe", body="The ford, the ford, the ford.")
+    await _entity(client, world, "Old Ford")
+    await _entity(client, world, "Fordham", hidden_from_public=True)
+    await _entity(client, world, "Ford")
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    resp = await anon.get(f"/api/public/{world['slug']}/search?q=ford")
+    assert [r["name"] for r in resp.json()] == ["Ford", "Old Ford", "Scribe"]

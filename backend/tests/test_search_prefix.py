@@ -1,15 +1,4 @@
-import httpx
-
-
-async def _entity(client: httpx.AsyncClient, world: dict, name: str, **extra) -> dict:
-    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
-    type_id = next(t["id"] for t in types if t["key"] == "person")
-    resp = await client.post(
-        f"/api/worlds/{world['id']}/entities",
-        json={"entity_type_id": type_id, "name": name, **extra},
-    )
-    assert resp.status_code == 201
-    return resp.json()
+from tests.test_search import _entity, _names
 
 
 async def test_prefix_matches_partial_word(client, world) -> None:
@@ -60,12 +49,6 @@ async def test_leading_apostrophe_still_prefix_matches(client, world) -> None:
     await _entity(client, world, "Famille Estate")
     results = (await client.get(f"/api/worlds/{world['id']}/search?q=%27famille")).json()
     assert [r["name"] for r in results] == ["Famille Estate"]
-
-
-async def _names(client: httpx.AsyncClient, world: dict, q: str) -> list[str]:
-    resp = await client.get(f"/api/worlds/{world['id']}/search", params={"q": q})
-    assert resp.status_code == 200
-    return [r["name"] for r in resp.json()]
 
 
 async def test_names_the_full_text_index_drops_are_found(client, world) -> None:
