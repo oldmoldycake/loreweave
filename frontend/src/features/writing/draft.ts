@@ -201,11 +201,15 @@ export function catchUp(draft: EntityDraft, sent: EntityDraft, stored: EntityDra
   }
 }
 
+/** What was typed for one tag, as the server will store it. Empty if there's no
+ * name in it. */
+export function tagName(typed: string): string {
+  return typed.replace(/^[\s#]+/, '').trim().toLowerCase().replace(/\s+/g, '-')
+}
+
 /** With what was typed as tags, one or several with commas. In the form that the
  * server gives them, so that each is there only once and none changes later. */
 export function addTags(tags: string[], typed: string): string[] {
-  const added = typed
-    .split(',')
-    .map((tag) => tag.replace(/^[\s#]+/, '').trim().toLowerCase().replace(/\s+/g, '-'))
+  const added = typed.split(',').map(tagName)
   return [...new Set([...tags, ...added])].filter((tag) => tag !== '')
 }

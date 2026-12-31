@@ -8,6 +8,7 @@ import {
 import type { TagChanges, TagOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Chip, ErrorText } from '../../components/ui'
+import { tagName } from '../writing/draft'
 
 export default function TagPicker({
   worldId,
@@ -24,13 +25,19 @@ export default function TagPicker({
   const [removing, setRemoving] = useState<string[]>([])
   // By tag, as a later change that works must not hide what was refused.
   const [failures, setFailures] = useState<Record<string, string>>({})
+  // The refusals that were on screen when the tag in the field was begun. Once
+  // that one is taken they have been seen, and go.
+  const seen = useRef<string[]>([])
 
-  const forget = ({ add = [], remove = [] }: TagChanges) =>
+  const forget = (names: string[]) =>
     setFailures((failures) =>
-      Object.fromEntries(
-        Object.entries(failures).filter(([name]) => ![...add, ...remove].includes(name)),
-      ),
+      Object.fromEntries(Object.entries(failures).filter(([name]) => !names.includes(name))),
     )
+  const namesIn = ({ add = [], remove = [] }: TagChanges) => [...add, ...remove]
+
+  /** Gives back the chip of a removal that is over. */
+  const release = ({ remove }: TagChanges) =>
+    setRemoving((names) => names.filter((name) => !remove?.includes(name)))
 
   // What these say is run for every change, also when the next one has started.
   const changeTags = useMutation({
@@ -40,19 +47,15 @@ export default function TagPicker({
     // are sent even if this picker is gone by then.
     scope: { id: `entity-tags-${entityId}` },
     onMutate: ({ body }) => {
-      forget(body)
+      forget(namesIn(body))
       setRemoving((names) => [...names, ...(body.remove ?? [])])
-    },
-    onSuccess: (_data, { body }) => forget(body),
-    onError: (error, { body }) => {
-      const [what, name] = body.add ? ['add', body.add[0]] : ['remove', body.remove![0]]
-      const message = `Could not ${what} #${name}: ${errorDetail(error)}`
-      setFailures((failures) => ({ ...failures, [name]: message }))
+      return { seen: body.add ? seen.current : Object.keys(failures) }
     },
     // The answer isn't put into the page: another change may have been made
     // since. Fetching again ends with what the server has after the last one.
     // Not returned: the next change waits for this answer, not for the fetching.
-    onSettled: (_data, _error, { body }) => {
+    onSuccess: (_data, { body }, context) => {
+      forget([...namesIn(body), ...context.seen])
       void Promise.all([
         queryClient.invalidateQueries({
           queryKey: getEntityQueryKey({ path: { world_id: worldId, entity_id: entityId } }),
@@ -60,9 +63,14 @@ export default function TagPicker({
         queryClient.invalidateQueries({
           queryKey: listTagsQueryKey({ path: { world_id: worldId } }),
         }),
-      ]).then(() =>
-        setRemoving((names) => names.filter((name) => !body.remove?.includes(name))),
-      )
+      ]).then(() => release(body))
+    },
+    // Nothing is fetched: after a refusal there's nothing new to show.
+    onError: (error, { body }) => {
+      release(body)
+      const [what, name] = body.add ? ['add', body.add[0]] : ['remove', body.remove![0]]
+      const message = `Could not ${what} #${name}: ${errorDetail(error)}`
+      setFailures((failures) => ({ ...failures, [name]: message }))
     },
   })
 
@@ -92,11 +100,15 @@ export default function TagPicker({
           className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           placeholder="add tag…"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            if (!draft) seen.current = Object.keys(failures)
+            setDraft(e.target.value)
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && draft.trim()) {
+            const name = tagName(draft)
+            if (e.key === 'Enter' && name) {
               e.preventDefault()
-              send({ add: [draft.trim().toLowerCase()] })
+              send({ add: [name] })
               setDraft('')
             }
           }}

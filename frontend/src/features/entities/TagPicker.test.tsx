@@ -61,7 +61,7 @@ describe('TagPicker', () => {
     await userEvent.type(field(), 'Ring Bearer{Enter}')
 
     await waitFor(() => expect(server.sent).toHaveLength(1))
-    expect(server.sent).toEqual([{ method: 'PATCH', body: { add: ['ring bearer'] } }])
+    expect(server.sent).toEqual([{ method: 'PATCH', body: { add: ['ring-bearer'] } }])
     expect(server.tags).toContain('siege')
   })
 
@@ -194,6 +194,68 @@ describe('TagPicker', () => {
 
     await waitFor(() => expect(server.sent).toHaveLength(2))
     expect(server.sent[1].body).toEqual({ add: ['two'] })
+  })
+
+  it('sends a tag as the server will store it, and nothing for a name without one', async () => {
+    const server = serve([], { prompt: true })
+    renderWithProviders(<Page />)
+
+    await userEvent.type(await screen.findByPlaceholderText(/add tag/i), '#{Enter}')
+    expect(field()).toHaveValue('#')
+    await userEvent.clear(field())
+    await userEvent.type(field(), ' #Two  Words {Enter}')
+
+    await waitFor(() => expect(server.sent).toHaveLength(1))
+    expect(server.sent[0].body).toEqual({ add: ['two-words'] })
+  })
+
+  it('drops an old refusal once a later tag is taken', async () => {
+    serve([], { refuse: ['bad'], prompt: true })
+    renderWithProviders(<Page />)
+
+    await userEvent.type(await screen.findByPlaceholderText(/add tag/i), 'bad{Enter}')
+    await screen.findByText('Could not add #bad: no bad')
+    await userEvent.type(field(), 'good')
+    // Not by typing alone.
+    expect(screen.getByText('Could not add #bad: no bad')).toBeInTheDocument()
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(chips()).toEqual(['good']))
+    expect(screen.queryByText(/could not add/i)).toBeNull()
+  })
+
+  it('keeps a refusal that comes back while the next tag is being typed', async () => {
+    const server = serve([], { refuse: ['bad'] })
+    renderWithProviders(<Page />)
+
+    await userEvent.type(await screen.findByPlaceholderText(/add tag/i), 'bad{Enter}go')
+    await waitFor(() => expect(server.answers).toHaveLength(1))
+    await server.answers[0]()
+    await screen.findByText('Could not add #bad: no bad')
+    await userEvent.keyboard('od{Enter}')
+    await waitFor(() => expect(server.answers).toHaveLength(2))
+    await server.answers[1]()
+
+    await waitFor(() => expect(chips()).toEqual(['good']))
+    expect(screen.getByText('Could not add #bad: no bad')).toBeInTheDocument()
+  })
+
+  it('gives the chip back after a refused removal, without fetching', async () => {
+    let fetched = 0
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (request.method === 'GET') fetched++
+      return request.method === 'GET'
+        ? jsonResponse(entity({ tags: tags('hobbit') }))
+        : jsonResponse({ detail: 'nope' }, 403)
+    })
+    renderWithProviders(<Page />)
+    await screen.findByRole('button', { name: 'remove hobbit' })
+
+    await userEvent.click(chip('hobbit'))
+
+    await screen.findByText('Could not remove #hobbit: nope')
+    await waitFor(() => expect(chip('hobbit')).toBeEnabled())
+    expect(fetched).toBe(1)
   })
 
   it('says which tag could not be removed', async () => {

@@ -480,6 +480,15 @@ describe('saving', () => {
       expect(hook).toMatchObject({ dirty: false, draft: { tags: ['mine', 'old', 'theirs'] } })
     })
 
+    it('do not bring back what one of them removed, though the draft still has it', async () => {
+      server.entities.e1.tags = named('old')
+      write({ tags: ['mine', 'old', 'new'] })
+      await save()
+      expect(sentTags()).toEqual([{ add: ['new'], remove: [] }])
+      expect(stored()).toEqual(['new', 'old'])
+      expect(hook).toMatchObject({ dirty: false, draft: { tags: ['new', 'old'] } })
+    })
+
     it('stay next to what is changed while the save runs', async () => {
       write({ tags: ['mine', 'old', 'new'] })
       const { answer } = await startSaving('PATCH /entities/e1/tags')

@@ -14,7 +14,7 @@ import {
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
-import { errorDetail } from '../../api/errors'
+import { errorDetail, isNotFound } from '../../api/errors'
 import {
   Badge,
   Button,
@@ -96,7 +96,9 @@ export default function EntityDetailPage() {
   })
 
   if (entity.isPending) return <SkeletonDetail />
-  if (entity.isError) return <PageError message={errorDetail(entity.error, 'Entity not found')} />
+  // Fetching again may fail: then what is there stays, unless the entity is gone.
+  if (entity.isLoadingError || isNotFound(entity.error))
+    return <PageError message={errorDetail(entity.error, 'Entity not found')} />
 
   const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
 
