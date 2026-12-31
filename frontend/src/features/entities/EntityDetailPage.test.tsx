@@ -169,7 +169,7 @@ describe('EntityDetailPage', () => {
     await screen.findByRole('heading', { name: 'Frodo' })
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = await screen.findByRole('alertdialog', { name: /Delete .+\?/ })
-    expect(dialog).toHaveTextContent('and its pins and regions on maps')
+    expect(dialog).toHaveTextContent('history and its pins and shapes on maps will be removed.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     // in flight: the dialog's confirm button is disabled (the trigger button
