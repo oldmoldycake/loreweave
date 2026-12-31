@@ -19,8 +19,8 @@ export default function CustomFieldInputs({
   definitions: FieldDefinitionOut[]
   draft: FieldDraft
   onChange: (id: string, value: FieldValue) => void
-  /** What to say at the number fields that have none. Without it the form says
-   * it in a place of its own. */
+  /** What to say at the number fields whose text isn't a number, once a save has
+   * stopped at them. */
   notNumbers?: string
 }) {
   if (definitions.length === 0) return null
