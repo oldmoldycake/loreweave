@@ -17,16 +17,19 @@ from botocore.exceptions import ClientError
 
 from app.core.config import get_settings
 
-# A storage server can hang instead of failing. A try ends after this many
-# seconds without an answer.
-CONNECT_TIMEOUT = 5
+# A storage server can hang instead of failing. A try ends when it takes this
+# many seconds to connect, or to send the next piece of an answer. While a file
+# is being uploaded, the first of the two also limits how long storage may take
+# in nothing, so it leaves room for a pause.
+CONNECT_TIMEOUT = 10
 READ_TIMEOUT = 20
 
 # Its own threads, so that calls that hang leave anyio's shared ones to
 # everything else. Writes don't queue behind reads: an upload holds a database
 # connection until its write ends.
-_reads = anyio.CapacityLimiter(40)
-_writes = anyio.CapacityLimiter(40)
+_THREADS = 40
+_reads = anyio.CapacityLimiter(_THREADS)
+_writes = anyio.CapacityLimiter(_THREADS)
 
 _client = None
 
@@ -46,6 +49,8 @@ def client():
                 s3={"addressing_style": "path"},
                 connect_timeout=CONNECT_TIMEOUT,
                 read_timeout=READ_TIMEOUT,
+                # One for each thread: a connection beyond these isn't kept.
+                max_pool_connections=2 * _THREADS,
                 # Two tries. Its "max_attempts" would be the tries after the first.
                 retries={"total_max_attempts": 2},
             ),

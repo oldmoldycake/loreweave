@@ -89,8 +89,13 @@ async def test_delete_is_idempotent(key_prefix: str) -> None:
 
 def test_when_to_give_up_on_storage() -> None:
     config = storage.client().meta.config
-    assert (config.connect_timeout, config.read_timeout) == (5, 20)
+    assert (config.connect_timeout, config.read_timeout) == (10, 20)
     assert config.retries["total_max_attempts"] == 2
+
+
+def test_each_storage_call_at_once_keeps_its_connection() -> None:
+    at_once = storage._reads.total_tokens + storage._writes.total_tokens
+    assert storage.client().meta.config.max_pool_connections >= at_once
 
 
 async def test_the_site_works_while_storage_hangs(media_env, database_engine) -> None:  # noqa: F811
@@ -121,7 +126,7 @@ async def test_the_site_works_while_storage_hangs(media_env, database_engine) ->
     app = create_app()
     async with (
         app_client(headers=CSRF_HEADER, app=app) as visitor,
-        _hanging_storage() as connections,
+        _hanging_storage(read_timeout=3) as connections,
     ):
         visitor.cookies = client.cookies
         images = [asyncio.create_task(visitor.get(url)) for url in urls * 2]
