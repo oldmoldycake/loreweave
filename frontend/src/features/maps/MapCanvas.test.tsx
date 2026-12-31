@@ -778,6 +778,36 @@ describe('MapCanvas editing', () => {
     expect(onShapeMoved).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['corner', region({ rings: [ring] }), at(0.6, 0.2)],
+    ['text', region({ kind: 'label', name: 'The Grey Sea', rings: [], point: [0.5, 0.5], size: 40 }), at(0.5, 0.5)],
+  ])('a %s is let go when its own pointer is taken away, and saved once when released', (_what, shape, from) => {
+    const onShapeMoved = vi.fn()
+    renderCanvas({ ...selected, shapes: [shape], onShapeMoved })
+    const canvas = screen.getByTestId('map-canvas')
+    const [pen, finger] = [{ pointerId: 2 }, { pointerId: 3, pointerType: 'touch' }]
+    const pickUp = () => {
+      fireEvent.pointerDown(canvas, { ...from, ...pen })
+      fireEvent.pointerMove(canvas, { ...at(0.75, 0.1), ...pen })
+      expect(canvas.className).toContain('cursor-grabbing')
+    }
+
+    for (const takeAway of [fireEvent.pointerCancel, fireEvent.lostPointerCapture]) {
+      pickUp()
+      takeAway(canvas, pen)
+      expect(canvas.className).not.toContain('cursor-grabbing')
+      fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    }
+    expect(onShapeMoved).not.toHaveBeenCalled()
+
+    pickUp()
+    fireEvent.pointerCancel(canvas, finger)
+    fireEvent.lostPointerCapture(canvas, finger)
+    fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    fireEvent.lostPointerCapture(canvas, pen)
+    expect(onShapeMoved).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves Space alone while typing, and away from the map', () => {
     render(<input aria-label="search" />)
     renderCanvas({ pins: [], tool: 'region' })
@@ -809,18 +839,35 @@ describe('MapCanvas moved by hand', () => {
     expect(onPinMoved).not.toHaveBeenCalled()
   })
 
-  it('a pin whose drag was cut short goes back, and stays there', () => {
+  // Opening the menu in the middle of a drag does the second.
+  it.each([
+    ['the system', fireEvent.pointerCancel],
+    ['another element', fireEvent.lostPointerCapture],
+  ])('a pin whose pointer was taken by %s goes back, and stays there', (_what, takeAway) => {
     const onPinMoved = vi.fn()
     renderCanvas({ draggable: true, onPinMoved })
     const before = place(pinButton())
     fireEvent.pointerDown(pinButton(), at(0.5, 0.5))
     fireEvent.pointerMove(pinButton(), at(0.6, 0.6))
-    fireEvent.pointerCancel(pinButton())
+    takeAway(pinButton())
     expect(place(pinButton())).toEqual(before)
     fireEvent.pointerMove(pinButton(), at(0.7, 0.7))
     fireEvent.pointerUp(pinButton(), at(0.7, 0.7))
     expect(place(pinButton())).toEqual(before)
     expect(onPinMoved).not.toHaveBeenCalled()
+  })
+
+  it('a pin that is released is moved once, and its card stays closed', () => {
+    const onPinMoved = vi.fn()
+    const { onSelect } = renderCanvas({ draggable: true, onPinMoved })
+    fireEvent.pointerDown(pinButton(), at(0.5, 0.5))
+    fireEvent.pointerMove(pinButton(), at(0.6, 0.6))
+    fireEvent.pointerUp(pinButton(), at(0.6, 0.6))
+    fireEvent.lostPointerCapture(pinButton()) // after every release
+    fireEvent.click(pinButton())
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+    expect(place(pinButton())).toEqual([470, 335])
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   /** What d3 listens to, for a finger that is alone on the screen. */
@@ -926,6 +973,9 @@ describe('MapCanvas moved by hand', () => {
       fireEvent.pointerUp(bilbo, { ...at(0.21, 0.21), ...finger })
       fireEvent.click(bilbo)
       expect(onSelect).toHaveBeenCalledWith('p2')
+      fireEvent.pointerCancel(bilbo, finger) // or the system takes it away
+      fireEvent.lostPointerCapture(bilbo, finger)
+      expect(place(frodo)).toEqual([470, 335])
       fireEvent.pointerUp(frodo, { ...at(0.6, 0.6), ...pen })
       expect(onPinMoved).toHaveBeenCalledTimes(1)
       const [id, { x, y }] = onPinMoved.mock.calls[0]

@@ -649,6 +649,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     setDragPos((prev) => (prev?.live ? null : prev))
   }
 
+  /** A pointer was taken away: by the system, or by the menu that a right-click
+   * opens in the middle of a drag. That ends what this pointer holds, not what
+   * another one does. The browser reports the second after every release too,
+   * and by then nothing is held. */
+  function handlePointerLost(e: React.PointerEvent<HTMLDivElement>) {
+    const held = gripRef.current ?? (dragState.current.id === null ? null : dragState.current)
+    if (held ? held.pointerId === e.pointerId : e.type === 'pointercancel') letGo()
+  }
+
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
     // Scenery while drawing, same as handlePinClick: never arm the drag, so
     // the gesture falls through to handleSurfacePointerDown instead — a pin
@@ -785,7 +794,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
-      onPointerCancel={letGo}
+      onPointerCancel={handlePointerLost}
+      onLostPointerCapture={handlePointerLost}
       onPointerLeave={() => {
         pointerInsideRef.current = false
       }}
