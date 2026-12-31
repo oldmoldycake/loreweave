@@ -156,7 +156,7 @@ describe('saving', () => {
 
   it('goes to the address of the new entity also when only its tags failed', async () => {
     const { address } = open(NEW)
-    server.refuse['PUT /entities/e9/tags'] = { status: 422, detail: 'Too many tags' }
+    server.refuse['PATCH /entities/e9/tags'] = { status: 422, detail: 'Too many tags' }
     await userEvent.type(await ready(), 'Nan')
     await openPanel()
     await userEvent.type(screen.getByLabelText('Tags'), 'sea{Enter}')
@@ -647,7 +647,7 @@ describe('the panel', () => {
       await userEvent.type(name(), 'Nan')
       await save()
       await screen.findByText('Entity created')
-      expect(sent('PUT /entities/e9/tags')).toEqual([{ names: ['sea'] }])
+      expect(sent('PATCH /entities/e9/tags')).toEqual([{ add: ['sea'], remove: [] }])
     })
 
     it(`${stays ? 'stays' : 'gives way'} when the focus moves into the sheet`, async () => {
@@ -819,7 +819,7 @@ describe('the panel', () => {
     expect(box).toHaveFocus()
     await save()
     await screen.findByText('Entity saved')
-    expect(sent('PUT /entities/e1/tags')).toEqual([{ names: ['sea-folk', 'old', 'new'] }])
+    expect(sent('PATCH /entities/e1/tags')).toEqual([{ add: ['sea-folk', 'old', 'new'], remove: ['sea'] }])
   })
 
   it('saves a tag that is typed but not added yet', async () => {
@@ -830,7 +830,7 @@ describe('the panel', () => {
     expect(screen.getByText('1 word, not saved yet')).toBeInTheDocument()
     await userEvent.keyboard('{Control>}s{/Control}')
     await screen.findByText('Entity saved')
-    expect(sent('PUT /entities/e1/tags')).toEqual([{ names: ['sea'] }])
+    expect(sent('PATCH /entities/e1/tags')).toEqual([{ add: ['sea'], remove: [] }])
     expect(screen.getByLabelText('Tags')).toHaveValue('')
     expect(screen.getByText('1 word, saved')).toBeInTheDocument()
   })

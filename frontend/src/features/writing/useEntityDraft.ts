@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { createEntity, setEntityTags, updateEntity } from '../../api/generated/sdk.gen'
+import { changeEntityTags, createEntity, updateEntity } from '../../api/generated/sdk.gen'
 import {
   getEntityLinksQueryKey,
   getEntityOptions,
@@ -31,7 +31,6 @@ import type {
 import { errorDetail, isLoggedOut } from '../../api/errors'
 import { defaultDraft, type FieldDraft } from '../fields/fieldValues'
 import {
-  agree,
   catchUp,
   draftFrom,
   draftToCreate,
@@ -40,6 +39,7 @@ import {
   findProblem,
   isSameDraft,
   startFromVersion,
+  tagChanges,
   type DraftProblem,
   type EntityDraft,
 } from './draft'
@@ -307,7 +307,7 @@ export function useEntityDraft(
   // Always the same function, like `change`: a key binding of the editor is made
   // once and keeps the first. So it reads all it needs when it runs.
   const save = useCallback(async (): Promise<EntityOut | null> => {
-    const { id, place, filled, draft, saved, version, sent } = latest.current
+    const { id, place, filled, draft, clean, saved, version, sent } = latest.current
     if (!filled || sent) return null
     const { worldId } = place
     const definitionsKey = listFieldDefinitionsQueryKey({
@@ -333,7 +333,13 @@ export function useEntityDraft(
       return reason(refusal)
     }
 
-    /** Takes over what the server has now. */
+    // Against what the draft started from, not against an answer of the server:
+    // that may have tags of others, which would then count as removed here.
+    const tags = tagChanges(clean.tags, draft.tags)
+    const tagsChanged = tags.add.length > 0 || tags.remove.length > 0
+
+    /** Takes over what the server has now. While the tags are still to be sent,
+     * theirs stay as they are, also if sending them fails. */
     async function keep(entity: EntityOut, tagsFollow: boolean) {
       const queryKey = getEntityQueryKey({ path: { world_id: worldId, entity_id: entity.id } })
       // An answer from before the save must not come in after it.
@@ -344,7 +350,7 @@ export function useEntityDraft(
         return {
           ...state,
           saved: entity,
-          clean: stored,
+          clean: tagsFollow ? { ...stored, tags: state.clean.tags } : stored,
           version: undefined,
           draft: catchUp(state.draft, draft, tagsFollow ? { ...stored, tags: draft.tags } : stored),
         }
@@ -373,20 +379,17 @@ export function useEntityDraft(
             throwOnError: true,
           })
 
-      const tagsFollow =
-        !agree('tags', draft, saved ? draftFrom(saved) : EMPTY_DRAFT) &&
-        !agree('tags', draft, draftFrom(entity))
-      await keep(entity, tagsFollow)
+      await keep(entity, tagsChanged)
       let result: EntityOut | null = entity
       let error: string | null = null
-      if (tagsFollow) {
+      if (tagsChanged) {
         try {
-          const { data: tags } = await setEntityTags({
+          const { data: allTags } = await changeEntityTags({
             path: { world_id: worldId, entity_id: entity.id },
-            body: { names: draft.tags },
+            body: tags,
             throwOnError: true,
           })
-          result = { ...entity, tags }
+          result = { ...entity, tags: allTags }
           await keep(result, false)
         } catch (refusal) {
           result = null

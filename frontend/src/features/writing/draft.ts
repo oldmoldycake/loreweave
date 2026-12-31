@@ -166,6 +166,13 @@ export function draftToUpdate(
   }
 }
 
+/** What `tags` changes about `before`. Tags are only ever sent like this: a whole
+ * list would undo what others have added or removed in the meantime. */
+export function tagChanges(before: string[], tags: string[]) {
+  const without = (list: string[], other: string[]) => list.filter((tag) => !other.includes(tag))
+  return { add: without(tags, before), remove: without(before, tags) }
+}
+
 /** The draft after a save: what the server has now, except where something was
  * changed after `sent` went off. */
 export function catchUp(draft: EntityDraft, sent: EntityDraft, stored: EntityDraft): EntityDraft {
@@ -173,6 +180,10 @@ export function catchUp(draft: EntityDraft, sent: EntityDraft, stored: EntityDra
     agree(key, draft, sent) ? stored[key] : draft[key]
   const typeId = pick('typeId')
   const typed = Object.entries(draft.fields).filter(([id, v]) => !isSameValue(v, sent.fields[id]))
+  // Not all or nothing: the server's list may have tags of others, which have to
+  // stay next to what was changed here.
+  const { add, remove } = tagChanges(sent.tags, draft.tags)
+  const tags = stored.tags.filter((tag) => !remove.includes(tag))
   return {
     typeId,
     name: pick('name'),
@@ -185,7 +196,7 @@ export function catchUp(draft: EntityDraft, sent: EntityDraft, stored: EntityDra
         ? { ...stored.fields, ...Object.fromEntries(typed) }
         : draft.fields,
     dates: pick('dates'),
-    tags: pick('tags'),
+    tags: [...new Set([...tags, ...add])],
     hidden: pick('hidden'),
   }
 }

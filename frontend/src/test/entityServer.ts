@@ -109,7 +109,11 @@ export function serve() {
     if (part === 'versions') return server.versions[number]
     const was = server.entities[id]
     if (part === 'tags') {
-      const tags = [...(body.names as string[])].sort().map((name) => ({ id: name, name }))
+      const { add = [], remove = [] } = body as { add?: string[]; remove?: string[] }
+      const tags = [...new Set([...was.tags.map((tag) => tag.name), ...add])]
+        .filter((name) => !remove.includes(name))
+        .sort()
+        .map((name) => ({ id: name, name }))
       server.entities[id] = { ...was, tags }
       return tags
     }

@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityTag, Tag
+from app.services.batch import merge_tags, remove_tags
 
 
 def normalize_tag_name(raw: str) -> str:
@@ -39,6 +40,22 @@ async def set_entity_tags(db: AsyncSession, entity: Entity, names: list[str]) ->
     entity.tags = tags
     await db.commit()
     return tags
+
+
+async def change_entity_tags(
+    db: AsyncSession, entity: Entity, add: list[str], remove: list[str]
+) -> list[Tag]:
+    """Leaves the tags that aren't named as they are. The caller has locked the
+    entity, so that two changes at once can't write over each other."""
+    removed = {normalize_tag_name(n) for n in remove}
+    if removed & {normalize_tag_name(n) for n in add}:
+        raise ValueError("A tag can't be both added and removed")
+    remove_tags(entity, removed)
+    merge_tags(entity, await get_or_create_tags(db, entity.world_id, add))
+    await db.commit()
+    # In the database's order, as whoever reads the entity gets them.
+    await db.refresh(entity, ["tags"])
+    return entity.tags
 
 
 def normalize_tag_filters(names: list[str]) -> list[str]:

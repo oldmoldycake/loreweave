@@ -1,7 +1,9 @@
 import asyncio
 import uuid
+from contextlib import asynccontextmanager
 
 import httpx
+import pytest
 from sqlalchemy import text as sql_text
 
 
@@ -187,3 +189,139 @@ async def test_concurrent_tag_create_does_not_500(client, database_engine, world
     _, resp = await asyncio.gather(racer(), api_call())
     assert resp.status_code == 200
     assert [t["name"] for t in resp.json()] == ["contested"]
+
+
+def _tags_url(world: dict, entity: dict) -> str:
+    return f"/api/worlds/{world['id']}/entities/{entity['id']}/tags"
+
+
+async def _tags_of(client: httpx.AsyncClient, world: dict, entity: dict) -> list[str]:
+    detail = await client.get(f"/api/worlds/{world['id']}/entities/{entity['id']}")
+    return [t["name"] for t in detail.json()["tags"]]
+
+
+async def _all_tags(client: httpx.AsyncClient, world: dict) -> list[str]:
+    page = (await client.get(f"/api/worlds/{world['id']}/tags")).json()
+    return [t["name"] for t in page["items"]]
+
+
+@asynccontextmanager
+async def _held(database_engine, entity: dict):
+    """Holds the entity's row until the requests made inside are all under way,
+    so that they overlap for certain."""
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            sql_text("SELECT 1 FROM entities WHERE id = :id FOR UPDATE"), {"id": entity["id"]}
+        )
+        yield
+        await asyncio.sleep(0.3)
+
+
+async def test_two_people_who_saw_no_tags_both_keep_theirs(client, world, bob, grant_role) -> None:
+    bob_client, bob_user = bob
+    await grant_role(world["id"], bob_user["id"], "editor")
+    frodo = await _person(client, world, "Frodo")
+
+    first = await client.patch(_tags_url(world, frodo), json={"add": ["siege"]})
+    second = await bob_client.patch(_tags_url(world, frodo), json={"add": ["canon"]})
+
+    assert first.status_code == second.status_code == 200
+    assert [t["name"] for t in second.json()] == ["canon", "siege"]
+    assert await _tags_of(client, world, frodo) == ["canon", "siege"]
+
+
+async def test_change_tags_adds_and_removes_by_normalized_name(client, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+    url = _tags_url(world, frodo)
+    await client.patch(url, json={"add": ["dead", "hobbit"]})
+
+    resp = await client.patch(url, json={"add": ["#Magic User", "hobbit"], "remove": ["#DEAD"]})
+    assert resp.status_code == 200
+    assert [t["name"] for t in resp.json()] == ["hobbit", "magic-user"]
+    assert await _tags_of(client, world, frodo) == ["hobbit", "magic-user"]
+
+    # What isn't there is neither removed nor made.
+    resp = await client.patch(url, json={"remove": ["never-made"]})
+    assert [t["name"] for t in resp.json()] == ["hobbit", "magic-user"]
+    assert await _all_tags(client, world) == ["dead", "hobbit", "magic-user"]
+
+    resp = await client.patch(url, json={})
+    assert resp.status_code == 200
+    assert [t["name"] for t in resp.json()] == ["hobbit", "magic-user"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"add": ["new", "Magic User"], "remove": ["#magic-user"]},
+        {"add": ["new", " "]},
+        {"add": ["new"], "remove": ["x" * 101]},
+        {"add": [f"t{i}" for i in range(51)]},
+        {"remove": [f"t{i}" for i in range(51)]},
+    ],
+)
+async def test_change_tags_refuses_as_a_whole(client, world, changes) -> None:
+    frodo = await _person(client, world, "Frodo")
+
+    resp = await client.patch(_tags_url(world, frodo), json=changes)
+
+    assert resp.status_code == 422
+    assert await _all_tags(client, world) == []
+
+
+async def test_change_tags_answers_in_the_entitys_order(client, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+
+    resp = await client.patch(_tags_url(world, frodo), json={"add": ["a-c", "ab", "é", "f"]})
+
+    assert [t["name"] for t in resp.json()] == await _tags_of(client, world, frodo)
+
+
+async def test_change_tags_on_other_worlds_entity_is_404(client, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+    other = (await client.post("/api/worlds", json={"name": "Bellum"})).json()
+
+    resp = await client.patch(_tags_url(other, frodo), json={"add": ["x"]})
+
+    assert resp.status_code == 404
+
+
+async def test_tag_changes_at_once_are_all_kept(client, database_engine, world) -> None:
+    frodo = await _person(client, world, "Frodo")
+    url = _tags_url(world, frodo)
+    await client.patch(url, json={"add": ["old"]})
+
+    async with _held(database_engine, frodo):
+        calls = [
+            asyncio.create_task(client.patch(url, json={"add": [name], "remove": ["old"]}))
+            for name in ("siege", "canon", "canon")
+        ]
+        await asyncio.sleep(0.3)
+
+    assert [r.status_code for r in await asyncio.gather(*calls)] == [200, 200, 200]
+    assert await _tags_of(client, world, frodo) == ["canon", "siege"]
+
+
+@pytest.mark.parametrize(
+    "other",
+    [{"operation": "add_tags", "tags": ["new"]}, {"operation": "remove_tags", "tags": ["old"]}],
+)
+async def test_tag_change_and_batch_at_once(client, database_engine, world, other) -> None:
+    frodo = await _person(client, world, "Frodo")
+    url = _tags_url(world, frodo)
+    await client.patch(url, json={"add": ["old"]})
+
+    async with _held(database_engine, frodo):
+        calls = [
+            asyncio.create_task(client.patch(url, json={"add": ["new"], "remove": ["old"]})),
+            asyncio.create_task(
+                client.post(
+                    f"/api/worlds/{world['id']}/entities/batch",
+                    json={**other, "entity_ids": [frodo["id"]]},
+                )
+            ),
+        ]
+        await asyncio.sleep(0.3)
+
+    assert [r.status_code for r in await asyncio.gather(*calls)] == [200, 200]
+    assert await _tags_of(client, world, frodo) == ["new"]

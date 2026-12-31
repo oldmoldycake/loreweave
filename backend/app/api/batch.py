@@ -33,8 +33,13 @@ async def batch_update_entities(
     """One transaction, all-or-nothing: the session commits exactly once at
     the end; any error before that leaves the batch unapplied."""
     try:
+        # Locked where the entities' own data changes, so that nobody else's
+        # change to them comes between reading and writing.
         entities = await svc.load_entities_in_world(
-            db, ctx.world.id, payload.entity_ids, lock=isinstance(payload, BatchSetField)
+            db,
+            ctx.world.id,
+            payload.entity_ids,
+            lock=isinstance(payload, BatchSetField | BatchAddTags | BatchRemoveTags),
         )
     except LookupError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found") from None

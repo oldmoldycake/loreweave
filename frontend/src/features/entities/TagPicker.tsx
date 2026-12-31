@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  changeEntityTagsMutation,
   getEntityQueryKey,
   listTagsQueryKey,
-  setEntityTagsMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
-import type { TagOut } from '../../api/generated/types.gen'
+import type { TagChanges, TagOut } from '../../api/generated/types.gen'
 import { errorDetail } from '../../api/errors'
 import { Chip, ErrorText } from '../../components/ui'
 
@@ -19,11 +19,34 @@ export default function TagPicker({
   currentTags: TagOut[]
 }) {
   const queryClient = useQueryClient()
+  const field = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState('')
+  const [removing, setRemoving] = useState<string[]>([])
+  // By tag, as a later change that works must not hide what was refused.
+  const [failures, setFailures] = useState<Record<string, string>>({})
 
-  const setTags = useMutation({
-    ...setEntityTagsMutation(),
-    onSuccess: async () => {
+  const forget = ({ add = [], remove = [] }: TagChanges) =>
+    setFailures((failures) =>
+      Object.fromEntries(
+        Object.entries(failures).filter(([name]) => ![...add, ...remove].includes(name)),
+      ),
+    )
+
+  // What these say is run for every change, also when the next one has started.
+  const changeTags = useMutation({
+    ...changeEntityTagsMutation(),
+    onMutate: ({ body }) => {
+      forget(body)
+      setRemoving((names) => [...names, ...(body.remove ?? [])])
+    },
+    onError: (error, { body }) => {
+      const [what, name] = body.add ? ['add', body.add[0]] : ['remove', body.remove![0]]
+      const message = `Could not ${what} #${name}: ${errorDetail(error)}`
+      setFailures((failures) => ({ ...failures, [name]: message }))
+    },
+    // The answer isn't put into the page: another change may have been made
+    // since. Fetching again ends with what the server has after the last one.
+    onSettled: async (_data, _error, { body }) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: getEntityQueryKey({ path: { world_id: worldId, entity_id: entityId } }),
@@ -32,11 +55,12 @@ export default function TagPicker({
           queryKey: listTagsQueryKey({ path: { world_id: worldId } }),
         }),
       ])
+      setRemoving((names) => names.filter((name) => !body.remove?.includes(name)))
     },
   })
 
-  const put = (names: string[]) =>
-    setTags.mutate({ path: { world_id: worldId, entity_id: entityId }, body: { names } })
+  const send = (body: TagChanges) =>
+    changeTags.mutate({ path: { world_id: worldId, entity_id: entityId }, body })
 
   return (
     <div className="flex flex-col gap-1">
@@ -45,29 +69,35 @@ export default function TagPicker({
           <Chip
             key={t.id}
             className="gap-1"
-            disabled={setTags.isPending}
+            disabled={removing.includes(t.name)}
             removeLabel={`remove ${t.name}`}
-            onRemove={() => put(currentTags.filter((x) => x.id !== t.id).map((x) => x.name))}
+            onRemove={() => {
+              send({ remove: [t.name] })
+              // Its button is about to go.
+              field.current?.focus()
+            }}
           >
             #{t.name}
           </Chip>
         ))}
         <input
+          ref={field}
           className="w-28 rounded-full border border-dashed border-hairline px-2 py-0.5 text-xs text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           placeholder="add tag…"
           value={draft}
-          disabled={setTags.isPending}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && draft.trim() && !setTags.isPending) {
+            if (e.key === 'Enter' && draft.trim()) {
               e.preventDefault()
-              put([...currentTags.map((t) => t.name), draft.trim().toLowerCase()])
+              send({ add: [draft.trim().toLowerCase()] })
               setDraft('')
             }
           }}
         />
       </div>
-      <ErrorText>{setTags.isError ? errorDetail(setTags.error, 'Could not update tags') : null}</ErrorText>
+      {Object.entries(failures).map(([name, message]) => (
+        <ErrorText key={name}>{message}</ErrorText>
+      ))}
     </div>
   )
 }

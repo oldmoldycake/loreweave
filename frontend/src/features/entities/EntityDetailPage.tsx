@@ -202,7 +202,13 @@ export default function EntityDetailPage() {
 
       <section data-slot="tags" className="flex flex-wrap items-center gap-2">
         {canEdit ? (
-          <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
+          <TagPicker
+            // What was typed or refused belongs to this entity.
+            key={entityId}
+            worldId={worldId!}
+            entityId={entityId!}
+            currentTags={entity.data.tags ?? []}
+          />
         ) : (
           <div className="flex flex-wrap gap-1">
             {(entity.data.tags ?? []).map((t) => (
