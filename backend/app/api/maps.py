@@ -339,7 +339,7 @@ async def get_map_render(
     # original itself.
     key = world_map.render_key or world_map.object_key
     content_type = "image/webp" if key.endswith(".webp") else world_map.content_type
-    return await stream_media_object(request, key, content_type, world_map.filename)
+    return await stream_media_object(request, db, key, content_type, world_map.filename)
 
 
 @router.get("/{map_id}/thumb")
@@ -351,7 +351,7 @@ async def get_map_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if world_map.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
+        request, db, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
     )
 
 
@@ -361,7 +361,7 @@ async def get_map_file(map_id: uuid.UUID, ctx: Viewer, db: DbSession, request: R
     if world_map is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
     return await stream_media_object(
-        request, world_map.object_key, world_map.content_type, world_map.filename
+        request, db, world_map.object_key, world_map.content_type, world_map.filename
     )
 
 

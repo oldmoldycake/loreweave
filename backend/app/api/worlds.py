@@ -225,7 +225,7 @@ async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
 
 
 @router.get("/{world_id}/cover")
-async def get_world_cover(ctx: Viewer, request: Request) -> Response:
+async def get_world_cover(ctx: Viewer, db: DbSession, request: Request) -> Response:
     world = ctx.world
     if world.cover_object_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
@@ -234,6 +234,7 @@ async def get_world_cover(ctx: Viewer, request: Request) -> Response:
     ext = world.cover_object_key.rsplit(".", 1)[-1]
     return await stream_media_object(
         request,
+        db,
         world.cover_object_key,
         worlds_service.cover_content_type(world.cover_object_key),
         f"cover.{ext}",
@@ -241,12 +242,12 @@ async def get_world_cover(ctx: Viewer, request: Request) -> Response:
 
 
 @router.get("/{world_id}/cover/thumb")
-async def get_world_cover_thumb(ctx: Viewer, request: Request) -> Response:
+async def get_world_cover_thumb(ctx: Viewer, db: DbSession, request: Request) -> Response:
     world = ctx.world
     if world.cover_status != "ready" or world.cover_thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cover thumbnail not ready")
     thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
     ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
     return await stream_media_object(
-        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
+        request, db, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
     )

@@ -9,12 +9,24 @@ two serve routes (see the deferred-optimization note in app/api/media.py).
 import functools
 from collections.abc import AsyncIterator
 
+import anyio
 import anyio.to_thread
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import get_settings
+
+# A storage server can hang instead of failing. A try ends after this many
+# seconds without an answer.
+CONNECT_TIMEOUT = 5
+READ_TIMEOUT = 20
+
+# Its own threads, so that calls that hang leave anyio's shared ones to
+# everything else. Writes don't queue behind reads: an upload holds a database
+# connection until its write ends.
+_reads = anyio.CapacityLimiter(40)
+_writes = anyio.CapacityLimiter(40)
 
 _client = None
 
@@ -29,8 +41,14 @@ def client():
             aws_access_key_id=settings.s3_access_key,
             aws_secret_access_key=settings.s3_secret_key,
             region_name=settings.s3_region,
-            # Self-hosted S3 servers serve buckets by path, not virtual host.
-            config=Config(s3={"addressing_style": "path"}),
+            config=Config(
+                # Self-hosted S3 servers serve buckets by path, not virtual host.
+                s3={"addressing_style": "path"},
+                connect_timeout=CONNECT_TIMEOUT,
+                read_timeout=READ_TIMEOUT,
+                # Two tries. Its "max_attempts" would be the tries after the first.
+                retries={"total_max_attempts": 2},
+            ),
         )
     return _client
 
@@ -44,7 +62,8 @@ async def put_object(key: str, data: bytes, content_type: str) -> None:
             Key=key,
             Body=data,
             ContentType=content_type,
-        )
+        ),
+        limiter=_writes,
     )
 
 
@@ -58,7 +77,7 @@ async def get_object_bytes(key: str) -> bytes:
         finally:
             obj["Body"].close()
 
-    return await anyio.to_thread.run_sync(_read)
+    return await anyio.to_thread.run_sync(_read, limiter=_reads)
 
 
 async def open_object_stream(key: str, chunk_size: int = 64 * 1024) -> AsyncIterator[bytes]:
@@ -66,19 +85,20 @@ async def open_object_stream(key: str, chunk_size: int = 64 * 1024) -> AsyncIter
     the route can still turn them into a 404); bytes then stream lazily."""
     settings = get_settings()
     obj = await anyio.to_thread.run_sync(
-        functools.partial(client().get_object, Bucket=settings.s3_bucket, Key=key)
+        functools.partial(client().get_object, Bucket=settings.s3_bucket, Key=key),
+        limiter=_reads,
     )
     body = obj["Body"]
 
     async def _iterate() -> AsyncIterator[bytes]:
         try:
             while True:
-                chunk = await anyio.to_thread.run_sync(body.read, chunk_size)
+                chunk = await anyio.to_thread.run_sync(body.read, chunk_size, limiter=_reads)
                 if not chunk:
                     return
                 yield chunk
         finally:
-            await anyio.to_thread.run_sync(body.close)
+            body.close()  # only closes the socket: no thread to wait for
 
     return _iterate()
 
@@ -91,5 +111,6 @@ def is_missing(exc: ClientError) -> bool:
 async def delete_object(key: str) -> None:
     settings = get_settings()
     await anyio.to_thread.run_sync(
-        functools.partial(client().delete_object, Bucket=settings.s3_bucket, Key=key)
+        functools.partial(client().delete_object, Bucket=settings.s3_bucket, Key=key),
+        limiter=_writes,
     )

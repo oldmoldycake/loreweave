@@ -19,6 +19,7 @@ from fastapi import (
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.deps import (
@@ -221,12 +222,12 @@ def _content_disposition(filename: str) -> str:
 
 
 async def stream_media_object(
-    request: Request, object_key: str, content_type: str, filename: str
+    request: Request, db: AsyncSession, object_key: str, content_type: str, filename: str
 ) -> Response:
     """Shared object-storage streaming helper: ETag/304 + StreamingResponse.
     Reused by the public media routes (app/api/public.py) — the storage
     lookup and caching headers are identical there, only the visibility
-    gate differs."""
+    gate differs. Closes the session: call it last."""
     headers = {
         "ETag": _etag(object_key),
         "Cache-Control": "private, max-age=3600",
@@ -234,6 +235,8 @@ async def stream_media_object(
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    # Storage may take long to answer: hold no database connection meanwhile.
+    await db.close()
     try:
         stream = await storage.open_object_stream(object_key)
     except ClientError as exc:
@@ -250,7 +253,9 @@ async def get_media_file(
     media = await svc.get_media_in_world(db, ctx.world.id, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
+    return await stream_media_object(
+        request, db, media.object_key, media.content_type, media.filename
+    )
 
 
 @router.get("/media/{media_id}/thumb")
@@ -262,5 +267,5 @@ async def get_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}"
     )

@@ -232,7 +232,9 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
 
 
 @router.get("/{world_slug}/cover")
-async def get_public_world_cover(world: PublishedWorld, request: Request) -> Response:
+async def get_public_world_cover(
+    world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
     # A published world's cover is public; the whole route family is already
     # gated by _published_world (unpublished → 404, cover included).
     if world.cover_object_key is None:
@@ -240,6 +242,7 @@ async def get_public_world_cover(world: PublishedWorld, request: Request) -> Res
     ext = world.cover_object_key.rsplit(".", 1)[-1]
     return await stream_media_object(
         request,
+        db,
         world.cover_object_key,
         worlds_svc.cover_content_type(world.cover_object_key),
         f"cover.{ext}",
@@ -247,13 +250,15 @@ async def get_public_world_cover(world: PublishedWorld, request: Request) -> Res
 
 
 @router.get("/{world_slug}/cover/thumb")
-async def get_public_world_cover_thumb(world: PublishedWorld, request: Request) -> Response:
+async def get_public_world_cover_thumb(
+    world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
     if world.cover_status != "ready" or world.cover_thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
     ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
     return await stream_media_object(
-        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
+        request, db, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
     )
 
 
@@ -554,7 +559,9 @@ async def public_media_file(
     media = await _visible_media(db, world, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
+    return await stream_media_object(
+        request, db, media.object_key, media.content_type, media.filename
+    )
 
 
 @router.get("/{world_slug}/media/{media_id}/thumb")
@@ -566,7 +573,7 @@ async def public_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}"
     )
 
 
@@ -725,7 +732,7 @@ async def get_public_map_render(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     key = world_map.render_key or world_map.object_key
     content_type = "image/webp" if key.endswith(".webp") else world_map.content_type
-    return await stream_media_object(request, key, content_type, world_map.filename)
+    return await stream_media_object(request, db, key, content_type, world_map.filename)
 
 
 @router.get("/{world_slug}/maps/{map_id}/thumb")
@@ -737,5 +744,5 @@ async def get_public_map_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     thumb_type = "image/webp" if world_map.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
+        request, db, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
     )

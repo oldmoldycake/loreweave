@@ -8,7 +8,7 @@ import uuid
 import zipfile
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ReadTimeoutError
 from PIL import Image
 from pydantic import ValidationError
 from sqlalchemy import inspect, text
@@ -26,6 +26,15 @@ from tests.conftest import ANA_USER, CSRF_HEADER, app_client
 from tests.test_maps import _gif, _png
 
 NOISE = Image.effect_noise((300, 200), 60).convert("RGB")
+
+STORAGE_DOWN = pytest.mark.parametrize(
+    "error",
+    [
+        ClientError({"Error": {"Code": "ServiceUnavailable"}}, "AnyCall"),
+        ReadTimeoutError(endpoint_url="http://storage:9000"),
+    ],
+    ids=["refuses", "hangs"],
+)
 
 
 def _image(fmt: str, **options) -> bytes:
@@ -535,17 +544,18 @@ async def test_an_image_lost_from_storage_doesnt_stop_an_export(
     assert len(jobs) == 3
 
 
-async def test_export_fails_cleanly_when_storage_is_down(full_world, monkeypatch) -> None:
+@STORAGE_DOWN
+async def test_export_fails_cleanly_when_storage_is_down(full_world, monkeypatch, error) -> None:
     """Before the first byte, so that nobody is left with half a file that
     looks like a backup."""
     ana, world_id = full_world
 
     async def down(key: str):
-        raise ClientError({"Error": {"Code": "ServiceUnavailable"}}, "GetObject")
+        raise error
 
     monkeypatch.setattr(storage, "open_object_stream", down)
-    with pytest.raises(ClientError):  # the test client's version of a 500
-        await ana.get(f"/api/worlds/{world_id}/export")
+    resp = await ana.get(f"/api/worlds/{world_id}/export")
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The image storage isn't answering")
 
 
 async def test_values_the_app_lets_drift_still_import(full_world, importer) -> None:
@@ -854,8 +864,9 @@ async def test_what_a_small_file_can_unpack_to_is_limited(
         assert await refused(_zip(data, padded)) == "cover.jpg is too large"
 
 
+@STORAGE_DOWN
 async def test_failing_storage_leaves_nothing_behind(
-    full_world, importer, written, monkeypatch
+    full_world, importer, written, monkeypatch, error
 ) -> None:
     ana, world_id = full_world
     bob, jobs = importer
@@ -865,12 +876,12 @@ async def test_failing_storage_leaves_nothing_behind(
     async def fails_third(key: str, data: bytes, content_type: str) -> None:
         puts.append(key)
         if len(puts) == 3:
-            raise ClientError({"Error": {"Code": "ServiceUnavailable"}}, "PutObject")
+            raise error
         await put_object(key, data, content_type)
 
     monkeypatch.setattr(storage, "put_object", fails_third)
-    with pytest.raises(ClientError):
-        await _import(bob, exported)
+    resp = await _import(bob, exported)
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The image storage isn't answering")
     assert len(puts) >= 3
     assert written() == set()
     assert (await bob.get("/api/worlds")).json() == []

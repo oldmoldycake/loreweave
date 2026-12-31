@@ -3,6 +3,7 @@ name: loreweave
 services:
   postgres:
     image: postgres:17.12-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-loreweave}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-loreweave-dev-password}
@@ -24,6 +25,7 @@ services:
   # /data/meta rather than in xattrs, which not every filesystem supports.
   storage:
     image: versity/versitygw:v1.12.0
+    restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
@@ -52,6 +54,7 @@ services:
   app:
     build:
       context: .
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-loreweave}:${POSTGRES_PASSWORD:-loreweave-dev-password}@postgres:5432/${POSTGRES_DB:-loreweave}
       SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
@@ -116,6 +119,7 @@ services:
 
   redis:
     image: redis:7.4.12-alpine
+    restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
