@@ -45,9 +45,12 @@ export function serve() {
     calendars: [] as unknown[],
     refuse: {} as Record<string, Refusal>,
     trims: false,
+    /** Which entities the world is too large for: its overview is without them. */
+    beyond: [] as string[],
     /** The route that answers with nonsense. */
     garbles: '',
     asked: [] as string[],
+    searched: [] as string[],
     sent: [] as { route: string; body: Json }[],
     /** Works on the request at once, but answers only when told to. */
     hold(route: string) {
@@ -60,7 +63,18 @@ export function serve() {
     },
   }
 
-  function answer(route: string, body: Json): unknown {
+  /** Like the real one it also finds what only mentions `q`, the names first. */
+  function search(q: string) {
+    const has = (text: string) => text.toLowerCase().includes(q.toLowerCase())
+    return Object.values(server.entities)
+      .filter(({ name, summary, body }) => has(`${name} ${summary} ${body}`))
+      .sort((a, b) => Number(has(b.name)) - Number(has(a.name)))
+      .map(({ id, name, slug, entity_type_id }) => ({
+        id, name, slug, entity_type_id, rank: 1, snippet: '',
+      }))
+  }
+
+  function answer(route: string, body: Json, q: string): unknown {
     const [method, path] = route.split(' ')
     const [, , id, part, number] = path.split('/')
     if (path === '/entities/types') return server.types
@@ -70,9 +84,12 @@ export function serve() {
     if (path === '/entities')
       return (server.entities.e9 = entity({ custom_fields: {}, ...body, id: 'e9' }))
     if (path === '/graph/overview')
-      return { nodes: Object.values(server.entities), edges: [], mentions: [], truncated: false }
+      return {
+        nodes: Object.values(server.entities).filter((e) => !server.beyond.includes(e.id)),
+        edges: [], mentions: [], truncated: server.beyond.length > 0,
+      }
     if (path === '/calendars') return server.calendars
-    if (path === '/search') return []
+    if (path === '/search') return search(q)
     if (path === '')
       return {
         id: 'w1', name: 'Aria', mood: 'ember', role: 'owner', cover_status: null,
@@ -102,15 +119,18 @@ export function serve() {
   }
 
   vi.stubGlobal('fetch', async (request: Request) => {
-    const route = `${request.method} ${new URL(request.url).pathname.replace('/api/worlds/w1', '')}`
+    const { pathname, searchParams } = new URL(request.url)
+    const route = `${request.method} ${pathname.replace('/api/worlds/w1', '')}`
+    const q = searchParams.get('q') ?? ''
     const body = request.method === 'GET' ? {} : await request.json()
     if (request.method === 'GET') server.asked.push(route)
     else server.sent.push({ route, body })
+    if (route === 'GET /search') server.searched.push(q)
     const refusal = server.refuse[route]
     const response =
       refusal && refusal !== 'offline'
         ? jsonResponse({ detail: refusal.detail }, refusal.status)
-        : jsonResponse(refusal || server.garbles === route ? {} : (answer(route.replace('/api/worlds/w2', ''), body) ?? null))
+        : jsonResponse(refusal || server.garbles === route ? {} : (answer(route.replace('/api/worlds/w2', ''), body, q) ?? null))
     await held[route]
     if (refusal === 'offline') throw new TypeError('Failed to fetch')
     return response

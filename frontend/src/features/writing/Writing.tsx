@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type MouseEvent,
 } from 'react'
 import { flushSync } from 'react-dom'
@@ -24,6 +25,7 @@ import DetailsPanel from './DetailsPanel'
 import { addTags } from './draft'
 import LeaveWarning from './LeaveWarning'
 import Lines from './Lines'
+import LinkedCards from './LinkedCards'
 import type { useEntityDraft } from './useEntityDraft'
 import type { useTyping } from './useTyping'
 import WritingBar from './WritingBar'
@@ -121,6 +123,8 @@ export default function Writing({
   const name = useRef<HTMLTextAreaElement>(null)
   const summary = useRef<HTMLTextAreaElement>(null)
   const story = useRef<{ focus: () => void }>(null)
+  const aboveStory = useRef<HTMLDivElement>(null)
+  const [links, setLinks] = useState<{ name: string; top: number }[]>([])
 
   const uid = useId()
   const [panelOpen, setPanelOpen] = useState(false)
@@ -141,9 +145,13 @@ export default function Writing({
     if (!sheet.current?.contains(document.activeElement)) opener.current?.focus()
     setPanelOpen(false)
   }
-  // Nobody should write, or be sent, where the panel hides it.
-  function onSheetFocus() {
-    if (window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
+  // Nobody should write, or be sent, where the panel hides it. In wider windows
+  // that's a card of which it hides more than half.
+  function onSheetFocus({ target }: FocusEvent) {
+    const { left, width } = target.getBoundingClientRect()
+    const panel = document.getElementById(`${uid}-panel`)?.getBoundingClientRect()
+    const hides = panel && panel.left < left + width / 2
+    if (hides || window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
   }
 
   useEffect(() => {
@@ -230,11 +238,13 @@ export default function Writing({
         </div>
       </div>
 
+      {/* From 1180 px on it lies left of the middle by half the width of the
+          cards beside it, also without cards: it would jump with the first. */}
       <div
         ref={sheet}
         onFocus={onSheetFocus}
         style={{ '--warp': `rgb(${warp.join(' ')})` } as CSSProperties}
-        className="relative mx-auto w-[min(740px,100%)] bg-ground px-[clamp(20px,5vw,72px)] pt-[calc(60px+max(9vh-32px,16px))] pb-14 max-[940px]:mt-[200px] max-[940px]:pt-7 min-[1180px]:min-h-dvh min-[1180px]:pb-[45vh]"
+        className="relative mx-auto w-[min(740px,100%)] bg-ground px-(--pad) pt-[calc(60px+max(9vh-32px,16px))] pb-14 [--pad:clamp(20px,5vw,72px)] max-[940px]:mt-[200px] max-[940px]:pt-7 min-[1180px]:right-[148px] min-[1180px]:grid min-[1180px]:min-h-dvh min-[1180px]:grid-cols-1 min-[1180px]:content-start min-[1180px]:pb-[45vh]"
       >
         <Edge className="inset-x-0 top-0 h-[7px] min-[940px]:hidden" direction="90deg" />
         <Edge className="inset-y-0 left-0 w-[7px] max-[940px]:hidden" direction="180deg" />
@@ -260,64 +270,66 @@ export default function Writing({
         )}
         {ready && (
           <>
-            <h1 className="sr-only">{saved ? `Edit ${saved.name}` : 'New entity'}</h1>
-            {notice && (
-              <Callout className="mb-6 space-y-1 text-sm text-ink">
-                <p>
-                  This is version {notice.number}, from {savedAt(notice.created_at)}. Save to
-                  restore it.
-                </p>
-                <p className="text-ink-muted">
-                  Tags, images and relationships stay as they are now.
-                  {notice.entity_type_id === null &&
-                    ' So do the type and its fields, because the type it had back then was deleted.'}
-                </p>
-              </Callout>
-            )}
-            {/* What's wrong with the name stands in this row, so that nothing
-                below it moves. */}
-            <div className="mb-1 flex h-7 items-center gap-4 text-sm">
-              <button
-                type="button"
-                className="-ml-1 min-w-0 cursor-pointer truncate rounded px-1 font-display font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary"
-                onClick={openAtType}
-              >
-                Type: {types.find((type) => type.id === draft.typeId)?.name ?? 'none'}
-              </button>
-              {nameError && (
-                <p id={`${uid}-name-error`} className="shrink-0 text-danger">
-                  {nameError}
-                </p>
-              )}
-            </div>
-            <Lines
-              ref={name}
-              label="Name"
-              value={draft.name}
-              maxLength={200}
-              autoFocus={!saved && draft.name === ''}
-              errorId={nameError && `${uid}-name-error`}
-              className="font-title text-[length:calc(clamp(36px,4.5vw,58px)*var(--title-scale))] leading-[1.04] text-ink"
-              onChange={(name) => {
-                onType()
-                change({ name })
-              }}
-              onEnter={() => summary.current?.focus()}
-            />
-            <Lines
-              ref={summary}
-              label="Summary"
-              placeholder="Summary, in a sentence"
-              value={draft.summary}
-              maxLength={1000}
-              className="mt-3.5 font-prose text-[20px] leading-normal text-ink-muted italic"
-              onChange={(summary) => {
-                onType()
-                change({ summary })
-              }}
-              onEnter={() => story.current?.focus()}
-            />
-            <div className="mt-[34px]">
+            <div className="min-w-0 [grid-area:1/1]">
+              <div ref={aboveStory} className="pb-[34px]">
+                <h1 className="sr-only">{saved ? `Edit ${saved.name}` : 'New entity'}</h1>
+                {notice && (
+                  <Callout className="mb-6 space-y-1 text-sm text-ink">
+                    <p>
+                      This is version {notice.number}, from {savedAt(notice.created_at)}. Save to
+                      restore it.
+                    </p>
+                    <p className="text-ink-muted">
+                      Tags, images and relationships stay as they are now.
+                      {notice.entity_type_id === null &&
+                        ' So do the type and its fields, because the type it had back then was deleted.'}
+                    </p>
+                  </Callout>
+                )}
+                {/* What's wrong with the name stands in this row, so that nothing
+                    below it moves. */}
+                <div className="mb-1 flex h-7 items-center gap-4 text-sm">
+                  <button
+                    type="button"
+                    className="-ml-1 min-w-0 cursor-pointer truncate rounded px-1 font-display font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-primary"
+                    onClick={openAtType}
+                  >
+                    Type: {types.find((type) => type.id === draft.typeId)?.name ?? 'none'}
+                  </button>
+                  {nameError && (
+                    <p id={`${uid}-name-error`} className="shrink-0 text-danger">
+                      {nameError}
+                    </p>
+                  )}
+                </div>
+                <Lines
+                  ref={name}
+                  label="Name"
+                  value={draft.name}
+                  maxLength={200}
+                  autoFocus={!saved && draft.name === ''}
+                  errorId={nameError && `${uid}-name-error`}
+                  className="font-title text-[length:calc(clamp(36px,4.5vw,58px)*var(--title-scale))] leading-[1.04] text-ink"
+                  onChange={(name) => {
+                    onType()
+                    change({ name })
+                  }}
+                  onEnter={() => summary.current?.focus()}
+                />
+                <Lines
+                  ref={summary}
+                  label="Summary"
+                  placeholder="Summary, in a sentence"
+                  value={draft.summary}
+                  maxLength={1000}
+                  className="mt-3.5 font-prose text-[20px] leading-normal text-ink-muted italic"
+                  onChange={(summary) => {
+                    onType()
+                    change({ summary })
+                  }}
+                  onEnter={() => story.current?.focus()}
+                />
+              </div>
               <StoryEditor
                 ref={story}
                 value={draft.body}
@@ -334,8 +346,18 @@ export default function Writing({
                   onType()
                   change({ body })
                 }}
+                onLinks={setLinks}
               />
             </div>
+            <LinkedCards
+              worldId={worldId}
+              entityId={saved?.id}
+              mood={world?.mood ?? 'ember'}
+              types={types}
+              links={links}
+              draft={draft}
+              above={aboveStory}
+            />
           </>
         )}
       </div>

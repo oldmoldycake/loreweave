@@ -99,6 +99,9 @@ function pairs(c: (name: string) => Rgb): [string, Rgb, Rgb][] {
       all.push([`${text} on a primary wash over ${behind}`, c(text), washed])
     all.push([`danger on a danger wash over ${behind}`, c('danger'), tint(c('danger'), 0.1, c(behind))])
   }
+  // A linked entity's card under the pointer, in LinkedCards.
+  const card = mix(toOklab(c('surface')), 0.88, toOklab(c('ink')))
+  for (const text of ['ink', 'ink-muted']) all.push([`${text} on a card under the pointer`, c(text), card])
   // `::selection` in index.css; the story turns all its text into ink there.
   all.push(['ink on selected text', c('ink'), tint(c('primary'), 0.28, c('ground'))])
   for (const text of ['ink', 'ink-muted', 'note-ink']) add(text, 'note-wash')

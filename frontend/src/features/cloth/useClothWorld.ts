@@ -11,13 +11,15 @@ import { clothWorld, type ClothWorld } from './weave'
 // with the most connections, and `count` still says how many there are.
 const THREADS = 100
 
+/** The request for them, so that others on the page can use the same answer. */
+export const overviewOptions = (worldId: string) =>
+  getGraphOverviewOptions({ path: { world_id: worldId }, query: { limit: THREADS } })
+
 /** What a world's cloth is woven from. The object stays the same until
  * something in it changes. */
 export function useClothWorld(worldId: string, focus?: string) {
   const path = { world_id: worldId }
-  const overview = useQuery(
-    getGraphOverviewOptions({ path, query: { limit: THREADS } }),
-  )
+  const overview = useQuery(overviewOptions(worldId))
   const types = useQuery(listEntityTypesOptions({ path }))
   const world = useQuery(getWorldOptions({ path }))
 

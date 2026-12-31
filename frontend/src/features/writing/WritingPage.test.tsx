@@ -852,6 +852,87 @@ describe('the cloth', () => {
   })
 })
 
+describe('linked entities', () => {
+  const cards = () => {
+    const group = screen.queryByRole('region', { name: 'Linked in this story' })
+    return group ? within(group).getAllByRole('link') : []
+  }
+  const erase = (from: number, to: number) =>
+    act(() => editor().dispatch({ changes: { from, to }, userEvent: 'delete' }))
+
+  it('shows a card once, however often its name comes up, and removes it with the last link', async () => {
+    server.entities.e1.body = '[[Tomas]], [[tomas|him]] and [[Tomas]]'
+    open(EDIT)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    expect(cards()[0]).toHaveAccessibleName('Tomas')
+    erase(0, 28)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+    expect(text()).toBe(' [[Tomas]]')
+    expect(cards()).toHaveLength(1)
+    erase(1, 10)
+    expect(cards()).toHaveLength(1) // not under someone's hands
+    await waitFor(() => expect(cards()).toEqual([]))
+  })
+
+  it('links to the entity page', async () => {
+    const { address } = open(EDIT)
+    await ready()
+    write(' and [[Tomas]]')
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(cards()[0])
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Leave without saving?')
+    expect(address()).toBe(EDIT)
+    await press('Leave')
+    expect(await screen.findByText('the entity page')).toBeInTheDocument()
+    expect(address()).toBe('/worlds/w1/entities/e2')
+  })
+
+  it('are not hidden by the panel from someone who goes there with the keyboard', async () => {
+    server.entities.e1.body = '[[Tomas]]'
+    open(EDIT)
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await openPanel()
+    const lies = (element: Element, left: number, width: number) =>
+      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({ left, width } as DOMRect)
+    lies(panel()!, 420, 360)
+    lies(story(), 70, 660)
+    const card = lies(cards()[0], 270, 272)
+    act(() => story().focus())
+    act(() => cards()[0].focus())
+    expect(panel()).toBeInTheDocument()
+
+    act(() => story().focus())
+    card.mockReturnValue({ left: 410, width: 272 } as DOMRect)
+    act(() => cards()[0].focus())
+    expect(panel()).toBeNull()
+    expect(cards()[0]).toHaveFocus()
+  })
+
+  it('has no card for the entity itself, also once a new one is saved', async () => {
+    const { address } = open(NEW)
+    await userEvent.type(await ready(), 'Nan')
+    write('[[Nan]] and [[Tomas]]')
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await save()
+    await waitFor(() => expect(address()).toBe('/worlds/w1/entities/e9/edit'))
+    await waitFor(() => expect(cloth().world.threads.map((t) => t.name)).toContain('Nan'))
+    write('.')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+    expect(cards().map((card) => card.getAttribute('href'))).toEqual(['/worlds/w1/entities/e2'])
+  })
+
+  it('makes no request without links', async () => {
+    open(EDIT)
+    await ready()
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    const { length } = server.asked
+    write(' and more')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+    expect(server.asked).toHaveLength(length)
+    expect(server.asked.filter((route) => route === OVERVIEW)).toHaveLength(1)
+  })
+})
+
 it('says that the type of a version stays, if that was deleted', async () => {
   server.versions[1] = { ...OLD, entity_type_id: null }
   server.fields['t-person'].push(field('f-home', 't-person', 'text'))
