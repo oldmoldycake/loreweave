@@ -166,6 +166,7 @@ test('nothing covers the line someone writes, nor what went wrong', async ({ new
   await story(page).press('ControlOrMeta+s')
   const error = page.getByRole('alert')
   await expect(error).toHaveText('Could not reach the server — try again.')
+  await expect(error).toBeVisible()
 
   await story(page).pressSequentially(' And one more.')
   await expect(page.locator('[data-typing]')).toBeAttached()
@@ -177,10 +178,13 @@ test('nothing covers the line someone writes, nor what went wrong', async ({ new
     page.evaluate(() => {
       const { focusNode } = getSelection()!
       const element = focusNode instanceof Element ? focusNode : focusNode!.parentElement!
-      return element.closest('.cm-line')!.getBoundingClientRect().top
+      const line = element.closest('.cm-line')!
+      const { left, top, bottom } = line.getBoundingClientRect()
+      const isInFront = (y: number) => line.contains(document.elementFromPoint(left + 1, y))
+      return { text: line.textContent, inFront: isInFront(top + 1) && isInFront(bottom - 1) }
     })
-  const { y, height } = (await error.boundingBox())!
-  await expect.poll(line, 'the line is covered').toBeGreaterThanOrEqual(y + height)
+  // Every other line is empty.
+  await expect.poll(line).toEqual({ text: 'Night 20.', inFront: true })
 })
 
 test('the details are large enough for a finger', async ({ newPerson }) => {
@@ -206,22 +210,33 @@ test('each mood fits the screen', async ({ newPerson }) => {
   const name = 'Aria'.repeat(50)
   const world = await newWorld(page, name, { Mira: {} })
   const title = page.getByRole('heading', { name, level: 1 })
-  // The page has another width in the font that it shows until the title's comes.
-  const hasFont = () =>
-    title.evaluate((element) => {
-      const plain = (family: string) => family.replaceAll('"', '')
-      const wanted = plain(getComputedStyle(element).fontFamily.split(',')[0])
-      return [...document.fonts].some((f) => plain(f.family) === wanted && f.status === 'loaded')
-    })
+  const hasLoaded = (font: string) =>
+    page.evaluate(
+      (font) =>
+        [...document.fonts].some(
+          ({ family, status }) => family.replaceAll('"', '') === font && status === 'loaded',
+        ),
+      font,
+    )
 
-  for (const mood of ['Starlight', 'Deep sea', 'Parchment', 'Ember']) {
+  // As in index.css, and not asked of the page: without its mood it would name
+  // the font that all pages have.
+  for (const [mood, key, font] of [
+    ['Starlight', 'star', 'Michroma'],
+    ['Deep sea', 'sea', 'Cormorant Upright'],
+    ['Parchment', 'parchment', 'IM Fell Double Pica'],
+    ['Ember', 'ember', 'Almendra'],
+  ]) {
     await page.goto(`${world.url}/settings`)
     const button = page.getByRole('button', { name: mood })
     await button.click()
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     await page.goto(world.url)
+    await expect(page.locator('html')).toHaveAttribute('data-mood', key)
     await expect(title).toBeVisible()
-    await expect.poll(hasFont, `the title is not in the font of ${mood}`).toBe(true)
+    await expect(title).toHaveCSS('font-family', new RegExp(`^"?${font}"?,`))
+    // The page has another width in the font that it shows until this one comes.
+    await expect.poll(() => hasLoaded(font), `${font} has not loaded`).toBe(true)
     await expectToFit(page)
   }
 })
