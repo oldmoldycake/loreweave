@@ -123,6 +123,12 @@ test('a published world shows visitors what it should, and no more', async ({
   })
 })
 
+// With the type, two rows of filters on a laptop.
+const TAGS = [
+  'ancient', 'bridge', 'coast', 'dragon', 'exile', 'famine', 'garden',
+  'harbor', 'island', 'jewel', 'keeper', 'light', 'mountain', 'northern',
+]
+
 const LONG_TEXT = 'The tide went out, and did not come back for nine days.\n\n'.repeat(40)
 
 test('the pages of a published world have the window for their content', async ({
@@ -131,13 +137,9 @@ test('the pages of a published world have the window for their content', async (
 }) => {
   const owner = await newPerson('Ana')
   const world = await newWorld(owner, 'Aria', {
-    Mira: {
-      summary: 'Keeper of the light',
-      body: LONG_TEXT,
-      // With the types, two rows of filters.
-      tags: ['ancient', 'coast', 'keeper', 'light', 'royalty', 'storm'],
-    },
+    Mira: { summary: 'Keeper of the light', body: LONG_TEXT },
   })
+  await api(owner, 'PUT', `/worlds/${world.id}/entities/${world.ids.Mira}/tags`, { names: TAGS })
   await publishWithCover(owner, world)
   const visitor = await openBrowser()
 
@@ -166,8 +168,21 @@ test('the pages of a published world have the window for their content', async (
       await expect(page.getByRole('link', { name: 'Open in editor' })).toBeVisible({
         visible: page === owner,
       })
-      await expect(page.getByRole('main').getByRole('presentation')).toBeInViewport({ ratio: 1 })
-      await expect(page.getByRole('heading', { name: 'Mira' })).toBeInViewport({ ratio: 1 })
+      const cover = page.getByRole('main').getByRole('presentation')
+      const first = page.getByRole('heading', { name: 'Mira' })
+      await expect(first).toBeVisible()
+      // Pixels count here, so the fonts of the page have to be there.
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
+      const rows = await page
+        .locator('[data-slot="filters"]')
+        .getByRole('button')
+        .evaluateAll((chips) => new Set(chips.map((c) => c.getBoundingClientRect().top)).size)
+      expect(rows, 'rows of filters').toBe(2)
+      const who = page === owner ? 'as a member' : 'as a visitor'
+      await expect.soft(cover, who).toBeInViewport({ ratio: 1 })
+      await expect.soft(first, who).toBeInViewport({ ratio: 1 })
     }
   })
 
