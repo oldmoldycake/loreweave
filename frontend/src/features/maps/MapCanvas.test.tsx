@@ -621,11 +621,11 @@ function mouse(target: Element | Document, type: string, init: MouseEventInit) {
   fireEvent(target, event)
 }
 /** Drags the background to the right by a tenth of the map: how far it went. */
-function pan(button: number) {
+function pan(button: number, keys: MouseEventInit = {}) {
   const canvas = screen.getByTestId('map-canvas')
   const [from] = view()
-  fireEvent.pointerDown(canvas, { ...at(0.5, 0.5), button })
-  mouse(canvas, 'mousedown', { ...at(0.5, 0.5), button })
+  fireEvent.pointerDown(canvas, { ...at(0.5, 0.5), button, ...keys })
+  mouse(canvas, 'mousedown', { ...at(0.5, 0.5), button, ...keys })
   mouse(document, 'mousemove', at(0.6, 0.5))
   mouse(document, 'mouseup', { ...at(0.6, 0.5), button })
   fireEvent.pointerUp(canvas, { ...at(0.6, 0.5), button })
@@ -689,6 +689,7 @@ describe('MapCanvas editing', () => {
     ['nothing is selected', { selectedId: null }, {}, at(0.6, 0.2)],
     ['it may not be edited', { editable: false }, {}, at(0.6, 0.2)],
     ['a finger does it', {}, { pointerType: 'touch' }, at(0.6, 0.2)],
+    ['Ctrl is held', {}, { ctrlKey: true }, at(0.6, 0.2)],
     ['it starts inside the region', {}, {}, at(0.5, 0.4)],
   ])('moves no corner when %s', (_when, props, init, from) => {
     const onShapeMoved = vi.fn()
@@ -751,6 +752,7 @@ describe('MapCanvas moved by hand', () => {
     ['a finger', { pointerType: 'touch' }],
     ['the right button', { button: 2 }],
     ['the middle button', { button: 1 }],
+    ['a press with Ctrl', { ctrlKey: true }],
   ])('%s moves no pin', (_what, init) => {
     const onPinMoved = vi.fn()
     renderCanvas({ draggable: true, onPinMoved })
@@ -838,13 +840,29 @@ describe('MapCanvas moved by hand', () => {
     expect(pan(0)).toBe(70)
   })
 
+  it('a press with Ctrl does not move the map, whatever the tool', () => {
+    // On a Mac it opens the menu, as the right button does.
+    const { unmount } = renderCanvas({ pins: [] })
+    expect(pan(0, { ctrlKey: true })).toBe(0)
+    expect(pan(0, { metaKey: true })).toBe(70)
+    unmount()
+    renderCanvas({ pins: [], tool: 'region' })
+    fireEvent.pointerMove(screen.getByTestId('map-canvas'), at(0.5, 0.5))
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(pan(0, { ctrlKey: true })).toBe(0)
+  })
+
   it('the wheel zooms over a pin, but not over its card', () => {
     renderCanvas({ selectedId: 'p1', renderPopover: () => <p>The card</p> })
     const [, , before] = view()
     fireEvent.wheel(screen.getByText('The card'), { deltaY: -100, ...at(0.5, 0.5) })
     expect(view()[2]).toBe(before)
     fireEvent.wheel(pinButton(), { deltaY: -100, ...at(0.5, 0.5) })
-    expect(view()[2]).toBeGreaterThan(before)
+    const [, , after] = view()
+    expect(after).toBeGreaterThan(before)
+    // A pinch on a trackpad.
+    fireEvent.wheel(pinButton(), { deltaY: -10, ctrlKey: true, ...at(0.5, 0.5) })
+    expect(view()[2]).toBeGreaterThan(after)
   })
 })
 

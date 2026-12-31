@@ -12,6 +12,7 @@ import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { IconPhotoOff } from '@tabler/icons-react'
 import { EmptyState } from '../../components/ui'
 import { motionSafe } from '../graph/graphStyles'
+import { opensMenu } from '../graph/pointer'
 import { clusterPins } from './clustering'
 import { isDragGesture } from './drawController'
 import { FeatureLayer, type DraftShape } from './FeatureLayer'
@@ -321,9 +322,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         const target = event.target as Element
         if (target.closest('.map-popover')) return false
         if (event.type === 'wheel') return true
-        // The menu of the right button can swallow its release, and the map
-        // would follow the mouse from then on.
-        if ((event as MouseEvent).button === 2) return false
+        if (opensMenu(event as MouseEvent)) return false
         // Pins own their mouse events (drag-to-move, click-to-select), but a
         // finger moves the map from there as well. A pen sends touches too,
         // and has picked the pin up by then.
@@ -547,7 +546,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (!drawing) {
       // A finger moves the map, wherever it lands: on a phone there's no
       // telling that it was on a corner, and no form to put it back in.
-      if (target.closest('.map-pin') || e.pointerType === 'touch') return
+      if (target.closest('.map-pin') || e.pointerType === 'touch' || opensMenu(e)) return
       const pt = toPt(e.clientX, e.clientY)
       const held = gripAt(pt)
       if (!held) return
@@ -648,7 +647,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (!draggable) return
     // Only the primary button, as in handleSurfacePointerDown. And no finger:
     // it moves the map, wherever it lands.
-    if (e.button !== 0 || e.pointerType === 'touch') return
+    if (e.button !== 0 || opensMenu(e) || e.pointerType === 'touch') return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { id, moved: false, startX: e.clientX, startY: e.clientY }
   }

@@ -5,6 +5,7 @@ import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { resolvePortraitUrl } from './graphData'
 import { LABELED_DOT_COUNT, ZOOM_FAR, ZOOM_NEAR, edgeLabelStyle, motionSafe, nodeRadius } from './graphStyles'
 import { computeVisibleLabels, type LabelPlacement } from './labelLayout'
+import { opensMenu } from './pointer'
 import type { PositionedEdge, SimNode } from './useSimulation'
 
 export type GraphCanvasProps = {
@@ -307,11 +308,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         ]
       })
       // Nodes own their mouse and touch events (drag-to-move, click-to-select),
-      // but the wheel zooms over them as well. The menu of the right button can
-      // swallow its release, and the graph would follow the mouse from then on.
+      // but the wheel zooms over them as well.
       .filter((event: Event) => {
         if (event.type === 'wheel') return true
-        if ((event as MouseEvent).button === 2) return false
+        if (opensMenu(event as MouseEvent)) return false
         return !(event.target as Element).closest('.graph-node')
       })
       .on('zoom', (e: { transform: ZoomTransform }) => {
@@ -383,7 +383,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }
 
   function handlePointerDown(id: string, e: React.PointerEvent<SVGGElement>) {
-    if (e.button !== 0) return
+    if (e.button !== 0 || opensMenu(e)) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { active: true, moved: false, startX: e.clientX, startY: e.clientY }
     drag.start(id)

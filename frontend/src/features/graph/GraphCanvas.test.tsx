@@ -199,10 +199,11 @@ describe('GraphCanvas', () => {
   it('only the primary button drags a node, and so does a finger', () => {
     draw()
     const node = screen.getByRole('button', { name: 'n-a' })
-    for (const button of [1, 2]) {
-      fireEvent.pointerDown(node, { button, clientX: 100, clientY: 100 })
-      fireEvent.pointerMove(node, { clientX: 150, clientY: 100 })
-      fireEvent.pointerUp(node, { button, clientX: 150, clientY: 100 })
+    // With Ctrl, a click opens the menu on a Mac.
+    for (const press of [{ button: 1 }, { button: 2 }, { ctrlKey: true }]) {
+      fireEvent.pointerDown(node, { ...press, clientX: 100, clientY: 100 })
+      fireEvent.pointerMove(node, { ...press, clientX: 150, clientY: 100 })
+      fireEvent.pointerUp(node, { ...press, clientX: 150, clientY: 100 })
     }
     expect(drag.start).not.toHaveBeenCalled()
     expect(drag.move).not.toHaveBeenCalled()
@@ -213,7 +214,7 @@ describe('GraphCanvas', () => {
     expect(drag.move).toHaveBeenCalledTimes(1)
   })
 
-  it('zooms with the wheel over a node, and moves with any button but the right one', () => {
+  it('zooms with the wheel over a node, and moves unless the press opens the menu', () => {
     const { container } = draw()
     const svg = container.querySelector('svg')!
     const view = () => svg.querySelector('g')!.getAttribute('transform')
@@ -223,18 +224,22 @@ describe('GraphCanvas', () => {
       Object.defineProperty(event, 'view', { value: window })
       fireEvent(target, event)
     }
-    const pan = (button: number) => {
-      mouse(svg, 'mousedown', { clientX: 100, clientY: 100, button })
+    const pan = (button: number, keys: MouseEventInit = {}) => {
+      mouse(svg, 'mousedown', { clientX: 100, clientY: 100, button, ...keys })
       mouse(document, 'mousemove', { clientX: 150, clientY: 100 })
       mouse(document, 'mouseup', { clientX: 150, clientY: 100, button })
       return view()
     }
     expect(pan(2)).toBe('translate(400 300) scale(1)')
+    expect(pan(0, { ctrlKey: true })).toBe('translate(400 300) scale(1)')
     expect(pan(0)).toBe('translate(450 300) scale(1)')
     expect(pan(1)).toBe('translate(500 300) scale(1)')
 
     fireEvent.wheel(screen.getByRole('button', { name: 'n-a' }), { deltaY: -500 })
     expect(view()).toContain('scale(2)')
+    // A pinch on a trackpad.
+    fireEvent.wheel(screen.getByRole('button', { name: 'n-a' }), { deltaY: 50, ctrlKey: true })
+    expect(view()).toContain('scale(1)')
   })
 })
 
