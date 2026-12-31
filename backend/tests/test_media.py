@@ -1,7 +1,12 @@
 import asyncio
 import io
 import os
+import subprocess
+import sys
+import threading
+import time
 import uuid
+from pathlib import Path
 
 import httpx
 import pytest
@@ -543,3 +548,114 @@ async def test_unknown_ids_404(media_env) -> None:
     assert (
         await client.get(f"/api/worlds/{world['id']}/media/{uuid.uuid4()}/file")
     ).status_code == 404
+
+
+class _Decodes:
+    """Takes the place of the two functions that decode an upload, and records
+    how many of them ran at once."""
+
+    def __init__(self) -> None:
+        self.running = self.most = 0
+        self.lock = threading.Lock()
+        self.meet: threading.Barrier | None = None
+
+    def work(self) -> None:
+        with self.lock:
+            self.running += 1
+            self.most = max(self.most, self.running)
+        try:
+            if self.meet:
+                self.meet.wait()  # gets through only if another is here too
+            else:
+                time.sleep(0.3)
+        finally:
+            with self.lock:
+                self.running -= 1
+
+    def clean(self, data: bytes, declared_type: str, *, max_px: int) -> bytes:
+        self.work()
+        return data
+
+    def check(self, data: bytes, *, max_px: int) -> tuple[bytes, str]:
+        self.work()
+        return data, "image/png"
+
+
+@pytest.fixture
+def decodes(monkeypatch) -> _Decodes:
+    stub = _Decodes()
+    monkeypatch.setattr(media_svc, "sanitize_image", stub.clean)
+    monkeypatch.setattr(media_svc, "check_stored_image", stub.check)
+    return stub
+
+
+async def _upload_as(client, world, entity, route: str, data: bytes) -> None:
+    files = {"file": ("art.png", data, "image/png")}
+    if route == "entity":
+        resp = await _upload(client, world["id"], entity["id"], data=data)
+    elif route == "map":
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/maps", files=files, data={"name": "Coast"}
+        )
+    else:
+        resp = await client.post(f"/api/worlds/{world['id']}/cover", files=files)
+    assert resp.status_code in (200, 201), resp.text
+
+
+@pytest.mark.parametrize("route", ["entity", "map", "cover"])
+async def test_large_images_are_decoded_one_at_a_time(media_env, decodes, route) -> None:
+    client, _, world, entity = media_env
+    large = _png(size=(5000, 5000))
+    await asyncio.gather(*(_upload_as(client, world, entity, route, large) for _ in range(2)))
+    assert decodes.most == 1
+
+
+@pytest.mark.parametrize("route", ["entity", "map", "cover"])
+async def test_small_images_are_decoded_side_by_side(media_env, decodes, route) -> None:
+    client, _, world, entity = media_env
+    decodes.meet = threading.Barrier(2, timeout=10)
+    small = _png(size=(500, 500))
+    await asyncio.gather(*(_upload_as(client, world, entity, route, small) for _ in range(2)))
+    assert decodes.most == 2
+
+
+async def test_an_import_and_an_upload_take_turns(media_env, decodes) -> None:
+    client, _, world, entity = media_env
+    large = _png(size=(5000, 5000))
+    await _upload_as(client, world, entity, "cover", large)
+    exported = await client.get(f"/api/worlds/{world['id']}/export")
+    assert exported.status_code == 200, exported.text
+    decodes.most = 0
+
+    imported, _ = await asyncio.gather(
+        client.post("/api/worlds/import", files={"file": ("world.zip", exported.content)}),
+        _upload_as(client, world, entity, "cover", large),
+    )
+
+    assert imported.status_code == 201, imported.text
+    assert decodes.most == 1
+
+
+_PEAK_MEMORY = """
+import sys
+from app.services import media
+with open(sys.argv[1], "rb") as file:
+    media.sanitize_image(file.read(), "image/jpeg", max_px=16384)
+with open("/proc/self/status") as status:
+    print(next(line.split()[1] for line in status if line.startswith("VmHWM:")))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
+def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path) -> None:
+    photo = tmp_path / "huge.jpg"
+    Image.new("RGB", (64, 64), (10, 120, 200)).resize((10900, 10900)).save(photo)
+    # A new interpreter, whose peak owes nothing to what ran before.
+    run = subprocess.run(
+        [sys.executable, "-c", _PEAK_MEMORY, str(photo)],
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert int(run.stdout) < 700 * 1024  # KiB

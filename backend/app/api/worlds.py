@@ -1,9 +1,7 @@
-import functools
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-import anyio.to_thread
 import structlog
 from fastapi import (
     APIRouter,
@@ -146,11 +144,7 @@ async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[b
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     try:
-        clean = await anyio.to_thread.run_sync(
-            functools.partial(
-                media_svc.sanitize_image, data, content_type, max_px=settings.map_max_px
-            )
-        )
+        clean = await media_svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     return clean, content_type

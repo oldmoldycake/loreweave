@@ -1,7 +1,10 @@
+import functools
 import io
 import uuid
+from collections.abc import Callable
 
 import anyio
+import anyio.to_thread
 import structlog
 from PIL import Image, ImageOps
 from sqlalchemy import func, select
@@ -25,6 +28,13 @@ MAX_TOTAL_PIXELS = 120_000_000
 # the worker previously ran at Pillow's default and failed permanently on
 # images the API had already accepted.
 Image.MAX_IMAGE_PIXELS = MAX_TOTAL_PIXELS
+
+# A decoded image holds up to 4 bytes per pixel, and cleaning can copy it: one
+# at the total limit takes about half a gigabyte. So images over this size are
+# decoded one at a time in the whole process, smaller ones a few at a time.
+LARGE_IMAGE_PIXELS = 16_000_000
+_large_images = anyio.CapacityLimiter(1)
+_small_images = anyio.CapacityLimiter(4)
 
 # Declared Content-Type → stored extension. SVG is deliberately excluded
 # (scriptable); everything else must ALSO match Pillow's sniffed format.
@@ -72,11 +82,34 @@ def _open_checked(data: bytes, max_px: int) -> tuple[Image.Image, str]:
     return img, _PIL_FORMAT_TO_TYPE[fmt or ""]
 
 
+def _limiter_for(data: bytes) -> anyio.CapacityLimiter:
+    """By the size in the header; nothing is decoded."""
+    try:
+        with open_image(data) as img:
+            width, height = img.size
+    except Exception:
+        return _small_images  # can't be opened, so whoever tries next says why
+    return _large_images if width * height > LARGE_IMAGE_PIXELS else _small_images
+
+
+async def decode_in_thread[T](data: bytes, work: Callable[[], T]) -> T:
+    """Runs `work`, which may decode the image in `data`, in a thread once
+    there's room for an image of that size."""
+    limiter = await anyio.to_thread.run_sync(_limiter_for, data)
+    return await anyio.to_thread.run_sync(work, limiter=limiter)
+
+
+async def sanitize(data: bytes, declared_type: str, *, max_px: int) -> bytes:
+    """sanitize_image, off the event loop and within the decoding limits."""
+    return await decode_in_thread(
+        data, functools.partial(sanitize_image, data, declared_type, max_px=max_px)
+    )
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
-    """Two-factor validation + metadata strip. Pure CPU — callers offload
-    via anyio.to_thread (use functools.partial for the max_px kwarg, since
-    run_sync only forwards positional args). Raises ValueError with a
-    user-facing message.
+    """Two-factor validation + metadata strip. Pure CPU that decodes the image:
+    async code calls sanitize() instead. Raises ValueError with a user-facing
+    message.
 
     - open_image() only tries the formats we accept.
     - verify() checks structure; Pillow's MAX_IMAGE_PIXELS bomb guard stays
@@ -101,7 +134,10 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
         # MPO counts as animated too, but must not skip the metadata strip.
         if img.format != "MPO" and getattr(img, "is_animated", False):
             return data
-        img = ImageOps.exif_transpose(img)
+        # Not every orientation needs transposing, so decode here by name.
+        img.load()
+        # In place, or the whole image is copied even when nothing turns.
+        ImageOps.exif_transpose(img, in_place=True)
     except Exception as exc:
         # The first real decode, so damage that verify() can't see lands here.
         # What Pillow raises for it varies: OSError, SyntaxError, struct.error...

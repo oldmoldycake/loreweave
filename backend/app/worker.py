@@ -294,3 +294,5 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    # One job at a time: each may decode an image of half a gigabyte or more.
+    max_jobs = 1

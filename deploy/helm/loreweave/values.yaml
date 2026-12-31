@@ -11,11 +11,14 @@ image:
 web:
   replicas: 1
   resources: {}
-  # resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+  # Decoding a large image takes a lot of memory, so don't set the limit of web
+  # or worker much lower than this:
+  # resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1.5Gi}}
 
 worker:
   replicas: 1
   resources: {}
+  # resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1.5Gi}}
 
 # Optional HPA for the web deployment (requires metrics-server).
 hpa:

@@ -3,6 +3,7 @@
 The file comes from a user, so nothing in it is taken on trust: not the sizes
 it claims, not its images, not its ids. Either all of it is imported or none."""
 
+import functools
 import uuid
 import zipfile
 from collections.abc import Callable, Iterable
@@ -204,11 +205,10 @@ async def _store_images(
     # stored may be over its own upload limits.
     max_bytes = 4 * max(settings.media_max_bytes, settings.map_max_bytes)
     at_once = anyio.Semaphore(4)
-    # A large map takes up to half a gigabyte to decode, so only ever one.
-    decoding = anyio.Lock()
 
-    def load(name: str, allowed: dict[str, str]) -> tuple[bytes, str, tuple[int, int]]:
-        data = _read(archive, name, max_bytes)
+    def check(
+        name: str, data: bytes, allowed: dict[str, str]
+    ) -> tuple[bytes, str, tuple[int, int]]:
         try:
             data, content_type = media_svc.check_stored_image(data, max_px=settings.map_max_px)
         except ValueError as exc:
@@ -219,8 +219,10 @@ async def _store_images(
 
     async def store(name: str, allowed: dict[str, str], key: Callable[[str], str]) -> None:
         async with at_once:
-            async with decoding:
-                data, content_type, size = await anyio.to_thread.run_sync(load, name, allowed)
+            data = await anyio.to_thread.run_sync(_read, archive, name, max_bytes)
+            data, content_type, size = await media_svc.decode_in_thread(
+                data, functools.partial(check, name, data, allowed)
+            )
             object_key = key(allowed[content_type])
             stored.append(object_key)
             await storage.put_object(object_key, data, content_type)

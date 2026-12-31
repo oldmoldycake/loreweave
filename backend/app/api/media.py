@@ -1,11 +1,9 @@
-import functools
 import hashlib
 import re
 import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-import anyio.to_thread
 import structlog
 from botocore.exceptions import ClientError
 from fastapi import (
@@ -75,9 +73,7 @@ async def upload_entity_media(
     try:
         # map_max_px is the app-wide per-side dimension ceiling for ANY
         # image upload, not just maps — see its config comment.
-        clean = await anyio.to_thread.run_sync(
-            functools.partial(svc.sanitize_image, data, content_type, max_px=settings.map_max_px)
-        )
+        clean = await svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
