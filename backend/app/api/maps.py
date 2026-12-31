@@ -26,8 +26,15 @@ from sqlalchemy import func, select, update
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
-from app.models import Entity, MapFeature, MapFeatureGroup, Media, World, WorldMap
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    WorldContext,
+    check_still_editor,
+    require_world_access,
+    upload_route,
+)
+from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
     FeatureEntityOut,
@@ -202,11 +209,10 @@ async def create_world_map(
     name: Annotated[str, Form(min_length=1, max_length=200)],
 ) -> WorldMapOut:
     # Cleaning may wait its turn for a while: hold no database connection
-    # meanwhile, and look again at what may have been deleted or changed.
+    # meanwhile, and check again what may have changed.
     await db.commit()
     clean, content_type, width, height = await _read_validated_image(file, settings)
-    if await db.get(World, ctx.world.id, populate_existing=True) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+    ctx = await check_still_editor(ctx.world.id, user, db)
     map_id = uuid.uuid4()  # pre-generated: object_key known before the row exists
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
@@ -286,6 +292,7 @@ async def delete_world_map(map_id: uuid.UUID, ctx: Editor, db: DbSession) -> Non
 async def replace_world_map_image(
     map_id: uuid.UUID,
     ctx: Editor,
+    user: CurrentUser,
     db: DbSession,
     settings: AppSettings,
     enqueue: Enqueuer,
@@ -294,6 +301,7 @@ async def replace_world_map_image(
     await _require_map(db, ctx.world.id, map_id)
     await db.commit()  # as in create_world_map
     clean, content_type, width, height = await _read_validated_image(file, settings)
+    ctx = await check_still_editor(ctx.world.id, user, db)
     # Read afresh: another replacement may have changed which objects are old.
     world_map = await db.get(WorldMap, map_id, populate_existing=True)
     if world_map is None:

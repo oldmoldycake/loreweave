@@ -17,7 +17,14 @@ from fastapi.responses import Response
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    WorldContext,
+    check_still_editor,
+    require_world_access,
+    upload_route,
+)
 from app.models import World
 from app.schemas.world import WorldCreate, WorldOut, WorldTransfer, WorldUpdate
 from app.services import media as media_svc
@@ -153,6 +160,7 @@ async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[b
 @router.post("/{world_id}/cover")
 async def upload_world_cover(
     ctx: Editor,
+    user: CurrentUser,
     db: DbSession,
     settings: AppSettings,
     enqueue: Enqueuer,
@@ -164,13 +172,11 @@ async def upload_world_cover(
     UPDATE can tell a stale render from the current one. Replacing collects
     the old keys and deletes their objects only AFTER the commit lands."""
     # Cleaning may wait its turn for a while: hold no database connection
-    # meanwhile. The world is read afresh after it, as it may be gone or have
-    # another cover by then.
+    # meanwhile, and check again what may have changed, the cover included.
     await db.commit()
     clean, content_type = await _read_validated_cover(file, settings)
-    world = await db.get(World, ctx.world.id, populate_existing=True)
-    if world is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+    ctx = await check_still_editor(ctx.world.id, user, db)
+    world = ctx.world
     old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
     object_key = worlds_service.cover_original_key(
         world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]

@@ -25,7 +25,7 @@ from app.services import media as media_svc
 from app.services import storage
 from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
-from tests.conftest import CSRF_HEADER, app_client
+from tests.conftest import BOB_USER, CSRF_HEADER, app_client
 
 
 def _png(size=(64, 64), color=(200, 30, 30)) -> bytes:
@@ -714,13 +714,45 @@ async def test_a_waiting_upload_holds_no_connection(media_env, kind) -> None:
     assert upload.result().status_code in (200, 201), upload.result().text
 
 
+_STORED_IMAGES = text(
+    "SELECT object_key FROM media UNION SELECT object_key FROM maps"
+    " UNION SELECT cover_object_key FROM worlds"
+)
+
+
+@pytest.mark.parametrize(
+    ("change", "answer"),
+    [("deleted", 404), ("removed", 404), ("demoted", 403), ("account deleted", 404)],
+)
 @pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
-async def test_upload_to_what_was_deleted_while_it_waited_is_404(media_env, kind) -> None:
+async def test_an_upload_no_longer_allowed_after_it_waited_changes_nothing(
+    media_env, bob, grant_role, database_engine, kind, change, answer
+) -> None:
     client, _, world, entity = media_env
+    editor, editor_user = bob
+    await grant_role(world["id"], editor_user["id"], "editor")
     url, fields, doomed = await _upload_target(client, world, entity, kind)
-    async with _waiting_upload(client, url, **fields) as (_, upload):
-        assert (await client.delete(doomed)).status_code == 204
-    assert upload.result().status_code == 404, upload.result().text
+    member = f"/api/worlds/{world['id']}/members/{editor_user['id']}"
+
+    async def stored_images() -> set:
+        async with database_engine.connect() as conn:
+            return set(await conn.scalars(_STORED_IMAGES))
+
+    async with _waiting_upload(editor, url, **fields) as (_, upload):
+        if change == "deleted":
+            resp = await client.delete(doomed)
+        elif change == "removed":
+            resp = await client.delete(member)
+        elif change == "demoted":
+            resp = await client.patch(member, json={"role": "viewer"})
+        else:
+            resp = await editor.post(
+                "/api/auth/delete-account", json={"password": BOB_USER["password"]}
+            )
+        assert resp.status_code in (200, 204), resp.text
+        before = await stored_images()
+    assert upload.result().status_code == answer, upload.result().text
+    assert await stored_images() == before
 
 
 @pytest.mark.parametrize("kind", ["map image", "cover"])

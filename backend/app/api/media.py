@@ -21,7 +21,14 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    WorldContext,
+    check_still_editor,
+    require_world_access,
+    upload_route,
+)
 from app.models import Media
 from app.schemas.media import MediaOut, MediaRole, MediaUpdate
 from app.services import media as svc
@@ -71,7 +78,7 @@ async def upload_entity_media(
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     # Cleaning may wait its turn for a while: hold no database connection
-    # meanwhile, and look again at what may have been deleted.
+    # meanwhile, and check again what may have changed.
     await db.commit()
     try:
         # map_max_px is the app-wide per-side dimension ceiling for ANY
@@ -79,6 +86,7 @@ async def upload_entity_media(
         clean = await svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    ctx = await check_still_editor(ctx.world.id, user, db)
     entity = await get_entity_in_world(db, ctx.world.id, entity_id)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
