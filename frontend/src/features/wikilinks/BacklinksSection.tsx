@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { getEntityBacklinksOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { chipLinkClass, ErrorText, SectionRule } from '../../components/ui'
+import { BACKLINKS_LIMIT } from './backlinks'
 
 export default function BacklinksSection({
   worldId,
@@ -30,6 +31,9 @@ export default function BacklinksSection({
           </li>
         ))}
       </ul>
+      {backlinks.data.length >= BACKLINKS_LIMIT && (
+        <p className="mt-2 text-xs text-ink-muted">Showing the first {BACKLINKS_LIMIT}.</p>
+      )}
     </section>
   )
 }

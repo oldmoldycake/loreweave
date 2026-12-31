@@ -22,7 +22,7 @@ import httpx  # noqa: E402
 import pytest  # noqa: E402
 from alembic.config import Config as AlembicConfig  # noqa: E402
 from asgi_lifespan import LifespanManager  # noqa: E402
-from sqlalchemy import Connection, text  # noqa: E402
+from sqlalchemy import Connection, Engine, event, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine  # noqa: E402
 
 from alembic import command  # noqa: E402
@@ -187,6 +187,20 @@ async def anon(database_engine: AsyncEngine):
     whatever `client`/`world` committed."""
     async with app_client() as c:
         yield c
+
+
+@pytest.fixture
+def executed_sql():
+    """Every statement sent to the database, as (sql, parameters), whichever
+    app or engine sent it. Clear it right before the call under test."""
+    statements: list[tuple[str, tuple]] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+        statements.append((statement, parameters))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    yield statements
+    event.remove(Engine, "before_cursor_execute", record)
 
 
 @pytest.fixture

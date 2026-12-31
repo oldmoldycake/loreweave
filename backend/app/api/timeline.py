@@ -25,12 +25,12 @@ async def get_timeline(
     relationships: Annotated[bool, Query()] = False,
 ) -> TimelineOut:
     cal = await calendar_store.get_active_calendar_def(db, ctx.world.id)
-    entities, ents_truncated = await svc.dated_entities(db, ctx.world.id, types or [], cal)
-    rel_items: list[TimelineRelationshipItem] = []
-    rels_truncated = False
-    if relationships:
-        pairs, rels_truncated = await svc.dated_relationships(db, ctx.world.id, cal)
-        rel_items = [
+    entities, pairs, truncated = await svc.load_timeline(
+        db, ctx.world.id, types or [], cal, relationships=relationships
+    )
+    return TimelineOut(
+        entities=[TimelineEntityItem.model_validate(e) for e in entities],
+        relationships=[
             TimelineRelationshipItem(
                 id=rel.id,
                 type_key=rtype.key,
@@ -48,9 +48,6 @@ async def get_timeline(
                 end_day=rel.end_day,
             )
             for rel, rtype in pairs
-        ]
-    return TimelineOut(
-        entities=[TimelineEntityItem.model_validate(e) for e in entities],
-        relationships=rel_items,
-        truncated=ents_truncated or rels_truncated,
+        ],
+        truncated=truncated,
     )

@@ -1,4 +1,10 @@
+import uuid
+
 import httpx
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Entity, EntityMention
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
@@ -50,6 +56,82 @@ async def test_backlinks_list_referencing_sources(client, world) -> None:
     await _entity(client, world, "person", "Boromir", body="Never went there.")
     backlinks = await _backlinks(client, world, shire["id"])
     assert [b["name"] for b in backlinks] == ["Frodo", "Sam"]
+
+
+async def _mention(engine, world: dict, target: dict, names: list[str], **extra) -> None:
+    """Entities whose text links to `target`, straight into the tables."""
+    ids = [uuid.uuid4() for _ in names]
+    async with AsyncSession(engine) as db:
+        await db.execute(
+            insert(Entity),
+            [
+                {
+                    "id": id_,
+                    "world_id": uuid.UUID(world["id"]),
+                    "entity_type_id": uuid.UUID(target["entity_type_id"]),
+                    "name": name,
+                    "slug": id_.hex,
+                    "body": f"[[{target['name']}]]",
+                    **extra,
+                }
+                for id_, name in zip(ids, names, strict=True)
+            ],
+        )
+        await db.execute(
+            insert(EntityMention),
+            [{"source_entity_id": id_, "target_entity_id": uuid.UUID(target["id"])} for id_ in ids],
+        )
+        await db.commit()
+
+
+async def test_backlinks_stop_at_500_and_read_no_texts(
+    client, world, anon, database_engine, executed_sql
+) -> None:
+    shire = await _entity(client, world, "place", "The Shire")
+    names = [f"Hobbit {n:03}" for n in range(501)]
+    await _mention(database_engine, world, shire, names[::-1])
+    # Sorts first, but visitors neither see it nor get one backlink fewer.
+    await _mention(database_engine, world, shire, ["A hidden one"], hidden_from_public=True)
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+
+    executed_sql.clear()
+    private = await _backlinks(client, world, shire["id"])
+    public = await anon.get(f"/api/public/{world['slug']}/entities/{shire['slug']}")
+    assert [b["name"] for b in private] == ["A hidden one", *names[:499]]
+    assert [b["name"] for b in public.json()["backlinks"]] == names[:500]
+
+    backlink_queries = [
+        sql for sql, _ in executed_sql if "WHERE entity_mentions.target_entity_id =" in sql
+    ]
+    assert len(backlink_queries) == 2
+    assert not any("entities.body" in sql for sql in backlink_queries)
+
+
+async def test_public_backlinks_are_full_cards(client, world, anon) -> None:
+    shire = await _entity(client, world, "place", "The Shire")
+    sam = await _entity(
+        client,
+        world,
+        "person",
+        "Sam",
+        summary="A gardener",
+        body="Gardener of [[The Shire]].",
+    )
+    resp = await client.put(
+        f"/api/worlds/{world['id']}/entities/{sam['id']}/tags",
+        json={"names": ["ring-bearer", "hobbit"]},
+    )
+    assert resp.status_code == 200, resp.text
+    await _entity(client, world, "person", "Tom", body="Knows [[The Shire]].")
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    page = await anon.get(f"/api/public/{world['slug']}/entities/{shire['slug']}")
+    card, untagged = page.json()["backlinks"]
+    assert card == {
+        **{key: sam[key] for key in ("id", "slug", "name", "summary", "entity_type_id")},
+        "tags": ["hobbit", "ring-bearer"],
+        "portrait_media_id": None,
+    }
+    assert untagged["tags"] == []
 
 
 async def test_backlinks_populate_when_unresolved_is_adopted(client, world) -> None:

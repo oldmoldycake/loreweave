@@ -29,7 +29,8 @@ async def get_entity_links(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> 
 
 @router.get("/backlinks")
 async def get_entity_backlinks(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> list[EntityRef]:
-    """'Referenced by' — entities whose prose wiki-links to this one."""
+    """'Referenced by' — the first 500 entities, by name, whose prose
+    wiki-links to this one."""
     if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     return [EntityRef.model_validate(e) for e in await wikilinks.list_backlinks(db, entity_id)]

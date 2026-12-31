@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from contextlib import suppress
 from typing import Annotated
 
@@ -92,6 +93,21 @@ async def _portrait_map(db: DbSession, entity_ids: list[uuid.UUID]) -> dict[uuid
         )
     )
     return dict(rows.all())
+
+
+async def _tag_map(db: DbSession, entity_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """entity_id -> its tag names in order, for the entities named."""
+    names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    if entity_ids:
+        rows = await db.execute(
+            select(EntityTag.entity_id, Tag.name)
+            .join(Tag, Tag.id == EntityTag.tag_id)
+            .where(EntityTag.entity_id.in_(entity_ids))
+            .order_by(Tag.name)
+        )
+        for entity_id, name in rows:
+            names[entity_id].append(name)
+    return names
 
 
 def _entity_card(entity: Entity, portrait_media_id: uuid.UUID | None) -> PublicEntityCard:
@@ -362,11 +378,12 @@ async def public_get_entity(
         direction = "forward" if forward else "inverse"
         visible_rels.append((rel, other, direction, label))
 
-    backlink_entities = [
-        e for e in await wikilinks.list_backlinks(db, entity.id) if not e.hidden_from_public
-    ]
-    portrait_ids = [other.id for _, other, _, _ in visible_rels] + [e.id for e in backlink_entities]
-    portraits = await _portrait_map(db, portrait_ids)
+    backlink_rows = await wikilinks.list_backlinks(db, entity.id, public_only=True)
+    backlink_ids = [e.id for e in backlink_rows]
+    portraits = await _portrait_map(
+        db, [other.id for _, other, _, _ in visible_rels] + backlink_ids
+    )
+    backlink_tags = await _tag_map(db, backlink_ids)
 
     relationships = [
         PublicRelationshipOut(
@@ -386,7 +403,18 @@ async def public_get_entity(
         )
         for rel, other, direction, label in visible_rels
     ]
-    backlinks = [_entity_card(e, portraits.get(e.id)) for e in backlink_entities]
+    backlinks = [
+        PublicEntityCard(
+            id=e.id,
+            slug=e.slug,
+            name=e.name,
+            summary=e.summary,
+            entity_type_id=e.entity_type_id,
+            tags=backlink_tags[e.id],
+            portrait_media_id=portraits.get(e.id),
+        )
+        for e in backlink_rows
+    ]
 
     resolved, unresolved = await wikilinks.list_links(db, entity.id)
     links = [
@@ -477,16 +505,12 @@ async def public_timeline(
     relationships: Annotated[bool, Query()] = False,
 ) -> PublicTimelineOut:
     cal = await calendar_store.get_active_calendar_def(db, world.id)
-    entities, ents_truncated = await timeline_svc.dated_entities(
-        db, world.id, types or [], cal, public_only=True
+    entities, pairs, truncated = await timeline_svc.load_timeline(
+        db, world.id, types or [], cal, relationships=relationships, public_only=True
     )
-    rel_items: list[PublicTimelineRelationshipItem] = []
-    rels_truncated = False
-    if relationships:
-        pairs, rels_truncated = await timeline_svc.dated_relationships(
-            db, world.id, cal, public_only=True
-        )
-        rel_items = [
+    return PublicTimelineOut(
+        entities=[PublicTimelineEntityItem.model_validate(e) for e in entities],
+        relationships=[
             PublicTimelineRelationshipItem(
                 id=rel.id,
                 type_key=rtype.key,
@@ -504,11 +528,8 @@ async def public_timeline(
                 end_day=rel.end_day,
             )
             for rel, rtype in pairs
-        ]
-    return PublicTimelineOut(
-        entities=[PublicTimelineEntityItem.model_validate(e) for e in entities],
-        relationships=rel_items,
-        truncated=ents_truncated or rels_truncated,
+        ],
+        truncated=truncated,
     )
 
 

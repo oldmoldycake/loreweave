@@ -426,7 +426,8 @@ export const getEntityLinks = <ThrowOnError extends boolean = false>(options: Op
 /**
  * Get Entity Backlinks
  *
- * 'Referenced by' — entities whose prose wiki-links to this one.
+ * 'Referenced by' — the first 500 entities, by name, whose prose
+ * wiki-links to this one.
  */
 export const getEntityBacklinks = <ThrowOnError extends boolean = false>(options: Options<GetEntityBacklinksData, ThrowOnError>): RequestResult<GetEntityBacklinksResponses, GetEntityBacklinksErrors, ThrowOnError> => (options.client ?? client).get<GetEntityBacklinksResponses, GetEntityBacklinksErrors, ThrowOnError>({ url: '/api/worlds/{world_id}/entities/{entity_id}/backlinks', ...options });
 

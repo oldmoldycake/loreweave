@@ -855,7 +855,8 @@ export const getEntityBacklinksQueryKey = (options: Options<GetEntityBacklinksDa
 /**
  * Get Entity Backlinks
  *
- * 'Referenced by' — entities whose prose wiki-links to this one.
+ * 'Referenced by' — the first 500 entities, by name, whose prose
+ * wiki-links to this one.
  */
 export const getEntityBacklinksOptions = (options: Options<GetEntityBacklinksData>) => queryOptions<GetEntityBacklinksResponse, GetEntityBacklinksError, GetEntityBacklinksResponse, ReturnType<typeof getEntityBacklinksQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

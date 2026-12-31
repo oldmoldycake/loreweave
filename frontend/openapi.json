@@ -1896,7 +1896,7 @@
           "links"
         ],
         "summary": "Get Entity Backlinks",
-        "description": "'Referenced by' \u2014 entities whose prose wiki-links to this one.",
+        "description": "'Referenced by' \u2014 the first 500 entities, by name, whose prose\nwiki-links to this one.",
         "operationId": "get_entity_backlinks",
         "parameters": [
           {
