@@ -593,6 +593,7 @@ async def test_serving_headers_and_304(media_env) -> None:
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/png"
     assert resp.headers["cache-control"] == "private, max-age=3600"
+    assert resp.headers["content-length"] == str(len(resp.content))
     etag = resp.headers["etag"]
     resp = await client.get(url, headers={"If-None-Match": etag})
     assert resp.status_code == 304

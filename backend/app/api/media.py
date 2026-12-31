@@ -238,11 +238,15 @@ async def stream_media_object(
     # Storage may take long to answer: hold no database connection meanwhile.
     await db.close()
     try:
-        stream = await storage.open_object_stream(object_key)
+        stream, size = await storage.open_object_stream(object_key)
     except ClientError as exc:
         if storage.is_missing(exc):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Object missing from storage") from None
         raise
+    if size is not None:
+        # Without it, a download that storage cuts off would look complete, and
+        # browsers would keep half an image.
+        headers["Content-Length"] = str(size)
     return StreamingResponse(stream, media_type=content_type, headers=headers)
 
 

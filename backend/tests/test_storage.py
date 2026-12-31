@@ -4,8 +4,11 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 import anyio.to_thread
+import httpx
 import pytest
+import uvicorn
 from botocore.exceptions import ClientError, ReadTimeoutError
+from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.core.config import get_settings
@@ -64,7 +67,9 @@ async def test_stream_yields_all_chunks(key_prefix: str) -> None:
     key = f"{key_prefix}/original.png"
     payload = b"x" * 200_000  # > 2 chunks at 64 KiB
     await storage.put_object(key, payload, "image/png")
-    chunks = [c async for c in await storage.open_object_stream(key)]
+    stream, size = await storage.open_object_stream(key)
+    chunks = [c async for c in stream]
+    assert size == len(payload)
     assert len(chunks) >= 2
     assert b"".join(chunks) == payload
     await storage.delete_object(key)
@@ -131,6 +136,37 @@ async def test_the_site_works_while_storage_hangs(media_env, database_engine) ->
     }
 
 
+@asynccontextmanager
+async def _served(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    """A client that gets its answers from `app` over a real connection."""
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="critical"))
+    serving = asyncio.create_task(server.serve())
+    await _until(lambda: server.started)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as visitor:
+            yield visitor
+    finally:
+        server.should_exit = True
+        await serving
+
+
+async def test_an_image_that_storage_cuts_off_looks_cut_off(media_env) -> None:  # noqa: F811
+    client, _, world, entity = media_env
+    url, _, _ = await _upload_target(client, world, entity, "cover")
+    assert (await client.post(url, files={"file": ("a.png", _png(), "image/png")})).is_success
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    half = b"HTTP/1.1 200 OK\r\nContent-Length: 200000\r\n\r\n" + b"x" * 100_000
+    async with (
+        _served(create_app()) as visitor,
+        _hanging_storage(read_timeout=0.2, start=half),
+        visitor.stream("GET", f"/api/public/{world['slug']}/cover") as download,
+    ):
+        assert (download.status_code, download.headers["content-length"]) == (200, "200000")
+        with pytest.raises(httpx.RemoteProtocolError):
+            await download.aread()
+
+
 async def test_uploads_say_so_when_storage_hangs(media_env) -> None:  # noqa: F811
     client, _, world, entity = media_env
     kinds = ("entity", "new map", "map image", "cover")
@@ -188,7 +224,7 @@ async def test_hanging_calls_take_no_threads_from_other_work() -> None:
 async def test_a_download_that_stalls_takes_no_threads_from_other_work() -> None:
     head = b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n"
     async with _hanging_storage(read_timeout=0.5, start=head + b"x" * 70_000):
-        stream = await storage.open_object_stream("a")
+        stream, _ = await storage.open_object_stream("a")
         assert len(await anext(stream)) == 64 * 1024
         rest = asyncio.create_task(anext(stream))
         await asyncio.sleep(0.1)
