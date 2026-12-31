@@ -5,8 +5,21 @@ proof — v1.0 tuple order == Simple Reckoning world-day order, exactly."""
 import random
 import uuid
 
+import pytest
+from sqlalchemy import Integer, Uuid, column, select, values
+
 from app.services import dates
-from app.services.calendars import CalendarDef, EraDef, MonthDef, to_world_day
+from app.services.calendars import (
+    CalendarDef,
+    EraDef,
+    LeapRuleDef,
+    MonthDef,
+    axis_year,
+    month_length,
+    to_world_day,
+    validate_date,
+    validate_definition,
+)
 
 BE = uuid.uuid4()
 CE = uuid.uuid4()
@@ -120,3 +133,106 @@ def test_migration_ordering_is_preserved_exactly():
 def test_sort_key_matches_world_day():
     key = dates.start_sort_key(SIMPLE, CE, 521, 4, None)
     assert key == (0, to_world_day(SIMPLE, 1, 521, 3, 1), 4, 0)
+
+
+# Few and short months, so that random dates often meet: the same day in
+# several precisions, both sides of a new year, and of a new era.
+CALENDARS = {
+    "simple": SIMPLE,
+    "leap rules": CalendarDef(
+        eras=(EraDef(0, "Common", "CE", None, False, id=uuid.uuid4()),),
+        months=(
+            MonthDef(0, "Thaw", 3, False),
+            MonthDef(1, "Feast Day", 1, True),  # none in every 4th year
+            MonthDef(2, "Harvest", 2, False),
+            MonthDef(3, "Leap Day", 1, True),  # nor of this in every 3rd
+        ),
+        weekdays=(),
+        leap_rules=(LeapRuleDef(4, 1, -1), LeapRuleDef(3, 3, -1), LeapRuleDef(2, 0, 2)),
+        anchor_day_offset=40,
+    ),
+    "four eras": CalendarDef(
+        eras=(
+            EraDef(0, "Dawn", "DA", 9, True, id=uuid.uuid4()),
+            EraDef(1, "First Age", "FA", 4, False, id=uuid.uuid4()),
+            EraDef(2, "Second Age", "SA", 1, False, id=uuid.uuid4()),
+            EraDef(3, "Third Age", "TA", None, False, id=uuid.uuid4()),
+        ),
+        months=(MonthDef(0, "Rest", 1, True), MonthDef(1, "Work", 3, False)),
+        weekdays=(),
+        leap_rules=(LeapRuleDef(2, 0, -1), LeapRuleDef(5, 1, 1)),
+    ),
+}
+
+
+async def _database_order(engine, cal: CalendarDef, stored: list[tuple]) -> list[tuple]:
+    """(era id, year, month, day) tuples in start_order; equals stay as given."""
+    table = values(
+        column("position", Integer),
+        column("start_era_id", Uuid),
+        column("start_year", Integer),
+        column("start_month", Integer),
+        column("start_day", Integer),
+        name="stored",
+    ).data([(i, *date) for i, date in enumerate(stored)])
+    query = select(table.c.position).order_by(*dates.start_order(cal, table.c), table.c.position)
+    async with engine.connect() as conn:
+        return [stored[i] for i in await conn.scalars(query)]
+
+
+def _random_date(rng: random.Random, cal: CalendarDef) -> tuple | None:
+    """A valid date of any precision; None for the one kind on which the two
+    orders differ: a month that has no days that year, nor any after it."""
+    era = rng.choice(cal.eras)
+    year = rng.randint(1, min(era.year_count or 12, 12))
+    lengths = [
+        month_length(cal, axis_year(cal, era.position, year), m) for m in range(len(cal.months))
+    ]
+    month = rng.randrange(len(cal.months))
+    precision = rng.choice(["year", "month", "day", "day"])
+    if precision == "year":
+        return era.id, year, None, None
+    if precision == "day" and lengths[month]:
+        return era.id, year, month + 1, rng.randint(1, lengths[month])
+    return (era.id, year, month + 1, None) if any(lengths[month:]) else None
+
+
+@pytest.mark.parametrize("name", CALENDARS)
+async def test_the_database_orders_dates_like_the_sort_key(database_engine, name):
+    cal = CALENDARS[name]
+    validate_definition(cal)
+    rng = random.Random(20261231)
+    stored = [date for _ in range(600) if (date := _random_date(rng, cal))]
+    for era_id, year, month, day in stored:
+        month_position = month - 1 if month else None
+        validate_date(cal, dates.engine.era_position(cal, era_id), year, month_position, day)
+    # No place in time: no year, or no era, whatever else is there.
+    stored += [(None, None, None, None), (None, 3, 2, 1), (None, 1, None, None)] * 3
+    rng.shuffle(stored)
+
+    expected = sorted(stored, key=lambda date: dates.start_sort_key(cal, *date))
+    assert await _database_order(database_engine, cal, stored) == expected
+
+
+async def test_the_database_keeps_a_month_without_days_in_its_year(database_engine):
+    """The one known difference. Year 4 has no Feast Day, so it would start
+    where year 5 does, and start_sort_key puts it among the first of year 5."""
+    era = uuid.uuid4()
+    cal = CalendarDef(
+        eras=(EraDef(0, "Common", "CE", None, False, id=era),),
+        months=(MonthDef(0, "Thaw", 30, False), MonthDef(1, "Feast Day", 1, True)),
+        weekdays=(),
+        leap_rules=(LeapRuleDef(4, 1, -1),),
+    )
+    validate_definition(cal)
+    feast_day, year_5, thaw_1, thaw_2 = [
+        (era, 4, 2, None),
+        (era, 5, None, None),
+        (era, 5, 1, 1),
+        (era, 5, 1, 2),
+    ]
+    stored = [thaw_2, year_5, feast_day, thaw_1]
+    in_database = await _database_order(database_engine, cal, stored)
+    assert in_database == [feast_day, year_5, thaw_1, thaw_2]
+    by_key = sorted(stored, key=lambda date: dates.start_sort_key(cal, *date))
+    assert by_key == [year_5, thaw_1, feast_day, thaw_2]

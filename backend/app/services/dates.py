@@ -8,10 +8,13 @@ era/month positions are 0-based — THIS module owns that conversion.
 
 Ordering: dated key (0, earliest_world_day, month or 0, day or 0) — partials
 sort as the earliest moment of their period but strictly before more
-specific same-moment dates (v1.0 contract); undated is (1, 0, 0, 0).
+specific same-moment dates (v1.0 contract); undated is (1, 0, 0, 0). The
+database orders by start_order, the same order apart from one rare case.
 """
 
 import uuid
+
+from sqlalchemy import ColumnElement, and_, case, func
 
 from app.services import calendars as engine
 from app.services.calendars import CalendarDef
@@ -99,6 +102,36 @@ def start_sort_key(
         day,
     )
     return (0, world_day, month or 0, day or 0)
+
+
+def start_order(cal: CalendarDef, model) -> list[ColumnElement[int]]:
+    """start_sort_key as ORDER BY expressions over `model`'s start columns,
+    all ascending and never null: era position, year (negated where years
+    count backward), month or 0, day or 0. Rows without a year or an era tie
+    after every dated one; so do rows whose era isn't one of `cal`'s, for
+    which start_sort_key raises.
+
+    One difference: when a month and all after it have no days in some year
+    (leap rules can do that), start_sort_key puts "that month", without a day,
+    among the first dates of the next year, and this leaves it in its own.
+    It doesn't matter, as the frontend sorts what it gets by its twin of
+    start_sort_key: this order only decides which items it gets. Matching it
+    would take a third copy of the calendar math."""
+    dated = and_(
+        model.start_year.is_not(None), model.start_era_id.in_([era.id for era in cal.eras])
+    )
+
+    def by_era(values: dict) -> ColumnElement[int]:
+        return case(values, value=model.start_era_id)
+
+    position = by_era({era.id: era.position for era in cal.eras})
+    direction = by_era({era.id: -1 if era.counts_backward else 1 for era in cal.eras})
+    return [
+        case((dated, position), else_=len(cal.eras)),
+        case((dated, direction * model.start_year), else_=0),
+        case((dated, func.coalesce(model.start_month, 0)), else_=0),
+        case((dated, func.coalesce(model.start_day, 0)), else_=0),
+    ]
 
 
 def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
