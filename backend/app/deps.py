@@ -16,7 +16,9 @@ from app.services import auth as auth_service
 
 SESSION_COOKIE = "loreweave_session"
 
-DbSession = Annotated[AsyncSession, Depends(get_db)]
+# Closed when the handler returns, not after the response is sent: a slow
+# download must not hold a connection.
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def get_current_user(request: Request, db: DbSession) -> User:

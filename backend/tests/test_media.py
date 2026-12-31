@@ -1,8 +1,11 @@
+import asyncio
 import io
+import os
 import uuid
 
 import httpx
 import pytest
+from asgi_lifespan import LifespanManager
 from PIL import Image, UnidentifiedImageError
 from PIL.PngImagePlugin import PngInfo
 
@@ -392,6 +395,62 @@ async def test_serving_headers_and_304(media_env) -> None:
     resp = await client.get(url, headers={"If-None-Match": etag})
     assert resp.status_code == 304
     assert resp.content == b""
+
+
+async def test_open_download_holds_no_connection(media_env) -> None:
+    client, _, world, entity = media_env
+    # Noise doesn't compress, so this is read from storage in many pieces.
+    buf = io.BytesIO()
+    Image.frombytes("RGB", (600, 600), os.urandom(600 * 600 * 3)).save(buf, format="PNG")
+    media = (await _upload(client, world["id"], entity["id"], data=buf.getvalue())).json()
+    path = f"/api/worlds/{world['id']}/media/{media['id']}/file"
+    cookies = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+    # Raw ASGI, because httpx's transport reads a whole response before
+    # returning it. The app has its own pool; the login is in the database.
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"test"), (b"cookie", cookies.encode())],
+        "client": ("127.0.0.1", 123),
+        "server": ("test", 80),
+    }
+    requests = [{"type": "http.request", "body": b"", "more_body": False}]
+    statuses: list[int] = []
+    received = bytearray()
+    first_chunk, read_on = asyncio.Event(), asyncio.Event()
+
+    async def receive():
+        if requests:
+            return requests.pop()
+        return await asyncio.Future()  # the client never disconnects
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            statuses.append(message["status"])
+        elif message.get("body"):
+            received.extend(message["body"])
+            first_chunk.set()
+            await read_on.wait()
+
+    app = create_app()
+    async with LifespanManager(app):
+        download = asyncio.create_task(app(scope, receive, send))
+        try:
+            await asyncio.wait_for(first_chunk.wait(), timeout=10)
+            assert statuses == [200]
+            assert len(received) < media["size_bytes"]  # still downloading
+            assert app.state.engine.pool.checkedout() == 0
+        finally:
+            read_on.set()
+            await asyncio.wait_for(download, timeout=10)
+    assert len(received) == media["size_bytes"]
 
 
 async def test_thumb_404_until_ready(media_env) -> None:

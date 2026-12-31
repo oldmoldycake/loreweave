@@ -15,6 +15,6 @@ async def healthz() -> dict[str, str]:
 
 
 @router.get("/readyz")
-async def readyz(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
+async def readyz(db: Annotated[AsyncSession, Depends(get_db, scope="function")]) -> dict[str, str]:
     await db.execute(text("SELECT 1"))
     return {"status": "ready"}
