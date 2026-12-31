@@ -1,4 +1,4 @@
-import { choose, expect, newEmail, newWorld, PASSWORD, test } from './support.ts'
+import { choose, expect, newEmail, newWorld, PASSWORD, save, test } from './support.ts'
 
 test('someone who is invited can read, and write once they may', async ({
   newPerson,
@@ -47,7 +47,7 @@ test('someone who is invited can read, and write once they may', async ({
     await expect(guest.getByText('Dies in chapter 12.')).toBeVisible()
     await guest.getByRole('link', { name: 'Edit' }).click()
     await guest.getByLabel('Summary').fill('Written by Bram')
-    await guest.getByRole('button', { name: 'Save' }).click()
+    await save(guest)
     await owner.goto(entity)
     await expect(owner.getByText('Written by Bram')).toBeVisible()
   })

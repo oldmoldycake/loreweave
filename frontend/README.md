@@ -31,7 +31,9 @@ CI checks all of it on every pull request.
 ## Where things are
 
 - `src/App.tsx`: every page and its address. Large pages load when they're first
-  opened. CI fails if what everyone loads at the start passes 1.2 MB.
+  opened, with `lazy()`. Only what loads that way may import from
+  `features/cloth` or `features/editor`. CI fails if what everyone loads at the
+  start passes 1.2 MB.
 - `src/features/`: a folder for each part of the app, with its tests beside the
   code. `public/` is what visitors of a published world see.
 - `src/components/ui/`: buttons, dialogs, inputs and so on. Look here before
@@ -61,9 +63,21 @@ can be 7 and the other line can go.
 - **Colors** are names like `text-ink`, `bg-surface` or `border-hairline`, set in
   `src/index.css` for light and dark. Tailwind's own colors are switched off, so
   `bg-red-500` does nothing.
-- **Everything lies flat**, with thin borders and `rounded` corners. Only what
-  floats above the page or a map casts a shadow, like menus and dialogs. The
-  script has a list of those files; add yours if it needs one.
+- **The cloth is the decoration.** A world's home and the writing page show it,
+  made from the world's own entities. Everything else is plain: solid
+  backgrounds, thin borders, `rounded` corners. Text on the cloth needs a
+  background of its own. Only the title of the home page goes without, with what
+  belongs to it: in `hero` on its dark hill, or in `ink` on the bare threads of a
+  young world. Only what floats above the page, a map or the cloth casts a
+  shadow. The script has a list of those files; add yours if it needs one.
+- **The cloth keeps still while someone types.** The shuttle crosses it after a
+  save, and at no other time. People who ask for less motion get none.
+- **A world's mood** sets the colors through `data-mood`, and the font of titles
+  (`font-title`). Every color needs a value for each mood, by day and by night.
+  `contrast.test.ts` checks that text stays readable. Each of those fonts has
+  only one weight, which `font-title` sets, so don't add a class like
+  `font-bold`. Some run much wider than others: a title's size is
+  `calc(… * var(--title-scale))`.
 - **Colors of entity types** are the user's choice, so `Badge` mixes them to stay
   readable. `node scripts/check-badge-contrast.mjs` checks the contrast after a
   change to the mix or the colors.

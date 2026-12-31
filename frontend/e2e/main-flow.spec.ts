@@ -1,4 +1,6 @@
-import { choose, expect, expectToFit, newEmail, PASSWORD, test } from './support.ts'
+import {
+  choose, chooseType, expect, expectToFit, newEmail, PASSWORD, saveAndView, story, test,
+} from './support.ts'
 
 test('from a new account to a world with linked entities', async ({ openBrowser }) => {
   const page = await openBrowser()
@@ -30,22 +32,22 @@ test('from a new account to a world with linked entities', async ({ openBrowser 
   await test.step('add a place', async () => {
     await tab('Entities').click()
     await page.getByRole('button', { name: 'New entity' }).click()
-    await choose(page, 'Type', 'Place')
+    await chooseType(page, 'Place')
     await page.getByLabel('Name').fill('Harbour of Glass')
-    await page.getByRole('button', { name: 'Save' }).click()
+    await saveAndView(page)
     await expect(page.getByRole('heading', { name: 'Harbour of Glass' })).toBeVisible()
   })
 
   await test.step('add a person whose text links to it', async () => {
     await tab('Entities').click()
     await page.getByRole('button', { name: 'New entity' }).click()
-    await choose(page, 'Type', 'Person')
+    await chooseType(page, 'Person')
     await page.getByLabel('Name').fill('Mira')
     await page.getByLabel('Summary').fill('Keeper of the light')
-    await page.getByLabel('Body (markdown)').pressSequentially('Watches over the [[Harb')
+    await story(page).pressSequentially('Watches over the [[Harb')
     await page.getByRole('option', { name: 'Harbour of Glass' }).click()
     await expectToFit(page)
-    await page.getByRole('button', { name: 'Save' }).click()
+    await saveAndView(page)
     await expect(page.getByRole('heading', { name: 'Mira' })).toBeVisible()
     await expect(page.getByText('Keeper of the light')).toBeVisible()
   })

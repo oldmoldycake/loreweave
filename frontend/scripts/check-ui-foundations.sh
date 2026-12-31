@@ -32,8 +32,9 @@ palette="red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|vi
 palette+="|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe"
 check "raw palette class; use a token like text-ink or bg-surface" "-($palette)-[0-9]{2,3}\b" "${code[@]}"
 
-# The house style is flat, with thin borders. Only what floats above the page
-# or a map casts a shadow: popups, dialogs, toasts, map controls, held pins.
+# The cloth of a world is the decoration, and everything else is plain. Only what
+# floats above the page, a map or the cloth casts a shadow: popups, dialogs,
+# toasts, map controls, held pins, and on the writing page the panel and the cards.
 floating=()
 for f in Dialog Select Slider Toast Tooltip WorldTabBar IconPicker EntityMediaSection GraphPage \
   DrawHint MapCanvas MapLegend MapYearBar PinPopover mapTrail Cloth DetailsPanel LinkedCards; do

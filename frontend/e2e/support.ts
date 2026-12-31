@@ -102,6 +102,30 @@ export async function choose(page: Page, label: string, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click()
 }
 
+/** The story on the writing page. */
+export const story = (page: Page) => page.getByRole('textbox', { name: 'Story' })
+
+/** Picks the type of what is being written. */
+export async function chooseType(page: Page, type: string) {
+  await page.getByRole('button', { name: /^Type: / }).click()
+  await choose(page, 'Type', type)
+}
+
+/** Saves what is being written. The page stays, and says when it's done: in
+ * words, or on a phone with a dot on the button that goes away. */
+export async function save(page: Page) {
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('not saved yet').filter({ visible: true })).toHaveCount(0)
+}
+
+/** Saves, and goes on to the page of the entity. */
+export async function saveAndView(page: Page) {
+  await save(page)
+  await page.getByRole('link', { name: 'View page' }).click()
+  // The same name and texts stand there too.
+  await expect(story(page)).toBeHidden()
+}
+
 /** Nothing sticks out of the page sideways. Clicking doesn't show that:
  * Playwright scrolls to what it clicks, in any direction. */
 export async function expectToFit(page: Page) {
