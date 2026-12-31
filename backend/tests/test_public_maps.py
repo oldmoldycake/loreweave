@@ -99,6 +99,7 @@ async def test_get_public_map_counts_visible_features(maps_env, anon):  # noqa: 
         "name",
         "sort_order",
         "image_status",
+        "image_version",
         "width",
         "height",
         "feature_count",

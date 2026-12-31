@@ -1,4 +1,5 @@
 import functools
+import hashlib
 import io
 import uuid
 from collections.abc import Callable
@@ -324,6 +325,14 @@ def check_stored_image(data: bytes, *, max_px: int) -> tuple[bytes, str]:
     if not clean:
         data = sanitize_image(data, content_type, max_px=max_px)
     return data, content_type
+
+
+def image_version(object_key: str, status: str) -> str:
+    """For the address of a cover or map image, which would otherwise stay the
+    same when the image is replaced, or once the worker is done with it:
+    browsers go on showing what they have for an address they know. A hash,
+    because visitors see it and keys are internal."""
+    return hashlib.sha256(f"{object_key} {status}".encode()).hexdigest()[:8]
 
 
 def original_key(world_id: uuid.UUID, media_id: uuid.UUID, ext: str) -> str:

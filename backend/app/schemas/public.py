@@ -79,10 +79,12 @@ class PublicWorldOut(BaseModel):
     types: list[PublicTypeOut]
     tags: list[str]
     calendar: PublicCalendarOut | None = None
-    # Additive cover exposure: the pipeline STATUS only (pending/ready/failed
-    # or None), never the storage keys. The public frontend fetches the image
-    # via /public/{slug}/cover[/thumb]; a published world's cover is public.
+    # Additive cover exposure: the pipeline STATUS (pending/ready/failed or
+    # None) and the version for the image's address only, never the storage
+    # keys. The public frontend fetches the image via
+    # /public/{slug}/cover[/thumb]; a published world's cover is public.
     cover_status: str | None = None
+    cover_version: str | None
 
 
 class PublicEntityListPage(BaseModel):
@@ -247,6 +249,7 @@ class PublicMapOut(BaseModel):
     name: str
     sort_order: int
     image_status: str
+    image_version: str | None
     width: int
     height: int
     feature_count: int

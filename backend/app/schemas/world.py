@@ -57,5 +57,8 @@ class WorldOut(BaseModel):
     # pending/ready/failed. The storage keys stay internal (like the maps
     # schema) — clients fetch the image via /worlds/{id}/cover[/thumb].
     cover_status: str | None
+    # Another one whenever the picture is: goes into its address (see
+    # app/services/media.py::image_version). None when no cover is set.
+    cover_version: str | None
     created_at: datetime
     updated_at: datetime

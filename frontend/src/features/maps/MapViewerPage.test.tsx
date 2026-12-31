@@ -18,7 +18,7 @@ const WORLD_BASE = {
 }
 const MAP = {
   id: 'm1', name: 'Middle-earth', sort_order: 0, filename: 'map.png', content_type: 'image/png',
-  size_bytes: 111, width: 1000, height: 500, image_status: 'ready',
+  size_bytes: 111, width: 1000, height: 500, image_status: 'ready', image_version: 'v1',
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
 const TYPES = [
@@ -56,7 +56,7 @@ const ALL_PINS = [FRODO_PIN, GONDOR_PIN, LABEL_PIN]
 // "Open map" navigation test below.
 const UNDERDARK_MAP = {
   id: 'm2', name: 'Underdark', sort_order: 1, filename: 'underdark.png', content_type: 'image/png',
-  size_bytes: 90, width: 800, height: 800, image_status: 'ready',
+  size_bytes: 90, width: 800, height: 800, image_status: 'ready', image_version: 'v1',
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
 const LINK_PIN = {
@@ -213,6 +213,13 @@ function GoBack() {
 }
 
 describe('MapViewerPage', () => {
+  it('shows the version of the image that the map has now', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    const canvas = await screen.findByTestId('map-canvas')
+    expect(canvas.querySelector('img')).toHaveAttribute('src', '/api/worlds/w1/maps/m1/render?v=v1')
+  })
+
   it('renders pins on the canvas once the stubbed fetches resolve', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()

@@ -221,16 +221,31 @@ def _content_disposition(filename: str) -> str:
     return f"inline; filename=\"{fallback}\"; filename*=UTF-8''{quote(trimmed, safe='')}"
 
 
+# In seconds. An entity's image never changes under its address, as each one
+# has an id of its own.
+MEDIA_MAX_AGE = 3600
+
+
 async def stream_media_object(
-    request: Request, db: AsyncSession, object_key: str, content_type: str, filename: str
+    request: Request,
+    db: AsyncSession,
+    object_key: str,
+    content_type: str,
+    filename: str,
+    *,
+    max_age: int = 0,
 ) -> Response:
     """Shared object-storage streaming helper: ETag/304 + StreamingResponse.
     Reused by the public media routes (app/api/public.py) — the storage
-    lookup and caching headers are identical there, only the visibility
-    gate differs. Closes the session: call it last."""
+    lookup is identical there, only the visibility gate differs. Closes the
+    session: call it last.
+
+    For `max_age` seconds browsers show the image again without asking. Leave
+    it at 0 where another image can take its place: they then ask each time,
+    and get a 304 while it's the same."""
     headers = {
         "ETag": _etag(object_key),
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": f"private, max-age={max_age}" if max_age else "private, no-cache",
         "Content-Disposition": _content_disposition(filename),
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
@@ -258,7 +273,7 @@ async def get_media_file(
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
     return await stream_media_object(
-        request, db, media.object_key, media.content_type, media.filename
+        request, db, media.object_key, media.content_type, media.filename, max_age=MEDIA_MAX_AGE
     )
 
 
@@ -271,5 +286,5 @@ async def get_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}", max_age=MEDIA_MAX_AGE
     )

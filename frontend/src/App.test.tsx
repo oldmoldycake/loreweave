@@ -89,6 +89,7 @@ describe('the home of a world', () => {
     mood: 'ember',
     entity_count: 28,
     cover_status: 'ready',
+    cover_version: 'v1',
   }))
 
   function stubWorlds() {
@@ -118,14 +119,14 @@ describe('the home of a world', () => {
     await cloth()
     await switchTo('Aria', 'Beta')
     const aria = await title('Aria')
-    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/aria/cover/thumb')
+    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/aria/cover/thumb?v=v1')
     act(() => paintOnHill())
     expect(aria.parentElement).toHaveClass('text-hero')
 
     // Everything about Beta is known by now, so there's no skeleton between.
     await switchTo('Beta', 'Aria')
     expect((await title('Beta')).parentElement).toHaveClass('text-ink')
-    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/beta/cover/thumb')
+    expect(await cloth()).toHaveAttribute('data-cover', '/api/worlds/beta/cover/thumb?v=v1')
   })
 
   it('opens at the top, wherever the page before was scrolled to', async () => {

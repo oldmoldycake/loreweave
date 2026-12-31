@@ -137,6 +137,23 @@ async def delete_map_feature_group(group_id: uuid.UUID, ctx: Editor, db: DbSessi
     await db.commit()
 
 
+def _map_out(world_map: WorldMap) -> WorldMapOut:
+    return WorldMapOut(
+        id=world_map.id,
+        name=world_map.name,
+        sort_order=world_map.sort_order,
+        filename=world_map.filename,
+        content_type=world_map.content_type,
+        size_bytes=world_map.size_bytes,
+        width=world_map.width,
+        height=world_map.height,
+        image_status=world_map.image_status,
+        image_version=svc.map_image_version(world_map),
+        created_at=world_map.created_at,
+        updated_at=world_map.updated_at,
+    )
+
+
 async def _read_validated_image(
     file: UploadFile, settings: Settings
 ) -> tuple[bytes, str, int, int]:
@@ -166,28 +183,24 @@ async def _read_validated_image(
     return clean, content_type, width, height
 
 
-async def _store_and_flag(
-    db,
-    enqueue: Enqueuer,
-    world_map: WorldMap,
-    object_key: str,
-    clean: bytes,
-    content_type: str,
-) -> None:
-    """put -> commit -> enqueue(False -> image_status='failed'). Storage
-    failure rolls back and 502s (same contract as media upload).
-
-    WorldMap carries TimestampMixin's onupdate=func.now() on updated_at:
-    unlike an INSERT (whose server defaults come back via RETURNING in the
-    same flush), an UPDATE leaves that column's fresh value known only to
-    the DB, so callers that model_validate() a mutated row need a refresh
-    (same pattern as entities.py/fields.py's commit+refresh)."""
+async def _store(db, object_key: str, clean: bytes, content_type: str) -> None:
+    """Storage failure rolls back and 502s (same contract as media upload)."""
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
         await db.rollback()
         log.exception("map_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+
+
+async def _commit_and_process(db, enqueue: Enqueuer, world_map: WorldMap) -> None:
+    """commit -> enqueue(False -> image_status='failed').
+
+    WorldMap carries TimestampMixin's onupdate=func.now() on updated_at:
+    unlike an INSERT (whose server defaults come back via RETURNING in the
+    same flush), an UPDATE leaves that column's fresh value known only to
+    the DB, so callers that return a mutated row need a refresh
+    (same pattern as entities.py/fields.py's commit+refresh)."""
     await db.commit()
     await db.refresh(world_map)
     enqueued = await enqueue("process_map_image", str(world_map.id))
@@ -231,8 +244,9 @@ async def create_world_map(
         object_key=object_key,
     )
     db.add(world_map)
-    await _store_and_flag(db, enqueue, world_map, object_key, clean, content_type)
-    return WorldMapOut.model_validate(world_map)
+    await _store(db, object_key, clean, content_type)
+    await _commit_and_process(db, enqueue, world_map)
+    return _map_out(world_map)
 
 
 @router.get("")
@@ -244,9 +258,7 @@ async def list_world_maps(ctx: Viewer, db: DbSession) -> list[WorldMapListItem]:
     )
     counts = await svc.feature_counts(db, ctx.world.id)
     return [
-        WorldMapListItem(
-            **WorldMapOut.model_validate(m).model_dump(), feature_count=counts.get(m.id, 0)
-        )
+        WorldMapListItem(**_map_out(m).model_dump(), feature_count=counts.get(m.id, 0))
         for m in rows.all()
     ]
 
@@ -256,7 +268,7 @@ async def get_world_map(map_id: uuid.UUID, ctx: Viewer, db: DbSession) -> WorldM
     world_map = await svc.get_map_in_world(db, ctx.world.id, map_id)
     if world_map is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
-    return WorldMapOut.model_validate(world_map)
+    return _map_out(world_map)
 
 
 @router.patch("/{map_id}")
@@ -270,7 +282,7 @@ async def update_world_map(
         setattr(world_map, field, value)
     await db.commit()
     await db.refresh(world_map)
-    return WorldMapOut.model_validate(world_map)
+    return _map_out(world_map)
 
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -302,14 +314,19 @@ async def replace_world_map_image(
     await db.commit()  # as in create_world_map
     clean, content_type, width, height = await _read_validated_image(file, settings)
     ctx = await check_still_editor(ctx.world.id, user, db)
-    # Read afresh: another replacement may have changed which objects are old.
-    world_map = await db.get(WorldMap, map_id, populate_existing=True)
-    if world_map is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
-    old_keys = [k for k in (world_map.object_key, world_map.render_key, world_map.thumb_key) if k]
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
     )
+    await _store(db, object_key, clean, content_type)
+    # Read afresh, and locked until the commit: the worker or another
+    # replacement may have changed the row, and with it which objects are old.
+    # Only now, so that nobody has to wait for storage to edit the map.
+    world_map = await db.get(WorldMap, map_id, populate_existing=True, with_for_update=True)
+    if world_map is None:
+        await db.rollback()
+        await media_svc.delete_objects([object_key])
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
+    old_keys = [k for k in (world_map.object_key, world_map.render_key, world_map.thumb_key) if k]
     world_map.object_key = object_key
     world_map.render_key = None
     world_map.thumb_key = None
@@ -319,13 +336,10 @@ async def replace_world_map_image(
     world_map.size_bytes = len(clean)
     world_map.width = width
     world_map.height = height
-    await _store_and_flag(db, enqueue, world_map, object_key, clean, content_type)
-    for key in old_keys:
-        try:  # AFTER commit — same best-effort contract as delete
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("map_object_delete_failed", key=key)
-    return WorldMapOut.model_validate(world_map)
+    await _commit_and_process(db, enqueue, world_map)
+    await db.commit()  # storage may take long: hold no database connection meanwhile
+    await media_svc.delete_objects(old_keys)
+    return _map_out(world_map)
 
 
 @router.get("/{map_id}/render")

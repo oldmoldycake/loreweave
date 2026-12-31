@@ -471,7 +471,7 @@ export default function MapViewerPage() {
             ref={canvasRef}
             width={map.data.width}
             height={map.data.height}
-            imageUrl={mapRenderUrl(worldId!, mapId!)}
+            imageUrl={mapRenderUrl(worldId!, mapId!, map.data.image_version)}
             pins={canvasPins}
             shapes={canvasShapes}
             selectedId={selectedId}

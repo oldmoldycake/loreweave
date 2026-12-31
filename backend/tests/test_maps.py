@@ -1,11 +1,18 @@
+import asyncio
 import io
+import re
 
 import pytest
+from botocore.exceptions import ClientError
 from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.services import storage
 from app.services.jobs import get_enqueuer
+from app.worker import process_map_image
 from tests.conftest import CSRF_HEADER, app_client
 
 ANA = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
@@ -45,6 +52,19 @@ async def _upload_map(
         files={"file": (filename, data if data is not None else _png(), content_type)},
         data={"name": name},
     )
+
+
+def _during_the_next_upload(monkeypatch, step) -> None:
+    """Runs `step` while storage takes in the next file: after the request has
+    been checked, and before it's committed."""
+    put_object = storage.put_object
+
+    async def step_then_put(*args):
+        monkeypatch.setattr(storage, "put_object", put_object)
+        await step()
+        await put_object(*args)
+
+    monkeypatch.setattr(storage, "put_object", step_then_put)
 
 
 async def test_upload_map_stamps_dimensions_and_enqueues(maps_env):
@@ -126,8 +146,6 @@ async def test_map_serve_file_and_etag(maps_env):
 
 
 async def test_replace_map_image_revs_keys_and_reenqueues(maps_env, database_engine):
-    from sqlalchemy import text
-
     client, jobs, world = maps_env
     created = (await _upload_map(client, world)).json()
     async with database_engine.connect() as conn:
@@ -154,6 +172,128 @@ async def test_replace_map_image_revs_keys_and_reenqueues(maps_env, database_eng
         ("process_map_image", created["id"]),
         ("process_map_image", created["id"]),
     ]
+
+
+async def _replace(client, world, map_id, **png):
+    return await client.post(
+        f"/api/worlds/{world['id']}/maps/{map_id}/image",
+        files={"file": ("new.png", _png(**png), "image/png")},
+    )
+
+
+async def test_replacing_a_map_image_just_as_the_worker_finishes_the_old_one(
+    maps_env, database_engine, monkeypatch
+):
+    client, _, world = maps_env
+    monkeypatch.setattr("app.worker.get_settings", lambda: Settings(map_render_max_px=256))
+    map_id = (await _upload_map(client, world, data=_png(size=(1000, 400)))).json()["id"]
+    query = text("SELECT object_key, render_key, thumb_key FROM maps WHERE id = :i")
+    old_keys = []
+
+    async def finish_the_old_one():
+        ctx = {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+        await process_map_image(ctx, map_id)
+        async with database_engine.connect() as conn:
+            old_keys.extend((await conn.execute(query, {"i": map_id})).one())
+        assert all(old_keys)
+
+    _during_the_next_upload(monkeypatch, finish_the_old_one)
+    resp = await _replace(client, world, map_id)
+    assert (resp.status_code, resp.json()["image_status"]) == (200, "pending"), resp.text
+    async with database_engine.connect() as conn:
+        object_key, *made_by_worker = (await conn.execute(query, {"i": map_id})).one()
+    assert object_key not in old_keys
+    assert made_by_worker == [None, None]
+    for key in old_keys:
+        with pytest.raises(ClientError):
+            await storage.get_object_bytes(key)
+
+
+async def test_replacing_the_image_of_a_map_deleted_meanwhile(maps_env, monkeypatch):
+    client, _, world = maps_env
+    map_id = (await _upload_map(client, world)).json()["id"]
+    map_url = f"/api/worlds/{world['id']}/maps/{map_id}"
+    put_object, stored = storage.put_object, []
+
+    async def delete_then_put(key, *args):
+        assert (await client.delete(map_url)).status_code == 204
+        await put_object(key, *args)
+        stored.append(key)
+
+    monkeypatch.setattr(storage, "put_object", delete_then_put)
+    assert (await _replace(client, world, map_id)).status_code == 404
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(stored[0])
+
+
+async def test_a_map_can_be_edited_while_its_new_image_is_stored(maps_env, monkeypatch):
+    client, _, world = maps_env
+    map_id = (await _upload_map(client, world)).json()["id"]
+    map_url = f"/api/worlds/{world['id']}/maps/{map_id}"
+
+    async def edit():
+        async with asyncio.timeout(5):
+            pin = {"kind": "pin", "geometry": {"x": 0.5, "y": 0.5}, "label": "Here"}
+            assert (await client.post(f"{map_url}/features", json=pin)).status_code == 201
+            assert (await client.patch(map_url, json={"name": "Shore"})).status_code == 200
+
+    _during_the_next_upload(monkeypatch, edit)
+    resp = await _replace(client, world, map_id)
+    assert (resp.status_code, resp.json()["name"]) == (200, "Shore"), resp.text
+
+
+async def test_a_map_has_another_version_whenever_its_image_changes(
+    maps_env, database_engine, anon
+):
+    client, _, world = maps_env
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    ctx = {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+
+    async def shown() -> str:
+        """Its version, the same wherever it's read."""
+        versions = set()
+        for reader, base in ((client, f"worlds/{world['id']}"), (anon, f"public/{world['slug']}")):
+            versions.add((await reader.get(f"/api/{base}/maps/{map_id}")).json()["image_version"])
+            versions.update(
+                m["image_version"] for m in (await reader.get(f"/api/{base}/maps")).json()
+            )
+        [version] = versions
+        return version
+
+    created = (await _upload_map(client, world)).json()
+    map_id = created["id"]
+    seen = [created["image_version"]]
+    assert re.fullmatch("[0-9a-f]{8}", seen[0])
+    assert await shown() == seen[0]
+    await process_map_image(ctx, map_id)
+    seen.append(await shown())
+    renamed = await client.patch(f"/api/worlds/{world['id']}/maps/{map_id}", json={"name": "B"})
+    assert renamed.json()["image_version"] == seen[-1]  # still the same picture
+    seen.append((await _replace(client, world, map_id)).json()["image_version"])
+    await process_map_image(ctx, map_id)
+    seen.append(await shown())
+    assert len(set(seen)) == 4
+
+
+async def test_map_images_are_checked_for_a_newer_one_each_time(maps_env, database_engine, anon):
+    client, _, world = maps_env
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    map_id = (await _upload_map(client, world)).json()["id"]
+    ctx = {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+    await process_map_image(ctx, map_id)
+    private, public = f"/api/worlds/{world['id']}/maps", f"/api/public/{world['slug']}/maps"
+    for reader, url in (
+        (client, f"{private}/{map_id}/render"),
+        (client, f"{private}/{map_id}/thumb"),
+        (client, f"{private}/{map_id}/file"),
+        (anon, f"{public}/{map_id}/render"),
+        (anon, f"{public}/{map_id}/thumb"),
+    ):
+        first = await reader.get(url)
+        same = await reader.get(url, headers={"If-None-Match": first.headers["etag"]})
+        assert (first.status_code, same.status_code) == (200, 304), url
+        for resp in (first, same):
+            assert resp.headers["cache-control"] == "private, no-cache", url
 
 
 async def test_maps_role_matrix(maps_env, bob, grant_role):

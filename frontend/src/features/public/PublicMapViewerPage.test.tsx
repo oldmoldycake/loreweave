@@ -21,6 +21,7 @@ const WORLD: PublicWorldOut = {
   ],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 const MAP = {
@@ -28,6 +29,7 @@ const MAP = {
   name: 'Middle-earth',
   sort_order: 0,
   image_status: 'ready',
+  image_version: 'v1',
   width: 1000,
   height: 500,
   feature_count: 3,
@@ -70,6 +72,7 @@ const UNDERDARK_MAP = {
   name: 'Underdark',
   sort_order: 1,
   image_status: 'ready',
+  image_version: 'v1',
   width: 800,
   height: 800,
   feature_count: 0,
@@ -146,6 +149,16 @@ function renderPageWithLocationDebug(route = '/p/aria/maps/m1') {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PublicMapViewerPage', () => {
+  it('shows the version of the image that the map has now', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    renderPage()
+    const canvas = await screen.findByTestId('map-canvas')
+    expect(canvas.querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/public/aria/maps/m1/render?v=v1',
+    )
+  })
+
   it('renders pins from the public wire shape (target_map_id, no hidden flag)', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderPage()

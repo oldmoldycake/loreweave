@@ -925,6 +925,52 @@ async def test_a_waiting_upload_holds_no_connection(media_env, kind) -> None:
     assert upload.result().status_code in (200, 201), upload.result().text
 
 
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_no_connection_is_held_while_replaced_files_are_deleted(
+    media_env, monkeypatch, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, _, _ = await _upload_target(client, world, entity, kind)
+    app = create_app()
+
+    async def record(*job: object) -> bool:
+        return True
+
+    held: list[int] = []
+
+    async def delete_object(key: str) -> None:
+        held.append(app.state.engine.pool.checkedout())
+
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    async with app_client(headers=CSRF_HEADER, app=app) as uploader:
+        uploader.cookies = client.cookies
+        monkeypatch.setattr(storage, "delete_object", delete_object)
+        for _ in range(2):  # a first cover replaces nothing
+            resp = await uploader.post(url, files={"file": ("art.png", _png(), "image/png")})
+            assert resp.status_code == 200, resp.text
+    assert held
+    assert set(held) == {0}
+
+
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_replacements_at_the_same_time_leave_one_image(media_env, monkeypatch, kind) -> None:
+    client, _, world, entity = media_env
+    url, _, _ = await _upload_target(client, world, entity, kind)
+    put_object, keys, together = storage.put_object, [], asyncio.Barrier(3)
+
+    async def put_and_wait(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+        await together.wait()
+
+    monkeypatch.setattr(storage, "put_object", put_and_wait)
+    files = {"file": ("art.png", _png(), "image/png")}
+    answers = await asyncio.gather(*(client.post(url, files=files) for _ in range(3)))
+    assert [answer.status_code for answer in answers] == [200] * 3
+    left = await asyncio.gather(*map(storage.get_object_bytes, keys), return_exceptions=True)
+    assert sum(isinstance(image, bytes) for image in left) == 1
+
+
 _STORED_IMAGES = text(
     "SELECT object_key FROM media UNION SELECT object_key FROM maps"
     " UNION SELECT cover_object_key FROM worlds"

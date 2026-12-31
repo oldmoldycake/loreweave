@@ -1,4 +1,21 @@
+import type { Page } from '@playwright/test'
 import { expect, newWorld, test } from './support.ts'
+
+/** An image file of one color. */
+async function picture(page: Page, name: string, color: string, width: number, height: number) {
+  const address = await page.evaluate(
+    ([color, width, height]) => {
+      const canvas = document.createElement('canvas')
+      Object.assign(canvas, { width, height })
+      const paint = canvas.getContext('2d')!
+      paint.fillStyle = color
+      paint.fillRect(0, 0, width, height)
+      return canvas.toDataURL('image/png')
+    },
+    [color, width, height] as const,
+  )
+  return { name, mimeType: 'image/png', buffer: Buffer.from(address.split(',')[1], 'base64') }
+}
 
 test('a map with a pin that leads to an entity', async ({ newPerson }) => {
   const page = await newPerson('Ana')
@@ -111,4 +128,35 @@ test('a map with a pin that leads to an entity', async ({ newPerson }) => {
     await page.getByRole('list', { name: 'On maps' }).getByRole('link', { name: /The coast/ }).click()
     await expect(page.getByRole('dialog', { name: 'Lighthouse' })).toBeVisible()
   })
+})
+
+test('a replaced map image shows at once', async ({ newPerson }) => {
+  const page = await newPerson('Ana')
+  const world = await newWorld(page, 'Aria')
+  await page.goto(`${world.url}/maps`)
+  const red = await picture(page, 'red.png', 'red', 400, 200)
+  const blue = await picture(page, 'blue.png', 'blue', 300, 600)
+  const map = page.getByRole('main').locator('img')
+  const expectWidth = (width: number) =>
+    // The worker makes the version that's shown here.
+    expect(map).toHaveJSProperty('naturalWidth', width, { timeout: 20_000 })
+
+  await page.getByRole('button', { name: 'Add map' }).click()
+  await page.getByLabel('new map name').fill('The coast')
+  await page.getByLabel('Choose image').setInputFiles(red)
+  await expectWidth(400)
+
+  // From here on by clicking alone: the page is never loaded again.
+  const toTheList = () => page.getByRole('link', { name: 'Maps', exact: true }).click()
+  await toTheList()
+  await expectWidth(400)
+  await page.getByRole('button', { name: 'Replace image' }).click()
+  await page.getByLabel('Choose image').setInputFiles(blue)
+  await expect(page.getByRole('dialog', { name: 'Replace image' })).toBeHidden()
+  // On the map's own page, and then on the list.
+  await page.getByRole('button', { name: 'The coast' }).click()
+  await expectWidth(300)
+  await expect(map).toHaveJSProperty('naturalHeight', 600)
+  await toTheList()
+  await expect(page.getByRole('img', { name: 'The coast' })).toHaveJSProperty('naturalHeight', 512)
 })

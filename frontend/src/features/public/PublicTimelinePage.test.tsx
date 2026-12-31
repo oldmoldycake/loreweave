@@ -27,6 +27,7 @@ const WORLD: PublicWorldOut = {
     weekdays: ['Firstday', 'Secondday', 'Thirdday', 'Fourthday', 'Fifthday', 'Sixthday', 'Seventhday'],
     leap_rules: [],
   },
+  cover_version: null,
 }
 
 const TIMELINE = {

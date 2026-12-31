@@ -18,6 +18,7 @@ const WORLD = {
   types: [],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -103,7 +104,7 @@ describe('PublicLayout', () => {
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input instanceof Request ? input.url : input)
         if (url.includes('/api/worlds')) return jsonResponse([])
-        return jsonResponse({ ...WORLD, cover_status: 'ready' })
+        return jsonResponse({ ...WORLD, cover_status: 'ready', cover_version: 'v1' })
       }),
     )
     const { container } = renderLayout('/p/emberfall')
@@ -111,7 +112,7 @@ describe('PublicLayout', () => {
     await screen.findByText('Emberfall')
     const hero = container.querySelector('header img')
     expect(hero).not.toBeNull()
-    expect(hero).toHaveAttribute('src', '/api/public/emberfall/cover')
+    expect(hero).toHaveAttribute('src', '/api/public/emberfall/cover?v=v1')
   })
 
   it('degrades to the plain title bar — no hero, no placeholder — without a ready cover', async () => {

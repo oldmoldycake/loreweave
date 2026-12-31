@@ -63,6 +63,7 @@ def world_out(
         hidden_entity_count=hidden_entity_count,
         last_entity_edit=last_entity_edit,
         cover_status=world.cover_status,
+        cover_version=worlds_service.cover_version(world),
         created_at=world.created_at,
         updated_at=world.updated_at,
     )
@@ -172,24 +173,31 @@ async def upload_world_cover(
     UPDATE can tell a stale render from the current one. Replacing collects
     the old keys and deletes their objects only AFTER the commit lands."""
     # Cleaning may wait its turn for a while: hold no database connection
-    # meanwhile, and check again what may have changed, the cover included.
+    # meanwhile, and check again what may have changed.
     await db.commit()
     clean, content_type = await _read_validated_cover(file, settings)
     ctx = await check_still_editor(ctx.world.id, user, db)
-    world = ctx.world
-    old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
     object_key = worlds_service.cover_original_key(
-        world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
+        ctx.world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
     )
-    world.cover_object_key = object_key
-    world.cover_thumb_key = None
-    world.cover_status = "pending"
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
         await db.rollback()
         log.exception("cover_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    # Read afresh, and locked until the commit: the worker or another upload may
+    # have changed the row, and with it which objects are old. Only now, so that
+    # nobody has to wait for storage to edit the world.
+    world = await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
+    if world is None:
+        await db.rollback()
+        await media_svc.delete_objects([object_key])
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+    old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
+    world.cover_object_key = object_key
+    world.cover_thumb_key = None
+    world.cover_status = "pending"
     await db.commit()
     await db.refresh(world)
     enqueued = await enqueue("process_cover_image", str(world.id))
@@ -198,12 +206,9 @@ async def upload_world_cover(
         world.cover_status = "failed"
         await db.commit()
         await db.refresh(world)
-    for key in old_keys:
-        try:  # AFTER commit — best-effort; an orphaned object beats a phantom key
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("cover_object_delete_failed", key=key)
     ec, hec, led = await worlds_service.world_stats(db, world.id)
+    await db.commit()  # storage may take long: hold no database connection meanwhile
+    await media_svc.delete_objects(old_keys)
     return world_out(world, ctx.role, ec, hec, led)
 
 

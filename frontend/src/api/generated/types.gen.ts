@@ -2566,6 +2566,10 @@ export type PublicMapOut = {
      */
     image_status: string;
     /**
+     * Image Version
+     */
+    image_version: string | null;
+    /**
      * Width
      */
     width: number;
@@ -2938,6 +2942,10 @@ export type PublicWorldOut = {
      * Cover Status
      */
     cover_status?: string | null;
+    /**
+     * Cover Version
+     */
+    cover_version: string | null;
 };
 
 /**
@@ -3614,6 +3622,10 @@ export type WorldMapListItem = {
      */
     image_status: string;
     /**
+     * Image Version
+     */
+    image_version: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -3667,6 +3679,10 @@ export type WorldMapOut = {
      * Image Status
      */
     image_status: string;
+    /**
+     * Image Version
+     */
+    image_version: string | null;
     /**
      * Created At
      */
@@ -3743,6 +3759,10 @@ export type WorldOut = {
      * Cover Status
      */
     cover_status: string | null;
+    /**
+     * Cover Version
+     */
+    cover_version: string | null;
     /**
      * Created At
      */

@@ -16,10 +16,11 @@ const WORLD: PublicWorldOut = {
   types: [],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
-const OVERWORLD = { id: 'm1', name: 'Overworld', sort_order: 0, image_status: 'ready', width: 1000, height: 500, feature_count: 3 }
-const UNDERDARK = { id: 'm2', name: 'Underdark', sort_order: 1, image_status: 'pending', width: 800, height: 800, feature_count: 0 }
+const OVERWORLD = { id: 'm1', name: 'Overworld', sort_order: 0, image_status: 'ready', image_version: 'v1', width: 1000, height: 500, feature_count: 3 }
+const UNDERDARK = { id: 'm2', name: 'Underdark', sort_order: 1, image_status: 'pending', image_version: 'v2', width: 800, height: 800, feature_count: 0 }
 
 function ViewerStub() {
   const { mapId } = useParams()
@@ -60,7 +61,7 @@ describe('PublicMapsPage', () => {
     renderPage()
 
     const overworldThumb = await screen.findByRole('img', { name: 'Overworld' })
-    expect(overworldThumb).toHaveAttribute('src', '/api/public/aria/maps/m1/thumb')
+    expect(overworldThumb).toHaveAttribute('src', '/api/public/aria/maps/m1/thumb?v=v1')
     expect(overworldThumb.closest('a')).toHaveAttribute('href', '/p/aria/maps/m1')
     expect(screen.getByText('3 features')).toBeInTheDocument()
     expect(screen.getByText('0 features')).toBeInTheDocument()

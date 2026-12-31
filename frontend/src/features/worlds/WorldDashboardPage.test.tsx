@@ -27,6 +27,7 @@ const WORLD = (extra: Record<string, unknown> = {}) => ({
   hidden_entity_count: 0,
   last_entity_edit: null,
   cover_status: null,
+  cover_version: null,
   created_at: '2026-07-10T12:00:00Z',
   updated_at: '2026-07-10T12:00:00Z',
   ...extra,
@@ -311,13 +312,13 @@ describe('WorldDashboardPage', () => {
     })
 
     it('weaves the cover in once it is ready', async () => {
-      stubApi({ world: WORLD({ cover_status: 'ready' }) })
+      stubApi({ world: WORLD({ cover_status: 'ready', cover_version: 'v1' }) })
       const { unmount } = renderPage()
-      await waitFor(() => expect(cloth()?.cover).toBe('/api/worlds/w1/cover/thumb'))
+      await waitFor(() => expect(cloth()?.cover).toBe('/api/worlds/w1/cover/thumb?v=v1'))
       unmount()
 
       vi.mocked(Cloth).mockClear()
-      stubApi({ world: WORLD({ cover_status: 'pending' }) })
+      stubApi({ world: WORLD({ cover_status: 'pending', cover_version: 'v0' }) })
       renderPage()
       await waitFor(() => expect(Cloth).toHaveBeenCalled())
       expect(cloth().cover).toBeUndefined()

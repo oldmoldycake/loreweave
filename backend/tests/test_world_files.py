@@ -541,6 +541,8 @@ async def test_an_image_lost_from_storage_doesnt_stop_an_export(
         ("Coast", "failed", 200, 5),
         ("Ys: Harbour/1", "pending", 300, 0),
     ]
+    assert copy["cover_version"] is None
+    assert [m["image_version"] is None for m in maps] == [True, False]
     assert len(jobs) == 3
 
 

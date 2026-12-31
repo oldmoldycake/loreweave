@@ -152,7 +152,7 @@ export default function PublicLayout() {
                 {world.data.cover_status === 'ready' && (
                   <div className="mx-auto max-w-4xl px-4 pt-3">
                     <img
-                      src={publicWorldCoverUrl(worldSlug!)}
+                      src={publicWorldCoverUrl(worldSlug!, world.data.cover_version)}
                       alt=""
                       className="aspect-[3/1] w-full rounded object-cover"
                     />

@@ -17,6 +17,7 @@ const WORLD: PublicWorldOut = {
   types: [{ id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9' }],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 const OTHER_CARD = (overrides: Partial<Record<string, unknown>> = {}) => ({

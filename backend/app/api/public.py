@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from sqlalchemy import func, select
 
-from app.api.media import stream_media_object
+from app.api.media import MEDIA_MAX_AGE, stream_media_object
 from app.deps import DbSession
 from app.models import (
     Calendar,
@@ -228,6 +228,7 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
         tags=list(tag_names),
         calendar=_public_calendar_out(cal) if cal is not None else None,
         cover_status=world.cover_status,
+        cover_version=worlds_svc.cover_version(world),
     )
 
 
@@ -560,7 +561,7 @@ async def public_media_file(
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
     return await stream_media_object(
-        request, db, media.object_key, media.content_type, media.filename
+        request, db, media.object_key, media.content_type, media.filename, max_age=MEDIA_MAX_AGE
     )
 
 
@@ -573,7 +574,7 @@ async def public_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}", max_age=MEDIA_MAX_AGE
     )
 
 
@@ -607,6 +608,7 @@ def _public_map_out(world_map: WorldMap, feature_count: int) -> PublicMapOut:
         name=world_map.name,
         sort_order=world_map.sort_order,
         image_status=world_map.image_status,
+        image_version=maps_svc.map_image_version(world_map),
         width=world_map.width,
         height=world_map.height,
         feature_count=feature_count,

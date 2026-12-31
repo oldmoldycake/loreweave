@@ -10887,6 +10887,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "width": {
             "type": "integer",
             "title": "Width"
@@ -10906,6 +10917,7 @@
           "name",
           "sort_order",
           "image_status",
+          "image_version",
           "width",
           "height",
           "feature_count"
@@ -11580,6 +11592,17 @@
               }
             ],
             "title": "Cover Status"
+          },
+          "cover_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Version"
           }
         },
         "type": "object",
@@ -11590,7 +11613,8 @@
           "mood",
           "entity_count",
           "types",
-          "tags"
+          "tags",
+          "cover_version"
         ],
         "title": "PublicWorldOut"
       },
@@ -12854,6 +12878,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12880,6 +12915,7 @@
           "width",
           "height",
           "image_status",
+          "image_version",
           "created_at",
           "updated_at",
           "feature_count"
@@ -12925,6 +12961,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12947,6 +12994,7 @@
           "width",
           "height",
           "image_status",
+          "image_version",
           "created_at",
           "updated_at"
         ],
@@ -13056,6 +13104,17 @@
             ],
             "title": "Cover Status"
           },
+          "cover_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -13081,6 +13140,7 @@
           "hidden_entity_count",
           "last_entity_edit",
           "cover_status",
+          "cover_version",
           "created_at",
           "updated_at"
         ],

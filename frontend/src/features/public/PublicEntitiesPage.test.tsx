@@ -20,6 +20,7 @@ const WORLD: PublicWorldOut = {
   ],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 const CARD = (overrides: Partial<Record<string, unknown>> = {}) => ({
