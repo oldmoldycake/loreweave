@@ -124,10 +124,8 @@ async def upload_entity_media(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        try:  # the object landed but the row lost a portrait race: clean up
-            await storage.delete_object(object_key)
-        except Exception:
-            log.warning("media_cleanup_failed", key=object_key)
+        # The object landed but the row lost a portrait race: clean up.
+        await svc.delete_objects([object_key])
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Another upload claimed the portrait slot concurrently",
