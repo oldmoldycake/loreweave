@@ -147,7 +147,7 @@ export default function PublicLayout() {
             <div className="flex h-dvh flex-col bg-ground">
               <MemberBanner worldSlug={worldSlug!} />
               <header className="shrink-0 border-b border-hairline bg-surface">
-                <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 [@media(max-height:479px)]:py-1">
+                <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 low:py-1">
                   <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
                     {world.data.name}
                   </span>
@@ -162,7 +162,7 @@ export default function PublicLayout() {
                       to={`/p/${worldSlug}${tab.to ? `/${tab.to}` : ''}`}
                       end={tab.end}
                       className={({ isActive }) =>
-                        `shrink-0 border-b-2 py-2.5 [@media(max-height:479px)]:py-1.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                        `shrink-0 border-b-2 py-2.5 low:py-1.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
                           isActive
                             ? 'border-dashed border-primary font-medium text-ink'
                             : 'border-transparent text-ink-muted hover:text-ink'
@@ -178,7 +178,7 @@ export default function PublicLayout() {
               <main className="relative min-h-0 flex-1 overflow-y-auto">
                 <Outlet />
               </main>
-              <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint [@media(max-height:479px)]:py-1">
+              <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint low:py-1">
                 <a
                   href="https://github.com/OldMoldyCake/loreweave"
                   target="_blank"

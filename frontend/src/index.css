@@ -15,6 +15,10 @@
   }
 }
 
+/* low: variant for a window with little height, such as a phone held sideways
+   or a page zoomed in, where what always stays in view has to be slimmer. */
+@custom-variant low (@media (max-height: 479px));
+
 @theme {
   /* Purge the default palette: any leftover stone- or indigo- class now
      compiles to NOTHING, so strays are impossible to ship silently. */

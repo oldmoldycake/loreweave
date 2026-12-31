@@ -15,7 +15,7 @@ export default function MemberBanner({ worldSlug }: { worldSlug: string }) {
   if (!world) return null
 
   return (
-    <p className="shrink-0 border-b border-hairline bg-primary/10 px-4 py-2 text-center text-sm text-ink [@media(max-height:479px)]:py-1">
+    <p className="shrink-0 border-b border-hairline bg-primary/10 px-4 py-2 text-center text-sm text-ink low:py-1">
       {"You're viewing the public version — "}
       <Link
         to={`/worlds/${world.id}/entities`}
