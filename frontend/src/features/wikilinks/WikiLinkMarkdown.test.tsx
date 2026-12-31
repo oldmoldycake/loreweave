@@ -19,15 +19,13 @@ const LINKS = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('WikiLinkMarkdown', () => {
-  it('renders resolved links live and unresolved links as create-offers', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-        const url = String(input instanceof Request ? input.url : input)
-        if (url.includes('/links')) return jsonResponse(LINKS)
-        return jsonResponse({})
-      }),
+  const stubRole = (role: string) =>
+    vi.stubGlobal('fetch', async (request: Request) =>
+      jsonResponse(request.url.includes('/links') ? LINKS : { id: 'w1', role }),
     )
+
+  it('renders resolved links live and unresolved links as create-offers', async () => {
+    stubRole('editor')
     renderWithProviders(
       <WikiLinkMarkdown worldId="w1" entityId="e-frodo">
         {'Born in [[the shire]]; haunted by [[Zirak-zigil|the Silvertine]].'}
@@ -37,11 +35,25 @@ describe('WikiLinkMarkdown', () => {
     const live = await screen.findByRole('link', { name: 'the shire' })
     expect(live).toHaveAttribute('href', '/worlds/w1/entities/e-shire')
     // Unresolved: aliased display text, links to prefilled create form.
-    const dead = screen.getByRole('link', { name: 'the Silvertine' })
+    const dead = await screen.findByRole('link', { name: 'the Silvertine' })
     expect(dead).toHaveAttribute(
       'href',
       '/worlds/w1/entities/new?name=Zirak-zigil',
     )
+  })
+
+  it('tells someone who may only read that it does not exist, and offers nothing', async () => {
+    stubRole('viewer')
+    renderWithProviders(
+      <WikiLinkMarkdown worldId="w1" entityId="e-frodo">
+        {'Born in [[the shire]]; haunted by [[Zirak-zigil|the Silvertine]].'}
+      </WikiLinkMarkdown>,
+    )
+    await screen.findByRole('link', { name: 'the shire' })
+    const dead = screen.getByText('the Silvertine')
+    expect(dead).toHaveAttribute('title', '"Zirak-zigil" doesn\'t exist yet')
+    expect(dead).toHaveClass('decoration-dashed')
+    expect(screen.queryByRole('link', { name: 'the Silvertine' })).toBeNull()
   })
 
   it('leaves ordinary markdown links alone', async () => {

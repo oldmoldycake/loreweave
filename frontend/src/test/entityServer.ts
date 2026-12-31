@@ -49,6 +49,8 @@ export function serve() {
     entities: { e1: entity(), e2: entity({ id: 'e2', name: 'Tomas', body: 'two' }) } as Record<string, EntityOut>,
     versions: { 1: OLD } as Record<string, Json>,
     calendars: [] as unknown[],
+    /** What the person may do in the world. */
+    role: 'owner',
     /** Relationships, from and to these ids. */
     edges: [] as { source: string; target: string }[],
     refuse: {} as Record<string, Refusal>,
@@ -100,7 +102,7 @@ export function serve() {
     if (path === '/search') return search(q)
     if (path === '')
       return {
-        id: 'w1', name: 'Aria', mood: 'ember', role: 'owner', cover_status: null,
+        id: 'w1', name: 'Aria', mood: 'ember', role: server.role, cover_status: null,
         entity_count: Object.keys(server.entities).length,
       }
     if (part === 'versions') return server.versions[number]

@@ -21,6 +21,7 @@ import { palette } from '../cloth/palettes'
 import StoryEditor from '../editor/StoryEditor'
 import { savedAt } from '../entities/versions'
 import { useIsNight } from '../moods/useIsNight'
+import { useWorldRole } from '../worlds/useWorldRole'
 import DetailsPanel from './DetailsPanel'
 import { addTags } from './draft'
 import LeaveWarning from './LeaveWarning'
@@ -64,11 +65,19 @@ export default function Writing({
   const { calendar } = useActiveCalendar(worldId)
   const { status, draft, change, dirty, saving, saved, version, types, definitions, problem, error, save } =
     work
-  const ready = status === 'ready'
 
   // A tag that is typed but not added yet is unsaved text like any other.
   const [tagText, setTagText] = useState('')
   const unsaved = dirty || tagText.trim() !== ''
+
+  // Better to hear it now than with the first save. But once something has been
+  // written here the page stays, whatever happens to the role: the text would go
+  // with it. Then only the server refuses.
+  const { role, canEdit } = useWorldRole(worldId)
+  const [begun, setBegun] = useState(false)
+  if (unsaved && !begun) setBegun(true)
+  const readOnly = role !== undefined && !canEdit && !begun
+  const ready = status === 'ready' && !readOnly
 
   // What goes on outside of here ends with it, in the same moment: the typing,
   // and saves that someone didn't wait for.
@@ -84,7 +93,7 @@ export default function Writing({
 
   async function onSave() {
     rest()
-    if (saving) return
+    if (saving || readOnly) return
     const isNew = !saved
     if (tagText) {
       change({ tags: addTags(draft.tags, tagText) })
@@ -224,7 +233,7 @@ export default function Writing({
               {error}
             </p>
           )}
-          {panelOpen && (
+          {ready && panelOpen && (
             <DetailsPanel
               id={`${uid}-panel`}
               typeFieldId={`${uid}-type`}
@@ -254,7 +263,18 @@ export default function Writing({
         <Edge className="inset-x-0 top-0 h-[7px] min-[940px]:hidden" direction="90deg" />
         <Edge className="inset-y-0 left-0 w-[7px] max-[940px]:hidden" direction="180deg" />
         <Edge className="inset-y-0 right-0 w-[7px] max-[940px]:hidden" direction="180deg" />
-        {status === 'loading' && (
+        {readOnly && status !== 'failed' && (
+          <PageError
+            heading="Editors only"
+            message="You can read this world, but not write in it. Its owner can make you an editor."
+            action={
+              entityId
+                ? { label: 'Back to the entity', to: `${entities}/${entityId}` }
+                : { label: 'Back to all entities', to: entities }
+            }
+          />
+        )}
+        {status === 'loading' && !readOnly && (
           <div role="status" aria-label="Loading">
             <Skeleton className="mt-8 h-14 w-3/4" />
             <Skeleton className="mt-6 h-5 w-full" />

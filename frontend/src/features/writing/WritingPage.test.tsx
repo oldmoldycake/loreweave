@@ -5,7 +5,10 @@ import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Route, Routes } from 'react-router'
-import { getGraphOverviewQueryKey } from '../../api/generated/@tanstack/react-query.gen'
+import {
+  getGraphOverviewQueryKey,
+  getWorldQueryKey,
+} from '../../api/generated/@tanstack/react-query.gen'
 import { entity, field, OLD, serve } from '../../test/entityServer'
 import { renderWithProviders } from '../../test/helpers'
 import Cloth from '../cloth/Cloth'
@@ -392,6 +395,101 @@ describe('the page', () => {
     expect(await screen.findByText('the home page')).toBeInTheDocument()
     expect(await screen.findByText('Entity created')).toBeInTheDocument()
     expect(address()).toBe('/worlds/w1')
+  })
+})
+
+describe('someone who may only read', () => {
+  const WORLD = 'GET '
+  const refusal = () => screen.findByRole('heading', { name: 'Editors only' })
+  /** The page asks for the world again, and has drawn the answer. */
+  const becomesViewer = () =>
+    act(async () => {
+      server.role = 'viewer'
+      await client.refetchQueries({ queryKey: getWorldQueryKey({ path: { world_id: 'w1' } }) })
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+
+  it.each([
+    [`${NEW}?name=Nan`, 'Back to all entities', '/worlds/w1/entities'],
+    [EDIT, 'Back to the entity', '/worlds/w1/entities/e1'],
+    [`${EDIT}?version=1`, 'Back to the entity', '/worlds/w1/entities/e1'],
+  ])('is told so at %s, and led back', async (route, label, to) => {
+    server.role = 'viewer'
+    open(route)
+    expect(await refusal()).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', to)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
+  })
+
+  it('cannot save with the keyboard either', async () => {
+    server.role = 'viewer'
+    open(`${NEW}?name=Nan`)
+    await refusal()
+    await act(async () => {}) // the types are there
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })
+    await act(async () => {})
+    expect(server.sent).toEqual([])
+    expect(await refusal()).toBeInTheDocument()
+  })
+
+  it('can write as long as the page does not know, and keeps what is written then', async () => {
+    server.role = 'viewer'
+    const answer = server.hold(WORLD)
+    open(NEW)
+    await userEvent.type(await ready(), 'Nan')
+    await answer()
+    expect(await screen.findByRole('link', { name: 'Aria' })).toBeInTheDocument()
+    expect(name()).toHaveValue('Nan')
+    server.refuse[CREATE] = { status: 403, detail: 'Insufficient role' }
+    await save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Insufficient role')
+    expect(name()).toHaveValue('Nan')
+  })
+
+  it('can write if the page cannot find out', async () => {
+    server.role = 'viewer'
+    server.refuse[WORLD] = { status: 500, detail: 'boom' }
+    open(NEW)
+    await userEvent.type(await ready(), 'Nan')
+    expect(name()).toHaveValue('Nan')
+  })
+
+  it('is told so also if the page is open already, as long as nothing is written', async () => {
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await becomesViewer()
+    expect(await refusal()).toBeInTheDocument()
+    expect(panel()).toBeNull()
+  })
+
+  it.each([
+    ['unsaved text', false],
+    ['a page that has just been saved', true],
+  ])('keeps %s when that changes while they write', async (_, isSaved) => {
+    open(EDIT)
+    await ready()
+    write(' two')
+    const field = name()
+    if (isSaved) {
+      await save()
+      await screen.findByText('Entity saved')
+    }
+    await becomesViewer()
+    expect(name()).toBe(field)
+    expect(text()).toBe('one two')
+    expect(button(/^Save/)).toBeInTheDocument()
+  })
+
+  it('keeps also a tag that is only half typed', async () => {
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await userEvent.type(screen.getByLabelText('Tags'), 'se')
+    await becomesViewer()
+    expect(screen.getByLabelText('Tags')).toHaveValue('se')
+    expect(text()).toBe('one')
   })
 })
 
