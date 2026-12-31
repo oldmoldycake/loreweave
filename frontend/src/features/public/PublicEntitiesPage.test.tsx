@@ -111,6 +111,26 @@ describe('PublicEntitiesPage', () => {
     expect(screen.getByText('#hobbit')).toBeInTheDocument()
   })
 
+  it('opens with the cover once that is ready, and never with a placeholder', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    const cover = () => screen.queryByRole('presentation')
+    const { unmount } = renderPage('/p/aria', {
+      ...WORLD,
+      cover_status: 'ready',
+      cover_version: 'v1',
+    })
+    await screen.findByText('Frodo')
+    expect(cover()).toHaveAttribute('src', '/api/public/aria/cover?v=v1')
+    unmount()
+
+    for (const cover_status of [null, 'pending', 'failed']) {
+      const page = renderPage('/p/aria', { ...WORLD, cover_status, cover_version: 'v1' })
+      await screen.findByText('Frodo')
+      expect(cover()).toBeNull()
+      page.unmount()
+    }
+  })
+
   it('leaves the URL alone once a link was followed', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

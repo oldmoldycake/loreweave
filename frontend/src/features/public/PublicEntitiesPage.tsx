@@ -22,7 +22,7 @@ import {
 } from '../../components/ui'
 import { useSearchInput } from '../../components/useSearchInput'
 import { renderSnippet } from '../search/snippet'
-import { publicMediaThumbUrl } from './urls'
+import { publicMediaThumbUrl, publicWorldCoverUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
 // Fixed per-page size for "Load more" — no ceiling on how much can be
@@ -63,9 +63,22 @@ export default function PublicEntitiesPage() {
   const items = entities.data?.pages.flatMap((page) => page.items) ?? []
   const total = entities.data?.pages.at(-1)?.total ?? 0
   const typeById = new Map(world.types.map((t) => [t.id, t]))
+  const hasCover = world.cover_status === 'ready'
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
+    <div
+      className={`mx-auto max-w-4xl px-4 pb-10 ${hasCover ? 'space-y-5 pt-3' : 'space-y-8 pt-10'}`}
+    >
+      {/* Cover hero: original art, only once the worker has it ready — never a
+          gray placeholder. Its height never waits for the picture, and leaves
+          room for the list below it. */}
+      {hasCover && (
+        <img
+          src={publicWorldCoverUrl(world.slug, world.cover_version)}
+          alt=""
+          className="aspect-[3/1] max-h-[40dvh] w-full rounded object-cover"
+        />
+      )}
       <h1 className="font-display text-2xl font-semibold text-ink">Entities</h1>
 
       <div className="relative">

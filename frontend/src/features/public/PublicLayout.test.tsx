@@ -81,9 +81,9 @@ describe('PublicLayout', () => {
   // GraphPage's `h-full` wrapper and GraphCanvas's `<svg className="h-full
   // w-full">` collapsed to the browser's replaced-element default (300x150)
   // instead of filling the viewport. AppLayout.tsx (the private shell) uses
-  // `h-screen` + `<main className="min-h-0 flex-1 overflow-y-auto">` as THE
-  // scroll container; this mirrors that exact convention so it can't regress
-  // silently back to `min-h-screen`.
+  // `h-dvh` + `<main className="relative min-h-0 flex-1 overflow-y-auto">` as
+  // THE scroll container; this mirrors that exact convention so it can't
+  // regress silently back to `min-h-screen`.
   it('uses a fixed-height flex column with <main> as the sole scroll container (mirrors AppLayout)', async () => {
     vi.stubGlobal('fetch', stubApi())
     renderLayout('/p/emberfall')
@@ -91,14 +91,14 @@ describe('PublicLayout', () => {
     await screen.findByText('Emberfall')
 
     const main = screen.getByRole('main')
-    expect(main).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto')
+    expect(main).toHaveClass('relative', 'flex-1', 'min-h-0', 'overflow-y-auto')
 
     const shellRoot = main.parentElement
-    expect(shellRoot).toHaveClass('flex', 'h-screen', 'flex-col')
+    expect(shellRoot).toHaveClass('flex', 'h-dvh', 'flex-col')
     expect(shellRoot).not.toHaveClass('min-h-screen')
   })
 
-  it('renders the cover hero in the header from the original once ready', async () => {
+  it('has no cover among its bars, which stay in view on every page', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
@@ -110,17 +110,7 @@ describe('PublicLayout', () => {
     const { container } = renderLayout('/p/emberfall')
 
     await screen.findByText('Emberfall')
-    const hero = container.querySelector('header img')
-    expect(hero).not.toBeNull()
-    expect(hero).toHaveAttribute('src', '/api/public/emberfall/cover?v=v1')
-  })
-
-  it('degrades to the plain title bar — no hero, no placeholder — without a ready cover', async () => {
-    vi.stubGlobal('fetch', stubApi())
-    const { container } = renderLayout('/p/emberfall')
-
-    await screen.findByText('Emberfall')
-    expect(container.querySelector('header img')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
   })
 
   it('sets the document title and meta description from the world', async () => {

@@ -13,16 +13,23 @@ import { BrandMark, Card, LinkButton } from './ui'
  * (this is the default). The one call site that renders inside AppLayout
  * (the authenticated `/worlds/:worldId/*` catch-all) passes `brand={false}`
  * — that layout's header already shows the "Loreweave" wordmark, so a
- * second copy of it here would double up. */
+ * second copy of it here would double up.
+ *
+ * `inset` is for the uses inside a layout, which has bars of its own: the
+ * message stands in the middle of what `main` has left, not of the window. */
 export default function NotFoundPage({
   action = { label: 'Back to your worlds', to: '/' },
   brand = true,
+  inset = false,
 }: {
   action?: { label: string; to: string }
   brand?: boolean
+  inset?: boolean
 }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ground px-4">
+    <div
+      className={`flex flex-col items-center justify-center bg-ground px-4 ${inset ? 'min-h-full' : 'min-h-screen'}`}
+    >
       {brand && <BrandMark />}
       <Card className="w-full max-w-md text-center">
         <h1 className="mb-4 font-display text-xl font-semibold text-ink">

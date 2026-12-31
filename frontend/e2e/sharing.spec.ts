@@ -1,4 +1,27 @@
-import { choose, expect, newEmail, newWorld, PASSWORD, save, test } from './support.ts'
+import type { Page } from '@playwright/test'
+import { api, choose, expect, newEmail, newWorld, PASSWORD, save, test } from './support.ts'
+
+/** Publishes a world, with a cover that the worker has made ready. */
+async function publishWithCover(owner: Page, world: { id: string; slug: string }) {
+  const cover = await owner.request.post(`/api/worlds/${world.id}/cover`, {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    multipart: {
+      // Any picture will do.
+      file: { name: 'cover.png', mimeType: 'image/png', buffer: await owner.screenshot() },
+    },
+  })
+  expect(cover.ok(), await cover.text()).toBe(true)
+  await api(owner, 'PATCH', `/worlds/${world.id}`, { published: true })
+  const status = async () => (await api(owner, 'GET', `/public/${world.slug}`)).cover_status
+  await expect.poll(status, { timeout: 20_000 }).toBe('ready')
+}
+
+/** Only `main` scrolls. A document that is longer than the window scrolls the
+ * whole app away, down to an empty screen. */
+async function expectOnlyMainToScroll(page: Page) {
+  const tooLong = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+  await expect.poll(tooLong, 'the document is longer than the window').toBe(0)
+}
 
 test('someone who is invited can read, and write once they may', async ({
   newPerson,
@@ -98,4 +121,84 @@ test('a published world shows visitors what it should, and no more', async ({
     await visitor.reload()
     await expect(visitor.getByRole('heading', { name: /doesn't exist/ })).toBeVisible()
   })
+})
+
+const LONG_TEXT = 'The tide went out, and did not come back for nine days.\n\n'.repeat(40)
+
+test('the pages of a published world have the window for their content', async ({
+  newPerson,
+  openBrowser,
+}) => {
+  const owner = await newPerson('Ana')
+  const world = await newWorld(owner, 'Aria', {
+    Mira: { summary: 'Keeper of the light', body: LONG_TEXT },
+  })
+  await publishWithCover(owner, world)
+  const visitor = await openBrowser()
+
+  await test.step('an entity has most of the window, however low that is', async () => {
+    // The owner has one bar more: the way back to the editor.
+    for (const page of [visitor, owner]) {
+      await page.goto(`/p/${world.slug}/e/mira`)
+      await expect(page.getByText('Keeper of the light')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open in editor' })).toBeVisible({
+        visible: page === owner,
+      })
+      for (const [width, height] of [[1366, 650], [720, 450], [750, 342], [802, 293]]) {
+        await page.setViewportSize({ width, height })
+        const share = await page
+          .getByRole('main')
+          .evaluate((main) => main.clientHeight / innerHeight)
+        expect(share, `${width}x${height}`).toBeGreaterThan(0.5)
+      }
+    }
+  })
+
+  const cover = visitor.getByRole('main').getByRole('presentation')
+
+  await test.step('the first page shows the cover, and the list below it', async () => {
+    await visitor.setViewportSize({ width: 1366, height: 650 })
+    await visitor.goto(`/p/${world.slug}`)
+    await expect(cover).toBeInViewport({ ratio: 1 })
+    expect((await cover.boundingBox())!.height).toBeLessThanOrEqual(0.4 * 650)
+    await expect(visitor.getByRole('link', { name: /Mira/ })).toBeInViewport()
+  })
+
+  await test.step('there it scrolls away with the page', async () => {
+    await visitor.setViewportSize({ width: 750, height: 342 })
+    await visitor.getByText('Showing 1 of 1').scrollIntoViewIfNeeded()
+    await expect(cover).not.toBeInViewport()
+  })
+})
+
+test('nothing scrolls past the end of a page', async ({ newPerson }) => {
+  const owner = await newPerson('Ana')
+  const world = await newWorld(owner, 'Aria', {
+    Mira: { body: `${LONG_TEXT}Nobody knows why.[^1]\n\n[^1]: Except Bram.` },
+  })
+  await api(owner, 'PATCH', `/worlds/${world.id}`, { published: true })
+
+  await owner.goto(`${world.url}/settings`)
+  await expect(owner.getByLabel('public link')).toBeVisible()
+  await expectOnlyMainToScroll(owner)
+
+  for (const address of [`${world.url}/entities/${world.ids.Mira}`, `/p/${world.slug}/e/mira`]) {
+    await owner.goto(address)
+    await expect(owner.getByText('Except Bram.')).toBeVisible()
+    await expectOnlyMainToScroll(owner)
+  }
+})
+
+test('an address that leads nowhere says so where it can be seen', async ({ newPerson }) => {
+  const owner = await newPerson('Ana')
+  const world = await newWorld(owner, 'Aria')
+  await publishWithCover(owner, world)
+  await owner.setViewportSize({ width: 1366, height: 650 })
+
+  for (const address of [`/p/${world.slug}/nope`, `/p/${world.slug}/e/nope`, `${world.url}/nope`]) {
+    await owner.goto(address)
+    await expect(owner.getByRole('heading', { name: /doesn't exist/ })).toBeInViewport({ ratio: 1 })
+    const main = owner.getByRole('main')
+    expect(await main.evaluate((main) => main.scrollHeight - main.clientHeight), address).toBe(0)
+  }
 })

@@ -69,7 +69,7 @@ export default function PublicEntityPage() {
   )
 
   if (entity.isPending) return <SkeletonDetail />
-  if (entity.isError) return <NotFoundPage />
+  if (entity.isError) return <NotFoundPage inset />
 
   const type = world.types.find((t) => t.id === entity.data.entity_type_id)
   const dateRange = fmtRange(entity.data, calendar)

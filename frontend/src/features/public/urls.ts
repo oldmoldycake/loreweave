@@ -15,7 +15,7 @@ export const publicMapThumbUrl = (worldSlug: string, mapId: string, version: str
   `/api/public/${worldSlug}/maps/${mapId}/thumb?v=${version}`
 
 /** A published world's cover — public, streamed by slug. Twin of the authed
- * ../worlds/urls.ts helpers, `version` included; the header hero serves the
- * original at /cover. */
+ * ../worlds/urls.ts helpers, `version` included; the hero of the first page
+ * serves the original at /cover. */
 export const publicWorldCoverUrl = (worldSlug: string, version: string | null) =>
   `/api/public/${worldSlug}/cover?v=${version}`

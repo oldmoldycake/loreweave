@@ -7,5 +7,5 @@ import { usePublicWorld } from './publicWorld'
  * "/" dead end, since an anonymous visitor has nowhere else to go. */
 export default function PublicNotFound() {
   const world = usePublicWorld()
-  return <NotFoundPage action={{ label: `Back to ${world.name}`, to: `/p/${world.slug}` }} />
+  return <NotFoundPage inset action={{ label: `Back to ${world.name}`, to: `/p/${world.slug}` }} />
 }

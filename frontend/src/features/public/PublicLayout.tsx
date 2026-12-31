@@ -9,7 +9,6 @@ import ThemeToggle from '../../components/ThemeToggle'
 import MemberBanner from './MemberBanner'
 import { PublicHeadContext, type PublicHeadOverride } from './publicHead'
 import { PublicWorldContext } from './publicWorld'
-import { publicWorldCoverUrl } from './urls'
 
 /** Thrown by the world query's custom queryFn below, carrying the HTTP
  * status so the render path can tell a real 404 (unpublished/nonexistent —
@@ -143,22 +142,12 @@ export default function PublicLayout() {
       <TooltipProvider delay={500}>
         <PublicWorldContext.Provider value={world.data}>
           <PublicHeadContext.Provider value={setOverride}>
-            <div className="flex h-screen flex-col bg-ground">
+            {/* Everything but `main` stays in view, so in a low window (a phone
+                held sideways, a page zoomed in) the bars get slimmer. */}
+            <div className="flex h-dvh flex-col bg-ground">
               <MemberBanner worldSlug={worldSlug!} />
               <header className="shrink-0 border-b border-hairline bg-surface">
-                {/* Cover hero: original art, only once the worker has it ready.
-                    No cover (or still pending/failed) degrades to the plain
-                    title bar below — never a gray placeholder. */}
-                {world.data.cover_status === 'ready' && (
-                  <div className="mx-auto max-w-4xl px-4 pt-3">
-                    <img
-                      src={publicWorldCoverUrl(worldSlug!, world.data.cover_version)}
-                      alt=""
-                      className="aspect-[3/1] w-full rounded object-cover"
-                    />
-                  </div>
-                )}
-                <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+                <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 [@media(max-height:479px)]:py-1">
                   <span className="max-w-60 truncate font-display text-lg font-semibold tracking-tight text-ink">
                     {world.data.name}
                   </span>
@@ -173,7 +162,7 @@ export default function PublicLayout() {
                       to={`/p/${worldSlug}${tab.to ? `/${tab.to}` : ''}`}
                       end={tab.end}
                       className={({ isActive }) =>
-                        `shrink-0 border-b-2 py-2.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                        `shrink-0 border-b-2 py-2.5 [@media(max-height:479px)]:py-1.5 font-display text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
                           isActive
                             ? 'border-dashed border-primary font-medium text-ink'
                             : 'border-transparent text-ink-muted hover:text-ink'
@@ -185,10 +174,11 @@ export default function PublicLayout() {
                   ))}
                 </div>
               </nav>
-              <main className="min-h-0 flex-1 overflow-y-auto">
+              {/* `relative` for the same reason as in AppLayout. */}
+              <main className="relative min-h-0 flex-1 overflow-y-auto">
                 <Outlet />
               </main>
-              <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint">
+              <footer className="shrink-0 border-t border-hairline bg-surface px-4 py-3 text-center text-xs text-ink-faint [@media(max-height:479px)]:py-1">
                 <a
                   href="https://github.com/OldMoldyCake/loreweave"
                   target="_blank"

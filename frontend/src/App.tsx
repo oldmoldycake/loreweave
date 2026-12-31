@@ -166,7 +166,7 @@ export default function App() {
               {/* brand={false}: AppLayout's header already shows the
                   "Loreweave" wordmark, so the standalone brand block would
                   double it up here. */}
-              <Route path="*" element={<NotFoundPage brand={false} />} />
+              <Route path="*" element={<NotFoundPage brand={false} inset />} />
             </Route>
           </Route>
         </Routes>
