@@ -60,3 +60,34 @@ async def test_leading_apostrophe_still_prefix_matches(client, world) -> None:
     await _entity(client, world, "Famille Estate")
     results = (await client.get(f"/api/worlds/{world['id']}/search?q=%27famille")).json()
     assert [r["name"] for r in results] == ["Famille Estate"]
+
+
+async def _names(client: httpx.AsyncClient, world: dict, q: str) -> list[str]:
+    resp = await client.get(f"/api/worlds/{world['id']}/search", params={"q": q})
+    assert resp.status_code == 200
+    return [r["name"] for r in resp.json()]
+
+
+async def test_names_the_full_text_index_drops_are_found(client, world) -> None:
+    for name in ("William", "Will", "The Below"):
+        await _entity(client, world, name)
+    assert await _names(client, world, "Will") == ["Will", "William"]
+    assert await _names(client, world, "The Below") == ["The Below"]
+
+
+async def test_every_prefix_of_a_name_finds_it(client, world) -> None:
+    name = "Hastings"
+    await _entity(client, world, name)
+    for end in range(2, len(name) + 1):
+        assert await _names(client, world, name[:end]) == [name], name[:end]
+
+
+async def test_part_of_a_name_finds_it(client, world) -> None:
+    await _entity(client, world, "Hastings")
+    assert await _names(client, world, "sting") == ["Hastings"]
+
+
+async def test_hyphen_or_lone_dash_keeps_the_prefix_match(client, world) -> None:
+    await _entity(client, world, "Bram", body="He fled from the Al-Rashidun wastes.")
+    assert await _names(client, world, "Al-Rash") == ["Bram"]
+    assert await _names(client, world, "fled - wast") == ["Bram"]

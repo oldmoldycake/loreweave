@@ -43,3 +43,85 @@ async def test_dev_notes_are_not_searchable(client, world) -> None:
     await _entity(client, world, "Bilbo", dev_notes="secret xyzzy backstory")
     results = (await client.get(f"/api/worlds/{world['id']}/search?q=xyzzy")).json()
     assert results == []
+
+
+async def _names(client: httpx.AsyncClient, world: dict, q: str) -> list[str]:
+    resp = await client.get(f"/api/worlds/{world['id']}/search", params={"q": q})
+    assert resp.status_code == 200
+    return [r["name"] for r in resp.json()]
+
+
+async def test_exact_name_comes_first_among_more_matches_than_fit(client, world) -> None:
+    for i in range(22):
+        await _entity(client, world, f"Ann {i:02}", body="Ann, Ann and Ann again.")
+    await _entity(client, world, "Ann")
+    names = await _names(client, world, "ann")
+    assert len(names) == 20
+    assert names[0] == "Ann"
+
+
+async def test_exact_then_start_then_part_of_name_then_text(client, world) -> None:
+    await _entity(client, world, "Scribe", body="The ford, the ford, the ford.")
+    await _entity(client, world, "Old Ford")
+    await _entity(client, world, "Fordham")
+    await _entity(client, world, "Ford")
+    assert await _names(client, world, "ford") == ["Ford", "Fordham", "Old Ford", "Scribe"]
+
+
+async def test_equal_matches_are_ordered_by_id(client, world) -> None:
+    ids = [(await _entity(client, world, "Twin"))["id"] for _ in range(4)]
+    rows = (await client.get(f"/api/worlds/{world['id']}/search?q=twin")).json()
+    assert [r["id"] for r in rows] == sorted(ids)
+
+
+async def test_quotes_and_minus_work_as_written(client, world) -> None:
+    await _entity(client, world, "First", body="A silver crown in the tree.")
+    await _entity(client, world, "Second", body="A crown made of silver.")
+    assert await _names(client, world, '"silver crown"') == ["First"]
+    assert await _names(client, world, "crown -tree") == ["Second"]
+    rows = (
+        await client.get(f"/api/worlds/{world['id']}/search", params={"q": "crown -tree"})
+    ).json()
+    assert "«crown»" in rows[0]["snippet"]
+
+
+async def test_quoted_or_spaced_name_is_found(client, world) -> None:
+    await _entity(client, world, "The Below")
+    assert await _names(client, world, '"The Below"') == ["The Below"]
+    assert await _names(client, world, "  The \t  Below ") == ["The Below"]
+
+
+async def test_empty_quotes_match_nothing(client, world) -> None:
+    await _entity(client, world, "Bilbo")
+    assert await _names(client, world, '""') == []
+    assert await _names(client, world, "  ") == []
+
+
+async def test_like_wildcards_match_themselves(client, world) -> None:
+    for name in ("100% Proof", "1000 Proof", "Snake_Eye", "Snakes Eye", "Back\\Door"):
+        await _entity(client, world, name)
+    assert await _names(client, world, "0%") == ["100% Proof"]
+    assert await _names(client, world, "e_E") == ["Snake_Eye"]
+    assert await _names(client, world, "k\\D") == ["Back\\Door"]
+
+
+async def test_public_search_never_finds_a_hidden_entity_by_name(client, world, anon) -> None:
+    await _entity(client, world, "Don", hidden_from_public=True)
+    await _entity(client, world, "Donald", hidden_from_public=True)
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    for q in ("Don", "Donal", "onal"):
+        resp = await anon.get(f"/api/public/{world['slug']}/search?q={q}")
+        assert resp.json() == [], q
+
+
+async def test_public_name_match_snippet_hides_hidden_wikilink(client, world, anon) -> None:
+    hidden = await _entity(client, world, "Secret Keeper")
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/entities/{hidden['id']}", json={"hidden_from_public": True}
+    )
+    assert resp.status_code == 200
+    await _entity(client, world, "Will", body="A friend of [[Secret Keeper]].")
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    resp = await anon.get(f"/api/public/{world['slug']}/search?q=Will")
+    assert [r["name"] for r in resp.json()] == ["Will"]
+    assert "Secret Keeper" not in resp.text
