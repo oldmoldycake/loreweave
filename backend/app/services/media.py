@@ -6,7 +6,7 @@ from collections.abc import Callable
 import anyio
 import anyio.to_thread
 import structlog
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageCms, ImageOps
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,8 +29,9 @@ MAX_TOTAL_PIXELS = 120_000_000
 # images the API had already accepted.
 Image.MAX_IMAGE_PIXELS = MAX_TOTAL_PIXELS
 
-# A decoded image holds up to 4 bytes per pixel, and cleaning can copy it: one
-# at the total limit takes about half a gigabyte. So images over this size are
+# A decoded image holds up to 4 bytes per pixel: one at the total limit takes
+# about half a gigabyte, and twice that while cleaning has to copy it (to turn a
+# photo upright, for one). So images over this size are
 # decoded one at a time in the whole process, smaller ones a few at a time.
 LARGE_IMAGE_PIXELS = 16_000_000
 _large_images = anyio.CapacityLimiter(1)
@@ -106,6 +107,136 @@ async def sanitize(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     )
 
 
+# Red, green and blue in steps over their whole range, to try a profile on.
+_PROBE = Image.frombytes(
+    "RGB",
+    (9**3, 1),
+    bytes(level * 255 // 8 for n in range(9**3) for level in (n // 81, n // 9 % 9, n % 9)),
+)
+_RAMP = Image.frombytes("L", (256, 1), bytes(range(256)))
+
+
+# Only profiles made of a matrix and curves are used: what phones, cameras and
+# the usual editing spaces write. For the tables other profiles carry, littlecms
+# sets the memory and work by what a profile declares, not by what it holds.
+_MAX_PROFILE_BYTES = 1024 * 1024
+_MAX_TAGS = 100  # as many as littlecms reads
+_TABLE_TAGS = {b"A2B", b"B2A", b"D2B", b"B2D"}  # each followed by a number
+# (colour space in the header, tags that make up the matrix and curves)
+_RGB_PROFILE = (b"RGB ", {b"rXYZ", b"gXYZ", b"bXYZ", b"rTRC", b"gTRC", b"bTRC"})
+_GRAY_PROFILE = (b"GRAY", {b"kTRC"})
+_PROFILE_FOR_MODE = {
+    "RGB": _RGB_PROFILE,
+    "RGBA": _RGB_PROFILE,
+    "P": _RGB_PROFILE,
+    "L": _GRAY_PROFILE,
+    "LA": _GRAY_PROFILE,
+}
+
+
+def _is_usable(profile: bytes, mode: str) -> bool:
+    """Judged from the header and the table of tags alone, before anything parses
+    the profile."""
+    if mode not in _PROFILE_FOR_MODE or len(profile) > _MAX_PROFILE_BYTES:
+        return False
+    space, needed = _PROFILE_FOR_MODE[mode]
+    count = int.from_bytes(profile[128:132])
+    end = 132 + 12 * count  # a signature, offset and size for each tag
+    if count > _MAX_TAGS or len(profile) < end:
+        return False
+    tags = {profile[at : at + 4] for at in range(132, end, 12)}
+    return (
+        profile[16:20] == space
+        and needed <= tags
+        and not any(tag[:3] in _TABLE_TAGS for tag in tags)
+    )
+
+
+def _check_white(color: float | tuple[int, ...] | None) -> None:
+    """A damaged profile can still parse, and turn the picture black or tint it.
+    White, which a sound one leaves white, gives that away."""
+    levels = color if isinstance(color, tuple) else (color,)
+    if any(level is None or level < 255 - 40 for level in levels):
+        raise ValueError(f"it turns white into {color}")
+
+
+def _to_srgb(profile: bytes, mode: str, out_mode: str) -> ImageCms.ImageCmsTransform:
+    return ImageCms.buildTransform(
+        ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+        ImageCms.createProfile("sRGB"),
+        mode,
+        out_mode,
+    )
+
+
+def _nearly_equal(a: Image.Image, b: Image.Image) -> bool:
+    """No level of any channel differs by more than rounding."""
+    difference = ImageChops.difference(a, b)
+    return all(difference.getchannel(band).getextrema()[1] <= 1 for band in a.getbands())
+
+
+def _convert_to_srgb(img: Image.Image) -> Image.Image:
+    """The image with its pixels as sRGB, read through its colour profile, which
+    is about to be dropped. Changes `img` itself where it can, to hold no second
+    copy. Left as it is when there's nothing to convert: no profile, one that's
+    sRGB under whatever name, or one that's broken or not used (see _is_usable).
+    CMYK is left as it is, and so are 16-bit images: they're mostly data, such as
+    heightmaps."""
+    profile = img.info.get("icc_profile")
+    if not profile:
+        return img
+    if not _is_usable(profile, img.mode):
+        log.info("colour_profile_ignored", mode=img.mode, error="not a matrix profile we use")
+        return img
+    try:
+        if img.mode in ("L", "LA"):
+            # One channel in, so a lookup table does it and the image stays gray.
+            table = _to_srgb(profile, "L", "RGB").apply(_RAMP).getchannel("G")
+            if _nearly_equal(table, _RAMP):
+                return img
+            _check_white(table.getpixel((255, 0)))
+            # The transparent gray would no longer match, and other grays could
+            # turn into it: say which pixels are see-through in an alpha channel.
+            if "transparency" in img.info:
+                img = img.convert("LA")
+            alpha_table = bytes(range(256)) if img.mode == "LA" else b""
+            return img.point(list(table.tobytes() + alpha_table))
+        transform = _to_srgb(profile, "RGB", "RGB")
+        converted = transform.apply(_PROBE)
+        if _nearly_equal(converted, _PROBE):
+            return img
+        _check_white(converted.getpixel((converted.width - 1, 0)))  # white is last
+        if img.mode == "P":
+            # Converting the palette converts every pixel.
+            colors = bytes(img.getpalette("RGB") or [])
+            palette = Image.frombytes("RGB", (len(colors) // 3, 1), colors)
+            transform.apply_in_place(palette)
+            img.putpalette(palette.tobytes())
+            return img
+        if img.mode == "RGB" and "transparency" in img.info:
+            img = img.convert("RGBA")  # as for gray above
+        if img.mode == "RGBA":
+            transform = _to_srgb(profile, "RGBA", "RGBA")
+        transform.apply_in_place(img)
+    except (OSError, ValueError, TypeError, ImageCms.PyCMSError) as exc:
+        log.info("colour_profile_ignored", mode=img.mode, error=str(exc))
+    return img
+
+
+def _fix_transparent_color(img: Image.Image, data: bytes) -> None:
+    """Pillow reads 2 and 4-bit gray and 16-bit RGB PNGs as 8-bit, but leaves
+    the transparent colour as the file has it, where it matches the wrong pixels
+    or none."""
+    key = img.info.get("transparency")
+    if img.format != "PNG" or key is None:
+        return
+    depth, color_type = data[24], data[25]  # from the header chunk, always first
+    if color_type == 0 and depth in (2, 4):
+        img.info["transparency"] = key * (255 // (2**depth - 1))
+    elif color_type == 2 and depth == 16:
+        img.info["transparency"] = tuple(value >> 8 for value in key)
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     """Two-factor validation + metadata strip. Pure CPU that decodes the image:
     async code calls sanitize() instead. Raises ValueError with a user-facing
@@ -123,9 +254,10 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     - Animated images (GIF / animated WebP) pass through UN-re-encoded:
       re-encoding keeps only frame one, and GIF has no EXIF; animated-WebP
       EXIF is an accepted gap.
-    - Otherwise: bake orientation (exif_transpose), drop info{} (Pillow's
-      encoders embed info['exif']/info['icc_profile'] if present), re-save
-      in the ORIGINAL format.
+    - Otherwise: bake orientation (exif_transpose), convert to sRGB if there's
+      a colour profile, drop info{} except the transparency (Pillow's encoders
+      embed info['exif']/info['icc_profile'] if present), re-save in the
+      ORIGINAL format.
     """
     img, sniffed = _open_checked(data, max_px)
     if sniffed != declared_type:
@@ -136,13 +268,16 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
             return data
         # Not every orientation needs transposing, so decode here by name.
         img.load()
+        _fix_transparent_color(img, data)
         # In place, or the whole image is copied even when nothing turns.
         ImageOps.exif_transpose(img, in_place=True)
     except Exception as exc:
         # The first real decode, so damage that verify() can't see lands here.
         # What Pillow raises for it varies: OSError, SyntaxError, struct.error...
         raise ValueError("File is not a valid image") from exc
-    img.info = {}
+    img = _convert_to_srgb(img)
+    # Not metadata: it's which pixels are see-through.
+    img.info = {k: v for k, v in img.info.items() if k == "transparency"}
     buf = io.BytesIO()
     if sniffed == "image/jpeg":
         img.save(buf, format="JPEG", quality=95)

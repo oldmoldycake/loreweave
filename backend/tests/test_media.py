@@ -14,7 +14,7 @@ import httpx
 import pytest
 from asgi_lifespan import LifespanManager
 from botocore.exceptions import ClientError
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError, features
 from PIL.PngImagePlugin import PngInfo
 from sqlalchemy import text
 
@@ -25,6 +25,7 @@ from app.services import media as media_svc
 from app.services import storage
 from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
+from tests import icc_profiles, see_through
 from tests.conftest import BOB_USER, CSRF_HEADER, app_client
 
 
@@ -287,6 +288,197 @@ def test_cleaned_image_is_not_cleaned_again(fmt, mode) -> None:
     content_type = f"image/{fmt.lower()}"
     clean = media_svc.sanitize_image(buf.getvalue(), content_type, max_px=1000)
     assert media_svc.check_stored_image(clean, max_px=1000) == (clean, content_type)
+
+
+@pytest.mark.parametrize("name", see_through.CASES)
+def test_cleaned_image_keeps_its_transparency(name) -> None:
+    case = see_through.CASES[name]
+    clean = media_svc.sanitize_image(case.data, case.content_type, max_px=1000)
+
+    img = Image.open(io.BytesIO(clean))
+    assert set(img.info) <= {
+        "transparency",
+        "background",
+        "version",
+        "loop",
+        "duration",
+        "timestamp",
+        "jfif",
+        "jfif_version",
+        "jfif_unit",
+        "jfif_density",
+    }
+    assert not img.getexif()
+    assert see_through.alpha(img) == case.alpha
+    assert media_svc.check_stored_image(clean, max_px=1000) == (clean, case.content_type)
+
+
+def _saved(mode: str, color, fmt: str, **options) -> bytes:
+    buf = io.BytesIO()
+    Image.new(mode, (16, 16), color).save(buf, format=fmt, **options)
+    return buf.getvalue()
+
+
+def _cleaned(data: bytes, fmt: str) -> Image.Image:
+    clean = media_svc.sanitize_image(data, f"image/{fmt.lower()}", max_px=1000)
+    img = Image.open(io.BytesIO(clean))
+    img.load()
+    assert "icc_profile" not in img.info
+    return img
+
+
+def _near(color, expected) -> bool:
+    return all(abs(a - b) <= 3 for a, b in zip(color, expected, strict=True))
+
+
+# An sRGB red, as its numbers read in Display P3.
+_P3_RED = (234, 51, 35)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "mode", "color"),
+    [
+        ("JPEG", "RGB", _P3_RED),
+        ("PNG", "RGB", _P3_RED),
+        ("PNG", "RGBA", (*_P3_RED, 128)),
+        ("PNG", "P", _P3_RED),
+        ("WEBP", "RGB", _P3_RED),
+        ("WEBP", "RGBA", (*_P3_RED, 128)),
+    ],
+)
+def test_colors_are_converted_to_srgb(fmt, mode, color) -> None:
+    buf = io.BytesIO()
+    # An adaptive palette holds the colour itself, not the nearest web colour.
+    img = Image.new("RGBA" if mode == "RGBA" else "RGB", (16, 16), color)
+    if mode == "P":
+        img = img.convert("P", palette=Image.Palette.ADAPTIVE)
+    img.save(buf, format=fmt, icc_profile=icc_profiles.display_p3())
+
+    out = _cleaned(buf.getvalue(), fmt)
+
+    assert _near(out.convert("RGB").getpixel((8, 8)), (255, 0, 0))
+    if mode == "RGBA":
+        assert out.getpixel((8, 8))[3] == 128
+
+
+@pytest.mark.parametrize(
+    ("fmt", "mode", "color", "profile", "expected"),
+    [
+        ("JPEG", "L", 128, icc_profiles.linear_gray(), (188, 188, 188)),
+        ("PNG", "L", 128, icc_profiles.linear_gray(), (188, 188, 188)),
+        ("PNG", "LA", (128, 90), icc_profiles.linear_gray(), (188, 188, 188)),
+    ],
+)
+def test_gray_is_read_through_its_profile(fmt, mode, color, profile, expected) -> None:
+    out = _cleaned(_saved(mode, color, fmt, icc_profile=profile), fmt)
+
+    assert _near(out.convert("RGB").getpixel((8, 8)), expected)
+    assert out.mode == mode
+    if mode == "LA":
+        assert out.getpixel((8, 8))[1] == 90
+
+
+def _colored_noise() -> Image.Image:
+    """A conversion changes it. It leaves gray noise mostly alone."""
+    return Image.merge("RGB", [Image.effect_noise((80, 60), 60) for _ in range(3)])
+
+
+def _assert_stored_unconverted(image: Image.Image, fmt: str, profile: bytes) -> None:
+    content_type = f"image/{fmt.lower()}"
+    plain, tagged = io.BytesIO(), io.BytesIO()
+    image.save(plain, format=fmt)
+    # Attaching a profile doesn't change how the pixels are encoded.
+    image.save(tagged, format=fmt, icc_profile=profile)
+
+    assert media_svc.sanitize_image(
+        tagged.getvalue(), content_type, max_px=1000
+    ) == media_svc.sanitize_image(plain.getvalue(), content_type, max_px=1000)
+
+
+_P3 = icc_profiles.display_p3()
+_REFUSED = {
+    "junk": b"not a profile",
+    "cut off": _P3[:200],
+    "over 1 MB": icc_profiles.with_tag(_P3, b"junk", bytes(1024 * 1024)),
+    "gray": icc_profiles.linear_gray(),
+    "cmyk": icc_profiles.cmyk(),
+    "color space": icc_profiles.with_color_space(_P3, b"Lab "),
+    "tag count": _P3[:128] + b"\xff\xff\xff\xff" + _P3[132:],
+    **{
+        f"no {tag}": icc_profiles.renamed_tag(_P3, tag.encode(), b"junk")
+        for tag in ("rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC")
+    },
+    **{
+        tag: icc_profiles.with_tag(_P3, tag.encode(), icc_profiles.stages(1))
+        for tag in ("A2B0", "A2B1", "A2B2", "B2A0", "D2B0", "D2B3", "B2D0")
+    },
+    "sRGB": icc_profiles.srgb(),
+    "black": icc_profiles.zeroed_colorants(),
+}
+
+
+@pytest.mark.parametrize("profile", _REFUSED.values(), ids=_REFUSED)
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_pixels_are_left_alone_without_a_conversion_to_make(fmt, profile) -> None:
+    if fmt == "PNG" and len(profile) > 1024 * 1024:
+        pytest.skip("Pillow doesn't open a PNG with a profile that long")
+    _assert_stored_unconverted(_colored_noise(), fmt, profile)
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        _P3,
+        icc_profiles.with_color_space(icc_profiles.linear_gray(), b"RGB "),
+        icc_profiles.renamed_tag(icc_profiles.linear_gray(), b"kTRC", b"junk"),
+    ],
+    ids=["rgb", "color space", "no kTRC"],
+)
+def test_gray_is_left_alone_without_a_profile_to_use(profile) -> None:
+    _assert_stored_unconverted(Image.effect_noise((80, 60), 60), "JPEG", profile)
+
+
+@pytest.mark.parametrize("profile", [icc_profiles.cmyk(), _P3], ids=["cmyk", "rgb"])
+def test_cmyk_is_stored_without_conversion(profile) -> None:
+    _assert_stored_unconverted(_colored_noise().convert("CMYK"), "JPEG", profile)
+
+
+def test_adobe_rgb_is_converted() -> None:
+    data = _saved("RGB", (100, 180, 60), "JPEG", icc_profile=icc_profiles.adobe_rgb())
+
+    red, green, blue = _cleaned(data, "JPEG").getpixel((8, 8))
+
+    # Its green is further out than sRGB's, so the same numbers mean less red.
+    assert red < 80 and abs(green - 181) <= 4 and blue < 56
+
+
+def test_profile_of_unlimited_complexity_is_not_used() -> None:
+    profile = icc_profiles.with_tag(icc_profiles.display_p3(), b"D2B0", icc_profiles.stages(16_000))
+    data = _saved("RGB", _P3_RED, "JPEG", icc_profile=profile)
+
+    started = time.monotonic()
+    out = _cleaned(data, "JPEG")
+
+    assert time.monotonic() - started < 5
+    assert _near(out.getpixel((8, 8)), _P3_RED)  # stored, not converted
+
+
+def test_turned_photo_with_a_profile_is_turned_and_converted() -> None:
+    exif = Image.Exif()
+    exif[274] = 6  # Orientation: rotate 90
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 32), _P3_RED).save(
+        buf, format="JPEG", exif=exif, icc_profile=icc_profiles.display_p3()
+    )
+
+    out = _cleaned(buf.getvalue(), "JPEG")
+
+    assert (out.size, len(out.getexif())) == ((32, 64), 0)
+    assert _near(out.getpixel((16, 32)), (255, 0, 0))
+
+
+def test_pillow_can_read_color_profiles() -> None:
+    assert features.check("littlecms2")
 
 
 def test_stored_image_with_metadata_is_cleaned() -> None:
@@ -652,9 +844,13 @@ with open("/proc/self/status") as status:
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
-def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path) -> None:
+@pytest.mark.parametrize(
+    "profile", [None, icc_profiles.display_p3()], ids=["no profile", "Display P3"]
+)
+def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path, profile) -> None:
     photo = tmp_path / "huge.jpg"
-    Image.new("RGB", (64, 64), (10, 120, 200)).resize((10900, 10900)).save(photo)
+    image = Image.new("RGB", (64, 64), (10, 120, 200)).resize((10900, 10900))
+    image.save(photo, icc_profile=profile)
     # A new interpreter, whose peak owes nothing to what ran before.
     run = subprocess.run(
         [sys.executable, "-c", _PEAK_MEMORY, str(photo)],
@@ -664,6 +860,20 @@ def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path) -> None:
         check=True,
     )
     assert int(run.stdout) < 700 * 1024  # KiB
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
+def test_a_profile_cannot_make_a_small_image_costly(tmp_path) -> None:
+    photo = tmp_path / "small.jpg"
+    Image.new("RGB", (16, 16)).save(photo, icc_profile=icc_profiles.huge_table())
+    run = subprocess.run(
+        [sys.executable, "-c", _PEAK_MEMORY, str(photo)],
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert int(run.stdout.split()[-1]) < 250 * 1024  # KiB
 
 
 @asynccontextmanager
