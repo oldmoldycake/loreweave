@@ -35,10 +35,15 @@ export default function TagPicker({
   // What these say is run for every change, also when the next one has started.
   const changeTags = useMutation({
     ...changeEntityTagsMutation(),
+    // One after the other, in the order they were made: a tag that is removed
+    // and typed again must not arrive the other way round. Those still waiting
+    // are sent even if this picker is gone by then.
+    scope: { id: `entity-tags-${entityId}` },
     onMutate: ({ body }) => {
       forget(body)
       setRemoving((names) => [...names, ...(body.remove ?? [])])
     },
+    onSuccess: (_data, { body }) => forget(body),
     onError: (error, { body }) => {
       const [what, name] = body.add ? ['add', body.add[0]] : ['remove', body.remove![0]]
       const message = `Could not ${what} #${name}: ${errorDetail(error)}`
@@ -46,16 +51,18 @@ export default function TagPicker({
     },
     // The answer isn't put into the page: another change may have been made
     // since. Fetching again ends with what the server has after the last one.
-    onSettled: async (_data, _error, { body }) => {
-      await Promise.all([
+    // Not returned: the next change waits for this answer, not for the fetching.
+    onSettled: (_data, _error, { body }) => {
+      void Promise.all([
         queryClient.invalidateQueries({
           queryKey: getEntityQueryKey({ path: { world_id: worldId, entity_id: entityId } }),
         }),
         queryClient.invalidateQueries({
           queryKey: listTagsQueryKey({ path: { world_id: worldId } }),
         }),
-      ])
-      setRemoving((names) => names.filter((name) => !body.remove?.includes(name)))
+      ]).then(() =>
+        setRemoving((names) => names.filter((name) => !body.remove?.includes(name))),
+      )
     },
   })
 

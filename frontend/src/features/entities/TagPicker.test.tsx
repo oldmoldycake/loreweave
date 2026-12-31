@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -83,11 +84,12 @@ describe('TagPicker', () => {
     expect(field()).toBeEnabled()
     await userEvent.keyboard('beta{Enter}')
 
-    await waitFor(() => expect(server.sent).toHaveLength(2))
-    expect(server.sent.map((s) => s.body)).toEqual([{ add: ['alpha'] }, { add: ['beta'] }])
-    // The later one first: what the page shows doesn't hang on the order.
-    await server.answers[1]()
+    await waitFor(() => expect(server.answers).toHaveLength(1))
+    expect(server.sent.map((s) => s.body)).toEqual([{ add: ['alpha'] }])
     await server.answers[0]()
+    await waitFor(() => expect(server.answers).toHaveLength(2))
+    expect(server.sent[1].body).toEqual({ add: ['beta'] })
+    await server.answers[1]()
     await waitFor(() => expect(chips()).toEqual(['alpha', 'beta']))
     expect(field()).toHaveFocus()
     expect(field()).toHaveValue('')
@@ -114,8 +116,11 @@ describe('TagPicker', () => {
     renderWithProviders(<Page />)
 
     await userEvent.type(await screen.findByPlaceholderText(/add tag/i), 'bad{Enter}good{Enter}')
-    await waitFor(() => expect(server.answers).toHaveLength(2))
+    await waitFor(() => expect(server.answers).toHaveLength(1))
     await server.answers[0]()
+    // The refusal doesn't hold up what was typed after it.
+    await waitFor(() => expect(server.answers).toHaveLength(2))
+    expect(server.sent[1].body).toEqual({ add: ['good'] })
     await server.answers[1]()
 
     await waitFor(() => expect(chips()).toEqual(['good']))
@@ -124,6 +129,71 @@ describe('TagPicker', () => {
     // Until it's tried again.
     await userEvent.type(field(), 'bad{Enter}')
     expect(screen.queryByText(/could not add/i)).toBeNull()
+  })
+
+  it('adds a tag again that is still being removed, after the removal', async () => {
+    const server = serve(['hobbit', 'siege'])
+    renderWithProviders(<Page />)
+    await screen.findByRole('button', { name: 'remove hobbit' })
+
+    await userEvent.click(chip('hobbit'))
+    await userEvent.keyboard('hobbit{Enter}')
+    await userEvent.click(chip('siege'))
+
+    await waitFor(() => expect(server.answers).toHaveLength(1))
+    expect(server.sent.map((s) => s.body)).toEqual([{ remove: ['hobbit'] }])
+    expect(field()).toBeEnabled()
+    // Also the one that waits for its turn.
+    expect(chip('hobbit')).toBeDisabled()
+    expect(chip('siege')).toBeDisabled()
+
+    await server.answers[0]()
+    await waitFor(() => expect(server.answers).toHaveLength(2))
+    expect(server.sent[1].body).toEqual({ add: ['hobbit'] })
+    await server.answers[1]()
+    await waitFor(() => expect(server.answers).toHaveLength(3))
+    await server.answers[2]()
+
+    await waitFor(() => expect(chips()).toEqual(['hobbit']))
+    expect(server.tags).toEqual(['hobbit'])
+  })
+
+  it('drops a refusal once the same tag is taken', async () => {
+    const refuse = ['late']
+    const server = serve([], { refuse })
+    renderWithProviders(<Page />)
+
+    await userEvent.type(await screen.findByPlaceholderText(/add tag/i), 'late{Enter}late{Enter}')
+    await waitFor(() => expect(server.answers).toHaveLength(1))
+    refuse.length = 0
+    await server.answers[0]()
+    await waitFor(() => expect(server.answers).toHaveLength(2))
+    await server.answers[1]()
+
+    await waitFor(() => expect(chips()).toEqual(['late']))
+    expect(screen.queryByText(/could not add/i)).toBeNull()
+  })
+
+  it('still sends what waits for its turn after the picker is gone', async () => {
+    const server = serve([])
+    function Leaving() {
+      const [there, setThere] = useState(true)
+      return (
+        <>
+          <button onClick={() => setThere(false)}>leave</button>
+          {there && <Page />}
+        </>
+      )
+    }
+    renderWithProviders(<Leaving />)
+
+    await userEvent.type(await screen.findByPlaceholderText(/add tag/i), 'one{Enter}two{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'leave' }))
+    await waitFor(() => expect(server.answers).toHaveLength(1))
+    await server.answers[0]()
+
+    await waitFor(() => expect(server.sent).toHaveLength(2))
+    expect(server.sent[1].body).toEqual({ add: ['two'] })
   })
 
   it('says which tag could not be removed', async () => {
