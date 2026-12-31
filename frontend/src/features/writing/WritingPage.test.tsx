@@ -191,6 +191,23 @@ describe('saving', () => {
     expect(pressed(notes, { ctrlKey: true, key: 'p' }).defaultPrevented).toBe(false)
   })
 
+  it('saves once, however long Ctrl+S is held', async () => {
+    open(EDIT)
+    await ready()
+    const hold = (repeat: boolean) => {
+      const event = createEvent.keyDown(story(), { key: 's', ctrlKey: true, repeat })
+      fireEvent(story(), event)
+      return event
+    }
+    hold(false)
+    expect(button(/^Saving…/)).toBeInTheDocument()
+    await screen.findByText('Entity saved')
+    // The browser would offer to save the page.
+    expect(hold(true).defaultPrevented).toBe(true)
+    expect(screen.queryByText('Saving…')).toBeNull()
+    expect(sent(UPDATE)).toHaveLength(1)
+  })
+
   it('makes one entity of two saves, and goes on saying that something is unsaved', async () => {
     open(NEW)
     const answer = server.hold(CREATE)
@@ -230,6 +247,20 @@ describe('saving', () => {
     expect(server.entities.e1.body).toBe('none')
     await act(() => router.navigate(-1))
     expect(screen.getByText('the home page')).toBeInTheDocument()
+  })
+
+  it('takes the notice about a version away only when nobody writes', async () => {
+    open(`${EDIT}?version=1`)
+    await ready()
+    const answer = server.hold(UPDATE)
+    await save()
+    write('!')
+    await answer()
+    expect(await screen.findByText('Entity saved')).toBeInTheDocument()
+    expect(isTyping()).toBe(true)
+    expect(screen.getByText(/^This is version 1/)).toBeInTheDocument()
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByText(/^This is version 1/)).toBeNull()
   })
 
   it('says what failed until it is saved', async () => {
@@ -779,6 +810,22 @@ describe('the cloth', () => {
     // Never the new world before the save that weaves it.
     for (const [props] of vi.mocked(Cloth).mock.calls)
       expect(props.world === world).toBe(props.saves === 0)
+  })
+
+  it('has the links of a new entity first, as it can show only some', async () => {
+    server.edges = [
+      { source: 'e1', target: 'e2' },
+      { source: 'e9', target: 'e2' },
+    ]
+    open(NEW)
+    await userEvent.type(await ready(), 'Nan')
+    await save()
+    await waitFor(() => expect(cloth().saves).toBe(1))
+    const { threads, links } = cloth().world
+    expect(links.map((link) => link.map((i) => threads[i].id).sort())).toEqual([
+      ['e2', 'e9'],
+      ['e1', 'e2'],
+    ])
   })
 
   it('weaves two quick saves at once', async () => {

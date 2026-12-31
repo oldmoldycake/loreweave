@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { Link, Route, Routes, useParams } from 'react-router'
+import { Link, Route, Routes, useLocation, useParams } from 'react-router'
 import {
   getEntityQueryKey,
   listEntitiesOptions,
@@ -21,20 +21,22 @@ let server: ReturnType<typeof serve>
 beforeEach(() => {
   server = serve()
   statuses = []
-  ids = []
+  drawn = []
 })
 afterEach(() => vi.unstubAllGlobals())
 
 let hook: ReturnType<typeof useEntityDraft>
 let statuses: string[]
-let ids: number[]
+/** Every time the page was drawn: at which address, and with which id. */
+let drawn: { at: string; id: number }[]
 let client: QueryClient
 
 function Page() {
   const { worldId, entityId } = useParams()
   hook = useEntityDraft(worldId!, entityId)
   statuses.push(hook.status)
-  ids.push(hook.id)
+  const { pathname, search } = useLocation()
+  drawn.push({ at: pathname.replace('/worlds/w1/entities', '') + search, id: hook.id })
   return (
     <>
       <p>the page</p>
@@ -610,22 +612,27 @@ describe('moving on', () => {
   })
 
   it('has another id for each draft, from the first moment at the next address', async () => {
+    // By address: an answer that comes in just before a move still draws the
+    // page at the old one, with the old id.
+    const idsAt = (address: string) =>
+      new Set(drawn.filter(({ at }) => at === address).map(({ id }) => id))
     const router = await start('/new?name=Mira')
     const { id } = hook
     await save()
     await go(router, '/e9/edit', { state: { saved: true } })
     write({ body: 'more' })
     await save()
-    expect(new Set(ids)).toEqual(new Set([id]))
+    expect(idsAt('/new?name=Mira')).toEqual(new Set([id]))
+    expect(idsAt('/e9/edit')).toEqual(new Set([id]))
 
-    ids = []
     await go(router, '/e2/edit')
     await waitFor(() => expect(hook.status).toBe('ready'))
-    expect(ids).not.toContain(id)
+    expect(idsAt('/e2/edit')).toContain(hook.id)
+    expect(idsAt('/e2/edit')).not.toContain(id)
     const next = hook.id
-    ids = []
     await go(router, '/e2/edit?version=1')
-    expect(ids).not.toContain(next)
+    expect(idsAt('/e2/edit?version=1')).toContain(hook.id)
+    expect(idsAt('/e2/edit?version=1')).not.toContain(next)
   })
 
   it('does not mix up two entities when the answer for the first comes late', async () => {

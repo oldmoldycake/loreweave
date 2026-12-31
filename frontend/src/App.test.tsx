@@ -170,6 +170,21 @@ describe('the writing page', () => {
     expect(screen.getByRole('navigation', { name: 'World sections' })).toBeInTheDocument()
   })
 
+  it('opens at the top, and stays in its place when a new entity is saved', async () => {
+    serve()
+    const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/e1/history' })
+    const main = await screen.findByRole('main')
+    main.scrollTop = 667
+    await act(() => router.navigate('/worlds/w1/entities/new?name=Nan'))
+    await name()
+    expect(main.scrollTop).toBe(0)
+
+    main.scrollTop = 300
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/worlds/w1/entities/e9/edit'))
+    expect(main.scrollTop).toBe(300)
+  })
+
   it('takes nothing along into another world', async () => {
     serve()
     const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/e1/edit' })

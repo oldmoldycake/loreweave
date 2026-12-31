@@ -190,6 +190,28 @@ describe('LinkedCards', () => {
     },
   )
 
+  it('asks only once, whatever the app does with other requests', async () => {
+    const { type } = await open([])
+    client.setDefaultOptions({ queries: { retry: 1 } })
+    server.refuse['GET /search'] = { status: 500, detail: 'boom' }
+    type(linksTo('Nobody'))
+    await wait(300)
+    await wait(10_000)
+    expect(server.searched).toEqual(['Nobody'])
+  })
+
+  it('does not hold up the next page with answers that nobody waits for', async () => {
+    server.beyond = ['e4']
+    const answer = server.hold('GET /search')
+    const { unmount } = await open(linksTo('Nobody 1', 'Nobody 2', 'Nobody 3'))
+    unmount()
+    await open(linksTo('Ines'))
+    expect(server.searched).toEqual(['Nobody 1', 'Nobody 2', 'Nobody 3', 'Ines'])
+    await answer()
+    await wait(20)
+    expect(names()).toEqual(['Ines'])
+  })
+
   it('looks up forty names at most, and only a few at the same time', async () => {
     server.beyond = ['e4']
     const answer = server.hold('GET /search')
@@ -214,9 +236,13 @@ describe('LinkedCards, beside the story', () => {
   let above: number
   let less: boolean
   let width: number
-  let resized: () => void
+  let inesHeight: number
+  /** Tells whoever watches this element that it has another size. */
+  let resized: (element: HTMLElement) => void
   beforeEach(() => {
-    ;[above, less, width] = [214, false, 1180]
+    ;[above, less, width, inesHeight] = [214, false, 1180, 150]
+    const watched = new Map<Element, () => void>()
+    resized = (element) => act(() => watched.get(element)?.())
     vi.stubGlobal('matchMedia', (media: string) =>
       Object.assign(new EventTarget(), {
         media,
@@ -228,18 +254,23 @@ describe('LinkedCards, beside the story', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
-          resized = () => act(callback)
+        tell: () => void
+        constructor(tell: () => void) {
+          this.tell = tell
         }
-        observe() {}
-        disconnect() {}
+        observe(element: Element) {
+          watched.set(element, this.tell)
+        }
+        disconnect() {
+          for (const [element, tell] of watched) if (tell === this.tell) watched.delete(element)
+        }
       },
     )
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
       if (this.dataset.testid === 'above') return above
-      return this.textContent!.includes('Ines') ? 150 : 108
+      return this.textContent!.includes('Ines') ? inesHeight : 108
     })
   })
 
@@ -269,7 +300,7 @@ describe('LinkedCards, beside the story', () => {
       { name: 'Tomas', top: 68 },
     ])
     above = 260 // the summary has got another line
-    resized()
+    resized(screen.getByTestId('above'))
     await wait(299)
     expect(names()).toEqual(['Tomas'])
     expect(place('Tomas')).toBe('200px')
@@ -399,8 +430,29 @@ describe('LinkedCards, beside the story', () => {
     await open([{ name: 'Tomas', top: 0 }])
     animate.mockClear()
     above = 274 // the font of the title has come
-    resized()
+    resized(screen.getByTestId('above'))
     expect(place('Tomas')).toBe('260px')
+    expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('goes there when a window gets wide enough', async () => {
+    width = 1179
+    await open([{ name: 'Tomas', top: 0 }])
+    expect(place('Tomas')).toBe('')
+    width = 1180
+    resized(screen.getByTestId('above')) // the margins grow with the window
+    expect(place('Tomas')).toBe('200px')
+  })
+
+  it('makes room for a card that gets taller by itself', async () => {
+    await open([
+      { name: 'Ines', top: 0 },
+      { name: 'Tomas', top: 34 },
+    ])
+    animate.mockClear()
+    inesHeight = 172 // its font has come, and is wider
+    resized(screen.getByRole('link', { name: 'Ines' }).closest('li')!)
+    expect(place('Tomas')).toBe('386px')
     expect(animate).not.toHaveBeenCalled()
   })
 

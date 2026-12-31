@@ -30,6 +30,12 @@ export const OLD = {
 type Json = Record<string, unknown>
 type Refusal = { status: number; detail: string } | 'offline'
 
+/** Fails once nobody wants the answer anymore, as fetch() does. */
+const dropped = (signal: AbortSignal) =>
+  new Promise<never>((_, fail) =>
+    signal.addEventListener('abort', () => fail(signal.reason as Error)),
+  )
+
 /** A server with the world w1, and w2 with the same in it. Tests change what it
  * has, as another tab would, make it refuse things and hold back its answers. */
 export function serve() {
@@ -43,6 +49,8 @@ export function serve() {
     entities: { e1: entity(), e2: entity({ id: 'e2', name: 'Tomas', body: 'two' }) } as Record<string, EntityOut>,
     versions: { 1: OLD } as Record<string, Json>,
     calendars: [] as unknown[],
+    /** Relationships, from and to these ids. */
+    edges: [] as { source: string; target: string }[],
     refuse: {} as Record<string, Refusal>,
     trims: false,
     /** Which entities the world is too large for: its overview is without them. */
@@ -86,7 +94,7 @@ export function serve() {
     if (path === '/graph/overview')
       return {
         nodes: Object.values(server.entities).filter((e) => !server.beyond.includes(e.id)),
-        edges: [], mentions: [], truncated: server.beyond.length > 0,
+        edges: server.edges, mentions: [], truncated: server.beyond.length > 0,
       }
     if (path === '/calendars') return server.calendars
     if (path === '/search') return search(q)
@@ -131,7 +139,7 @@ export function serve() {
       refusal && refusal !== 'offline'
         ? jsonResponse({ detail: refusal.detail }, refusal.status)
         : jsonResponse(refusal || server.garbles === route ? {} : (answer(route.replace('/api/worlds/w2', ''), body, q) ?? null))
-    await held[route]
+    await Promise.race([held[route], dropped(request.signal)])
     if (refusal === 'offline') throw new TypeError('Failed to fetch')
     return response
   })
