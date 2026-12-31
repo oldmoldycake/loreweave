@@ -76,7 +76,7 @@ export default function PublicEntitiesPage() {
         <img
           src={publicWorldCoverUrl(world.slug, world.cover_version)}
           alt=""
-          className="aspect-[3/1] max-h-[40dvh] w-full rounded object-cover"
+          className="aspect-[3/1] max-h-[30dvh] w-full rounded object-cover"
         />
       )}
       <h1 className="font-display text-2xl font-semibold text-ink">Entities</h1>

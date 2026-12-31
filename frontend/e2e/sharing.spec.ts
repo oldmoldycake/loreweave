@@ -131,7 +131,12 @@ test('the pages of a published world have the window for their content', async (
 }) => {
   const owner = await newPerson('Ana')
   const world = await newWorld(owner, 'Aria', {
-    Mira: { summary: 'Keeper of the light', body: LONG_TEXT },
+    Mira: {
+      summary: 'Keeper of the light',
+      body: LONG_TEXT,
+      // With the types, two rows of filters.
+      tags: ['ancient', 'coast', 'keeper', 'light', 'royalty', 'storm'],
+    },
   })
   await publishWithCover(owner, world)
   const visitor = await openBrowser()
@@ -154,20 +159,22 @@ test('the pages of a published world have the window for their content', async (
     }
   })
 
-  const cover = visitor.getByRole('main').getByRole('presentation')
-
-  await test.step('the first page shows the cover, and the list below it', async () => {
-    await visitor.setViewportSize({ width: 1366, height: 650 })
-    await visitor.goto(`/p/${world.slug}`)
-    await expect(cover).toBeInViewport({ ratio: 1 })
-    expect((await cover.boundingBox())!.height).toBeLessThanOrEqual(0.4 * 650)
-    await expect(visitor.getByRole('link', { name: /Mira/ })).toBeInViewport()
+  await test.step('the first page shows the cover, and who comes first below it', async () => {
+    for (const page of [visitor, owner]) {
+      await page.setViewportSize({ width: 1366, height: 650 })
+      await page.goto(`/p/${world.slug}`)
+      await expect(page.getByRole('link', { name: 'Open in editor' })).toBeVisible({
+        visible: page === owner,
+      })
+      await expect(page.getByRole('main').getByRole('presentation')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('heading', { name: 'Mira' })).toBeInViewport({ ratio: 1 })
+    }
   })
 
   await test.step('there it scrolls away with the page', async () => {
     await visitor.setViewportSize({ width: 750, height: 342 })
     await visitor.getByText('Showing 1 of 1').scrollIntoViewIfNeeded()
-    await expect(cover).not.toBeInViewport()
+    await expect(visitor.getByRole('main').getByRole('presentation')).not.toBeInViewport()
   })
 })
 
