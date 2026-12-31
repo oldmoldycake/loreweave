@@ -1,11 +1,11 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { MOODS } from './moods'
 
 // Every mood has to keep text readable, by day and by night. The colors are
 // read from the stylesheet itself, so a changed value can't slip past.
 const css = readFileSync('src/index.css', 'utf8')
-const MOODS = ['ember', 'sea', 'star', 'parchment']
 const TIMES = ['day', 'night'] as const
 
 type Rgb = number[] // sRGB, 0..1
@@ -98,6 +98,10 @@ function pairs(c: (name: string) => Rgb): [string, Rgb, Rgb][] {
     for (const text of ['ink', 'ink-muted', 'ink-faint', 'primary'])
       all.push([`${text} on a primary wash over ${behind}`, c(text), washed])
     all.push([`danger on a danger wash over ${behind}`, c('danger'), tint(c('danger'), 0.1, c(behind))])
+    // What was put in, in TextDiff.
+    all.push([`ink on added text over ${behind}`, c('ink'), tint(c('primary'), 0.15, c(behind))])
+    // The button that deletes something, under the pointer.
+    all.push([`on-accent on danger/90 over ${behind}`, c('on-accent'), tint(c('danger'), 0.9, c(behind))])
   }
   // A linked entity's card under the pointer, in LinkedCards.
   const card = mix(toOklab(c('surface')), 0.88, toOklab(c('ink')))
@@ -114,10 +118,10 @@ function pairs(c: (name: string) => Rgb): [string, Rgb, Rgb][] {
 
 describe('the colors of a mood', () => {
   it('are the same names in every mood', () => {
-    for (const mood of MOODS) expect(names(mood)).toEqual(names('ember'))
+    for (const { key } of MOODS) expect(names(key)).toEqual(names('ember'))
   })
 
-  describe.each(MOODS)('%s', (mood) => {
+  describe.each(MOODS)('$key', ({ key: mood }) => {
     it.each(TIMES)('keeps text readable by %s', (time) => {
       const tooFaint = pairs(colors(mood, time))
         .map(([what, text, behind]) => ({ what, ratio: contrast(text, behind) }))

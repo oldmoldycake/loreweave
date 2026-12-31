@@ -74,10 +74,13 @@ can be 7 and the other line can go.
   save, and at no other time. People who ask for less motion get none.
 - **A world's mood** sets the colors through `data-mood`, and the font of titles
   (`font-title`). Every color needs a value for each mood, by day and by night.
-  `contrast.test.ts` checks that text stays readable. Each of those fonts has
-  only one weight, which `font-title` sets, so don't add a class like
-  `font-bold`. Some run much wider than others: a title's size is
+  Each of those fonts has only one weight, which `font-title` sets, so don't add
+  a class like `font-bold`. Some run much wider than others: a title's size is
   `calc(… * var(--title-scale))`.
+- **Text has to stay readable** in every mood. `contrast.test.ts` checks that for
+  a list of pairs, a text color and what's behind it, and not for what the
+  components really do. If you put text on a color it didn't stand on before, add
+  the two to `pairs()` in there.
 - **Colors of entity types** are the user's choice, so `Badge` mixes them to stay
   readable. `node scripts/check-badge-contrast.mjs` checks the contrast after a
   change to the mix or the colors.
