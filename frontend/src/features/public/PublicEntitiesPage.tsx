@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { IconLoader2, IconSearch, IconSparkles } from '@tabler/icons-react'
@@ -20,6 +20,7 @@ import {
   SkeletonCards,
   SkeletonRows,
 } from '../../components/ui'
+import { useSearchInput } from '../../components/useSearchInput'
 import { renderSnippet } from '../search/snippet'
 import { publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
@@ -34,33 +35,8 @@ export default function PublicEntitiesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const typeKey = searchParams.get('type')
   const [tagName, setTagName] = useState<string | null>(null)
-  const urlQuery = searchParams.get('q') ?? ''
-  // Local input echoes the URL; a 250ms debounce writes it back, same
-  // pattern as the private EntityBrowserPage, so typing doesn't spam
-  // history or fire a search per keystroke.
-  const [searchInput, setSearchInput] = useState(urlQuery)
-  useEffect(() => {
-    setSearchInput(urlQuery)
-  }, [urlQuery])
-  useEffect(() => {
-    const path = window.location.pathname
-    const handle = setTimeout(() => {
-      // Someone who just followed a link is at its address already, but this
-      // page may still be up. Writing to the URL now would bring them back.
-      if (window.location.pathname !== path) return
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          if (searchInput.trim()) next.set('q', searchInput)
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
-    }, 250)
-    return () => clearTimeout(handle)
-  }, [searchInput, setSearchParams])
-  const trimmedSearch = urlQuery.trim()
+  const { input: searchInput, setInput: setSearchInput, query } = useSearchInput()
+  const trimmedSearch = query.trim()
 
   const setTypeKey = (key: string | null) =>
     setSearchParams((prev) => {

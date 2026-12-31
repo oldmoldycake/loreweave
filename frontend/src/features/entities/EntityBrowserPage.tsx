@@ -23,6 +23,7 @@ import {
   Selvage,
   SkeletonCards,
 } from '../../components/ui'
+import { useSearchInput } from '../../components/useSearchInput'
 import { mediaThumbUrl } from '../media/urls'
 import SearchResults from '../search/SearchResults'
 import { useWorldRole } from '../worlds/useWorldRole'
@@ -52,38 +53,8 @@ export default function EntityBrowserPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const typeKey = searchParams.get('type')
   const tagNames = searchParams.getAll('tag')
-  const urlQuery = searchParams.get('q') ?? ''
-  // Local input echoes the URL; a 250ms debounce writes it back so typing
-  // doesn't spam history or fire a search per keystroke.
-  const [searchInput, setSearchInput] = useState(urlQuery)
-  // Re-sync when urlQuery changes for a reason other than our own debounce
-  // commit (e.g. back/forward). When the debounce is what changed urlQuery,
-  // this is a same-value no-op React bails out of. When it's external
-  // navigation, this both fixes the displayed value and — by changing
-  // searchInput — retriggers the debounce effect below, whose cleanup
-  // cancels any stale pending commit for the old text.
-  useEffect(() => {
-    setSearchInput(urlQuery)
-  }, [urlQuery])
-  useEffect(() => {
-    const path = window.location.pathname
-    const handle = setTimeout(() => {
-      // Someone who just followed a link is at its address already, but this
-      // page may still be up. Writing to the URL now would bring them back.
-      if (window.location.pathname !== path) return
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          if (searchInput.trim()) next.set('q', searchInput)
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
-    }, 250)
-    return () => clearTimeout(handle)
-  }, [searchInput, setSearchParams])
-  const trimmedSearch = urlQuery.trim()
+  const { input: searchInput, setInput: setSearchInput, query } = useSearchInput()
+  const trimmedSearch = query.trim()
 
   const setTypeKey = (key: string | null) => {
     setSelectedIds(new Set())
@@ -107,8 +78,7 @@ export default function EntityBrowserPage() {
   // Defensive re-sync if this component instance is ever reused across a
   // worldId change without unmounting (React Router keeps the same instance
   // when two URLs match the same route element) — belt-and-braces alongside
-  // the lazy useState initializer above, mirroring the searchInput re-sync
-  // effect below.
+  // the lazy useState initializer above.
   useEffect(() => {
     setSort(readStoredSort(worldId!))
   }, [worldId])
