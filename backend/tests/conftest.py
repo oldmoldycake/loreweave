@@ -20,10 +20,24 @@ os.environ.setdefault("AUTH_RATE_LIMIT_RPM", "0")
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
+import structlog  # noqa: E402
 from alembic.config import Config as AlembicConfig  # noqa: E402
 from asgi_lifespan import LifespanManager  # noqa: E402
 from sqlalchemy import Connection, Engine, event, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine  # noqa: E402
+
+_configure_structlog = structlog.configure
+
+
+def _configure_without_cache(**kwargs) -> None:
+    """A logger kept from its first use writes past `capture_logs` once the
+    next app has configured logging anew, so whether a test saw a line would
+    depend on which tests ran before it."""
+    _configure_structlog(**{**kwargs, "cache_logger_on_first_use": False})
+
+
+# Ahead of the app import below, which already configures logging.
+structlog.configure = _configure_without_cache
 
 from alembic import command  # noqa: E402
 from app.main import create_app  # noqa: E402
