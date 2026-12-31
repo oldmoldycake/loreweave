@@ -34,7 +34,7 @@ from app.deps import (
     require_world_access,
     upload_route,
 )
-from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
+from app.models import Entity, MapFeature, MapFeatureGroup, Media, World, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
     FeatureEntityOut,
@@ -287,6 +287,10 @@ async def update_world_map(
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_map(map_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
+    # Map deletes take turns, or two maps that link to each other deadlock.
+    await db.execute(
+        select(World.id).where(World.id == ctx.world.id).with_for_update(key_share=True)
+    )
     # Locked until the commit: meanwhile nobody can link a new shape here, and
     # no worker or replacement can add objects that would be left behind.
     world_map = await db.scalar(

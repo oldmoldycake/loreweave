@@ -291,6 +291,36 @@ async def test_deleting_a_map_that_disappears_meanwhile(maps_env, database_engin
     assert resp.status_code == 404, resp.text
 
 
+async def test_deleting_two_maps_that_link_to_each_other_at_once(maps_env):
+    client, _, world = maps_env
+    maps_url = f"/api/worlds/{world['id']}/maps"
+    for _ in range(5):  # how two requests interleave is up to chance
+        urls = [f"{maps_url}/{(await _upload_map(client, world)).json()['id']}" for _ in range(2)]
+        for url, other in (urls, urls[::-1]):
+            pin = {
+                "kind": "pin",
+                "geometry": {"x": 0.5, "y": 0.5},
+                "label": "There",
+                "target_map_id": other.rsplit("/", 1)[1],
+            }
+            assert (await client.post(f"{url}/features", json=pin)).status_code == 201
+        deleted = await asyncio.gather(*(client.delete(url) for url in urls))
+        assert [resp.status_code for resp in deleted] == [204, 204]
+
+
+async def test_deleting_a_map_of_a_world_deleted_meanwhile(maps_env, database_engine):
+    client, _, world = maps_env
+    map_id = (await _upload_map(client, world)).json()["id"]
+    resp = await _delete_as_another_change_commits(
+        database_engine,
+        client,
+        f"/api/worlds/{world['id']}/maps/{map_id}",
+        "DELETE FROM worlds WHERE id = :i",
+        i=world["id"],
+    )
+    assert resp.status_code == 404, resp.text
+
+
 async def test_a_map_has_another_version_whenever_its_image_changes(
     maps_env, database_engine, anon
 ):
