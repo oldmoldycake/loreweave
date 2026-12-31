@@ -848,7 +848,7 @@ with open("/proc/self/status") as status:
 @pytest.mark.parametrize(
     "profile", [None, icc_profiles.display_p3()], ids=["no profile", "Display P3"]
 )
-def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path, profile) -> None:
+def test_cleaning_a_huge_upright_photo_holds_one_copy_of_it(tmp_path, profile) -> None:
     photo = tmp_path / "huge.jpg"
     image = Image.new("RGB", (64, 64), (10, 120, 200)).resize((10900, 10900))
     image.save(photo, icc_profile=profile)
@@ -952,8 +952,16 @@ async def test_no_connection_is_held_while_replaced_files_are_deleted(
     assert set(held) == {0}
 
 
+_STORED_IMAGES = text(
+    "SELECT object_key FROM media UNION SELECT object_key FROM maps"
+    " UNION SELECT cover_object_key FROM worlds"
+)
+
+
 @pytest.mark.parametrize("kind", ["map image", "cover"])
-async def test_replacements_at_the_same_time_leave_one_image(media_env, monkeypatch, kind) -> None:
+async def test_replacements_at_the_same_time_leave_one_image(
+    media_env, database_engine, monkeypatch, kind
+) -> None:
     client, _, world, entity = media_env
     url, _, _ = await _upload_target(client, world, entity, kind)
     put_object, keys, together = storage.put_object, [], asyncio.Barrier(3)
@@ -961,20 +969,17 @@ async def test_replacements_at_the_same_time_leave_one_image(media_env, monkeypa
     async def put_and_wait(key: str, *args) -> None:
         keys.append(key)
         await put_object(key, *args)
-        await together.wait()
+        async with asyncio.timeout(10):
+            await together.wait()
 
     monkeypatch.setattr(storage, "put_object", put_and_wait)
     files = {"file": ("art.png", _png(), "image/png")}
     answers = await asyncio.gather(*(client.post(url, files=files) for _ in range(3)))
     assert [answer.status_code for answer in answers] == [200] * 3
-    left = await asyncio.gather(*map(storage.get_object_bytes, keys), return_exceptions=True)
-    assert sum(isinstance(image, bytes) for image in left) == 1
-
-
-_STORED_IMAGES = text(
-    "SELECT object_key FROM media UNION SELECT object_key FROM maps"
-    " UNION SELECT cover_object_key FROM worlds"
-)
+    images = await asyncio.gather(*map(storage.get_object_bytes, keys), return_exceptions=True)
+    left = [key for key, image in zip(keys, images, strict=True) if isinstance(image, bytes)]
+    async with database_engine.connect() as conn:
+        assert left == [key for key in await conn.scalars(_STORED_IMAGES) if key]
 
 
 @pytest.mark.parametrize(

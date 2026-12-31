@@ -1,16 +1,17 @@
 """Exporting a world to a file, and importing one."""
 
-import copy
 import io
 import json
 import tracemalloc
 import uuid
 import zipfile
+from collections.abc import Iterator
+from typing import Any, get_args, get_origin
 
 import pytest
 from botocore.exceptions import ClientError, ReadTimeoutError
 from PIL import Image
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -794,23 +795,31 @@ def test_missing_parts_dont_each_copy_the_file() -> None:
     assert peak < 30_000_000  # the list is 8 MB
 
 
-async def test_every_list_stops_at_its_first_mistake(full_world) -> None:
-    ana, world_id = full_world
-    exported, _ = _unzip(await _export(ana, world_id))
-    typed = next(i for i, t in enumerate(exported["entity_types"]) if t["fields"])
-    paths = [
-        *("calendars", "entity_types", "tags", "entities", "relationship_types"),
-        *("relationships", "map_groups", "maps"),
-        *(f"calendars.0.{name}" for name in ("eras", "months", "weekdays", "leap_rules")),
-        f"entity_types.{typed}.fields",
-        *("entities.0.tags", "entities.0.images", "relationships.0.tags", "maps.0.features"),
-    ]
-    for path in paths:
-        data = copy.deepcopy(exported)
-        _set(path, [0, 0])(data, {})
+def _types_in(annotation) -> Iterator[Any]:
+    yield annotation
+    for part in get_args(annotation):
+        yield from _types_in(part)
+
+
+def _lists_in(model: type[BaseModel]) -> Iterator[tuple[type[BaseModel], str]]:
+    """(model, field) for every list in `model` and in the models it holds."""
+    for name, field in model.model_fields.items():
+        types = list(_types_in(field.annotation))
+        if any(get_origin(part) is list for part in types):
+            yield model, name
+        for part in types:
+            if isinstance(part, type) and issubclass(part, BaseModel):
+                yield from _lists_in(part)
+
+
+def test_every_list_stops_at_its_first_mistake() -> None:
+    lists = list(_lists_in(WorldFile))
+    assert {"entities", "eras", "features"} <= {name for _, name in lists}
+    for model, name in lists:
         with pytest.raises(ValidationError) as caught:
-            WorldFile.model_validate_json(json.dumps(data))
-        assert caught.value.error_count() == 1, path
+            model.model_validate({name: [object(), object()]})
+        mistakes = [error for error in caught.value.errors() if error["loc"][0] == name]
+        assert len(mistakes) == 1, f"{model.__name__}.{name}"
 
 
 async def test_files_that_arent_world_files(importer) -> None:

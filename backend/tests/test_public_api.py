@@ -558,45 +558,41 @@ async def test_public_timeline_relationships_overlay(client, world, anon, active
     await _publish(client, world)
     ce = (await active_eras(world["id"]))["CE"]
     alice = await _entity(client, world, "Rel Alice")
-    bob = await _entity(client, world, "Rel Bob")
+    bree = await _entity(client, world, "Rel Bree")
     types = (await client.get(f"/api/worlds/{world['id']}/relationships/types")).json()
-    rtype_id = next(t["id"] for t in types if t["key"] == "ally-of")
+    # Has a direction, so that each entity stays at the end it was put at.
+    rtype_id = next(t["id"] for t in types if t["key"] == "born-in")
     resp = await client.post(
         f"/api/worlds/{world['id']}/relationships",
         json={
             "relationship_type_id": rtype_id,
             "source_entity_id": alice["id"],
-            "target_entity_id": bob["id"],
+            "target_entity_id": bree["id"],
             "start_era_id": ce,
             "start_year": 100,
         },
     )
     assert resp.status_code == 201, resp.text
 
-    tl = (
-        await anon.get(f"/api/public/{world['slug']}/timeline", params={"relationships": "true"})
-    ).json()
-    rels = tl["relationships"]
-    assert len(rels) == 1
-    # "ally-of" is symmetric (is_symmetric = not is_directional): creation
-    # canonicalizes the stored source/target pair by UUID ordering
-    # (svc.canonical_pair in app/api/relationships.py), so which of the two
-    # entities lands in source vs target is nondeterministic across runs —
-    # assert the unordered pair instead of pinning a side.
-    assert {rels[0]["source"]["name"], rels[0]["target"]["name"]} == {"Rel Alice", "Rel Bob"}
-    assert rels[0]["label"] == "ally of"
-    assert rels[0]["type_key"] == "ally-of"
-    assert rels[0]["start_year"] == 100
+    async def shown() -> list[dict]:
+        resp = await anon.get(
+            f"/api/public/{world['slug']}/timeline", params={"relationships": "true"}
+        )
+        return resp.json()["relationships"]
 
-    # hiding one endpoint removes the relationship from the public overlay
-    await client.patch(
-        f"/api/worlds/{world['id']}/entities/{bob['id']}",
-        json={"hidden_from_public": True},
-    )
-    tl2 = (
-        await anon.get(f"/api/public/{world['slug']}/timeline", params={"relationships": "true"})
-    ).json()
-    assert tl2["relationships"] == []
+    [rel] = await shown()
+    assert (rel["source"]["name"], rel["target"]["name"]) == ("Rel Alice", "Rel Bree")
+    assert rel["label"] == "born in"
+    assert rel["type_key"] == "born-in"
+    assert rel["start_year"] == 100
+
+    # hiding either endpoint removes the relationship from the public overlay
+    for end in (alice, bree):
+        url = f"/api/worlds/{world['id']}/entities/{end['id']}"
+        await client.patch(url, json={"hidden_from_public": True})
+        assert await shown() == [], end["name"]
+        await client.patch(url, json={"hidden_from_public": False})
+    assert len(await shown()) == 1
 
 
 async def test_public_media_thumb_gate(client, world, anon, database_engine) -> None:

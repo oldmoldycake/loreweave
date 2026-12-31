@@ -219,13 +219,19 @@ async def test_timeline_tie_breaks_same_date_by_name(client, world, active_eras)
     ]
 
 
-async def test_timeline_tie_breaks_names_by_code_point(database_engine, client, world, active_eras):
+async def test_timeline_tie_breaks_names_by_code_point(
+    database_engine, client, world, active_eras, executed_sql
+):
     """Not by the database's language, which differs between servers and would
-    put "apple" first and skip the space."""
+    put "apple" first and skip the space. This database may order by code point
+    of itself, so the query has to say it."""
     names = ["Zebra", "a z", "ab", "apple", "\u00c9mile"]
     dated = [(name, ("CE", 10)) for name in reversed(names)]
     await _insert(database_engine, world, await active_eras(world["id"]), dated)
+    executed_sql.clear()
     assert (await _load(database_engine, world, cap=5))[0] == names
+    [query] = [sql for sql, _ in executed_sql if "entities.start_year IS NOT NULL" in sql]
+    assert 'entities.name COLLATE "C"' in query.split("ORDER BY")[1]
 
 
 async def test_timeline_requires_membership(client, bob, world):
