@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { client } from '../api/generated/client.gen'
+import '../api/client'
 
 // Without vitest globals, RTL cannot auto-register its cleanup hook.
 afterEach(cleanup)

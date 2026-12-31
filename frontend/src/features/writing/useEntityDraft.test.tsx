@@ -457,7 +457,7 @@ describe('saving', () => {
 
   it.each([
     ['offline', 'Could not reach the server — try again.'],
-    [{ status: 401, detail: 'Not authenticated' }, 'Not authenticated'],
+    [{ status: 401, detail: 'Not authenticated' }, "You're logged out. Log in in another tab, then save again."],
     [{ status: 409, detail: 'Could not allocate a unique slug — try again' }, 'Could not allocate a unique slug — try again'],
     [{ status: 422, detail: "'Age' is required" }, "'Age' is required"],
   ] as const)('keeps everything when a save fails (%o), and saves it the next time', async (refusal, error) => {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useBlocker } from 'react-router'
 import { ConfirmDialog } from '../../components/ui'
+import { isMoveAfterSave } from './moveAfterSave'
 
 /** Asks before unsaved text is left behind: by a link, by going back or
  * forward, or by closing the tab. */
@@ -12,13 +13,12 @@ export default function LeaveWarning({
   /** Whether someone is on the way out. The page mustn't go elsewhere then. */
   onLeaving?: (leaving: boolean) => void
 }) {
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
-    // After a save the page moves to the address of the new entity and keeps the
-    // text. The browser's history keeps that state, but going back there later
-    // is leaving like any other.
-    const isMoveAfterSave = historyAction !== 'POP' && nextLocation.state?.saved === true
-    return when && nextLocation.pathname !== currentLocation.pathname && !isMoveAfterSave
-  })
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      when &&
+      nextLocation.pathname !== currentLocation.pathname &&
+      !isMoveAfterSave(historyAction, nextLocation),
+  )
 
   useEffect(() => {
     if (!when) return

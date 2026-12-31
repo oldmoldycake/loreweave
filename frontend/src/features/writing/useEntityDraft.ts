@@ -20,6 +20,7 @@ import {
   listEntityTypesQueryKey,
   listFieldDefinitionsOptions,
   listFieldDefinitionsQueryKey,
+  meQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type {
   EntityOut,
@@ -27,7 +28,7 @@ import type {
   EntityVersionOut,
   FieldDefinitionOut,
 } from '../../api/generated/types.gen'
-import { errorDetail } from '../../api/errors'
+import { errorDetail, isLoggedOut } from '../../api/errors'
 import { defaultDraft, type FieldDraft } from '../fields/fieldValues'
 import {
   agree,
@@ -46,6 +47,7 @@ import { renewLinkedEntities } from './useLinkedEntities'
 
 const NO_TYPES = 'Could not load entity types — try reloading.'
 const NO_FIELDS = 'Could not load the fields of this type — try reloading.'
+const LOGGED_OUT = "You're logged out. Log in in another tab, then save again."
 
 /** What the draft is of, as the page's address says. */
 interface Place {
@@ -126,10 +128,12 @@ function fieldsOf({ clean, saved }: State, typeId: string): FieldDraft {
 
 /** fetch() throws a TypeError if there's no answer at all. */
 const reason = (error: unknown) =>
-  errorDetail(
-    error,
-    error instanceof TypeError ? 'Could not reach the server — try again.' : undefined,
-  )
+  isLoggedOut(error)
+    ? LOGGED_OUT
+    : errorDetail(
+        error,
+        error instanceof TypeError ? 'Could not reach the server — try again.' : undefined,
+      )
 
 /** Starts fetching what a save changes elsewhere. Also what isn't on screen:
  * the world's home page would otherwise open on the old list. */
@@ -322,6 +326,12 @@ export function useEntityDraft(
       update((state) => (state.id === id ? next(state) : state))
     const finish = (error: string | null) =>
       updateDraft((state) => ({ ...state, sent: null, error }))
+    /** What to say about a refusal. If nobody is logged in anymore, the rest of
+     * the app should know: the next address leads to the login then. */
+    const explain = (refusal: unknown) => {
+      if (isLoggedOut(refusal)) void queryClient.invalidateQueries({ queryKey: meQueryKey() })
+      return reason(refusal)
+    }
 
     /** Takes over what the server has now. */
     async function keep(entity: EntityOut, tagsFollow: boolean) {
@@ -380,7 +390,7 @@ export function useEntityDraft(
           await keep(result, false)
         } catch (refusal) {
           result = null
-          error = `Saved, but not the tags: ${reason(refusal)}`
+          error = `Saved, but not the tags: ${explain(refusal)}`
         }
       }
       finish(error)
@@ -393,7 +403,7 @@ export function useEntityDraft(
     try {
       return await run(send)
     } catch (error) {
-      finish(reason(error))
+      finish(explain(error))
       // It may have been refused because the fields are others by now.
       refetchDefinitions()
       return null

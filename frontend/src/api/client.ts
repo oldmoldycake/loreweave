@@ -6,3 +6,10 @@ client.setConfig({
   baseUrl: '/',
   headers: { 'X-Requested-With': 'XMLHttpRequest' },
 })
+
+// The client throws what the server said, without the status. `isLoggedOut`
+// needs that too.
+client.interceptors.error.use((error, response) => {
+  if (!response || response.ok) return error
+  return { ...(typeof error === 'object' ? error : null), status: response.status }
+})

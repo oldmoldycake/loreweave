@@ -87,6 +87,7 @@ export function serve() {
   function answer(route: string, body: Json, q: string): unknown {
     const [method, path] = route.split(' ')
     const [, , id, part, number] = path.split('/')
+    if (path === '/api/auth/me') return { id: 'u1', display_name: 'Ana', is_admin: false }
     if (path === '/entities/types') return server.types
     if (path.startsWith('/entities/types/')) return server.fields[part]
     if (path === '/entities' && method === 'GET')

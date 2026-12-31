@@ -185,6 +185,60 @@ describe('the writing page', () => {
     expect(main.scrollTop).toBe(300)
   })
 
+  describe('when the session ends', () => {
+    const LOGGED_OUT = "You're logged out. Log in in another tab, then save again."
+    const save = () => userEvent.click(screen.getByRole('button', { name: /^Save/ }))
+
+    /** Writes on a new page, and saves it once the session is over. */
+    async function saveTooLate() {
+      const server = serve()
+      const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/new' })
+      await userEvent.type(await name(), 'Nan')
+      const over = { status: 401, detail: 'Not authenticated' }
+      server.refuse = { 'GET /api/auth/me': over, 'POST /entities': over }
+      server.asked = []
+      await save()
+      expect(await screen.findByRole('alert')).toHaveTextContent(LOGGED_OUT)
+      await waitFor(() => expect(server.asked).toContain('GET /api/auth/me'))
+      expect(await name()).toHaveValue('Nan')
+      return { server, router }
+    }
+
+    it('keeps the text, which can be saved after logging in elsewhere', async () => {
+      const { server, router } = await saveTooLate()
+      const field = await name()
+      server.refuse = {}
+      const answer = server.hold('POST /entities')
+      await save()
+      await userEvent.type(field, 'na')
+      await answer()
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe('/worlds/w1/entities/e9/edit'),
+      )
+      expect(await name()).toBe(field)
+      expect(field).toHaveValue('Nanna')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(server.entities.e9).toMatchObject({ name: 'Nan' })
+
+      await save()
+      await screen.findByText('Entity saved')
+      await act(() => router.navigate('/worlds/w1/entities/e9/history'))
+      expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/worlds/w1/entities/e9/history')
+    })
+
+    it('leads whoever leaves to the login, after asking about the text', async () => {
+      const { router } = await saveTooLate()
+      await userEvent.click(screen.getByRole('link', { name: 'Aria' }))
+      await screen.findByRole('alertdialog', { name: 'Leave without saving?' })
+      expect(router.state.location.pathname).toBe('/worlds/w1/entities/new')
+      await userEvent.click(screen.getByRole('button', { name: 'Leave' }))
+      expect(
+        await screen.findByRole('heading', { name: 'Log in to your worlds' }),
+      ).toBeInTheDocument()
+    })
+  })
+
   it('takes nothing along into another world', async () => {
     serve()
     const { router } = renderWithProviders(<App />, { route: '/worlds/w1/entities/e1/edit' })
