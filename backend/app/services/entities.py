@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityTag, EntityType, Media, Tag
 from app.services.slugs import slugify_key
+from app.services.worlds import lock_world
 
 EntitySort = Literal["name", "updated"]
 
@@ -97,6 +98,7 @@ async def get_entity_in_world(
     is done. Links to it can still be made (that's what key_share is for)."""
     query = select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
     if lock:
+        await lock_world(db, world_id)
         query = query.with_for_update(key_share=True)
     return await db.scalar(query)
 

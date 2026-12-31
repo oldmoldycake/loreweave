@@ -104,6 +104,18 @@ async def lock_membership(db: AsyncSession, world: World) -> None:
     await db.refresh(world, with_for_update=True)
 
 
+async def lock_world(db: AsyncSession, world_id: uuid.UUID, *, deleting: bool = False) -> None:
+    """Call before locking anything in the world, the order delete_world has:
+    the other way round, two requests can end up waiting for each other. To
+    delete an entity or a map, pass `deleting`: these take turns, as both can
+    need the same mentions and map shapes."""
+    await db.execute(
+        select(World.id)
+        .where(World.id == world_id)
+        .with_for_update(read=not deleting, key_share=True)
+    )
+
+
 async def transfer_world(
     db: AsyncSession, world: World, owner_id: uuid.UUID, new_owner_id: uuid.UUID
 ) -> str:

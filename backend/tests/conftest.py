@@ -1,3 +1,4 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -118,6 +119,28 @@ async def app_client(headers: dict[str, str] | None = None, app=None):
             transport=transport, base_url="http://test", headers=headers
         ) as c:
             yield c
+
+
+@asynccontextmanager
+async def rows_held(engine: AsyncEngine, statement: str, **params):
+    """Keeps the rows that `statement` locks until the end of the block, so that
+    requests sent inside meet for certain. Yields a function that waits until
+    so many of them have to wait for a lock."""
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity"
+        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    async with engine.connect() as watcher, engine.begin() as holder:
+        await holder.execute(text(statement), params)
+
+        async def until_waiting(requests: int) -> None:
+            async with asyncio.timeout(5):
+                while await watcher.scalar(waiting) < requests:
+                    await watcher.rollback()  # or the same snapshot is read again
+                    await asyncio.sleep(0.01)
+            await watcher.rollback()
+
+        yield until_waiting
 
 
 @pytest.fixture

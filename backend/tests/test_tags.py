@@ -6,6 +6,8 @@ import httpx
 import pytest
 from sqlalchemy import text as sql_text
 
+from tests.conftest import rows_held
+
 
 async def _person(client: httpx.AsyncClient, world: dict, name: str) -> dict:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
@@ -368,3 +370,27 @@ async def test_tag_change_and_delete_at_once(client, database_engine, world, cha
 
     assert (await changing).status_code == 200
     assert (await deleting).status_code == 204
+
+
+@pytest.mark.parametrize("change", ["patch", "batch"])
+async def test_tag_change_as_its_world_is_deleted(client, database_engine, world, change) -> None:
+    frodo = await _person(client, world, "Frodo")
+    method, url, body = {
+        "patch": ("PATCH", _tags_url(world, frodo), {"add": ["new"]}),
+        "batch": (
+            "POST",
+            f"/api/worlds/{world['id']}/entities/batch",
+            {"operation": "add_tags", "tags": ["new"], "entity_ids": [frodo["id"]]},
+        ),
+    }[change]
+
+    # Keeps the entity from being deleted, not from being changed.
+    held = "SELECT 1 FROM entities WHERE id = :id FOR KEY SHARE"
+    async with rows_held(database_engine, held, id=frodo["id"]) as until_waiting:
+        deleting = asyncio.create_task(client.delete(f"/api/worlds/{world['id']}"))
+        await until_waiting(1)
+        changing = asyncio.create_task(client.request(method, url, json=body))
+        await until_waiting(2)
+
+    assert (await deleting).status_code == 204
+    assert (await changing).status_code == 404

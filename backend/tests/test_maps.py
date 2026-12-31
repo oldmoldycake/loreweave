@@ -13,7 +13,7 @@ from app.main import create_app
 from app.services import storage
 from app.services.jobs import get_enqueuer
 from app.worker import process_map_image
-from tests.conftest import CSRF_HEADER, app_client
+from tests.conftest import CSRF_HEADER, app_client, rows_held
 
 ANA = {"email": "ana@example.com", "password": "correct horse battery", "display_name": "Ana"}
 
@@ -70,19 +70,10 @@ def _during_the_next_upload(monkeypatch, step) -> None:
 async def _delete_as_another_change_commits(database_engine, client, url, change, **params):
     """Sends the DELETE while `change` still holds the row it touched, so the
     request has to wait for it, then commits."""
-    waiting = text(
-        "SELECT count(*) FROM pg_stat_activity"
-        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-    )
-    async with database_engine.connect() as holder, database_engine.connect() as watcher:
-        await holder.execute(text(change), params)
+    async with rows_held(database_engine, change, **params) as until_waiting:
         request = asyncio.create_task(client.delete(url))
-        async with asyncio.timeout(5):
-            while not request.done() and not await watcher.scalar(waiting):
-                await watcher.rollback()  # or the same snapshot is read again
-                await asyncio.sleep(0.01)
-        await holder.commit()
-        return await request
+        await until_waiting(1)
+    return await request
 
 
 async def test_upload_map_stamps_dimensions_and_enqueues(maps_env):
@@ -306,6 +297,37 @@ async def test_deleting_two_maps_that_link_to_each_other_at_once(maps_env):
             assert (await client.post(f"{url}/features", json=pin)).status_code == 201
         deleted = await asyncio.gather(*(client.delete(url) for url in urls))
         assert [resp.status_code for resp in deleted] == [204, 204]
+
+
+async def test_deleting_a_map_and_an_entity_on_it_at_once(maps_env, database_engine):
+    client, _, world = maps_env
+    base = f"/api/worlds/{world['id']}"
+    coast, inland = [(await _upload_map(client, world)).json()["id"] for _ in range(2)]
+    types = (await client.get(f"{base}/entities/types")).json()
+    port = {"entity_type_id": types[0]["id"], "name": "Port"}
+    port_id = (await client.post(f"{base}/entities", json=port)).json()["id"]
+
+    async def pin(map_id: str, **what) -> str:
+        shape = {"kind": "pin", "geometry": {"x": 0.5, "y": 0.5}, **what}
+        resp = await client.post(f"{base}/maps/{map_id}/features", json=shape)
+        assert resp.status_code == 201, resp.text
+        return resp.json()["id"]
+
+    # The map changes the entity's second shape and then deletes its first, but
+    # waits for the label in between. The entity deletes them in their order.
+    label = await pin(coast, label="Reef")
+    await pin(coast, entity_id=port_id)
+    await pin(inland, entity_id=port_id, target_map_id=coast)
+
+    held = "SELECT 1 FROM map_features WHERE id = :id FOR UPDATE"
+    async with rows_held(database_engine, held, id=label) as until_waiting:
+        deleting_map = asyncio.create_task(client.delete(f"{base}/maps/{coast}"))
+        await until_waiting(1)
+        deleting_entity = asyncio.create_task(client.delete(f"{base}/entities/{port_id}"))
+        await until_waiting(2)
+
+    assert (await deleting_map).status_code == 204
+    assert (await deleting_entity).status_code == 204
 
 
 async def test_deleting_a_map_of_a_world_deleted_meanwhile(maps_env, database_engine):

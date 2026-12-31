@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import httpx
@@ -5,6 +6,7 @@ from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityMention
+from tests.conftest import rows_held
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
@@ -185,3 +187,19 @@ async def test_non_member_gets_404(client, world) -> None:
     )
     resp = await client.get(f"/api/worlds/{world['id']}/entities/{frodo['id']}/links")
     assert resp.status_code == 404
+
+
+async def test_deleting_two_entities_that_mention_each_other_at_once(
+    client, database_engine, world
+) -> None:
+    frodo = await _entity(client, world, "person", "Frodo", body="Friend of [[Sam]].")
+    sam = await _entity(client, world, "person", "Sam", body="Friend of [[Frodo]].")
+    urls = [f"/api/worlds/{world['id']}/entities/{entity['id']}" for entity in (frodo, sam)]
+
+    # Lets both get as far as they can without deleting the entity itself.
+    held = "SELECT 1 FROM entities WHERE world_id = :world FOR KEY SHARE"
+    async with rows_held(database_engine, held, world=world["id"]) as until_waiting:
+        deletes = [asyncio.create_task(client.delete(url)) for url in urls]
+        await until_waiting(2)
+
+    assert [resp.status_code for resp in await asyncio.gather(*deletes)] == [204, 204]
