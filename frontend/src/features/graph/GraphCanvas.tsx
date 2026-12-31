@@ -306,7 +306,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           [w, h],
         ]
       })
-      .filter((event: Event) => !(event.target as Element).closest('.graph-node'))
+      // Nodes own their mouse and touch events (drag-to-move, click-to-select),
+      // but the wheel zooms over them as well. The menu of the right button can
+      // swallow its release, and the graph would follow the mouse from then on.
+      .filter((event: Event) => {
+        if (event.type === 'wheel') return true
+        if ((event as MouseEvent).button === 2) return false
+        return !(event.target as Element).closest('.graph-node')
+      })
       .on('zoom', (e: { transform: ZoomTransform }) => {
         transformRef.current = e.transform
         setTransform(e.transform)
@@ -376,6 +383,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }
 
   function handlePointerDown(id: string, e: React.PointerEvent<SVGGElement>) {
+    if (e.button !== 0) return
     e.currentTarget.setPointerCapture?.(e.pointerId)
     dragState.current = { active: true, moved: false, startX: e.clientX, startY: e.clientY }
     drag.start(id)

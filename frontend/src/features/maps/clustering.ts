@@ -1,7 +1,9 @@
 /** Screen-space grid clustering — the automatic answer to "pin soup" at low
  * zoom (WA's most-upvoted complaint). Pure and transform-agnostic: callers
- * pass SCREEN coordinates; anything sharing a grid cell in >= minCluster
- * company collapses into one count chip at the members' centroid. */
+ * pass coordinates in SCREEN pixels, counted from a point that moves with the
+ * map, so that panning changes no cluster; anything sharing a grid cell in
+ * >= minCluster company collapses into one count chip at the members'
+ * centroid. */
 
 export type ClusterItem = { id: string; sx: number; sy: number }
 

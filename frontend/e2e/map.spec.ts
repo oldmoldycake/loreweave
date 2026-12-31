@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, newWorld, test } from './support.ts'
+import { api, expect, newWorld, test } from './support.ts'
 
 /** An image file of one color. */
 async function picture(page: Page, name: string, color: string, width: number, height: number) {
@@ -159,4 +159,164 @@ test('a replaced map image shows at once', async ({ newPerson }) => {
   await expect(map).toHaveJSProperty('naturalHeight', 600)
   await toTheList()
   await expect(page.getByRole('img', { name: 'The coast' })).toHaveJSProperty('naturalHeight', 512)
+})
+
+/** A map with these pins on it, open on the page. Answers with what it takes
+ * to tell where things are, and which changes the page has sent. */
+async function mapWithPins(page: Page, pins: Record<string, { x: number; y: number }>) {
+  const world = await newWorld(page, 'Aria')
+  const created = await page.request.post(`/api/worlds/${world.id}/maps`, {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    multipart: { name: 'The coast', file: await picture(page, 'coast.png', 'teal', 1200, 800) },
+  })
+  const path = `/worlds/${world.id}/maps/${(await created.json()).id}`
+  for (const [label, geometry] of Object.entries(pins))
+    await api(page, 'POST', `${path}/features`, { kind: 'pin', label, geometry })
+
+  const changes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') changes.push(r.postData() ?? '')
+  })
+  // Positions count here: the map has to jump to its place, not glide there.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(path)
+  const map = page.getByRole('main').locator('img')
+  // The worker makes the version that's shown here.
+  await expect(map).toBeVisible({ timeout: 20_000 })
+  const pin = (name: string) => page.getByRole('button', { name, exact: true })
+  return {
+    path,
+    changes,
+    pin,
+    /** Left, top and width of the picture on the screen. */
+    view: async () => {
+      const { x, y, width } = (await map.boundingBox())!
+      return [x, y, width].map(Math.round)
+    },
+    /** The middle of a pin's dot. */
+    dot: async (name: string) => {
+      const { x, y, width } = (await pin(name).boundingBox())!
+      return [x + width / 2, y + 7] as const
+    },
+  }
+}
+
+test('looking around a map moves nothing on it', async ({ newPerson }) => {
+  const page = await newPerson('Ana')
+  const { path, changes, pin, view, dot } = await mapWithPins(page, {
+    Lighthouse: { x: 0.5, y: 0.5 },
+    Harbour: { x: 0.05, y: 0.95 },
+  })
+
+  await test.step('the right button moves neither a pin nor the map', async () => {
+    const before = await view()
+    const [x, y] = await dot('Lighthouse')
+    for (const start of [[x, y], [x + 100, y + 60]] as const) {
+      await page.mouse.move(...start)
+      await page.mouse.down({ button: 'right' })
+      await page.mouse.move(x + 200, y - 80, { steps: 5 })
+      await page.mouse.up({ button: 'right' })
+      await page.keyboard.press('Escape') // the menu of the browser
+      await page.mouse.move(x - 200, y + 80, { steps: 5 })
+    }
+    expect(await view()).toEqual(before)
+    expect(await dot('Lighthouse')).toEqual([x, y])
+  })
+
+  await test.step('the wheel zooms to the pin it is over', async () => {
+    const [[, , width], [x, y]] = [await view(), await dot('Lighthouse')]
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(0, -500)
+    await expect.poll(async () => (await view())[2]).toBeGreaterThan(width * 1.5)
+  })
+
+  await test.step('Tab brings a pin into view, and the next one goes where the click is', async () => {
+    const canvas = page.getByTestId('map-canvas')
+    const room = (await canvas.boundingBox())!
+    await expect(pin('Harbour')).not.toBeInViewport()
+    await pin('Lighthouse').focus()
+    const order = await page.locator('.map-pin').evaluateAll((all) => all.map((el) => el.ariaLabel))
+    await page.keyboard.press(order[0] === 'Lighthouse' ? 'Tab' : 'Shift+Tab')
+    await expect(pin('Harbour')).toBeFocused()
+    await expect(pin('Harbour')).toBeInViewport({ ratio: 1 })
+    expect(await canvas.evaluate((el) => [el.scrollLeft, el.scrollTop])).toEqual([0, 0])
+
+    await page.keyboard.press('p')
+    const target = [room.x + room.width / 2 + 60, room.y + room.height / 2 - 90] as const
+    await page.mouse.click(...target)
+    await expect(pin('New pin')).toBeVisible()
+    const [x, y] = await dot('New pin')
+    expect(Math.abs(x - target[0])).toBeLessThan(2)
+    expect(Math.abs(y + 7 - target[1])).toBeLessThan(2) // its foot is where it stands
+    const features = await api(page, 'GET', `${path}/features`)
+    const { geometry } = features.find((f: { label: string }) => f.label === 'New pin')
+    const [left, top, width] = await view()
+    expect(geometry.x).toBeCloseTo((target[0] - left) / width, 2)
+    expect(geometry.y).toBeCloseTo((target[1] - top) / ((width * 800) / 1200), 2)
+  })
+  expect(changes).toEqual([])
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('a finger on a pin moves the map, and a tap opens its card', async ({ newPerson }) => {
+    const page = await newPerson('Ana')
+    const { changes, pin, view, dot } = await mapWithPins(page, { Lighthouse: { x: 0.5, y: 0.5 } })
+    const card = page.getByRole('dialog', { name: 'Lighthouse' })
+
+    // Playwright itself can only tap.
+    const browser = await page.context().newCDPSession(page)
+    /** Puts fingers down at these places and moves each by `(dx, dy)`. */
+    const slide = async (fingers: { from: readonly [number, number]; by: [number, number] }[]) => {
+      const touch = (type: string, part: number) =>
+        browser.send('Input.dispatchTouchEvent', {
+          type: type as 'touchMove',
+          touchPoints: fingers.map(({ from, by }, id) => ({
+            x: from[0] + by[0] * part,
+            y: from[1] + by[1] * part,
+            id,
+          })),
+        })
+      await touch('touchStart', 0)
+      for (let step = 1; step <= 10; step++) await touch('touchMove', step / 10)
+      await browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+
+    await test.step('swipe', async () => {
+      const [[left, , width], from] = [await view(), await dot('Lighthouse')]
+      // Sideways: the whole height of the map fits on the screen.
+      await slide([{ from, by: [90, 20] }])
+      await expect.poll(async () => (await view())[0] - left).toBeGreaterThan(60)
+      expect((await view())[2]).toBe(width)
+      await expect(card).toBeHidden()
+    })
+
+    await test.step('two fingers, one of them on the pin', async () => {
+      const [[, , width], from] = [await view(), await dot('Lighthouse')]
+      await slide([
+        { from, by: [-60, -60] },
+        { from: [from[0] + 60, from[1] + 60], by: [60, 60] },
+      ])
+      await expect.poll(async () => (await view())[2]).toBeGreaterThan(width * 1.5)
+    })
+
+    await test.step('tap', async () => {
+      const before = await view()
+      await pin('Lighthouse').tap()
+      await expect(card).toBeVisible()
+      await page.waitForTimeout(600) // a second tap right away would be a double one
+      await pin('Lighthouse').tap()
+      await expect(card).toBeHidden()
+      // A double tap opens it as well, instead of opening and closing it.
+      await page.waitForTimeout(600)
+      await pin('Lighthouse').tap()
+      await pin('Lighthouse').tap()
+      await expect(card).toBeVisible()
+      await page.waitForTimeout(600)
+      await expect(card).toBeVisible()
+      expect(await view()).toEqual(before)
+    })
+    expect(changes).toEqual([])
+  })
 })
