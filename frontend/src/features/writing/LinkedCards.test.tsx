@@ -1,16 +1,19 @@
 import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, screen, within } from '@testing-library/react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { EntityTypeOut } from '../../api/generated/types.gen'
 import { entity, serve, TYPES } from '../../test/entityServer'
 import { renderWithProviders } from '../../test/helpers'
 import { useClothWorld } from '../cloth/useClothWorld'
 import { EMPTY_DRAFT, type EntityDraft } from './draft'
 import LinkedCards from './LinkedCards'
+import { renewLinkedEntities } from './useLinkedEntities'
 
 type Links = { name: string; top: number }[]
 
 let server: ReturnType<typeof serve>
+let client: QueryClient
 const animate = vi.fn()
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -37,6 +40,7 @@ const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 /** The page as far as the cards need it: the cloth loads the overview. */
 function Page({ links, draft }: { links: Links; draft: EntityDraft }) {
   useClothWorld('w1')
+  client = useQueryClient()
   const above = useRef<HTMLDivElement>(null)
   return (
     <>
@@ -299,6 +303,24 @@ describe('LinkedCards, beside the story', () => {
     expect(names()).toEqual(['Ines'])
     await wait(20)
     expect(names()).toEqual(['Ines', 'Tomas'])
+  })
+
+  it('shows what a save has renewed when nobody types', async () => {
+    server.beyond = ['e4']
+    const { type } = await open(linksTo('Ines'))
+    server.entities.e4.summary = 'Not a spy.'
+    await wait(60_000)
+    expect(server.searched).toEqual(['Ines']) // time alone changes nothing
+    const answer = server.hold('GET /search')
+    renewLinkedEntities(client, 'w1')
+    renewLinkedEntities(client, 'w1')
+    type(linksTo('Ines'))
+    await answer()
+    await wait(299)
+    expect(server.searched).toEqual(['Ines', 'Ines'])
+    expect(cards()[0]).toHaveAccessibleDescription('A spy.')
+    await wait(1)
+    expect(cards()[0]).toHaveAccessibleDescription('Not a spy.')
   })
 
   it('takes places at once that the editor only measured', async () => {

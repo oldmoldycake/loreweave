@@ -887,25 +887,161 @@ describe('linked entities', () => {
     expect(address()).toBe('/worlds/w1/entities/e2')
   })
 
-  it('are not hidden by the panel from someone who goes there with the keyboard', async () => {
-    server.entities.e1.body = '[[Tomas]]'
-    open(EDIT)
-    await waitFor(() => expect(cards()).toHaveLength(1))
-    await openPanel()
-    const lies = (element: Element, left: number, width: number) =>
-      vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({ left, width } as DOMRect)
-    lies(panel()!, 420, 360)
-    lies(story(), 70, 660)
-    const card = lies(cards()[0], 270, 272)
-    act(() => story().focus())
-    act(() => cards()[0].focus())
-    expect(panel()).toBeInTheDocument()
+  describe('and the panel over them', () => {
+    // jsdom has no layout, so these are places that Chromium gave them.
+    const lies = (element: Element, [left, top, width, height]: number[]) =>
+      vi
+        .spyOn(element, 'getBoundingClientRect')
+        .mockReturnValue({
+          left, top, width, height, right: left + width, bottom: top + height,
+        } as DOMRect)
+    const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
 
-    act(() => story().focus())
-    card.mockReturnValue({ left: 410, width: 272 } as DOMRect)
-    act(() => cards()[0].focus())
-    expect(panel()).toBeNull()
-    expect(cards()[0]).toHaveFocus()
+    async function openWithPanel(width: number, place: number[]) {
+      windowIs(width)
+      server.entities.e1.body = '[[Tomas]]'
+      open(EDIT)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      await openPanel()
+      lies(panel()!, place)
+    }
+
+    it.each([
+      ['Name', [39, 334, 666, 38]],
+      ['Summary', [39, 386, 666, 30]],
+      ['Story', [39, 450, 666, 300]],
+    ])('stays when someone goes to the %s beside it', async (label, place) => {
+      await openWithPanel(744, [368, 72, 360, 759])
+      const field = screen.getByRole('textbox', { name: label })
+      lies(field, place)
+      await userEvent.click(field)
+      await nextFrame()
+      expect(field).toHaveFocus()
+      expect(panel()).toBeInTheDocument()
+    })
+
+    it.each([
+      ['is below it', 1440, [1048, 72, 360, 759], [966, 1204, 272, 108]],
+      ['is covered by a fifth', 1000, [618, 72, 360, 759], [506, 792, 272, 108]],
+      // 70% of its width, but not of its height.
+      ['is covered by a quarter', 1440, [1048, 72, 360, 759], [966, 792, 272, 108]],
+    ])('stays when the card with the focus %s', async (_, width, panelPlace, cardPlace) => {
+      await openWithPanel(width, panelPlace)
+      lies(cards()[0], cardPlace)
+      act(() => cards()[0].focus())
+      await nextFrame()
+      expect(panel()).toBeInTheDocument()
+    })
+
+    it('goes when it hides more than half of the card with the focus', async () => {
+      await openWithPanel(1440, [1048, 72, 360, 759])
+      const card = lies(cards()[0], [966, 1504, 272, 108])
+      act(() => cards()[0].focus())
+      // Browsers tell about the focus first, and then scroll to it.
+      card.mockRestore()
+      lies(cards()[0], [966, 532, 272, 108])
+      await nextFrame()
+      expect(panel()).toBeNull()
+      expect(cards()[0]).toHaveFocus()
+    })
+  })
+
+  describe('that the overview does not have', () => {
+    beforeEach(() => {
+      server.beyond = ['e2', 'e3']
+      server.entities.e1.body = '[[Tomas]] and [[Kellan]]'
+      server.entities.e2.summary = 'Keeps the light.'
+    })
+    afterEach(() => vi.restoreAllMocks())
+    const tomas = () => screen.getByRole('link', { name: 'Tomas', description: /./ })
+    const settle = async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+    }
+    const createKellan = () => {
+      server.entities.e3 = entity({ id: 'e3', name: 'Kellan', slug: 'kellan', summary: 'New here.' })
+    }
+    let passed: number
+    beforeEach(() => {
+      passed = 0
+      const now = Date.now
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + passed)
+    })
+    async function writeAndSave() {
+      const before = sent(UPDATE).length
+      write('.')
+      await save()
+      expect(sent(UPDATE)).toHaveLength(before + 1)
+      await settle()
+    }
+
+    it('say what is new about them to someone who comes back', async () => {
+      const { router } = open(EDIT)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      expect(tomas()).toHaveAccessibleDescription('Keeps the light.')
+
+      await act(() => router.navigate(EDIT_NEXT))
+      await waitFor(() => expect(summary()).toHaveValue('Keeps the light.'))
+      await userEvent.clear(summary())
+      await userEvent.type(summary(), 'Left the harbor.')
+      await save()
+      await waitFor(() => expect(sent('PATCH /entities/e2')).toHaveLength(1))
+      createKellan()
+
+      const answer = server.hold('GET /search')
+      await act(() => router.navigate(EDIT))
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      expect(tomas()).toHaveAccessibleDescription('Keeps the light.') // until the new answer is in
+      await act(answer)
+      await waitFor(() => expect(cards()).toHaveLength(2))
+      expect(tomas()).toHaveAccessibleDescription('Left the harbor.')
+      expect(cards()[1]).toHaveAccessibleDescription('New here.')
+    })
+
+    it('are asked for again with a save, if it is more than a minute since', async () => {
+      open(EDIT)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      await settle()
+      expect(server.searched.splice(0)).toEqual(['Tomas', 'Kellan'])
+      server.entities.e2.summary = 'Left the harbor.'
+      createKellan()
+      await writeAndSave()
+      expect(server.searched).toEqual([])
+
+      passed += 60_000
+      write('.')
+      await settle()
+      expect(server.searched).toEqual([]) // only with a save
+      expect(tomas()).toHaveAccessibleDescription('Keeps the light.')
+      await writeAndSave()
+      expect(server.searched).toEqual(['Tomas', 'Kellan'])
+      expect(cards()).toHaveLength(2)
+      expect(tomas()).toHaveAccessibleDescription('Left the harbor.')
+
+      await writeAndSave()
+      expect(server.searched).toHaveLength(2)
+    })
+
+    it('keep their card if asking again fails, and lose it if they are gone', async () => {
+      open(EDIT)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      await settle()
+      server.searched = []
+      server.refuse['GET /search'] = { status: 500, detail: 'boom' }
+      passed += 60_000
+      await writeAndSave()
+      expect(server.searched).toEqual(['Tomas', 'Kellan'])
+      expect(tomas()).toHaveAccessibleDescription('Keeps the light.')
+      expect(screen.queryByRole('alert')).toBeNull()
+      await writeAndSave()
+      expect(server.searched).toHaveLength(2) // that try counts, too
+
+      delete server.refuse['GET /search']
+      delete server.entities.e2
+      passed += 60_000
+      await writeAndSave()
+      expect(cards()).toEqual([])
+    })
   })
 
   it('has no card for the entity itself, also once a new one is saved', async () => {

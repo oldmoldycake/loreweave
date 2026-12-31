@@ -145,13 +145,16 @@ export default function Writing({
     if (!sheet.current?.contains(document.activeElement)) opener.current?.focus()
     setPanelOpen(false)
   }
-  // Nobody should write, or be sent, where the panel hides it. In wider windows
-  // that's a card of which it hides more than half.
-  function onSheetFocus({ target }: FocusEvent) {
-    const { left, width } = target.getBoundingClientRect()
-    const panel = document.getElementById(`${uid}-panel`)?.getBoundingClientRect()
-    const hides = panel && panel.left < left + width / 2
-    if (hides || window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
+  // Nobody should write, or be sent, where the panel hides it.
+  function onSheetFocus() {
+    if (window.matchMedia(PANEL_COVERS_SHEET).matches) setPanelOpen(false)
+  }
+  function onCardFocus({ target }: FocusEvent) {
+    // The browser may still have to scroll to the card.
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(`${uid}-panel`)
+      if (panel && shareCovered(target, panel) > 0.5) setPanelOpen(false)
+    })
   }
 
   useEffect(() => {
@@ -357,6 +360,7 @@ export default function Writing({
               links={links}
               draft={draft}
               above={aboveStory}
+              onFocus={onCardFocus}
             />
           </>
         )}
@@ -383,4 +387,12 @@ function isSaveKey(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
   const key = event.key.toLowerCase()
   return key === 's' || (event.code === 'KeyS' && !/^[a-z]$/.test(key))
+}
+
+/** How much of `element` lies behind `cover`, from 0 to 1. */
+function shareCovered(element: Element, cover: Element) {
+  const [a, b] = [element.getBoundingClientRect(), cover.getBoundingClientRect()]
+  const width = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+  const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+  return (Math.max(0, width) * Math.max(0, height)) / (a.width * a.height)
 }

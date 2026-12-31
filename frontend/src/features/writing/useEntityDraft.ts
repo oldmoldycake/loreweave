@@ -42,6 +42,7 @@ import {
   type DraftProblem,
   type EntityDraft,
 } from './draft'
+import { renewLinkedEntities } from './useLinkedEntities'
 
 const NO_TYPES = 'Could not load entity types — try reloading.'
 const NO_FIELDS = 'Could not load the fields of this type — try reloading.'
@@ -142,6 +143,7 @@ function refreshAround(queryClient: QueryClient, worldId: string, entityId: stri
     getGraphOverviewQueryKey({ path }),
   ])
     void queryClient.invalidateQueries({ queryKey, refetchType: 'all' })
+  renewLinkedEntities(queryClient, worldId)
 }
 
 /** The draft of an entity, or of a new one without `entityId`. Reads `?name=`

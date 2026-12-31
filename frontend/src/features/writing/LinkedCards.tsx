@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEventHandler,
   type RefObject,
 } from 'react'
 import { Link } from 'react-router'
@@ -41,6 +42,7 @@ export default function LinkedCards({
   links,
   draft,
   above,
+  onFocus,
 }: {
   worldId: string
   /** The one being written. It gets no card. */
@@ -53,6 +55,7 @@ export default function LinkedCards({
   draft: EntityDraft
   /** What stands above the story. It ends where the story begins. */
   above: RefObject<HTMLElement | null>
+  onFocus?: FocusEventHandler
 }) {
   const changing = useIsChanging(draft)
   const shown = useAtRest(links, changing)
@@ -141,6 +144,7 @@ export default function LinkedCards({
   return (
     <section
       ref={box}
+      onFocus={onFocus}
       aria-label="Linked in this story"
       className="mt-12 min-[1180px]:pointer-events-none min-[1180px]:relative min-[1180px]:left-full min-[1180px]:mt-0 min-[1180px]:ml-[calc(var(--pad)+24px)] max-[1180px]:h-auto! min-[1180px]:w-[272px] min-[1180px]:[grid-area:1/1]"
     >

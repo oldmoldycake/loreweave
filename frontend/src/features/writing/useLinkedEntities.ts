@@ -1,5 +1,11 @@
-import { useMemo } from 'react'
-import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import {
+  useQueries,
+  useQuery,
+  type Query,
+  type QueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import { getEntity, searchWorld } from '../../api/generated/sdk.gen'
 import type { GraphNode } from '../../api/generated/types.gen'
 import { overviewOptions } from '../cloth/useClothWorld'
@@ -18,8 +24,14 @@ const MOST = 40
 const AT_ONCE = 3
 const KEPT = 60_000 // ms
 
+const KEY = 'linkedEntity'
+
 /** The entities with these names, in the same order. What the cloth has loaded
- * answers for most of them; only the others are looked up on the server. */
+ * answers for most of them; only the others are looked up on the server.
+ *
+ * An answer is good for a minute, but not on the next page that opens: people
+ * go to an entity, change it, and come back. Until there's a new answer, the old
+ * one is given. */
 export function useLinkedEntities(worldId: string, names: string[]): LinkedEntity[] {
   // Loading it, and loading it again, is up to the cloth.
   const { data: overview, isPending } = useQuery({
@@ -49,12 +61,14 @@ export function useLinkedEntities(worldId: string, names: string[]): LinkedEntit
     return names.filter((name) => canBe(name) && !isSure(name)).slice(0, MOST)
   }, [names, near, overview, isPending])
 
+  const [opened] = useState(Date.now)
   const answers = useQueries({
     queries: unknown.map((name) => ({
-      queryKey: ['linkedEntity', worldId, name],
+      queryKey: [KEY, worldId, name],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         inTurn(() => lookUp(worldId, name, signal)),
-      staleTime: KEPT,
+      staleTime: ({ state }: Query<LinkedEntity | null>) =>
+        state.dataUpdatedAt < opened ? 0 : KEPT,
       retry: false,
     })),
     combine: dataOf,
@@ -69,6 +83,20 @@ export function useLinkedEntities(worldId: string, names: string[]): LinkedEntit
     }
     return [...found.values()]
   }, [names, near, unknown, answers])
+}
+
+/** Looks up again what the page shows and last asked for more than a minute ago.
+ * Meant for after a save: nothing else renews it while the page is open. */
+export function renewLinkedEntities(queryClient: QueryClient, worldId: string) {
+  void queryClient.refetchQueries(
+    {
+      queryKey: [KEY, worldId],
+      type: 'active',
+      predicate: ({ state }) =>
+        Date.now() - Math.max(state.dataUpdatedAt, state.errorUpdatedAt) >= KEPT,
+    },
+    { cancelRefetch: false },
+  )
 }
 
 const dataOf = (results: UseQueryResult<LinkedEntity | null>[]) => results.map(({ data }) => data)
