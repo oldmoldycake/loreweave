@@ -783,7 +783,7 @@ async def test_a_million_bad_items_are_one_mistake(importer) -> None:
 
 
 def test_missing_parts_dont_each_copy_the_file() -> None:
-    # Each of the nine mistakes here is about the whole file, a million items long.
+    # Nine parts are missing, and they share one copy of the content.
     data = b'{"format":"loreweave-world","version":2,"junk":[' + b"0," * 999_999 + b"0]}"
     tracemalloc.start()
     try:

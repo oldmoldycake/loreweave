@@ -452,7 +452,8 @@ def test_adobe_rgb_is_converted() -> None:
     assert red < 80 and abs(green - 181) <= 4 and blue < 56
 
 
-def test_profile_of_unlimited_complexity_is_not_used() -> None:
+def test_a_profile_with_a_table_is_refused_unread() -> None:
+    """However many steps the table has. The picture is kept unconverted."""
     profile = icc_profiles.with_tag(icc_profiles.display_p3(), b"D2B0", icc_profiles.stages(16_000))
     data = _saved("RGB", _P3_RED, "JPEG", icc_profile=profile)
 
@@ -460,7 +461,7 @@ def test_profile_of_unlimited_complexity_is_not_used() -> None:
     out = _cleaned(data, "JPEG")
 
     assert time.monotonic() - started < 5
-    assert _near(out.getpixel((8, 8)), _P3_RED)  # stored, not converted
+    assert _near(out.getpixel((8, 8)), _P3_RED)
 
 
 def test_turned_photo_with_a_profile_is_turned_and_converted() -> None:
@@ -864,7 +865,8 @@ def test_cleaning_a_huge_upright_photo_holds_one_copy_of_it(tmp_path, profile) -
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
-def test_a_profile_cannot_make_a_small_image_costly(tmp_path) -> None:
+def test_refusing_a_profile_with_a_table_takes_little_memory(tmp_path) -> None:
+    """It's refused unread, and the picture is kept unconverted."""
     photo = tmp_path / "small.jpg"
     Image.new("RGB", (16, 16)).save(photo, icc_profile=icc_profiles.huge_table())
     run = subprocess.run(

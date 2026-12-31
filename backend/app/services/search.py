@@ -117,8 +117,7 @@ async def search_entities(
     # has any (this lookup + the row select + _sanitized_headlines). Private
     # mode never runs it: 1 query.
     #
-    # Residual vectors, accepted by design (not bugs — see controller
-    # adjudication, task-4-report.md "Fix wave 2"):
+    # What this leaves, by design:
     #   (a) Plain-prose, non-bracketed mentions of a hidden entity's name in
     #       a visible entity's summary/body are NOT redacted and WILL still
     #       appear in public snippets. Only `[[Target]]`/`[[Target|label]]`

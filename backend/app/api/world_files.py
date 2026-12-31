@@ -55,9 +55,7 @@ _JSON_MESSAGES = {
 
 
 def _parse(data: bytes) -> WorldFile:
-    # Parsed here, once: validating the bytes themselves, every mistake would
-    # keep its own copy of what it's about, such as the whole file for each
-    # part that's missing.
+    # Parsed once, for the header and then for the whole file.
     try:
         content = from_json(data)
         header = FileHeader.model_validate(content)

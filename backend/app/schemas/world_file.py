@@ -1,12 +1,12 @@
 """What's in the world.json of an exported world (app/services/world_export.py
 writes it). It lies in a zip, next to the images it names.
 
-Every list stops at its first mistake (FailFastList), so that a bad file is
-cheap to refuse however long it is. Keep it so for new ones.
+Every list stops at its first mistake (FailFastList). Keep it so for new ones.
 
 Ids only tie the parts of one file together: an import gives everything a new
 one. Values follow the rules of the API, except where the app itself lets a
-stored value drift from them. A file it exported must always import again."""
+stored value drift from them. A file it exported must always import again,
+unless it's over one of the server's limits on size."""
 
 import uuid
 from typing import Annotated, Any, Literal

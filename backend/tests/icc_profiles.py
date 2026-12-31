@@ -136,7 +136,7 @@ def with_tag(profile: bytes, signature: bytes, data: bytes) -> bytes:
 
 
 def stages(count: int) -> bytes:
-    """A floating-point pipeline of `count` stages that are all the same bytes."""
+    """The content of a table tag: `count` steps, all of which change nothing."""
     identity = (1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
     stage = b"matf\0\0\0\0" + struct.pack(">HH12f", 3, 3, *identity)
     at = 16 + 8 * count
@@ -163,7 +163,7 @@ def with_color_space(profile: bytes, space: bytes) -> bytes:
 
 
 def huge_table() -> bytes:
-    """A few hundred bytes of table whose grid declares hundreds of megabytes."""
+    """Display P3 with a table as well, a large one by what its header says."""
     identity = b"".join(_fixed(v) for v in (1, 0, 0, 0, 1, 0, 0, 0, 1))
     ramps = bytes(range(256)) * 3
     lut = b"mft1\0\0\0\0" + bytes([3, 15, 255, 0]) + identity + ramps

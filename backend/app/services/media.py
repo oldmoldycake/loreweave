@@ -32,8 +32,8 @@ Image.MAX_IMAGE_PIXELS = MAX_TOTAL_PIXELS
 
 # A decoded image holds up to 4 bytes per pixel: one at the total limit takes
 # about half a gigabyte, and twice that while cleaning has to copy it (to turn a
-# photo upright, for one). So images over this size are
-# decoded one at a time in the whole process, smaller ones a few at a time.
+# photo upright, for one). So images over this size are decoded one at a time in
+# the whole process, smaller ones a few at a time.
 LARGE_IMAGE_PIXELS = 16_000_000
 _large_images = anyio.CapacityLimiter(1)
 _small_images = anyio.CapacityLimiter(4)
@@ -256,9 +256,9 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
       re-encoding keeps only frame one, and GIF has no EXIF; animated-WebP
       EXIF is an accepted gap.
     - Otherwise: bake orientation (exif_transpose), convert to sRGB if there's
-      a colour profile, drop info{} except the transparency (Pillow's encoders
-      embed info['exif']/info['icc_profile'] if present), re-save in the
-      ORIGINAL format.
+      a colour profile made of a matrix and curves (never CMYK), drop info{}
+      except the transparency (Pillow's encoders embed info['exif'] and
+      info['icc_profile'] if present), re-save in the ORIGINAL format.
     """
     img, sniffed = _open_checked(data, max_px)
     if sniffed != declared_type:
