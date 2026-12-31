@@ -12,6 +12,7 @@ const WORLD: PublicWorldOut = {
   name: 'Aria',
   slug: 'aria',
   description: 'A world of endings.',
+  mood: 'ember',
   entity_count: 2,
   types: [
     { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9' },

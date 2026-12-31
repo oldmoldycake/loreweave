@@ -268,6 +268,7 @@ async def _create_rows(db: AsyncSession, ctx: _Import, payload: Any) -> World:
         id=ctx.world_id,
         name=payload.world.name,
         description=payload.world.description,
+        mood=payload.world.mood,
         owner_id=ctx.owner_id,
         cover_object_key=cover.object_key if cover else None,
         cover_status="pending" if cover else None,

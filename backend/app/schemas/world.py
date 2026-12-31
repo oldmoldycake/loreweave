@@ -1,7 +1,10 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Mood = Literal["ember", "sea", "star", "parchment"]
 
 
 class WorldCreate(BaseModel):
@@ -18,11 +21,12 @@ class WorldUpdate(BaseModel):
     # All non-null, so an explicit null is rejected below.
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=10_000)
+    mood: Mood | None = None
     # Owner-only (app/api/worlds.py enforces the role check on this field
     # specifically).
     published: bool | None = None
 
-    @field_validator("name", "description", "published")
+    @field_validator("name", "description", "mood", "published")
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:
@@ -37,6 +41,7 @@ class WorldOut(BaseModel):
     name: str
     slug: str
     description: str
+    mood: Mood
     owner_id: uuid.UUID
     published: bool
     # The CALLER's role in this world (not an attribute of the world row) —

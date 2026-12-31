@@ -1223,7 +1223,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EntityTypeOut"
+                    "$ref": "#/components/schemas/EntityTypeListItem"
                   },
                   "title": "Response List Entity Types"
                 }
@@ -7064,6 +7064,11 @@
               }
             ],
             "title": "End Day"
+          },
+          "hidden_from_public": {
+            "type": "boolean",
+            "title": "Hidden From Public",
+            "default": false
           }
         },
         "type": "object",
@@ -7505,6 +7510,55 @@
           "name"
         ],
         "title": "EntityTypeCreate"
+      },
+      "EntityTypeListItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "is_builtin": {
+            "type": "boolean",
+            "title": "Is Builtin"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "entity_count": {
+            "type": "integer",
+            "title": "Entity Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "icon",
+          "color",
+          "is_builtin",
+          "sort_order",
+          "entity_count"
+        ],
+        "title": "EntityTypeListItem"
       },
       "EntityTypeOut": {
         "properties": {
@@ -8530,6 +8584,27 @@
         ],
         "title": "GraphEdge"
       },
+      "GraphMention": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "GraphMention",
+        "description": "A [[link]] in the text of `source` that names `target`."
+      },
       "GraphNode": {
         "properties": {
           "id": {
@@ -8647,13 +8722,21 @@
             },
             "type": "array",
             "title": "Edges"
+          },
+          "mentions": {
+            "items": {
+              "$ref": "#/components/schemas/GraphMention"
+            },
+            "type": "array",
+            "title": "Mentions"
           }
         },
         "type": "object",
         "required": [
           "truncated",
           "nodes",
-          "edges"
+          "edges",
+          "mentions"
         ],
         "title": "GraphOverviewOut"
       },
@@ -10511,7 +10594,7 @@
           "edges"
         ],
         "title": "PublicGraphOverviewOut",
-        "description": "Byte-shape copy of the private `GraphOverviewOut`."
+        "description": "The private `GraphOverviewOut` without `mentions`, which visitors\ndon't get yet."
       },
       "PublicLeapRuleOut": {
         "properties": {
@@ -11445,6 +11528,16 @@
             "type": "string",
             "title": "Description"
           },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "ember",
+              "sea",
+              "star",
+              "parchment"
+            ],
+            "title": "Mood"
+          },
           "entity_count": {
             "type": "integer",
             "title": "Entity Count"
@@ -11490,6 +11583,7 @@
           "name",
           "slug",
           "description",
+          "mood",
           "entity_count",
           "types",
           "tags"
@@ -12902,6 +12996,16 @@
             "type": "string",
             "title": "Description"
           },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "ember",
+              "sea",
+              "star",
+              "parchment"
+            ],
+            "title": "Mood"
+          },
           "owner_id": {
             "type": "string",
             "format": "uuid",
@@ -12963,6 +13067,7 @@
           "name",
           "slug",
           "description",
+          "mood",
           "owner_id",
           "published",
           "role",
@@ -13015,6 +13120,23 @@
               }
             ],
             "title": "Description"
+          },
+          "mood": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ember",
+                  "sea",
+                  "star",
+                  "parchment"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
           },
           "published": {
             "anyOf": [

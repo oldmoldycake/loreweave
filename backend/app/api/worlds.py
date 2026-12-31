@@ -50,6 +50,7 @@ def world_out(
         name=world.name,
         slug=world.slug,
         description=world.description,
+        mood=world.mood,
         owner_id=world.owner_id,
         published=world.published,
         role=role,
@@ -94,6 +95,8 @@ async def update_world(payload: WorldUpdate, ctx: Editor, db: DbSession) -> Worl
         ctx.world.name = payload.name
     if payload.description is not None:
         ctx.world.description = payload.description
+    if payload.mood is not None:
+        ctx.world.mood = payload.mood
     await db.commit()
     await db.refresh(ctx.world)
     ec, hec, led = await worlds_service.world_stats(db, ctx.world.id)

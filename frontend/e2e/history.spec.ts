@@ -1,4 +1,4 @@
-import { expect, expectToFit, newWorld, test } from './support.ts'
+import { expect, expectToFit, newWorld, saveAndView, test } from './support.ts'
 
 test('an edit that turns out wrong can be taken back', async ({ newPerson }) => {
   const page = await newPerson('Ana')
@@ -7,7 +7,7 @@ test('an edit that turns out wrong can be taken back', async ({ newPerson }) => 
   await page.goto(`${world.url}/entities/${world.ids.Mira}`)
   await page.getByRole('link', { name: 'Edit' }).click()
   await page.getByLabel('Summary').fill('Keeper of the dark')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await saveAndView(page)
   await expect(page.getByText('Keeper of the dark')).toBeVisible()
   await expectToFit(page)
 
@@ -22,7 +22,7 @@ test('an edit that turns out wrong can be taken back', async ({ newPerson }) => 
   await page.getByRole('link', { name: 'Older' }).click()
   await page.getByRole('link', { name: 'Restore' }).click()
   await expect(page.getByLabel('Summary')).toHaveValue('Keeper of the light')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await saveAndView(page)
   await expect(page.getByRole('heading', { name: 'Mira' })).toBeVisible()
   await expect(page.getByText('Keeper of the light')).toBeVisible()
 })

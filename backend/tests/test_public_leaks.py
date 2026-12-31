@@ -194,6 +194,28 @@ async def test_overview_ranking_ignores_hidden_ties(client, world, anon) -> None
     assert a not in ids  # A's only ties are hidden; must not outrank B/C for a slot
 
 
+async def test_an_entity_can_start_hidden(client, world) -> None:
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    made = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": types[0]["id"], "name": "Secret", "hidden_from_public": True},
+    )
+    assert made.json()["hidden_from_public"] is True
+    public = await client.get(f"/api/public/{world['slug']}/entities")
+    assert public.status_code == 200
+    assert "Secret" not in public.text
+
+
+async def test_public_overview_has_no_text_links(client, world, anon, active_eras) -> None:
+    """Visitors don't get `mentions` yet; _setup's visible entity links to
+    the hidden one in its text."""
+    await _setup(client, world, active_eras)
+    resp = await anon.get(f"/api/public/{world['slug']}/graph/overview")
+    assert resp.status_code == 200
+    assert "mentions" not in resp.json()
+
+
 HIDDEN_TYPE_NAME = "Hidden-Type-4c9e"
 
 

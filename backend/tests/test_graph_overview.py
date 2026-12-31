@@ -57,6 +57,17 @@ async def test_overview_fills_quiet_worlds_by_name(client, world) -> None:
     assert data["edges"] == []
 
 
+async def test_overview_has_links_typed_in_the_text(client, world, web) -> None:
+    url = f"/api/worlds/{world['id']}/entities/{web['loner']}"
+    body = "Hides from [[Frodo]] and [[Nobody]] near [[Zed the Hermit]]."
+    await client.patch(url, json={"body": body})
+    data = await _overview(client, world)
+    assert data["mentions"] == [{"source": web["loner"], "target": web["frodo"]}]
+    assert len(data["edges"]) == 4  # the Graph page still draws relationships only
+    assert web["loner"] not in {n["id"] for n in (await _overview(client, world, limit=2))["nodes"]}
+    assert (await _overview(client, world, limit=2))["mentions"] == []
+
+
 async def test_overview_hidden_from_non_members(client, world, bob) -> None:
     bob_client, _ = bob
     resp = await bob_client.get(f"/api/worlds/{world['id']}/graph/overview")

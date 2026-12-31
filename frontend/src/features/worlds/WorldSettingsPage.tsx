@@ -1,8 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
-import { PageError } from '../../components/ui'
+import { PageError, Skeleton } from '../../components/ui'
 import CalendarsSection from '../calendars/CalendarsSection'
 import DeleteWorldSection from './DeleteWorldSection'
 import ExportWorldSection from './ExportWorldSection'
@@ -12,6 +13,9 @@ import PublicSharingCard from './PublicSharingCard'
 import WorldCoverCard from './WorldCoverCard'
 import WorldDetailsSection from './WorldDetailsSection'
 import { useWorldRole } from './useWorldRole'
+
+// The weaving code comes with it.
+const MoodCard = lazy(() => import('../moods/MoodCard'))
 
 export default function WorldSettingsPage() {
   const { worldId } = useParams()
@@ -26,6 +30,11 @@ export default function WorldSettingsPage() {
         {world.data ? `${world.data.name} — settings` : 'Settings'}
       </h1>
       {canEdit && world.data && <WorldDetailsSection key={worldId} world={world.data} />}
+      {canEdit && world.data && (
+        <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+          <MoodCard key={worldId} world={world.data} />
+        </Suspense>
+      )}
       <MembersSection worldId={worldId!} isOwner={isOwner} />
       {canEdit && <WorldCoverCard worldId={worldId!} />}
       {isOwner && <InvitationsSection worldId={worldId!} />}

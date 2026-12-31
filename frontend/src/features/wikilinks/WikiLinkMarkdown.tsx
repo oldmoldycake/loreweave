@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { getEntityLinksOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { EntityRef } from '../../api/generated/types.gen'
+import { useWorldRole } from '../worlds/useWorldRole'
 import { foldName, preprocessWikilinks, wikilinkName } from './wikilinkText'
 
 // react-markdown's default URL sanitizer only allows a fixed protocol
@@ -38,6 +39,7 @@ export default function WikiLinkMarkdown({
     }),
     enabled: !resolveLink && !!worldId && !!entityId,
   })
+  const { canEdit } = useWorldRole(resolveLink ? undefined : worldId)
   // Prose spellings match resolved entries case-insensitively (the server
   // resolves that way and stores the target's current name) — foldName is
   // shared with the public page's resolveLink so both sides of any lookup
@@ -108,11 +110,20 @@ export default function WikiLinkMarkdown({
             )
           }
           if (unresolvedNames.has(foldName(name))) {
+            const look =
+              'font-medium text-note-ink underline decoration-dashed decoration-1 decoration-note/60 underline-offset-2'
+            const missing = `"${name}" doesn't exist yet`
+            if (!canEdit)
+              return (
+                <span className={look} title={missing}>
+                  {linkChildren}
+                </span>
+              )
             return (
               <Link
                 to={`/worlds/${worldId}/entities/new?name=${encodeURIComponent(name)}`}
-                className="font-medium text-note-ink underline decoration-dashed decoration-1 decoration-note/60 underline-offset-2 hover:decoration-note"
-                title={`"${name}" doesn't exist yet — click to create it`}
+                className={`${look} hover:decoration-note`}
+                title={`${missing} — click to create it`}
               >
                 {linkChildren}
               </Link>

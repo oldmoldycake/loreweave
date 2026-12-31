@@ -445,6 +445,10 @@ export type EntityCreate = {
      * End Day
      */
     end_day?: number | null;
+    /**
+     * Hidden From Public
+     */
+    hidden_from_public?: boolean;
 };
 
 /**
@@ -667,6 +671,44 @@ export type EntityTypeCreate = {
      * Color
      */
     color?: string;
+};
+
+/**
+ * EntityTypeListItem
+ */
+export type EntityTypeListItem = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Icon
+     */
+    icon: string;
+    /**
+     * Color
+     */
+    color: string;
+    /**
+     * Is Builtin
+     */
+    is_builtin: boolean;
+    /**
+     * Sort Order
+     */
+    sort_order: number;
+    /**
+     * Entity Count
+     */
+    entity_count: number;
 };
 
 /**
@@ -1189,6 +1231,22 @@ export type GraphEdge = {
 };
 
 /**
+ * GraphMention
+ *
+ * A [[link]] in the text of `source` that names `target`.
+ */
+export type GraphMention = {
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Target
+     */
+    target: string;
+};
+
+/**
  * GraphNode
  */
 export type GraphNode = {
@@ -1268,6 +1326,10 @@ export type GraphOverviewOut = {
      * Edges
      */
     edges: Array<GraphEdge>;
+    /**
+     * Mentions
+     */
+    mentions: Array<GraphMention>;
 };
 
 /**
@@ -2322,7 +2384,8 @@ export type PublicGraphOut = {
 /**
  * PublicGraphOverviewOut
  *
- * Byte-shape copy of the private `GraphOverviewOut`.
+ * The private `GraphOverviewOut` without `mentions`, which visitors
+ * don't get yet.
  */
 export type PublicGraphOverviewOut = {
     /**
@@ -2854,6 +2917,10 @@ export type PublicWorldOut = {
      * Description
      */
     description: string;
+    /**
+     * Mood
+     */
+    mood: 'ember' | 'sea' | 'star' | 'parchment';
     /**
      * Entity Count
      */
@@ -3645,6 +3712,10 @@ export type WorldOut = {
      */
     description: string;
     /**
+     * Mood
+     */
+    mood: 'ember' | 'sea' | 'star' | 'parchment';
+    /**
      * Owner Id
      */
     owner_id: string;
@@ -3704,6 +3775,10 @@ export type WorldUpdate = {
      * Description
      */
     description?: string | null;
+    /**
+     * Mood
+     */
+    mood?: 'ember' | 'sea' | 'star' | 'parchment' | null;
     /**
      * Published
      */
@@ -4559,7 +4634,7 @@ export type ListEntityTypesResponses = {
      *
      * Successful Response
      */
-    200: Array<EntityTypeOut>;
+    200: Array<EntityTypeListItem>;
 };
 
 export type ListEntityTypesResponse = ListEntityTypesResponses[keyof ListEntityTypesResponses];

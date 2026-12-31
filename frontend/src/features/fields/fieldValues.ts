@@ -5,7 +5,7 @@ export type FieldValue = string | number | boolean | string[] | null
 /** Form state: definition id → raw draft value. */
 export type FieldDraft = Record<string, FieldValue>
 
-const isEmpty = (value: FieldValue | undefined): boolean =>
+export const isEmpty = (value: FieldValue | undefined): boolean =>
   value === '' || value === null || value === undefined ||
   (Array.isArray(value) && value.length === 0)
 
@@ -16,19 +16,6 @@ export function defaultDraft(definitions: FieldDefinitionOut[]): FieldDraft {
   for (const def of definitions) {
     const preset = (def.config as { default?: FieldValue }).default
     if (preset !== undefined) draft[def.id] = preset
-  }
-  return draft
-}
-
-/** Edit-mode seed: the entity's stored values for the type's definitions
- * (orphaned keys are already stripped server-side, but filter anyway). */
-export function draftFromEntity(
-  definitions: FieldDefinitionOut[],
-  values: Record<string, unknown>,
-): FieldDraft {
-  const draft: FieldDraft = {}
-  for (const def of definitions) {
-    if (def.id in values) draft[def.id] = values[def.id] as FieldValue
   }
   return draft
 }
@@ -58,7 +45,7 @@ export function numberFieldsAreValid(
   return definitions.every((def) => {
     if (def.field_type !== 'number') return true
     const value = draft[def.id]
-    if (value === undefined || value === '') return true
+    if (isEmpty(value)) return true
     return typeof value === 'number' && Number.isFinite(value)
   })
 }

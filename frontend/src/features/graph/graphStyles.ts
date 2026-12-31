@@ -34,8 +34,8 @@ export const SIM = {
 } as const
 
 /** True when the browser both supports matchMedia AND the user hasn't
- * opted into reduced motion. jsdom has no matchMedia, so this is false in
- * tests — camera glides apply instantly there instead of animating. */
+ * opted into reduced motion. False in tests, where no media query matches
+ * (test/setup.ts) — camera glides apply instantly there instead of animating. */
 export function motionSafe(): boolean {
   return (
     typeof window !== 'undefined' &&

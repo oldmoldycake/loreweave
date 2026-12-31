@@ -24,6 +24,19 @@ async def test_a_world_keeps_a_name(client, world, body):
     assert (await client.patch(f"/api/worlds/{world['id']}", json=body)).status_code == 422
 
 
+async def test_a_world_starts_as_ember_and_keeps_the_mood_it_gets(client, world):
+    url = f"/api/worlds/{world['id']}"
+    assert (await client.get(url)).json()["mood"] == "ember"
+    assert (await client.patch(url, json={"mood": "sea"})).json()["mood"] == "sea"
+    assert (await client.patch(url, json={"name": "Beleriand"})).json()["mood"] == "sea"
+
+
+@pytest.mark.parametrize("mood", ["volcano", "", None])
+async def test_only_known_moods(client, world, mood):
+    resp = await client.patch(f"/api/worlds/{world['id']}", json={"mood": mood})
+    assert resp.status_code == 422
+
+
 @pytest.mark.parametrize(
     ("role", "edit", "delete"), [("viewer", 403, 403), ("editor", 200, 403), (None, 404, 404)]
 )

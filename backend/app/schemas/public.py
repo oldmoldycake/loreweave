@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.dates import DatesOut
+from app.schemas.world import Mood
 
 
 class PublicTypeOut(BaseModel):
@@ -73,6 +74,7 @@ class PublicWorldOut(BaseModel):
     name: str
     slug: str
     description: str
+    mood: Mood
     entity_count: int
     types: list[PublicTypeOut]
     tags: list[str]
@@ -171,7 +173,8 @@ class PublicGraphOut(BaseModel):
 
 
 class PublicGraphOverviewOut(BaseModel):
-    """Byte-shape copy of the private `GraphOverviewOut`."""
+    """The private `GraphOverviewOut` without `mentions`, which visitors
+    don't get yet."""
 
     truncated: bool
     nodes: list[PublicGraphNode]

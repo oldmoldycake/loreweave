@@ -63,7 +63,7 @@ export default function WorldTabBar() {
     <nav aria-label="World sections" className="shrink-0 border-b border-hairline bg-surface">
       <div
         ref={stripRef}
-        className={`mx-auto flex max-w-4xl items-center gap-5 overflow-x-auto snap-x snap-proximity px-4 ${overflowing ? EDGE_FADE : ''}`}
+        className={`flex items-center gap-5 overflow-x-auto snap-x snap-proximity px-[max(16px,5vw)] ${overflowing ? EDGE_FADE : ''}`}
       >
         <Menu.Root>
           <Menu.Trigger className="flex shrink-0 cursor-pointer items-center gap-1 rounded py-2.5 font-display text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">

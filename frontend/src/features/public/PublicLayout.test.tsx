@@ -13,6 +13,7 @@ const WORLD = {
   name: 'Emberfall',
   slug: 'emberfall',
   description: 'A world of fire and ash.',
+  mood: 'ember' as const,
   entity_count: 3,
   types: [],
   tags: [],

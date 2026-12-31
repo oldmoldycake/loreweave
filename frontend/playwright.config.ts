@@ -19,7 +19,7 @@ export default defineConfig({
     {
       name: 'phone',
       use: devices['Pixel 7'],
-      testMatch: ['main-flow.spec.ts', 'history.spec.ts'],
+      testMatch: ['main-flow.spec.ts', 'history.spec.ts', 'writing.spec.ts'],
     },
   ],
 })

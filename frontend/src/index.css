@@ -28,61 +28,156 @@
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* The Loom — light "linen". Dark lives OUTSIDE @theme (plain CSS
-     redefinitions below) so utilities stay var() references. Never convert
-     this block to `@theme inline`. */
-  --color-ground: #f1efe9;
-  --color-surface: #eae7de;
-  --color-hairline: #d6d2c4;
-  --color-ink: #23305a;
-  --color-ink-muted: #5a648c;
-  --color-ink-faint: #8b8778;
-  --color-primary: #3e5ba9;
-  --color-primary-strong: #34519e;
-  --color-on-accent: #f1efe9;
-  --color-danger: #b4423a;
-  --color-note: #c9a227;
-  --color-note-ink: #8a6e16;
-  --color-note-wash: #f6ecd9;
+  /* The Loom — light "linen" and dark "vat night", each color written once as
+     light-dark(day, night). Which one shows follows color-scheme, set below.
+     Plain CSS redefines these by mood, so utilities have to stay var()
+     references: never convert this block to `@theme inline`. */
+  --color-ground: light-dark(#f1efe9, #151b2e);
+  --color-surface: light-dark(#eae7de, #1c2440);
+  --color-hairline: light-dark(#d6d2c4, #2a3350);
+  --color-ink: light-dark(#23305a, #e8e4d8);
+  --color-ink-muted: light-dark(#5a648c, #9aa3c4);
+  --color-ink-faint: light-dark(#8b8778, #6e7796);
+  --color-primary: light-dark(#3e5ba9, #8ea3e8);
+  --color-primary-strong: light-dark(#34519e, #a4b5ee);
+  --color-on-accent: light-dark(#f1efe9, #151b2e);
+  --color-danger: light-dark(#b4423a, #d4756b);
+  --color-note: light-dark(#c9a227, #dcc069);
+  --color-note-ink: light-dark(#8a6e16, #dcc069);
+  --color-note-wash: light-dark(#f6ecd9, #302c22);
 }
 
-/* Dark "vat night".
-   Precedence: an explicit data-theme wins; otherwise the OS decides.
-   CSS has no mixins — keep these two blocks BYTE-IDENTICAL. */
+/* A title woven into the hill, and the hill. Outside a mood they're the page's
+   own ink and ground. `static` keeps them defined while no class uses them. */
+@theme static {
+  --color-hero: light-dark(#23305a, #e8e4d8);
+  --color-hill: light-dark(#f1efe9, #151b2e);
+}
+
+/* Dark mode only picks the night side of the colors.
+   Precedence: an explicit data-theme wins; otherwise the OS decides. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-ground: #151b2e;
-  --color-surface: #1c2440;
-  --color-hairline: #2a3350;
-  --color-ink: #e8e4d8;
-  --color-ink-muted: #9aa3c4;
-  --color-ink-faint: #6e7796;
-  --color-primary: #8ea3e8;
-  --color-primary-strong: #a4b5ee;
-  --color-on-accent: #151b2e;
-  --color-danger: #d4756b;
-  --color-note: #dcc069;
-  --color-note-ink: #dcc069;
-  --color-note-wash: #302c22;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --color-ground: #151b2e;
-    --color-surface: #1c2440;
-    --color-hairline: #2a3350;
-    --color-ink: #e8e4d8;
-    --color-ink-muted: #9aa3c4;
-    --color-ink-faint: #6e7796;
-    --color-primary: #8ea3e8;
-    --color-primary-strong: #a4b5ee;
-    --color-on-accent: #151b2e;
-    --color-danger: #d4756b;
-    --color-note: #dcc069;
-    --color-note-ink: #dcc069;
-    --color-note-wash: #302c22;
   }
+}
+
+/* The lettering of titles. A mood brings its own; `font-title` takes the
+   weight its font file has, so the browser never fakes a bold. Size a title
+   with --title-scale: some of these faces run much wider than others. */
+:root {
+  --font-title: var(--font-display);
+  --title-scale: 1;
+  --title-weight: 600;
+}
+@utility font-title {
+  font-family: var(--font-title);
+  font-weight: var(--title-weight);
+}
+
+/* A world's mood (features/moods) swaps the colors inside that world. It
+   picks neither day nor night: that stays each person's choice.
+   contrast.test.ts checks that text stays readable in all of them.
+   The lettering has a second selector, `data-lettering`, so that the picker
+   can show each mood's own on a page that wears another. */
+:root[data-mood='ember'] {
+  --color-ground: light-dark(#fbe3d5, #240d18);
+  --color-surface: light-dark(#f5d3c1, #341623);
+  --color-hairline: light-dark(#dfa995, #5e2a38);
+  --color-ink: light-dark(#3c1320, #fdeade);
+  --color-ink-muted: light-dark(#743a3e, #d9aca4);
+  --color-ink-faint: light-dark(#7d4446, #b78d89);
+  --color-primary: light-dark(#992a18, #ff9468);
+  --color-primary-strong: light-dark(#87261d, #ffa47e);
+  --color-on-accent: light-dark(#fff1e8, #2c0d14);
+  --color-danger: light-dark(#8c1050, #ff8fb4);
+  --color-note: light-dark(#b98a12, #e2bf5a);
+  --color-note-ink: light-dark(#7b4f27, #e2bf5a);
+  --color-note-wash: light-dark(#eccfb1, #3f2624);
+  --color-hero: light-dark(#fff0e2, #fff0e2);
+  --color-hill: light-dark(#4a1c29, #220c19);
+}
+:root[data-mood='ember'],
+[data-lettering='ember'] {
+  --font-title: 'Almendra', var(--font-prose);
+  --title-scale: 1.1;
+  --title-weight: 700;
+}
+
+:root[data-mood='sea'] {
+  --color-ground: light-dark(#dff3ec, #04232f);
+  --color-surface: light-dark(#c8e7df, #083441);
+  --color-hairline: light-dark(#93c6c0, #175260);
+  --color-ink: light-dark(#0a303e, #e3f6ef);
+  --color-ink-muted: light-dark(#2c565f, #9ac4c3);
+  --color-ink-faint: light-dark(#355e66, #83adae);
+  --color-primary: light-dark(#a2272f, #ff9c86);
+  --color-primary-strong: light-dark(#893034, #fcad99);
+  --color-on-accent: light-dark(#fff5f2, #3a0f10);
+  --color-danger: light-dark(#8a2085, #ff9ae0);
+  --color-note: light-dark(#b59422, #e4cd6a);
+  --color-note-ink: light-dark(#5c6041, #e4cd6a);
+  --color-note-wash: light-dark(#d6dec4, #263c3c);
+  --color-hero: light-dark(#effcf6, #effcf6);
+  --color-hill: light-dark(#0f3b4d, #041e2a);
+}
+:root[data-mood='sea'],
+[data-lettering='sea'] {
+  --font-title: 'Cormorant Upright', var(--font-prose);
+  --title-scale: 1.06;
+  --title-weight: 600;
+}
+
+:root[data-mood='star'] {
+  --color-ground: light-dark(#e6ecfb, #0f1534);
+  --color-surface: light-dark(#d2dcf5, #19214c);
+  --color-hairline: light-dark(#a5b4de, #343f77);
+  --color-ink: light-dark(#1a2150, #eef1ff);
+  --color-ink-muted: light-dark(#434d80, #aab5de);
+  --color-ink-faint: light-dark(#485285, #939fc8);
+  --color-primary: light-dark(#3a3fae, #f0e48c);
+  --color-primary-strong: light-dark(#343a9c, #efe7a3);
+  --color-on-accent: light-dark(#f4f5ff, #171c44);
+  --color-danger: light-dark(#a5203f, #ff92a0);
+  --color-note: light-dark(#b08e1e, #e6b866);
+  --color-note-ink: light-dark(#625b4c, #e6b866);
+  --color-note-wash: light-dark(#dad8d0, #2b2e40);
+  --color-hero: light-dark(#f6f7ff, #f6f7ff);
+  --color-hill: light-dark(#2b3569, #0c1330);
+}
+:root[data-mood='star'],
+[data-lettering='star'] {
+  --font-title: 'Michroma', var(--font-sans);
+  --title-scale: 0.66;
+  --title-weight: 400;
+}
+
+:root[data-mood='parchment'] {
+  --color-ground: light-dark(#f0dfab, #1f211a);
+  --color-surface: light-dark(#e5d093, #2d2f25);
+  --color-hairline: light-dark(#c0a662, #4c4c39);
+  --color-ink: light-dark(#2c2113, #f3e6bf);
+  --color-ink-muted: light-dark(#594723, #c0b48d);
+  --color-ink-faint: light-dark(#5f4d28, #b3a884);
+  --color-primary: light-dark(#195456, #94cdb7);
+  --color-primary-strong: light-dark(#224b4a, #a6d2b9);
+  --color-on-accent: light-dark(#fbf1cf, #14251f);
+  --color-danger: light-dark(#94281b, #f39a86);
+  --color-note: light-dark(#a97e12, #e0be5e);
+  --color-note-ink: light-dark(#6a4f1a, #e0be5e);
+  --color-note-wash: light-dark(#e0c98e, #3a3725);
+  --color-hero: light-dark(#fbf1cf, #f8edca);
+  --color-hill: light-dark(#29474a, #1d2d2a);
+}
+:root[data-mood='parchment'],
+[data-lettering='parchment'] {
+  --font-title: 'IM Fell Double Pica', var(--font-prose);
+  --title-scale: 0.98;
+  --title-weight: 400;
 }
 
 @layer base {

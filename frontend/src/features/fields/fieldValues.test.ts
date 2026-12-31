@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
 import {
   defaultDraft,
-  draftFromEntity,
   draftToPatch,
   draftToPayload,
   numberFieldsAreValid,
@@ -23,13 +22,6 @@ describe('defaultDraft', () => {
       DEF('f-c', { field_type: 'number', config: { default: 30 } }),
     ]
     expect(defaultDraft(defs)).toEqual({ 'f-a': 'Mr.', 'f-c': 30 })
-  })
-})
-
-describe('draftFromEntity', () => {
-  it('takes stored values for known definitions and ignores orphans', () => {
-    const defs = [DEF('f-a'), DEF('f-b')]
-    expect(draftFromEntity(defs, { 'f-a': 'x', 'f-orphan': 'y' })).toEqual({ 'f-a': 'x' })
   })
 })
 
@@ -55,6 +47,8 @@ describe('numberFieldsAreValid', () => {
   it('accepts finite numbers, blanks and unset number fields', () => {
     expect(numberFieldsAreValid(defs, { 'f-age': 33 })).toBe(true)
     expect(numberFieldsAreValid(defs, { 'f-age': '' })).toBe(true)
+    // An old version is restored without the fields it didn't have.
+    expect(numberFieldsAreValid(defs, { 'f-age': null })).toBe(true)
     expect(numberFieldsAreValid(defs, {})).toBe(true)
   })
 

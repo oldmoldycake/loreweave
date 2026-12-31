@@ -5,7 +5,7 @@ import {
   searchWorldOptions,
 } from '../../api/generated/@tanstack/react-query.gen'
 import type { FieldDefinitionOut } from '../../api/generated/types.gen'
-import { Checkbox, Chip, Input, Label, Select, Textarea } from '../../components/ui'
+import { Checkbox, Chip, ErrorText, Input, Label, Select, Textarea } from '../../components/ui'
 import type { FieldDraft, FieldValue } from './fieldValues'
 
 export default function CustomFieldInputs({
@@ -13,11 +13,15 @@ export default function CustomFieldInputs({
   definitions,
   draft,
   onChange,
+  notNumbers,
 }: {
   worldId: string
   definitions: FieldDefinitionOut[]
   draft: FieldDraft
   onChange: (id: string, value: FieldValue) => void
+  /** What to say at the number fields whose text isn't a number, once a save has
+   * stopped at them. */
+  notNumbers?: string
 }) {
   if (definitions.length === 0) return null
   return (
@@ -32,6 +36,7 @@ export default function CustomFieldInputs({
           def={def}
           value={draft[def.id]}
           onChange={(v) => onChange(def.id, v)}
+          notNumber={notNumbers}
         />
       ))}
     </fieldset>
@@ -43,11 +48,13 @@ function FieldInput({
   def,
   value,
   onChange,
+  notNumber,
 }: {
   worldId: string
   def: FieldDefinitionOut
   value: FieldValue | undefined
   onChange: (value: FieldValue) => void
+  notNumber: string | undefined
 }) {
   const inputId = `field-${def.id}`
   const label = def.required ? `${def.label} *` : def.label
@@ -84,14 +91,18 @@ function FieldInput({
           />
         </div>
       )
-    case 'number':
+    case 'number': {
+      // Only what is no number stays a string.
+      const isWrong = typeof value === 'string' && value.trim() !== ''
+      const errorId = isWrong && notNumber ? `${inputId}-error` : undefined
       return (
         <div>
           <Label htmlFor={inputId} title={requiredTitle}>{label}</Label>
           <Input
             id={inputId}
             type="number"
-            error={typeof value === 'string' && value.trim() !== ''}
+            error={isWrong}
+            aria-describedby={errorId}
             value={
               typeof value === 'number'
                 ? String(value)
@@ -117,8 +128,10 @@ function FieldInput({
               onChange(Number.isFinite(parsed) ? parsed : raw)
             }}
           />
+          {errorId && <ErrorText id={errorId}>{notNumber}</ErrorText>}
         </div>
       )
+    }
     case 'boolean':
       return (
         <Checkbox

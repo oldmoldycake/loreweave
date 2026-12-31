@@ -10,6 +10,7 @@ the full network of alliances around one character, and more.
 - Worlds and entities with custom types, custom fields, and reusable templates
 - Typed relationships with an interactive graph view
 - Wiki-links (`[[Entity Name]]`) with automatic backlinks
+- A full-window page to write on, with the entities a story links to beside it
 - Full-text search across entities
 - Tags for cross-cutting organization
 - Media uploads with generated thumbnails
@@ -21,7 +22,8 @@ the full network of alliances around one character, and more.
 - Optional OIDC single sign-on alongside (or instead of) password login
 - Publish a world read-only to a public link, with per-entity hiding
 - Export a world to one file, and import it here or on another server
-- A dark/light "Loom" theme, first-class in both directions
+- A look for every world: a cloth woven from its own entities, and one of four moods for its colors and lettering
+- Light and dark, as your system has it or as you choose
 
 > **Latest version:** see [Releases](https://github.com/oldmoldycake/loreweave/releases).
 
@@ -179,9 +181,10 @@ Try restoring once before you need it. For Helm, see the
 A world's owner can export it at the bottom of its settings: one zip file with
 its entities, relationships, calendars, maps and images. "Import world", next
 to "New world", makes a new world out of that file, on the same server or
-another one. It's private, and yours alone. The file has hidden entities and
-dev notes in it, but not the world's members, no accounts and no earlier
-versions of entities, so it doesn't replace a backup of the server.
+another one, though an older Loreweave can't read the file of a newer one. It's
+private, and yours alone. The file has hidden entities and dev notes in it, but
+not the world's members, no accounts and no earlier versions of entities, so it
+doesn't replace a backup of the server.
 
 A file can be up to 1 GiB, which `WORLD_IMPORT_MAX_BYTES` in `.env` changes. If
 there's a reverse proxy in front of Loreweave, that has a limit of its own

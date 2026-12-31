@@ -64,6 +64,7 @@ async def create_entity(
         body=payload.body,
         dev_notes=payload.dev_notes,
         custom_fields={k: v for k, v in values.items() if v is not None},
+        hidden_from_public=payload.hidden_from_public,
         **date_values,
     )
     try:

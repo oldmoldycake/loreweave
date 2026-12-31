@@ -19,7 +19,6 @@ import PublicEntityPage from './features/public/PublicEntityPage'
 import PublicLayout from './features/public/PublicLayout'
 import PublicNotFound from './features/public/PublicNotFound'
 import TypeManagerPage from './features/types/TypeManagerPage'
-import WorldDashboardPage from './features/worlds/WorldDashboardPage'
 import WorldListPage from './features/worlds/WorldListPage'
 import WorldSettingsPage from './features/worlds/WorldSettingsPage'
 import { SkeletonShell } from './components/ui'
@@ -37,7 +36,9 @@ import { SkeletonShell } from './components/ui'
 // `source` prop to inject a public data mode into (unlike GraphPage/
 // TimelinePage).
 const GraphPage = lazy(() => import('./features/graph/GraphPage'))
-const EntityFormPage = lazy(() => import('./features/entities/EntityFormPage'))
+// The world home brings the code that weaves a world's cloth.
+const WorldDashboardPage = lazy(() => import('./features/worlds/WorldDashboardPage'))
+const WritingPage = lazy(() => import('./features/writing/WritingPage'))
 const EntityHistoryPage = lazy(() => import('./features/entities/EntityHistoryPage'))
 const EntityVersionPage = lazy(() => import('./features/entities/EntityVersionPage'))
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'))
@@ -74,6 +75,21 @@ function KeyedMapViewerPage() {
 function KeyedPublicMapViewerPage() {
   const { mapId } = useParams()
   return <PublicMapViewerPage key={mapId} />
+}
+
+// The tab bar's menu goes straight from one world to the next. With both cached,
+// the title and cloth of the first would stay, and its cover until the second
+// one's has loaded.
+function KeyedWorldDashboardPage() {
+  const { worldId } = useParams()
+  return <WorldDashboardPage key={worldId} />
+}
+
+// By world only: the page stays when a new entity gets its address with the first
+// save. It starts over by itself for another entity.
+function KeyedWritingPage() {
+  const { worldId } = useParams()
+  return <WritingPage key={worldId} />
 }
 
 export default function App() {
@@ -133,7 +149,7 @@ export default function App() {
                 No element on this parent: React Router renders an implicit
                 <Outlet/> for it. */}
             <Route path="/worlds/:worldId">
-              <Route index element={<WorldDashboardPage />} />
+              <Route index element={<KeyedWorldDashboardPage />} />
               <Route path="settings" element={<WorldSettingsPage />} />
               <Route path="members" element={<MembersRedirect />} />
               <Route path="graph" element={<GraphPage />} />
@@ -142,9 +158,9 @@ export default function App() {
               <Route path="maps/:mapId" element={<KeyedMapViewerPage />} />
               <Route path="types" element={<TypeManagerPage />} />
               <Route path="entities" element={<EntityBrowserPage />} />
-              <Route path="entities/new" element={<EntityFormPage mode="create" />} />
+              <Route path="entities/new" element={<KeyedWritingPage />} />
               <Route path="entities/:entityId" element={<EntityDetailPage />} />
-              <Route path="entities/:entityId/edit" element={<EntityFormPage mode="edit" />} />
+              <Route path="entities/:entityId/edit" element={<KeyedWritingPage />} />
               <Route path="entities/:entityId/history" element={<EntityHistoryPage />} />
               <Route path="entities/:entityId/history/:number" element={<EntityVersionPage />} />
               {/* brand={false}: AppLayout's header already shows the
