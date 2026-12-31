@@ -163,8 +163,14 @@ async def upload_world_cover(
     the thumb. Every upload writes a fresh {rev} key, so the guarded worker
     UPDATE can tell a stale render from the current one. Replacing collects
     the old keys and deletes their objects only AFTER the commit lands."""
+    # Cleaning may wait its turn for a while: hold no database connection
+    # meanwhile. The world is read afresh after it, as it may be gone or have
+    # another cover by then.
+    await db.commit()
     clean, content_type = await _read_validated_cover(file, settings)
-    world = ctx.world
+    world = await db.get(World, ctx.world.id, populate_existing=True)
+    if world is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
     old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
     object_key = worlds_service.cover_original_key(
         world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]

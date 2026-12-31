@@ -6,19 +6,24 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
 import pytest
 from asgi_lifespan import LifespanManager
+from botocore.exceptions import ClientError
 from PIL import Image, UnidentifiedImageError
 from PIL.PngImagePlugin import PngInfo
+from sqlalchemy import text
 
 from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.services import media as media_svc
 from app.services import storage
+from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
 from tests.conftest import CSRF_HEADER, app_client
 
@@ -659,3 +664,82 @@ def test_cleaning_a_huge_photo_holds_one_copy_of_it(tmp_path) -> None:
         check=True,
     )
     assert int(run.stdout) < 700 * 1024  # KiB
+
+
+@asynccontextmanager
+async def _waiting_upload(client, url: str, **fields) -> AsyncIterator[tuple]:
+    """(app, upload) with a large image held back from being decoded, as if
+    others were ahead of it. It gets its turn when the block ends."""
+    app = create_app()
+
+    async def record(*job: object) -> bool:
+        return True
+
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    files = {"file": ("art.png", _png(size=(5000, 5000)), "image/png")}
+    async with app_client(headers=CSRF_HEADER, app=app) as uploader:
+        uploader.cookies = client.cookies
+        async with media_svc._large_images:
+            upload = asyncio.create_task(uploader.post(url, files=files, data=fields))
+            async with asyncio.timeout(10):
+                while not media_svc._large_images.statistics().tasks_waiting:
+                    assert not upload.done(), upload.result().text
+                    await asyncio.sleep(0.01)
+            yield app, upload
+        await upload
+
+
+async def _upload_target(client, world, entity, kind: str) -> tuple[str, dict, str]:
+    """(where to upload, its form fields, what to delete to make that 404)"""
+    base = f"/api/worlds/{world['id']}"
+    if kind == "entity":
+        entity_url = f"{base}/entities/{entity['id']}"
+        return f"{entity_url}/media", {}, entity_url
+    if kind == "new map":
+        return f"{base}/maps", {"name": "Coast"}, base
+    if kind == "map image":
+        files = {"file": ("art.png", _png(), "image/png")}
+        created = await client.post(f"{base}/maps", files=files, data={"name": "Coast"})
+        map_url = f"{base}/maps/{created.json()['id']}"
+        return f"{map_url}/image", {}, map_url
+    return f"{base}/cover", {}, base
+
+
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_a_waiting_upload_holds_no_connection(media_env, kind) -> None:
+    client, _, world, entity = media_env
+    url, fields, _ = await _upload_target(client, world, entity, kind)
+    async with _waiting_upload(client, url, **fields) as (app, upload):
+        assert app.state.engine.pool.checkedout() == 0
+    assert upload.result().status_code in (200, 201), upload.result().text
+
+
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_upload_to_what_was_deleted_while_it_waited_is_404(media_env, kind) -> None:
+    client, _, world, entity = media_env
+    url, fields, doomed = await _upload_target(client, world, entity, kind)
+    async with _waiting_upload(client, url, **fields) as (_, upload):
+        assert (await client.delete(doomed)).status_code == 204
+    assert upload.result().status_code == 404, upload.result().text
+
+
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_a_replacement_that_waited_removes_the_image_it_replaces(
+    media_env, database_engine, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, fields, _ = await _upload_target(client, world, entity, kind)
+    column = (
+        "SELECT object_key FROM maps"
+        if kind == "map image"
+        else ("SELECT cover_object_key FROM worlds")
+    )
+    async with _waiting_upload(client, url, **fields) as (_, upload):
+        # A small one doesn't wait, and replaces the image in the meantime.
+        meantime = await client.post(url, files={"file": ("new.png", _png(), "image/png")})
+        assert meantime.status_code == 200, meantime.text
+        async with database_engine.connect() as conn:
+            replaced = await conn.scalar(text(column))
+    assert upload.result().status_code == 200, upload.result().text
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(replaced)

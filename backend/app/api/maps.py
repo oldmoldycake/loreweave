@@ -27,7 +27,7 @@ from sqlalchemy import func, select, update
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
-from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
+from app.models import Entity, MapFeature, MapFeatureGroup, Media, World, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
     FeatureEntityOut,
@@ -201,7 +201,12 @@ async def create_world_map(
     file: Annotated[UploadFile, File()],
     name: Annotated[str, Form(min_length=1, max_length=200)],
 ) -> WorldMapOut:
+    # Cleaning may wait its turn for a while: hold no database connection
+    # meanwhile, and look again at what may have been deleted or changed.
+    await db.commit()
     clean, content_type, width, height = await _read_validated_image(file, settings)
+    if await db.get(World, ctx.world.id, populate_existing=True) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
     map_id = uuid.uuid4()  # pre-generated: object_key known before the row exists
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
@@ -286,10 +291,13 @@ async def replace_world_map_image(
     enqueue: Enqueuer,
     file: Annotated[UploadFile, File()],
 ) -> WorldMapOut:
-    world_map = await svc.get_map_in_world(db, ctx.world.id, map_id)
+    await _require_map(db, ctx.world.id, map_id)
+    await db.commit()  # as in create_world_map
+    clean, content_type, width, height = await _read_validated_image(file, settings)
+    # Read afresh: another replacement may have changed which objects are old.
+    world_map = await db.get(WorldMap, map_id, populate_existing=True)
     if world_map is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Map not found")
-    clean, content_type, width, height = await _read_validated_image(file, settings)
     old_keys = [k for k in (world_map.object_key, world_map.render_key, world_map.thumb_key) if k]
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]

@@ -70,12 +70,18 @@ async def upload_entity_media(
         )
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
+    # Cleaning may wait its turn for a while: hold no database connection
+    # meanwhile, and look again at what may have been deleted.
+    await db.commit()
     try:
         # map_max_px is the app-wide per-side dimension ceiling for ANY
         # image upload, not just maps — see its config comment.
         clean = await svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    entity = await get_entity_in_world(db, ctx.world.id, entity_id)
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
 
     if media_role == "portrait":
         await svc.demote_existing_portrait(db, entity.id)
