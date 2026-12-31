@@ -26,7 +26,12 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 async def list_entity_types(ctx: Viewer, db: DbSession) -> list[EntityTypeListItem]:
     rows = await db.execute(
         select(EntityType, func.count(Entity.id))
-        .outerjoin(Entity, Entity.entity_type_id == EntityType.id)
+        # The world is only for speed: the index on types starts with it. Without
+        # that, this would read the entities of all worlds.
+        .outerjoin(
+            Entity,
+            (Entity.entity_type_id == EntityType.id) & (Entity.world_id == EntityType.world_id),
+        )
         .where(EntityType.world_id == ctx.world.id)
         .group_by(EntityType.id)
         .order_by(EntityType.sort_order, EntityType.name)
