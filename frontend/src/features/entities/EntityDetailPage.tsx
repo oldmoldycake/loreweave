@@ -8,6 +8,7 @@ import {
   getEntityOptions,
   getEntityQueryKey,
   getWorldOptions,
+  getWorldQueryKey,
   listEntitiesQueryKey,
   listEntityMediaOptions,
   listEntityTypesOptions,
@@ -118,6 +119,11 @@ function EntityPage() {
       queryClient.setQueryData(queryKey, updated)
       // What such a fetch was for, tags for example, is asked again.
       void queryClient.invalidateQueries({ queryKey })
+      // It counts its hidden entities, and may be on no page by now.
+      void queryClient.invalidateQueries({
+        queryKey: getWorldQueryKey({ path: { world_id: worldId! } }),
+        refetchType: 'all',
+      })
       const now = updated.hidden_from_public
         ? 'hidden from public'
         : world?.published

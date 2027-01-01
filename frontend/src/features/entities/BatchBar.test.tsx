@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { getEntityOptions, getWorldOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { EntityOut } from '../../api/generated/types.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import BatchBar from './BatchBar'
@@ -223,7 +224,7 @@ describe('BatchBar', () => {
       />,
     )
     await userEvent.click(screen.getByLabelText(/operation/i))
-    await userEvent.click(await screen.findByRole('option', { name: 'Show to public' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Stop hiding from public' }))
     await userEvent.click(screen.getByRole('button', { name: /apply/i }))
 
     const post = fetchMock.mock.calls
@@ -234,5 +235,31 @@ describe('BatchBar', () => {
       entity_ids: ['e1', 'e2'],
       value: false,
     })
+  })
+
+  it('asks again for the world and for its entities that were open before', async () => {
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    const { queryClient } = renderWithProviders(
+      <BatchBar worldId="w1" selected={[ENTITY('e1', 'Frodo')]} onClear={vi.fn()} />,
+    )
+    for (const [world_id, entity_id] of [['w1', 'e1'], ['w1', 'e2'], ['w2', 'e3']]) {
+      await queryClient.prefetchQuery(getEntityOptions({ path: { world_id, entity_id } }))
+      await queryClient.prefetchQuery(getWorldOptions({ path: { world_id } }))
+    }
+    fetchMock.mockClear()
+
+    await userEvent.type(screen.getByLabelText(/tags/i), 'hobbit')
+    await userEvent.click(screen.getByRole('button', { name: /apply/i }))
+
+    await screen.findByText(/updated 2/i, { selector: 'p' })
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.map(([req]) => new URL(req.url).pathname).sort()).toEqual([
+        '/api/worlds/w1',
+        '/api/worlds/w1/entities/batch',
+        '/api/worlds/w1/entities/e1',
+        '/api/worlds/w1/entities/e2',
+      ]),
+    )
   })
 })

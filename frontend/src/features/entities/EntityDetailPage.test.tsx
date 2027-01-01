@@ -296,6 +296,17 @@ describe('EntityDetailPage, who can see the entity', () => {
     },
   )
 
+  it('asks again for the world, which counts its hidden entities', async () => {
+    const api = stubVisibility()
+    renderPage()
+    const button = await screen.findByRole('button', { name: VISIBLE })
+    api.mockClear()
+    await userEvent.click(button)
+    await screen.findByText('Frodo hidden from public')
+    const asked = () => api.mock.calls.map(([input]) => String(input.url ?? input))
+    await waitFor(() => expect(asked()).toContainEqual(expect.stringMatching(/worlds\/w1$/)))
+  })
+
   it('keeps its words and the focus while saving, and takes no second press', async () => {
     const { held, answer } = hold()
     const api = stubVisibility({ patch: () => held })
