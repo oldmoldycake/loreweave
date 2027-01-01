@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
@@ -372,14 +372,27 @@ async def test_an_accepted_invitation_cannot_be_revoked(client, world, bob) -> N
 
 
 async def test_two_invitations_for_one_address_at_once_leave_one(
-    client, world, database_engine
+    client, world, database_engine, monkeypatch
 ) -> None:
+    """Both are answered, also the one that's replaced before its answer is sent."""
+    commit = AsyncSession.commit
+    both_committed = asyncio.Barrier(2)
+
+    async def commit_and_wait(session: AsyncSession) -> None:
+        await commit(session)
+        async with asyncio.timeout(5):
+            await both_committed.wait()
+
     async with rows_held(database_engine, HOLD_WORLD, w=world["id"]) as until_waiting:
         answers = [
             asyncio.create_task(_create(client, world, role=role)) for role in ("editor", "viewer")
         ]
         await until_waiting(2)
-    created = [(await answer).json() for answer in answers]
+        monkeypatch.setattr(AsyncSession, "commit", commit_and_wait)
+    responses = await asyncio.gather(*answers)
+    monkeypatch.undo()
+    assert [response.status_code for response in responses] == [201, 201]
+    created = [response.json() for response in responses]
     [pending] = (await client.get(f"/api/worlds/{world['id']}/invitations")).json()
     works = {c["id"]: (await _preview(client, c)).status_code for c in created}
     assert works.pop(pending["id"]) == 200

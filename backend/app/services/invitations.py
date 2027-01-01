@@ -103,7 +103,8 @@ async def create_invitation(
     )
     db.add(invitation)
     await db.commit()
-    await db.refresh(invitation)
+    # No db.refresh: the lock is gone, so the row may be too, and the INSERT
+    # has already returned created_at.
     return invitation, token
 
 
