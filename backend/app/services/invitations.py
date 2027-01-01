@@ -44,8 +44,8 @@ async def withdraw_from_member(db: AsyncSession, world_id: uuid.UUID, user_id: u
     """Call when someone gets a lower role or is no longer a member, or an open
     invitation could undo that: one to their address, to an address whose
     invitation they accepted in this world, or one they made while it was
-    theirs, as whoever makes one is shown its link. After lock_membership; the
-    caller commits."""
+    theirs, as whoever makes one is shown its link. After lock_membership or
+    auth.lock_worlds_of; the caller commits."""
     accepted = aliased(Invitation)
     theirs = (
         select(User.email)

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.services import auth as auth_service
 from app.services.auth import delete_expired_sessions
 from app.services.email import (
     get_address_changed_email_sender,
@@ -495,6 +496,29 @@ async def test_a_password_is_set_while_an_account_without_one_is_deleted(client,
     assert await _signed_in(client)
 
 
+@pytest.mark.parametrize("has_password", [True, False])
+async def test_the_session_ends_while_the_account_is_deleted(
+    make_client, database_engine, has_password
+):
+    """Nothing but the session says whose account it is: there's no password, or
+    the server doesn't take any."""
+    client = await make_client()
+    await client.post("/api/auth/register", json=ANA_USER)
+    session = dict(client.cookies)
+    if has_password:
+        client = await make_client(password_auth_enabled=False)
+        client.cookies.update(session)
+    else:
+        await _make_sso_only(database_engine)
+    change = "WITH ended AS (DELETE FROM sessions) SELECT id FROM users FOR UPDATE"
+    async with rows_held(database_engine, change) as until_waiting:
+        deleting = asyncio.create_task(client.post("/api/auth/delete-account", json={}))
+        await until_waiting(1)
+    assert (await deleting).status_code == 401
+    async with database_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM users")) == 1
+
+
 async def test_two_admins_deleting_themselves_at_once_leaves_one(client, bob, database_engine):
     bob_client, _ = bob
     # The last one on a server may go even as its only admin.
@@ -512,6 +536,51 @@ async def test_two_admins_deleting_themselves_at_once_leaves_one(client, bob, da
         await until_waiting(2)
     answers = await asyncio.gather(*deletions)
     assert sorted(answer.status_code for answer in answers) == [204, 409]
+
+
+async def test_two_admins_delete_themselves_while_someone_becomes_one(
+    client, bob, database_engine, monkeypatch
+):
+    bob_client, _ = bob
+    await client.post("/api/auth/register", json=ANA_USER)
+    # Before both of them in the order of ids, in which rows are locked.
+    cleo = "00000000-0000-0000-0000-000000000000"
+    async with database_engine.begin() as conn:
+        await conn.execute(text("UPDATE users SET is_admin = true"))
+        await conn.execute(
+            text(
+                "INSERT INTO users (id, email, display_name, is_admin)"
+                " VALUES (:id, 'cleo@example.com', 'Cleo', false)"
+            ),
+            {"id": cleo},
+        )
+    lock_verified = auth_service.lock_verified
+    reached, resume = asyncio.Event(), asyncio.Event()
+
+    async def pause_the_first(*args, **kwargs) -> None:
+        if not reached.is_set():
+            reached.set()
+            await resume.wait()
+        await lock_verified(*args, **kwargs)
+
+    monkeypatch.setattr(auth_service, "lock_verified", pause_the_first)
+
+    def delete(each, user) -> asyncio.Task:
+        body = {"password": user["password"]}
+        return asyncio.create_task(each.post("/api/auth/delete-account", json=body))
+
+    try:
+        first = delete(client, ANA_USER)
+        async with asyncio.timeout(5):
+            await reached.wait()  # with the admins there are locked
+        resp = await client.patch(f"/api/admin/users/{cleo}", json={"is_admin": True})
+        assert resp.status_code == 204
+        async with rows_held(database_engine, "SELECT 1") as until_waiting:  # holds nothing
+            second = delete(bob_client, BOB_USER)
+            await until_waiting(1)
+    finally:
+        resume.set()
+    assert [(await each).status_code for each in (first, second)] == [204, 204]
 
 
 async def test_becoming_the_only_admin_while_deleting_the_account(
@@ -573,6 +642,86 @@ async def test_what_they_added_to_other_worlds_stays(
     assert (await client.get(f"{base}/maps/{world_map.json()['id']}")).status_code == 200
     members = (await client.get(f"{base}/members")).json()
     assert [m["email"] for m in members] == [ANA_USER["email"]]
+
+
+async def _bob_joins_as(client, bob_client, world: dict, email: str) -> dict:
+    """Bob uses an invitation to this address. Returns what accepting the next
+    one to it takes."""
+    tokens = []
+    for _ in range(2):
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/invitations", json={"email": email, "role": "editor"}
+        )
+        tokens.append({"token": resp.json()["token"]})
+        if len(tokens) == 1:
+            resp = await bob_client.post("/api/invitations/accept", json=tokens[0])
+            assert resp.status_code == 200, resp.text
+    return tokens[1]
+
+
+def _delete_bob(client, bob, by: str):
+    bob_client, bob_user = bob
+    if by == "an admin":
+        return client.delete(f"/api/admin/users/{bob_user['id']}")
+    body = {"password": BOB_USER["password"]}
+    return bob_client.post("/api/auth/delete-account", json=body)
+
+
+@pytest.mark.parametrize("by", ["themselves", "an admin"])
+async def test_deleting_an_account_withdraws_its_invitations(client, world, bob, by):
+    bob_client, _ = bob
+    other = (await client.post("/api/worlds", json={"name": "Other"})).json()
+    links = [
+        await _bob_joins_as(client, bob_client, each, "bob.work@example.com")
+        for each in (world, other)
+    ]
+    # Somebody else's, and one to a world he wasn't in.
+    elsewhere = (await client.post("/api/worlds", json={"name": "Elsewhere"})).json()
+    kept = []
+    for each, email in ((world, "carol@example.com"), (elsewhere, "bob.work@example.com")):
+        resp = await client.post(
+            f"/api/worlds/{each['id']}/invitations", json={"email": email, "role": "viewer"}
+        )
+        kept.append({"token": resp.json()["token"]})
+
+    assert (await _delete_bob(client, bob, by)).status_code == 204
+    bob_client.cookies.clear()
+    assert (await bob_client.post("/api/auth/register", json=BOB_USER)).status_code == 201
+    for link in links:
+        assert (await bob_client.post("/api/invitations/accept", json=link)).status_code == 404
+    for link in kept:
+        assert (await bob_client.post("/api/invitations/preview", json=link)).status_code == 200
+
+
+@pytest.mark.parametrize("by", ["themselves", "an admin"])
+@pytest.mark.parametrize("first", ["other", "delete"])
+@pytest.mark.parametrize("other", ["accept", "role", "transfer"])
+async def test_deleting_an_account_while_its_worlds_change(
+    client, world, bob, database_engine, other, first, by
+):
+    bob_client, bob_user = bob
+    link = await _bob_joins_as(client, bob_client, world, "bob.work@example.com")
+    base = f"/api/worlds/{world['id']}"
+    member = f"{base}/members/{bob_user['id']}"
+    send = {
+        "accept": lambda: bob_client.post("/api/invitations/accept", json=link),
+        "role": lambda: client.patch(member, json={"role": "viewer"}),
+        "transfer": lambda: client.post(f"{base}/transfer", json={"user_id": bob_user["id"]}),
+        "delete": lambda: _delete_bob(client, bob, by),
+    }
+    answers = {}
+    hold = "SELECT id FROM worlds WHERE id = :w FOR UPDATE"
+    async with rows_held(database_engine, hold, w=world["id"]) as until_waiting:
+        order = [other, "delete"] if first == "other" else ["delete", other]
+        for waiting, name in enumerate(order, start=1):
+            answers[name] = asyncio.create_task(send[name]())
+            await until_waiting(waiting)
+    codes = {name: (await answer).status_code for name, answer in answers.items()}
+    # A member already, whose role can be changed, or someone who has gone.
+    expected = {"accept": 409, "role": 200, "transfer": 200}[other] if first == "other" else 404
+    # An admin inherits what he was handed, but he can't leave it behind himself.
+    refused = (other, first, by) == ("transfer", "other", "themselves")
+    assert codes == {other: expected, "delete": 409 if refused else 204}
 
 
 async def test_password_endpoints_are_rate_limited(database_engine, monkeypatch):

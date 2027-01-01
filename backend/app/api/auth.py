@@ -263,6 +263,7 @@ async def reset_password(
 @router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_account(
     payload: AccountDelete,
+    request: Request,
     response: Response,
     user: CurrentUser,
     db: DbSession,
@@ -271,9 +272,16 @@ async def delete_account(
     try:
         if settings.password_auth_enabled and user.password_hash is not None:
             await auth_service.check_password(db, user, payload.password or "")
-        await auth_service.delete_own_account(db, user, verified_hash=user.password_hash)
+        await auth_service.delete_own_account(
+            db,
+            user,
+            verified_hash=user.password_hash,
+            session_token=request.cookies[SESSION_COOKIE],
+        )
     except auth_service.WrongPasswordError:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password") from None
+    except auth_service.SessionEndedError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated") from None
     except auth_service.OwnsWorldsError:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Hand over or delete the worlds you own first"

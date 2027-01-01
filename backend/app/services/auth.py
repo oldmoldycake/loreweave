@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -23,6 +24,7 @@ from app.models import (
     User,
     UserSession,
     World,
+    WorldMember,
 )
 
 SignUp = Literal["open", "invited", "off"]
@@ -47,6 +49,10 @@ class WrongPasswordError(Exception):
 class PasswordChangedError(WrongPasswordError):
     """It was right when it was checked, but the account has another password
     by now, or none, or is gone."""
+
+
+class SessionEndedError(Exception):
+    pass
 
 
 class OwnsWorldsError(Exception):
@@ -162,8 +168,8 @@ async def delete_expired_sessions(db: AsyncSession) -> int:
 async def _lock_user(db: AsyncSession, user_id: uuid.UUID, *, shared: bool = False) -> User | None:
     """Call before changing a session or link of the account's. An SSO sign-in
     that takes the account over (see drop_all_access) locks the user and then
-    those, so the other order would deadlock. Returns the user as they are in
-    the database, None if the account is gone."""
+    those, so the other order would deadlock (worlds.lock_world has all of it).
+    Returns the user as they are in the database, None if the account is gone."""
     return await db.get(User, user_id, with_for_update={"read": shared}, populate_existing=True)
 
 
@@ -327,27 +333,50 @@ async def confirm_email_change(db: AsyncSession, user: User, token: str) -> bool
     return True
 
 
-async def is_another_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
-    """Call before `user_id` stops being an admin. The locks make two admins
-    who remove each other take turns, so that one of them stays."""
-    admins = await db.scalars(
-        select(User.id).where(User.is_admin).order_by(User.id).with_for_update()
+async def lock_worlds_of(db: AsyncSession, user_id: uuid.UUID) -> list[World]:
+    """Like lock_membership, for all the worlds they own or are a member of.
+    Call it first when deleting the account: worlds.lock_world has the order."""
+    joined = select(WorldMember.world_id).where(WorldMember.user_id == user_id)
+    worlds = await db.scalars(
+        select(World)
+        .where((World.owner_id == user_id) | World.id.in_(joined))
+        .order_by(World.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    return any(admin_id != user_id for admin_id in admins.all())
+    return list(worlds.all())
 
 
-async def delete_user(db: AsyncSession, user: User) -> None:
+async def is_only_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Call before `user_id` stops being an admin or is deleted. It locks the
+    admins and the account, so that two admins who remove each other take turns
+    and one of them stays. worlds.lock_world has the order."""
+    rows = await db.execute(
+        select(User.id, User.is_admin)
+        .where(User.is_admin | (User.id == user_id))
+        .order_by(User.id)
+        .with_for_update()
+    )
+    return [row.id for row in rows if row.is_admin] == [user_id]
+
+
+async def delete_user(
+    db: AsyncSession, user: User, *, worlds: Collection[World], only_admin: bool
+) -> None:
     """What they added to other people's worlds stays. Their own worlds are
     not deleted along: other members may have put work into them. The only
-    admin can't go either, unless there's nobody else here."""
-    if (
-        user.is_admin
-        and not await is_another_admin(db, user.id)
-        and await db.scalar(select(User.id).where(User.id != user.id).limit(1))
-    ):
+    admin can't go either, unless there's nobody else here.
+
+    Takes what lock_worlds_of and is_only_admin returned, called in that order."""
+    # Here, as invitations imports worlds, which leads back to this module.
+    from app.services.invitations import withdraw_from_member
+
+    if only_admin and await db.scalar(select(User.id).where(User.id != user.id).limit(1)):
         raise OnlyAdminError
     if await db.scalar(select(World.id).where(World.owner_id == user.id).limit(1)):
         raise OwnsWorldsError
+    for world in worlds:  # deleting the user clears which ones they accepted
+        await withdraw_from_member(db, world.id, user.id)
     try:
         await db.execute(delete(User).where(User.id == user.id))
         await db.commit()
@@ -356,14 +385,17 @@ async def delete_user(db: AsyncSession, user: User) -> None:
         raise OwnsWorldsError from exc
 
 
-async def delete_own_account(db: AsyncSession, user: User, *, verified_hash: str | None) -> None:
-    """`verified_hash` is None for an account without a password."""
-    # Locks all the admins in turn, this one included. Two admins who each lock
-    # themselves first and then the others would deadlock.
-    if user.is_admin:
-        await is_another_admin(db, user.id)
+async def delete_own_account(
+    db: AsyncSession, user: User, *, verified_hash: str | None, session_token: str
+) -> None:
+    """`verified_hash` is None for an account without a password. Only the
+    session then says that it's theirs, so it has to last until here."""
+    worlds = await lock_worlds_of(db, user.id)
+    only_admin = await is_only_admin(db, user.id)
     await lock_verified(db, user, verified_hash)
-    await delete_user(db, user)
+    if await get_session_user(db, session_token) is None:
+        raise SessionEndedError
+    await delete_user(db, user, worlds=worlds, only_admin=only_admin)
 
 
 async def get_session_user(db: AsyncSession, token: str) -> User | None:

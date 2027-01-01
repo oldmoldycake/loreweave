@@ -110,8 +110,12 @@ async def lock_membership(db: AsyncSession, world: World) -> None:
 async def lock_world(
     db: AsyncSession, world_id: uuid.UUID, *, dated: bool = False, in_turn: bool = False
 ) -> None:
-    """Call before locking anything in the world, the order delete_world has:
-    the other way round, two requests can end up waiting for each other.
+    """Call before locking anything in the world or any account. Everyone locks
+    in this order, or two requests can end up waiting for each other:
+    1. worlds, by id if there are several (auth.lock_worlds_of)
+    2. accounts: the admins together with the one that changes, by id
+       (auth.is_only_admin), or just that one
+    3. everything else
 
     What's done `in_turn` happens one at a time: creating, duplicating, renaming
     or deleting an entity, updating its slug, and deleting an entity type, a map
