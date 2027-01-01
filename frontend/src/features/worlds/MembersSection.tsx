@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { IconCrown, IconUserX } from '@tabler/icons-react'
 import {
   getWorldQueryKey,
+  listInvitationsQueryKey,
   listMembersOptions,
   listMembersQueryKey,
   listWorldsQueryKey,
@@ -46,10 +47,16 @@ export default function MembersSection({
     queryClient.invalidateQueries({
       queryKey: listMembersQueryKey({ path: { world_id: worldId } }),
     })
+  // Changing or removing a member withdraws invitations they could come back with.
+  const invalidateInvitations = () =>
+    queryClient.invalidateQueries({
+      queryKey: listInvitationsQueryKey({ path: { world_id: worldId } }),
+    })
   const changeRole = useMutation({
     ...updateMemberRoleMutation(),
     onSuccess: () => {
       invalidate()
+      invalidateInvitations()
       toast.success('Role updated')
     },
   })
@@ -65,6 +72,7 @@ export default function MembersSection({
         return
       }
       invalidate()
+      invalidateInvitations()
       toast.success('Member removed')
       setRemoving(null)
     },

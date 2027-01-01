@@ -21,7 +21,7 @@ const MEMBERS = [
 const CREATED = {
   id: 'i1', email: 'eve@example.com', role: 'editor',
   expires_at: '2026-07-19T12:00:00Z', created_at: '2026-07-12T12:00:00Z',
-  token: 'tok-once', join_url: 'http://localhost:5173/join/tok-once',
+  token: 'tok-once', join_url: 'http://localhost:5173/join#tok-once',
   email_sent: false,
 }
 const INVITATIONS = [
@@ -175,6 +175,24 @@ describe('WorldSettingsPage', () => {
     expect(await screen.findByText(/shown only once/i)).toBeInTheDocument()
     expect(screen.getByLabelText('join link')).toHaveValue(CREATED.join_url)
     expect(screen.getByText(/not configured — share this link/i)).toBeInTheDocument()
+  })
+
+  it('looks again which invitations are open after changing or removing a member', async () => {
+    // Both withdraw the ones that member could come back with.
+    const fetchMock = stubApi()
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText('old@example.com')
+    const asked = () =>
+      fetchMock.mock.calls.filter((c) => (c[0] as Request).url.endsWith('/invitations')).length
+    expect(asked()).toBe(1)
+    await userEvent.click(screen.getByLabelText('role Bob'))
+    await userEvent.click(await screen.findByRole('option', { name: 'editor' }))
+    await waitFor(() => expect(asked()).toBe(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bob' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Bob?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(asked()).toBe(3))
   })
 
   it('offers Leave world to a non-owner and navigates home', async () => {

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ServerSettings, User, World, WorldMember
 from app.services import auth as auth_service
+from app.services.invitations import withdraw_from_member
 
 
 async def list_users(db: AsyncSession) -> list[tuple[User, int]]:
@@ -35,6 +36,7 @@ async def delete_user(db: AsyncSession, user: User, *, heir_id: uuid.UUID) -> No
     for world in worlds.all():
         world.owner_id = heir_id
         await db.merge(WorldMember(world_id=world.id, user_id=heir_id, role="owner"))
+        await withdraw_from_member(db, world.id, heir_id)
     await auth_service.delete_user(db, user)
 
 

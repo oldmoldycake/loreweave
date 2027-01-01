@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { keepInvitation } from '../invitations/keptInvitation'
 import RegisterPage from './RegisterPage'
 
 const USER = {
@@ -13,7 +14,10 @@ const USER = {
   created_at: '2026-07-10T12:00:00Z',
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
 
 function stubApi({ registerStatus = 200, config }: { registerStatus?: number; config?: unknown } = {}) {
   return vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
@@ -33,7 +37,7 @@ function renderRegister(route = '/register') {
     <Routes>
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/" element={<div>HOME PAGE</div>} />
-      <Route path="/join/:token" element={<div>JOIN PAGE</div>} />
+      <Route path="/join" element={<div>JOIN PAGE</div>} />
       <Route path="/login" element={<div>LOGIN PAGE</div>} />
     </Routes>,
     { route },
@@ -43,7 +47,7 @@ function renderRegister(route = '/register') {
 describe('RegisterPage', () => {
   it('registers and navigates to the next path on success', async () => {
     vi.stubGlobal('fetch', stubApi())
-    renderRegister('/register?next=%2Fjoin%2Ftok-1')
+    renderRegister('/register?next=%2Fjoin')
 
     await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
     await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
@@ -58,7 +62,7 @@ describe('RegisterPage', () => {
     renderRegister('/register?next=%2Fjoin%2Ftok-1')
 
     const login = await screen.findByRole('link', { name: /log in/i })
-    expect(login).toHaveAttribute('href', '/login?next=%2Fjoin%2Ftok-1')
+    expect(login).toHaveAttribute('href', '/login?next=%2Fjoin')
   })
 
   it('hides the registration form and points to login in SSO-only mode', async () => {
@@ -193,10 +197,17 @@ describe('RegisterPage', () => {
     expect(screen.queryByLabelText(/email/i)).toBeNull()
   })
 
-  it('sends the invitation along when there is one', async () => {
+  it('turns them away as well when the join page kept no invitation', async () => {
+    vi.stubGlobal('fetch', stubApi({ config: signUp('invited') }))
+    renderRegister('/register?next=%2Fjoin')
+    expect(await screen.findByText(/You need an invitation/)).toBeInTheDocument()
+  })
+
+  it.each(['%2Fjoin', '%2Fjoin%2Ftok-1'])('sends the invitation along (next=%s)', async (next) => {
+    if (next === '%2Fjoin') keepInvitation('tok-1')
     const fetchMock = stubApi({ config: signUp('invited') })
     vi.stubGlobal('fetch', fetchMock)
-    renderRegister('/register?next=%2Fjoin%2Ftok-1')
+    renderRegister(`/register?next=${next}`)
     await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
     await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
     await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')

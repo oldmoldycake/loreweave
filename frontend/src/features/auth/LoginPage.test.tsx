@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
+import { keepInvitation, keptInvitation } from '../invitations/keptInvitation'
 import LoginPage from './LoginPage'
 
 const USER = {
@@ -15,6 +16,7 @@ const USER = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  sessionStorage.clear()
 })
 
 function renderLogin() {
@@ -152,14 +154,28 @@ describe('LoginPage auth config', () => {
 
   it('shows an SSO anchor when OIDC is enabled', async () => {
     stubConfig({ password_auth: true, oidc: { enabled: true, provider_name: 'Keycloak' } })
-    renderWithProviders(<LoginPage />, { route: '/login?next=%2Fjoin%2Ftok-1' })
+    renderWithProviders(<LoginPage />, { route: '/login?next=%2Fworlds%2Fw1' })
     const sso = await screen.findByRole('link', { name: /continue with keycloak/i })
-    expect(sso).toHaveAttribute(
-      'href',
-      '/api/auth/oidc/login?next=%2Fjoin%2Ftok-1',
-    )
+    expect(sso).toHaveAttribute('href', '/api/auth/oidc/login?next=%2Fworlds%2Fw1')
     expect(screen.getByLabelText('Email')).toBeInTheDocument() // both modes
   })
+
+  it.each(['%2Fjoin', '%2Fjoin%2Ftok-1', '%2Fjoin%23tok-1'])(
+    'keeps an invitation out of the addresses it leads to (next=%s)',
+    async (next) => {
+      if (next === '%2Fjoin') keepInvitation('tok-1')
+      stubConfig({
+        password_auth: true, sign_up: 'invited', oidc: { enabled: true, provider_name: 'SSO' },
+      })
+      renderWithProviders(<LoginPage />, { route: `/login?next=${next}` })
+      const sso = await screen.findByRole('link', { name: 'Continue with SSO' })
+      expect(sso).toHaveAttribute('href', '/api/auth/oidc/login?next=%2Fjoin')
+      expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+        'href', '/register?next=%2Fjoin',
+      )
+      expect(keptInvitation()).toBe('tok-1')
+    },
+  )
 
   it('hides the password form in SSO-only mode', async () => {
     stubConfig({ password_auth: false, oidc: { enabled: true, provider_name: 'SSO' } })
@@ -172,6 +188,7 @@ describe('LoginPage auth config', () => {
   it.each([
     ['open', '/login', true],
     ['invited', '/login', false],
+    ['invited', '/login?next=%2Fjoin', false],
     ['invited', '/login?next=%2Fjoin%2Ftok-1', true],
     ['off', '/login?next=%2Fjoin%2Ftok-1', false],
   ])('with sign-up %s, %s offers an account: %s', async (sign_up, route, offered) => {

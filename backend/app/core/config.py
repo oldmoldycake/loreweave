@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:5173"
 
     invitation_ttl_days: int = 7
+    # Invitations one account can have emailed: this many at once, and then as
+    # many again over each hour. Without SMTP none are, so none count. 0 disables.
+    invitation_emails_per_hour: int = 20
 
     media_max_bytes: int = 20 * 1024 * 1024  # 20 MiB
 

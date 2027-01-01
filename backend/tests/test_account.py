@@ -463,8 +463,8 @@ async def test_what_they_added_to_other_worlds_stays(
     invitation = await client.post(
         f"{base}/invitations", json={"email": BOB_USER["email"], "role": "editor"}
     )
-    accept = f"/api/invitations/{invitation.json()['token']}/accept"
-    assert (await bob_client.post(accept)).status_code == 200
+    token = {"token": invitation.json()["token"]}
+    assert (await bob_client.post("/api/invitations/accept", json=token)).status_code == 200
     types = (await bob_client.get(f"{base}/entities/types")).json()
     entity = await bob_client.post(
         f"{base}/entities", json={"entity_type_id": types[0]["id"], "name": "Frodo"}

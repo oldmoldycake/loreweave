@@ -1,4 +1,5 @@
-"""Per-key token bucket for the unauthenticated public API surface.
+"""Per-key token bucket: by address for the unauthenticated public API surface,
+by account for invitation emails.
 
 Single-process, in-memory: correct for the compose/Helm single-backend
 deployments this protects. If the backend ever scales horizontally, each
@@ -7,14 +8,15 @@ rather than reaching for Redis prematurely (YAGNI). The credential-endpoint
 bucket (_AUTH_LIMITED_PATHS in app/main.py) shares this same
 per-replica property: a horizontally scaled deployment effectively allows
 `replicas × burst` attempts before every replica's bucket is drained, not
-the configured burst total.
+the configured burst total. So do invitation emails.
 
 Bucket eviction: `_buckets` is a plain dict, and Python dicts preserve
 insertion order. Every touch of a key pops and reinserts it, which moves it
 to the end — so iteration order is recency order, oldest-touched first, like
 a manual OrderedDict/LRU. When a *brand-new* key arrives we sweep from the
-front, dropping entries idle long enough to be back at full capacity anyway
-(`_PRUNE_AFTER_SEC`). A key can be created, evicted, and later recreated any
+front, dropping entries idle long enough to be back at full capacity however
+empty they were. Forgetting those changes nothing; any sooner and the key would
+get a full bucket early. A key can be created, evicted, and later recreated any
 number of times over the limiter's lifetime (nothing stops a pruned IP from
 coming back) — but each eviction is paid for by the brand-new-key call that
 triggered it, so the sweep costs O(1) amortized work per `allow()` call, not
@@ -26,8 +28,6 @@ import threading
 import time
 
 from fastapi import Request
-
-_PRUNE_AFTER_SEC = 600.0  # forget keys idle long enough to be full again
 
 
 def client_key(request: Request, trusted_proxies: int) -> str:
@@ -97,6 +97,6 @@ class TokenBucketLimiter:
         while self._buckets:
             oldest_key = next(iter(self._buckets))
             _, stamp = self._buckets[oldest_key]
-            if now - stamp <= _PRUNE_AFTER_SEC:
+            if (now - stamp) * self.refill_per_sec < self.capacity:
                 break
             del self._buckets[oldest_key]

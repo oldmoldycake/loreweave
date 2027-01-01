@@ -1453,6 +1453,16 @@ export type InvitationPreview = {
 };
 
 /**
+ * InvitationToken
+ */
+export type InvitationToken = {
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * LeapRuleIn
  */
 export type LeapRuleIn = {
@@ -6369,15 +6379,10 @@ export type RevokeInvitationResponses = {
 export type RevokeInvitationResponse = RevokeInvitationResponses[keyof RevokeInvitationResponses];
 
 export type PreviewInvitationData = {
-    body?: never;
-    path: {
-        /**
-         * Token
-         */
-        token: string;
-    };
+    body: InvitationToken;
+    path?: never;
     query?: never;
-    url: '/api/invitations/{token}';
+    url: '/api/invitations/preview';
 };
 
 export type PreviewInvitationErrors = {
@@ -6398,35 +6403,30 @@ export type PreviewInvitationResponses = {
 
 export type PreviewInvitationResponse = PreviewInvitationResponses[keyof PreviewInvitationResponses];
 
-export type AcceptInvitationRouteData = {
-    body?: never;
-    path: {
-        /**
-         * Token
-         */
-        token: string;
-    };
+export type AcceptInvitationData = {
+    body: InvitationToken;
+    path?: never;
     query?: never;
-    url: '/api/invitations/{token}/accept';
+    url: '/api/invitations/accept';
 };
 
-export type AcceptInvitationRouteErrors = {
+export type AcceptInvitationErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type AcceptInvitationRouteError = AcceptInvitationRouteErrors[keyof AcceptInvitationRouteErrors];
+export type AcceptInvitationError = AcceptInvitationErrors[keyof AcceptInvitationErrors];
 
-export type AcceptInvitationRouteResponses = {
+export type AcceptInvitationResponses = {
     /**
      * Successful Response
      */
     200: InvitationAccepted;
 };
 
-export type AcceptInvitationRouteResponse = AcceptInvitationRouteResponses[keyof AcceptInvitationRouteResponses];
+export type AcceptInvitationResponse = AcceptInvitationResponses[keyof AcceptInvitationResponses];
 
 export type ListMapFeatureGroupsData = {
     body?: never;

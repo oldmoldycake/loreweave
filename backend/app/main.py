@@ -172,6 +172,18 @@ def create_app() -> FastAPI:
         else None
     )
 
+    # Invitation emails go to any address the sender likes, so this one counts
+    # per account. Only the route knows who that is and whether an email goes out
+    # (api/invitations.py). 0 disables.
+    app.state.invitation_email_limiter = (
+        TokenBucketLimiter(
+            capacity=settings.invitation_emails_per_hour,
+            refill_per_sec=settings.invitation_emails_per_hour / 3600.0,
+        )
+        if settings.invitation_emails_per_hour > 0
+        else None
+    )
+
     if limiter is not None or auth_limiter is not None:
 
         @app.middleware("http")

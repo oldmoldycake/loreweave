@@ -1,20 +1,19 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import {
   getAuthConfigOptions,
   loginMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { BrandMark, Button, Card, ErrorText, Input, Label, buttonClasses } from '../../components/ui'
-import { invitationIn, safeNext } from './nextParam'
+import { useNext } from './nextParam'
 import { emailError, requiredError } from '../forms/validation'
 
 export default function LoginPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
-  const next = safeNext(searchParams.get('next'))
+  const { next, invitation } = useNext()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{
@@ -28,7 +27,7 @@ export default function LoginPage() {
   const showPasswordForm = config.data?.password_auth !== false
   const oidc = config.data?.oidc
   const signUp = config.data?.sign_up ?? 'open'
-  const canSignUp = signUp === 'open' || (signUp === 'invited' && invitationIn(next) !== null)
+  const canSignUp = signUp === 'open' || (signUp === 'invited' && invitation !== null)
 
   const login = useMutation({
     ...loginMutation(),

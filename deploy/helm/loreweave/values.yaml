@@ -41,6 +41,7 @@ config:
   sessionTtlDays: "30"
   cookieSecure: "true"
   invitationTtlDays: "7"
+  invitationEmailsPerHour: "20"
   mediaMaxBytes: "20971520"
   mapMaxBytes: "52428800"
   mapRenderMaxPx: "4096"

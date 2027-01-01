@@ -60,6 +60,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.sessionTtlDays` | `"30"` | Session cookie lifetime, in days. |
 | `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
 | `config.invitationTtlDays` | `"7"` | World invitation link lifetime, in days. |
+| `config.invitationEmailsPerHour` | `"20"` | Invitations one account can have emailed at once, and then again over each hour; `"0"` disables the limit. |
 | `config.mediaMaxBytes` | `"20971520"` | Max upload size the backend accepts (bytes; 20 MiB default). |
 | `config.mapMaxBytes` | `"52428800"` | Max world-map image upload size (bytes; 50 MiB default). |
 | `config.mapRenderMaxPx` | `"4096"` | Display-rendition cap for world maps (longest side, px); the worker also reads this. |
@@ -317,6 +318,10 @@ changing or resetting a password and deleting an account
 per-replica like the others — a horizontally scaled backend allows
 `replicas × burst` attempts, not the configured burst total (see
 `app/core/ratelimit.py`).
+
+Invitation emails are counted per account instead of per IP
+(`INVITATION_EMAILS_PER_HOUR`), by each replica for itself as well. Only
+invitations that are emailed count, so without SMTP there is no limit.
 
 ## Secrets management
 

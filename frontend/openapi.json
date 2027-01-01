@@ -4067,24 +4067,23 @@
         }
       }
     },
-    "/api/invitations/{token}": {
-      "get": {
+    "/api/invitations/preview": {
+      "post": {
         "tags": [
           "invitations"
         ],
         "summary": "Preview Invitation",
         "operationId": "preview_invitation",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Token"
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationToken"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4109,24 +4108,23 @@
         }
       }
     },
-    "/api/invitations/{token}/accept": {
+    "/api/invitations/accept": {
       "post": {
         "tags": [
           "invitations"
         ],
-        "summary": "Accept Invitation Route",
-        "operationId": "accept_invitation_route",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Token"
+        "summary": "Accept Invitation",
+        "operationId": "accept_invitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationToken"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8973,6 +8971,19 @@
           "email_hint"
         ],
         "title": "InvitationPreview"
+      },
+      "InvitationToken": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "InvitationToken"
       },
       "LeapRuleIn": {
         "properties": {
