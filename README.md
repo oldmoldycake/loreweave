@@ -82,6 +82,11 @@ docker compose up --build
 > but yourself — it's used to sign sessions and other backend crypto, and
 > the checked-in default (`dev-only-change-me`) is public.
 
+Set `REDIS_PASSWORD` in `.env` as well, so that only Loreweave can use its job
+queue. You can also do that later, or change it: `docker compose up -d` restarts
+everything that uses it. Images uploaded during that minute may fail to process;
+upload those again.
+
 Once the stack is healthy, open <http://localhost:5173>, register an
 account, and create your first world — **the first account registered
 becomes the instance admin.**
@@ -349,6 +354,9 @@ uv run pytest
 uv run alembic upgrade head            # creates or updates the tables
 uv run uvicorn app.main:app --reload   # dev server on :8000
 ```
+
+If you set a `REDIS_PASSWORD` in `.env` for compose, the server and the worker
+below need it in their environment too.
 
 Uploaded images and maps stay on "processing" until a worker has gone through
 them. It runs next to the server:

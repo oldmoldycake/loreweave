@@ -58,6 +58,26 @@ redis://{{ include "loreweave.fullname" . }}-redis:6379/0
 {{- end -}}
 {{- end }}
 
+{{/* The in-cluster Redis gets a password even if none is set. It's derived,
+because one the chart made up would be another with every render. An external
+Redis may have none, and would then refuse a login. */}}
+{{- define "loreweave.redisPassword" -}}
+{{- if .Values.secrets.redisPassword -}}
+{{ .Values.secrets.redisPassword }}
+{{- else if .Values.redis.enabled -}}
+{{ printf "redis:%s" (toString .Values.secrets.secretKey) | sha256sum }}
+{{- end -}}
+{{- end }}
+
+{{/* Goes on every pod that uses the Redis password: pods read it when they
+start, and a changed annotation restarts them. Annotations aren't secret, so the
+hash relies on secretKey being random, as the README has it. */}}
+{{- define "loreweave.redisPasswordChecksum" -}}
+{{- if not .Values.secrets.existingSecret -}}
+checksum/redis-password: {{ printf "%s:%s" (toString .Values.secrets.secretKey) (include "loreweave.redisPassword" .) | sha256sum }}
+{{- end -}}
+{{- end }}
+
 {{/* Shared env plumbing for backend, worker and the migration job. */}}
 {{- define "loreweave.appEnvFrom" -}}
 envFrom:

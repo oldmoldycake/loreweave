@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # Background jobs (arq). The API only ENQUEUES — it boots fine without
     # Redis; the worker process (app/worker.py) consumes the queue.
     redis_url: str = "redis://localhost:6379/0"
+    # Used if the address above has no password in it. Empty means none.
+    redis_password: str = ""
 
     # Browser-facing base URL: join links and the OIDC redirect_uri are built
     # from it (the backend's own host/port is compose-internal).

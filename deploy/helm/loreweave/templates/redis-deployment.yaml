@@ -17,16 +17,39 @@ spec:
       labels:
         {{- include "loreweave.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: redis
+      {{- with include "loreweave.redisPasswordChecksum" . }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
       containers:
         - name: redis
           image: {{ .Values.redis.image }}
+          # Through the image's own entrypoint, which switches from root to the
+          # redis user. An empty password means none.
+          command: ["/bin/sh", "-c"]
+          args: ['exec docker-entrypoint.sh redis-server --requirepass "$REDIS_PASSWORD"']
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loreweave.secretName" . }}
+                  key: REDIS_PASSWORD
+                  # An existingSecret may not have it.
+                  optional: true
           ports:
             - containerPort: 6379
               name: redis
           readinessProbe:
             exec:
-              command: ["redis-cli", "ping"]
+              # redis-cli logs in with REDISCLI_AUTH. If that fails it says so,
+              # goes on and may still get a PONG, so the whole answer counts.
+              command:
+                - /bin/sh
+                - -c
+                - >-
+                  if [ -n "$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$REDIS_PASSWORD"; fi;
+                  answer="$(redis-cli ping 2>&1)"; echo "$answer"; [ "$answer" = PONG ]
             initialDelaySeconds: 3
             periodSeconds: 10
           resources:
