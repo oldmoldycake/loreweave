@@ -1,10 +1,9 @@
 import secrets
 import uuid
-from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, CompoundSelect, delete, select, update
-from sqlalchemy.exc import IntegrityError, InvalidRequestError
+from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -33,35 +32,31 @@ def join_url(app_base_url: str, token: str) -> str:
     return f"{app_base_url.rstrip('/')}/join#{token}"
 
 
-async def _withdraw(
-    db: AsyncSession, world_id: uuid.UUID, emails: Collection[str] | CompoundSelect
-) -> None:
+async def _withdraw(db: AsyncSession, world_id: uuid.UUID, which: ColumnElement[bool]) -> None:
     await db.execute(
         delete(Invitation).where(
-            Invitation.world_id == world_id,
-            Invitation.accepted_at.is_(None),
-            Invitation.email.in_(emails),
+            Invitation.world_id == world_id, Invitation.accepted_at.is_(None), which
         )
     )
 
 
 async def withdraw_from_member(db: AsyncSession, world_id: uuid.UUID, user_id: uuid.UUID) -> None:
     """Call when someone gets a lower role or is no longer a member, or an open
-    invitation could undo that: one to their address, or to an address whose
-    invitation they accepted in this world. After lock_membership; the caller
-    commits."""
+    invitation could undo that: one to their address, to an address whose
+    invitation they accepted in this world, or one they made while it was
+    theirs, as whoever makes one is shown its link. After lock_membership; the
+    caller commits."""
     accepted = aliased(Invitation)
-    await _withdraw(
-        db,
-        world_id,
+    theirs = (
         select(User.email)
         .where(User.id == user_id)
         .union(
             select(accepted.email).where(
                 accepted.world_id == world_id, accepted.accepted_by == user_id
             )
-        ),
+        )
     )
+    await _withdraw(db, world_id, Invitation.email.in_(theirs) | (Invitation.created_by == user_id))
 
 
 async def create_invitation(
@@ -92,7 +87,7 @@ async def create_invitation(
         raise AlreadyMemberError
     if email_limiter is not None and not email_limiter.allow(str(created_by.id)):
         raise TooManyEmailsError
-    await _withdraw(db, world.id, [email_n])
+    await _withdraw(db, world.id, Invitation.email == email_n)
     token = secrets.token_urlsafe(32)
     invitation = Invitation(
         world_id=world.id,
@@ -132,10 +127,7 @@ async def accept_invitation(db: AsyncSession, token: str, user: User) -> uuid.UU
     )
     if world is None:
         return None
-    try:
-        await lock_membership(db, world)
-    except InvalidRequestError:  # the world was deleted a moment ago
-        return None
+    await lock_membership(db, world)
     try:
         # UPDATE ... RETURNING, so that a link can't be used twice at once. It
         # may also have been withdrawn while this waited its turn.
@@ -153,6 +145,6 @@ async def accept_invitation(db: AsyncSession, token: str, user: User) -> uuid.UU
     except IntegrityError:
         await db.rollback()
         raise AlreadyMemberError from None
-    await _withdraw(db, world.id, [claimed.email, user.email])
+    await _withdraw(db, world.id, Invitation.email.in_([claimed.email, user.email]))
     await db.commit()
     return world.id

@@ -1,9 +1,10 @@
+import asyncio
 import uuid
 
 import httpx
 import pytest
 
-from tests.conftest import BOB_USER
+from tests.conftest import BOB_USER, rows_held
 
 
 async def _members(client: httpx.AsyncClient, world: dict) -> list[dict]:
@@ -71,6 +72,20 @@ async def test_non_owner_cannot_manage_members(client, world, bob, grant_role) -
     url = f"/api/worlds/{world['id']}/members/{world['owner_id']}"
     assert (await bob_client.patch(url, json={"role": "viewer"})).status_code == 403
     assert (await bob_client.delete(url)).status_code == 403
+
+
+async def test_the_world_is_deleted_while_a_role_change_waits(
+    client, world, bob, grant_role, database_engine
+) -> None:
+    _, bob_user = bob
+    await grant_role(world["id"], bob_user["id"], "viewer")
+    statement = "DELETE FROM worlds WHERE id = :w"
+    async with rows_held(database_engine, statement, w=world["id"]) as until_waiting:
+        url = f"/api/worlds/{world['id']}/members/{bob_user['id']}"
+        answer = asyncio.create_task(client.patch(url, json={"role": "editor"}))
+        await until_waiting(1)
+    resp = await answer
+    assert (resp.status_code, resp.json()["detail"]) == (404, "World not found")
 
 
 async def test_unknown_member_404(client, world) -> None:
@@ -164,4 +179,44 @@ async def test_a_role_that_is_not_lower_withdraws_nothing(client, world, bob, be
     resp = await client.patch(member, json={"role": "editor"})
     assert (resp.status_code, resp.json()["role"]) == (200, "editor")
     for link in links:
+        assert (await client.post("/api/invitations/preview", json=link)).status_code == 200
+
+
+async def _hand_over(client: httpx.AsyncClient, world: dict, user_id: str) -> None:
+    resp = await client.post(f"/api/worlds/{world['id']}/transfer", json={"user_id": user_id})
+    assert resp.status_code == 200, resp.text
+
+
+async def test_handing_the_world_over_withdraws_nothing(client, world, bob) -> None:
+    bob_client, bob_user = bob
+    links = await _bob_joins_and_more_are_invited(client, world, bob_client, "editor")
+    await _hand_over(client, world, bob_user["id"])
+    for link in links:
+        assert (await client.post("/api/invitations/preview", json=link)).status_code == 200
+
+
+@pytest.mark.parametrize("change", ["viewer", "removed", "leaves"])
+async def test_a_lower_role_or_removal_withdraws_the_invitations_they_made(
+    client, world, bob, grant_role, change
+) -> None:
+    """Ana owned the world once, and knows the links she made then."""
+    bob_client, bob_user = bob
+    ana = world["owner_id"]
+    await grant_role(world["id"], bob_user["id"], "editor")
+    other = (await client.post("/api/worlds", json={"name": "Other"})).json()
+    elsewhere = await _invite(client, other, "friend@example.com")
+    hers = await _invite(client, world, "friend@example.com")
+    await _hand_over(client, world, bob_user["id"])
+    his = await _invite(bob_client, world, "carol@example.com")
+
+    member = f"/api/worlds/{world['id']}/members/{ana}"
+    if change == "viewer":
+        assert (await bob_client.patch(member, json={"role": change})).status_code == 200
+        assert (await client.post("/api/invitations/preview", json=hers)).status_code == 404
+    resp = await (client if change == "leaves" else bob_client).delete(member)
+    assert resp.status_code == 204, resp.text
+
+    assert (await client.post("/api/invitations/accept", json=hers)).status_code == 404
+    assert (await client.get(f"/api/worlds/{world['id']}")).status_code == 404
+    for link in (his, elsewhere):
         assert (await client.post("/api/invitations/preview", json=link)).status_code == 200

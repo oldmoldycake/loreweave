@@ -149,6 +149,26 @@ async def test_deleted_account_leaves_its_worlds_to_the_admin(ana, bob):
         assert [(m["display_name"], m["role"]) for m in members] == [("Ana", "owner")]
 
 
+async def test_inheriting_a_world_withdraws_nothing(ana, bob):
+    """Ana made the invitation when the world was hers the first time."""
+    client, _ = ana
+    bob_client, bob_user = bob
+    world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
+    base = f"/api/worlds/{world['id']}"
+    to_bob, to_carol = [
+        (await client.post(f"{base}/invitations", json={"email": email, "role": "editor"})).json()
+        for email in (BOB_USER["email"], "carol@example.com")
+    ]
+    await bob_client.post("/api/invitations/accept", json={"token": to_bob["token"]})
+    resp = await client.post(f"{base}/transfer", json={"user_id": bob_user["id"]})
+    assert resp.status_code == 200, resp.text
+
+    assert (await client.delete(f"/api/admin/users/{bob_user['id']}")).status_code == 204
+    assert (await client.get(base)).json()["role"] == "owner"
+    resp = await client.post("/api/invitations/preview", json={"token": to_carol["token"]})
+    assert resp.status_code == 200
+
+
 async def test_admin_deletes_neither_themselves_nor_nobody(ana):
     client, ana_user = ana
     assert (await client.delete(f"/api/admin/users/{ana_user['id']}")).status_code == 409

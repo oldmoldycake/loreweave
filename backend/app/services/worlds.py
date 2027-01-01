@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -100,8 +101,10 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
 async def lock_membership(db: AsyncSession, world: World) -> None:
     """Call before changing who is in a world or what they may do. Changes
     then happen one at a time and see the current owner; otherwise someone
-    could leave just as they're made the owner."""
-    await db.refresh(world, with_for_update=True)
+    could leave just as they're made the owner. Raises HTTPException 404 if the
+    world has been deleted meanwhile."""
+    if await db.get(World, world.id, populate_existing=True, with_for_update=True) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
 
 
 async def lock_world(
