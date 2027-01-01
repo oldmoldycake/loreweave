@@ -141,7 +141,9 @@ export function draftToCreate(draft: EntityDraft): EntityCreate {
 
 /** Only what the draft changes about `entity`. The rest may have been changed in
  * another tab since, and must not be undone. `restoring` an old version sends all
- * of it; a version doesn't know whether the entity was hidden. */
+ * of it, except for the dates if they're the same: with them, the save has to
+ * wait for changes to the calendars, and can be refused because of them. A
+ * version doesn't know whether the entity was hidden. */
 export function draftToUpdate(
   draft: EntityDraft,
   entity: EntityOut,
@@ -161,7 +163,7 @@ export function draftToUpdate(
     ...(send('body') && { body: draft.body }),
     ...(send('devNotes') && { dev_notes: draft.devNotes }),
     ...(fields.length > 0 && { custom_fields: Object.fromEntries(fields) }),
-    ...(send('dates') && dateDraftToPatch(draft.dates)),
+    ...(!agree('dates', draft, stored) && dateDraftToPatch(draft.dates)),
     ...(!agree('hidden', draft, stored) && { hidden_from_public: draft.hidden }),
   }
 }
