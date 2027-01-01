@@ -180,20 +180,23 @@ async def upload_world_cover(
     object_key = worlds_service.cover_original_key(
         ctx.world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
     )
+    await db.commit()  # storage may take long, too
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
-        await db.rollback()
         log.exception("cover_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
     # Read afresh, and locked until the commit: the worker or another upload may
     # have changed the row, and with it which objects are old. Only now, so that
     # nobody has to wait for storage to edit the world.
-    world = await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
-    if world is None:
+    await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
+    try:
+        ctx = await check_still_editor(ctx.world.id, user, db)
+    except HTTPException:
         await db.rollback()
         await media_svc.delete_objects([object_key])
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+        raise
+    world = ctx.world
     old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
     world.cover_object_key = object_key
     world.cover_thumb_key = None

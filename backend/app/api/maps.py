@@ -34,7 +34,7 @@ from app.deps import (
     require_world_access,
     upload_route,
 )
-from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
+from app.models import Entity, MapFeature, MapFeatureGroup, Media, User, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
     FeatureEntityOut,
@@ -185,14 +185,25 @@ async def _read_validated_image(
     return clean, content_type, width, height
 
 
-async def _store(db, object_key: str, clean: bytes, content_type: str) -> None:
-    """Storage failure rolls back and 502s (same contract as media upload)."""
+async def _store(
+    db, world_id: uuid.UUID, user: User, object_key: str, clean: bytes, content_type: str
+) -> None:
+    """Storage failure 502s (same contract as media upload). It may take long:
+    this holds no database connection meanwhile, and then checks again whether
+    the user may still edit the world. If not, the file goes again. Commits, so
+    call it before changing anything."""
+    await db.commit()
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
-        await db.rollback()
         log.exception("map_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    try:
+        await check_still_editor(world_id, user, db)
+    except HTTPException:
+        await db.rollback()
+        await media_svc.delete_objects([object_key])
+        raise
 
 
 async def _commit_and_process(db, enqueue: Enqueuer, world_map: WorldMap) -> None:
@@ -232,6 +243,7 @@ async def create_world_map(
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
     )
+    await _store(db, ctx.world.id, user, object_key, clean, content_type)
     world_map = WorldMap(
         id=map_id,
         world_id=ctx.world.id,
@@ -246,7 +258,6 @@ async def create_world_map(
         object_key=object_key,
     )
     db.add(world_map)
-    await _store(db, object_key, clean, content_type)
     await _commit_and_process(db, enqueue, world_map)
     return _map_out(world_map)
 
@@ -332,7 +343,7 @@ async def replace_world_map_image(
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
     )
-    await _store(db, object_key, clean, content_type)
+    await _store(db, ctx.world.id, user, object_key, clean, content_type)
     # Read afresh, and locked until the commit: the worker or another
     # replacement may have changed the row, and with it which objects are old.
     # Only now, so that nobody has to wait for storage to edit the map.

@@ -101,11 +101,12 @@ async def upload_entity_media(
     media_id = uuid.uuid4()
     object_key = svc.original_key(ctx.world.id, media_id, svc.ALLOWED_TYPES[content_type])
     # Before anything is changed or locked, so that nobody has to wait for
-    # storage to edit the world.
+    # storage to edit the world, and without a database connection, so that
+    # slow uploads don't take them all.
+    await db.commit()
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
-        await db.rollback()
         log.exception("media_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
     committing = False
@@ -116,6 +117,7 @@ async def upload_entity_media(
         entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock=True, shared=True)
         if entity is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+        await check_still_editor(ctx.world.id, user, db)
         if media_role == "portrait":
             await svc.demote_existing_portrait(db, entity.id)
         media = Media(
