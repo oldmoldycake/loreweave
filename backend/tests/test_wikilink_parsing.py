@@ -129,6 +129,44 @@ def test_a_link_that_a_cut_leaves_open_is_left_out(body, drop_bare) -> None:
     assert text_for_visitors("Ask [[Mira", set(), drop_bare=drop_bare) == "Ask [[Mira"
 
 
+@pytest.mark.parametrize(
+    "start",
+    [
+        "He typed [[ and went on. " + "The ford was quiet. " * 20,
+        "He typed [[ before [[Mira]] came. ",
+        "He typed [[ before [[Mira|she]] came, and | too. ",
+    ],
+)
+def test_brackets_that_cannot_open_a_link_at_the_cut_take_nothing_along(start) -> None:
+    for end in ("", "[[Aldous", "[[Aldous|a friend of [[the Qu"):
+        assert text_for_visitors(start + end, {"Mira"}, cut=True) == start
+
+
+def test_all_of_an_open_link_goes_with_what_is_in_it() -> None:
+    for link in ("[[Aldous|a friend of [[B", "[[Aldous|one of [[Mira]] and [[B", "[[Aldous]"):
+        assert text_for_visitors(f"Ask {link}", {"Mira"}, cut=True) == "Ask "
+
+
+def test_wherever_a_text_is_cut_it_names_nobody_that_it_does_not_name_whole() -> None:
+    def piece(depth: int) -> str:
+        if depth and rng.random() < 0.5:
+            inside = "".join(piece(depth - 1) for _ in range(rng.randint(1, 3)))
+            return f"[[{rng.choice(['QQQ', 'Mira'])}|{inside}]]"
+        return rng.choice(plain)
+
+    plain = ["[[", "]]", "[", "]", "|", " ", "ab ", "\n", "[[Mira]]", "[[QQQ|x]]", "z" * 201]
+    rng = random.Random(8)
+    cuts = 0
+    while cuts < 20_000:
+        body = "".join(piece(2) for _ in range(rng.randint(1, 6)))
+        if "QQQ" not in body or "Q" in text_for_visitors(body, {"Mira"}):
+            continue
+        for end in range(len(body)):
+            result = text_for_visitors(body[:end], {"Mira"}, cut=True)
+            assert "Q" not in result, (body[:end], body)
+        cuts += len(body)
+
+
 def _links(body: str) -> Counter[str]:
     """The links as typed, without those that have no target."""
     return Counter(m[0] for m in WIKILINK_RE.finditer(body) if parse_wikilinks(m[0]))
@@ -141,6 +179,8 @@ def _assert_only_visible_links(body: str) -> None:
         {link: n for link, n in typed.items() if visible.issuperset(parse_wikilinks(link))}
     )
     for drop_bare in (False, True):
+        result = text_for_visitors(body, visible, drop_bare=drop_bare, cut=True)
+        assert visible.issuperset(parse_wikilinks(result)), (body, result)
         result = text_for_visitors(body, visible, drop_bare=drop_bare)
         assert visible.issuperset(parse_wikilinks(result)), (body, result)
         assert kept <= _links(result), (body, result)

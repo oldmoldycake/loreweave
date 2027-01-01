@@ -361,6 +361,21 @@ async def test_a_link_open_at_the_5_000th_is_not_shown(client, world, anon) -> N
     assert "usurper" not in answer.text.lower()
 
 
+async def test_the_links_of_a_public_page_are_those_in_its_texts(client, world, anon) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Bree")
+    oath = f"He met [[{PATRON}|one of [[Bree]]"
+    await make("Whole", "[[Sam]] " * 4_997, f"{oath} and [[sam]]]].")
+    await make("At The Cut", "[[Sam]] " * 4_998, f"{oath} and [[the Queen]]]].")
+    for slug, shown, names in (
+        ("whole", "He met one of [[Bree]] and [[sam]].", ["Sam", "Bree", "sam"]),
+        ("at-the-cut", "He met \n\n…", ["Sam"]),
+    ):
+        (_, text), answer = await _texts(anon, world, slug)
+        assert text == shown
+        assert [link["name"] for link in answer.json()["links"]] == names
+
+
 async def test_a_public_search_reads_its_results_up_to_the_5_000th_link(
     client, world, anon
 ) -> None:

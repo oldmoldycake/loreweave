@@ -14,6 +14,8 @@ from app.models import Entity, EntityMention
 # simplification, mirrored by the frontend renderer). The extra + is for a
 # long text after a [[ that nobody closes: it's looked through only once.
 WIKILINK_RE = re.compile(r"\[\[([^\[\]|]++)(?:\|([^\[\]]*+))?+\]\]")
+# The target alone, of a link that may not be closed.
+_TARGET_RE = re.compile(r"\[\[([^\[\]|]*+)")
 
 
 # Entity names cap at String(200) (app/models/entity.py), so a target
@@ -49,8 +51,8 @@ _MARKS = "*_~`=#+-"
 _MAX_NESTED = 10
 
 # How many characters and how many [[ of its texts one public page or search reads.
-# That's as much as two long novels, and more links than people write. Each character
-# takes time, and each link can cost a look-up and a part of the answer.
+# That's about 170,000 words, and more links than people write. Each character takes
+# time, and each link can cost a look-up and a part of the answer.
 MAX_PUBLIC_LENGTH = 1_000_000
 MAX_PUBLIC_LINKS = 5_000
 
@@ -134,9 +136,13 @@ def text_for_visitors(
         # With a bracket in it, what's around these is no link, and stays as typed.
         text = WIKILINK_RE.sub(lambda match: "[]" + for_visitors(match), text)
     if cut:
-        open_link = text.find("[[", text.rfind("]]") + 1)
-        if open_link >= 0:
-            text = text[:open_link]
+        # The first that can be open: another [[ may be in its display text. What
+        # has a link in its target, or one too long for a name, is none itself.
+        for match in _TARGET_RE.finditer(text, text.rfind("]]") + 1):
+            target = match.group(1)
+            if "\0" not in target and len(_target_name(target)) <= MAX_TARGET_LENGTH:
+                text = text[: match.start()]
+                break
     return text.replace("\0(", "[[").replace("\0)", "]]").replace("\0", "")
 
 

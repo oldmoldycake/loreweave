@@ -347,11 +347,14 @@ async def public_get_entity(
     }
 
     # In the order of `texts`: first the body, then the markdown fields.
-    shown = (
+    shown = [
         wikilinks.text_for_visitors(text, link_slugs, cut=cut) + ("\n\n…" if cut else "")
         for text, cut in limited
-    )
-    body = next(shown)
+    ]
+    # One of those looked up can be missing, where a text was cut.
+    shown_links = {name for text in shown for name in wikilinks.parse_wikilinks(text)}
+    body = shown[0]
+    markdown_values = iter(shown[1:])
     custom_fields: list[PublicCustomFieldOut] = []
     for d, raw in values:
         if d.field_type == "reference":
@@ -363,7 +366,7 @@ async def public_get_entity(
                 continue  # hidden or broken reference: invisible publicly
             value = target.name
         elif d.field_type == "markdown":
-            value = next(shown)
+            value = next(markdown_values)
         else:
             value = raw
         custom_fields.append(
@@ -448,7 +451,7 @@ async def public_get_entity(
     links = [
         PublicLinkOut(name=name, slug=slug)
         for name, slug in link_slugs.items()
-        if slug != entity.slug
+        if name in shown_links and slug != entity.slug
     ]
 
     media_rows = (
