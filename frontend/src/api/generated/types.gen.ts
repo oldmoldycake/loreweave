@@ -2113,6 +2113,10 @@ export type PublicCustomFieldOut = {
      */
     label: string;
     /**
+     * Field Type
+     */
+    field_type: string;
+    /**
      * Value
      */
     value: unknown;
@@ -2436,6 +2440,10 @@ export type PublicLeapRuleOut = {
 
 /**
  * PublicLinkOut
+ *
+ * Where a wikilink in the body or a markdown field leads. `name` is its
+ * target as written there, without extra whitespace. What leads nowhere, or
+ * to a hidden entity, is no link in those texts and isn't listed.
  */
 export type PublicLinkOut = {
     /**
@@ -2445,7 +2453,7 @@ export type PublicLinkOut = {
     /**
      * Slug
      */
-    slug?: string | null;
+    slug: string;
 };
 
 /**

@@ -10182,6 +10182,10 @@
             "type": "string",
             "title": "Label"
           },
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
           "value": {
             "title": "Value"
           }
@@ -10189,6 +10193,7 @@
         "type": "object",
         "required": [
           "label",
+          "field_type",
           "value"
         ],
         "title": "PublicCustomFieldOut"
@@ -10718,22 +10723,17 @@
             "title": "Name"
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Slug"
           }
         },
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "slug"
         ],
-        "title": "PublicLinkOut"
+        "title": "PublicLinkOut",
+        "description": "Where a wikilink in the body or a markdown field leads. `name` is its\ntarget as written there, without extra whitespace. What leads nowhere, or\nto a hidden entity, is no link in those texts and isn't listed."
       },
       "PublicMapFeatureOut": {
         "properties": {

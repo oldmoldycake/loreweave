@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 
 from app.api.media import MEDIA_MAX_AGE, stream_media_object
 from app.deps import DbSession
@@ -313,40 +313,62 @@ async def public_get_entity(
             .order_by(FieldDefinition.sort_order, FieldDefinition.label)
         )
     ).all()
-    ref_targets: dict[uuid.UUID, str] = {}
+    values = [
+        (d, entity.custom_fields[str(d.id)])
+        for d in definitions
+        if str(d.id) in entity.custom_fields
+    ]
+
     ref_ids: set[uuid.UUID] = set()
-    for d in definitions:
-        if d.field_type == "reference" and str(d.id) in entity.custom_fields:
+    texts = [entity.body]
+    for d, raw in values:
+        if d.field_type == "reference":
             # Malformed stored value: treated as broken, row dropped below.
             with suppress(ValueError):
-                ref_ids.add(uuid.UUID(str(entity.custom_fields[str(d.id)])))
-    if ref_ids:
-        rows = (
-            await db.scalars(
-                select(Entity).where(
-                    Entity.id.in_(ref_ids),
-                    Entity.world_id == world.id,
-                    Entity.hidden_from_public.is_(False),
-                )
+                ref_ids.add(uuid.UUID(str(raw)))
+        elif d.field_type == "markdown":
+            texts.append(raw)
+    limited = list(wikilinks.limit_texts(texts))
+    targets = {name: None for text, _ in limited for name in wikilinks.parse_wikilinks(text)}
+    linked = await wikilinks.resolve_names(db, world.id, targets)
+    # What references and links lead to, as far as visitors may know of it.
+    visible: dict[uuid.UUID, Row] = {}
+    if wanted_ids := ref_ids.union(linked.values()):
+        rows = await db.execute(
+            select(Entity.id, Entity.name, Entity.slug).where(
+                Entity.id.in_(wanted_ids),
+                Entity.world_id == world.id,
+                Entity.hidden_from_public.is_(False),
             )
-        ).all()
-        ref_targets = {e.id: e.name for e in rows}
+        )
+        visible = {row.id: row for row in rows}
+    link_slugs = {
+        name: visible[linked[name]].slug for name in targets if linked.get(name) in visible
+    }
 
+    # In the order of `texts`: first the body, then the markdown fields.
+    shown = (
+        wikilinks.text_for_visitors(text, link_slugs, cut=cut) + ("\n\n…" if cut else "")
+        for text, cut in limited
+    )
+    body = next(shown)
     custom_fields: list[PublicCustomFieldOut] = []
-    for d in definitions:
-        if str(d.id) not in entity.custom_fields:
-            continue
-        raw = entity.custom_fields[str(d.id)]
+    for d, raw in values:
         if d.field_type == "reference":
             try:
-                name = ref_targets.get(uuid.UUID(str(raw)))
+                target = visible.get(uuid.UUID(str(raw)))
             except ValueError:
-                name = None
-            if name is None:
+                target = None
+            if target is None:
                 continue  # hidden or broken reference: invisible publicly
-            custom_fields.append(PublicCustomFieldOut(label=d.label, value=name))
+            value = target.name
+        elif d.field_type == "markdown":
+            value = next(shown)
         else:
-            custom_fields.append(PublicCustomFieldOut(label=d.label, value=raw))
+            value = raw
+        custom_fields.append(
+            PublicCustomFieldOut(label=d.label, field_type=d.field_type, value=value)
+        )
 
     # Relationships from this entity's point of view. `public_only=True`
     # makes both the page AND `rel_total` visibility-aware (both endpoints
@@ -422,11 +444,12 @@ async def public_get_entity(
         for e in backlink_rows
     ]
 
-    resolved, unresolved = await wikilinks.list_links(db, entity.id)
+    # Members don't get a link to the page they're already on either.
     links = [
-        PublicLinkOut(name=target.name, slug=None if target.hidden_from_public else target.slug)
-        for target in resolved
-    ] + [PublicLinkOut(name=name, slug=None) for name in unresolved]
+        PublicLinkOut(name=name, slug=slug)
+        for name, slug in link_slugs.items()
+        if slug != entity.slug
+    ]
 
     media_rows = (
         await db.scalars(
@@ -445,7 +468,7 @@ async def public_get_entity(
         slug=entity.slug,
         name=entity.name,
         summary=entity.summary,
-        body=entity.body,
+        body=body,
         entity_type_id=entity.entity_type_id,
         tags=[t.name for t in entity.tags],
         start_era_id=entity.start_era_id,

@@ -22,7 +22,7 @@ export default function CustomFieldsDisplay({
   if (withValues.length === 0) return null
   return (
     <Card padding="sm">
-      <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
         {withValues.map((def) => (
           <div key={def.id}>
             <dt className="font-display text-xs font-semibold tracking-wide text-ink-faint uppercase">
@@ -61,9 +61,11 @@ export function FieldValueView({
     return <ReferenceLink worldId={worldId} entityId={String(value)} />
   if (def.field_type === 'markdown')
     return (
-      <WikiLinkMarkdown worldId={worldId} entityId={entityId}>
-        {String(value)}
-      </WikiLinkMarkdown>
+      <div className="prose prose-loom prose-sm">
+        <WikiLinkMarkdown worldId={worldId} entityId={entityId}>
+          {String(value)}
+        </WikiLinkMarkdown>
+      </div>
     )
   return <>{String(value)}</>
 }

@@ -1,7 +1,9 @@
 import re
 import uuid
+from collections.abc import Collection, Iterable, Iterator
 
-from sqlalchemy import Row, delete, func, insert, select
+from sqlalchemy import Row, Text, bindparam, delete, func, insert, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityMention
@@ -9,8 +11,9 @@ from app.models import Entity, EntityMention
 # [[Target]] or [[Target|display]]. Targets may not contain brackets or
 # pipes; the display part may contain pipes. Code fences/spans are NOT
 # excluded — a [[link]] in a code block is still indexed (known
-# simplification, mirrored by the frontend renderer).
-WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")
+# simplification, mirrored by the frontend renderer). The extra + is for a
+# long text after a [[ that nobody closes: it's looked through only once.
+WIKILINK_RE = re.compile(r"\[\[([^\[\]|]++)(?:\|([^\[\]]*+))?+\]\]")
 
 
 # Entity names cap at String(200) (app/models/entity.py), so a target
@@ -21,13 +24,45 @@ WIKILINK_RE = re.compile(r"\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]")
 MAX_TARGET_LENGTH = 200
 
 
-# \s plus U+FEFF (BOM/ZWNBSP): JS's \s matches BOM but Python's does not,
-# and the frontend collapses whitespace with its own \s-based regex against
-# the same entity names (wikilinkText.ts) — union the two so a target with
-# a stray BOM normalizes identically on both sides of the resolver. Uses an
-# escape sequence rather than the raw character so the source file holds
-# only printable ASCII.
-_WHITESPACE_RUN = re.compile("[\\s\\ufeff]+")
+# What JS's trim() takes off, which decides in the frontend whether a link has
+# a display text. Unlike in `_target_name`, no union: one that only Python
+# finds empty would be replaced by the target's name.
+_JS_WHITESPACE = (
+    "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+# Where a backslash keeps Markdown from starting a list, a heading, a quote or
+# a block of HTML. An address in <> is none of them: no tag has : or @ in its
+# name.
+_BLOCK_MARK = re.compile(
+    r"^(?:\d{1,9}(?=[.)](?:\s|$))"
+    r"|(?=(?:#{1,6}|[-+*])(?:\s|$)|>|<(?![a-zA-Z0-9][\w.+-]*+[:@])))"
+)
+
+# A text of nothing but one of these, such as *** or - - -, is a line, the
+# underlining of a heading or a fence, and two such texts are emphasis.
+_MARKS = "*_~`=#+-"
+
+# How many links inside one another `text_for_visitors` takes apart. People
+# write one or two, and each costs another look at the whole text.
+_MAX_NESTED = 10
+
+# How many characters and how many [[ of its texts one public page or search reads.
+# That's as much as two long novels, and more links than people write. Each character
+# takes time, and each link can cost a look-up and a part of the answer.
+MAX_PUBLIC_LENGTH = 1_000_000
+MAX_PUBLIC_LINKS = 5_000
+
+
+def _target_name(target: str) -> str:
+    # \s plus U+FEFF (BOM/ZWNBSP): JS's \s matches BOM but Python's does not,
+    # and the frontend collapses whitespace with its own \s-based regex against
+    # the same entity names (wikilinkText.ts) — union the two so a target with
+    # a stray BOM normalizes identically on both sides of the resolver. Uses an
+    # escape sequence rather than the raw character so the source file holds
+    # only printable ASCII.
+    return " ".join(target.replace("\ufeff", " ").split())
 
 
 def parse_wikilinks(body: str) -> list[str]:
@@ -40,10 +75,81 @@ def parse_wikilinks(body: str) -> list[str]:
     into a target that can never resolve — silently and permanently."""
     seen: dict[str, None] = {}
     for match in WIKILINK_RE.finditer(body):
-        target = _WHITESPACE_RUN.sub(" ", match.group(1)).strip()
+        target = _target_name(match.group(1))
         if target and len(target) <= MAX_TARGET_LENGTH:
             seen.setdefault(target, None)
     return list(seen)
+
+
+def limit_texts(texts: Iterable[str]) -> Iterator[tuple[str, bool]]:
+    """Each text up to where it and those before it have more than MAX_PUBLIC_LENGTH
+    characters or MAX_PUBLIC_LINKS [[, and whether that cut it."""
+    length_left, links_left = MAX_PUBLIC_LENGTH, MAX_PUBLIC_LINKS
+    for text in texts:
+        start = text[:length_left]
+        length_left -= len(start)
+        links = start.count("[[")
+        if links > links_left:
+            start = "[[".join(start.split("[[", links_left + 1)[:-1])
+        links_left = max(links_left - links, 0)
+        yield start, len(start) < len(text)
+
+
+def text_for_visitors(
+    text: str, visible: Collection[str], *, drop_bare: bool = False, cut: bool = False
+) -> str:
+    """The text with only the links whose target, as `parse_wikilinks` gives it,
+    is in `visible`. Any other becomes what WikiLinkMarkdown shows for it: its
+    display text, or the name if it has none.
+
+    That holds for a link in a display text and for the one around it, which
+    only then has the form of a link: [[A|a friend of [[B]]]].
+
+    `drop_bare` is for search snippets, which are shown as typed instead of
+    rendered: a link without display text leaves nothing behind.
+
+    `cut` says that the text went on after this. A link that is still open at the
+    end is left out then: without its ]] it would stay as typed, name included."""
+
+    def for_visitors(match: re.Match[str]) -> str:
+        name = _target_name(match.group(1))
+        if name in visible:
+            return f"\0({match.group(0)[2:-2]}\0)"
+        if not name or "\0" in name:
+            return f"[\0{match.group(0)[1:]}"  # no link, and not to be found again
+        shown = (match.group(2) or "").strip(_JS_WHITESPACE)
+        if drop_bare:
+            return shown
+        ends_number = match.string.startswith((".", ")"), match.end())
+        return _without_markup(shown or name, ends_number=ends_number)
+
+    # The brackets of links that stay are put aside, as \0( and \0), so that what
+    # is around such a link can be seen as one too. Postgres stores no \0.
+    text = text.replace("\0", "")
+    for _ in range(_MAX_NESTED):
+        before, text = text, WIKILINK_RE.sub(for_visitors, text)
+        if text == before:
+            break
+    else:
+        # With a bracket in it, what's around these is no link, and stays as typed.
+        text = WIKILINK_RE.sub(lambda match: "[]" + for_visitors(match), text)
+    if cut:
+        open_link = text.find("[[", text.rfind("]]") + 1)
+        if open_link >= 0:
+            text = text[:open_link]
+    return text.replace("\0(", "[[").replace("\0)", "]]").replace("\0", "")
+
+
+def _without_markup(shown: str, *, ends_number: bool) -> str:
+    """Keeps the text of a former link from being Markdown that it couldn't be
+    in there. `ends_number`: a "." or ")" follows, which makes a number at the
+    start of a line the first of a list. Doing it twice changes nothing."""
+    mark = shown[0]
+    if mark in _MARKS and not shown.replace(mark, "").strip():
+        return shown.replace(mark, "\\" + mark)
+    if ends_number and shown.isdecimal():
+        return shown + "\\"
+    return _BLOCK_MARK.sub(r"\g<0>\\", shown)
 
 
 async def resolve_name(db: AsyncSession, world_id: uuid.UUID, name: str) -> Entity | None:
@@ -65,6 +171,36 @@ async def resolve_name(db: AsyncSession, world_id: uuid.UUID, name: str) -> Enti
         if entity.name == name:
             return entity
     return candidates[0]
+
+
+async def resolve_names(
+    db: AsyncSession, world_id: uuid.UUID, names: Collection[str], *, public_only: bool = False
+) -> dict[str, uuid.UUID]:
+    """The entity that each of the names leads to, in one query. Same choice as
+    `resolve_name`; a name that leads nowhere is left out. With `public_only`,
+    so is one that leads to a hidden entity, even if a visible one shares it.
+
+    Postgres lowercases both sides: Python has another lowercase for some
+    letters, such as İ and the Σ at the end of a word."""
+    if not names:
+        return {}
+    wanted = (
+        func.unnest(bindparam("names", value=list(names), type_=ARRAY(Text())))
+        .table_valued("name")
+        .render_derived(name="wanted")
+    )
+    found = (
+        select(wanted.c.name, Entity.id, Entity.hidden_from_public)
+        .distinct(wanted.c.name)
+        .join(Entity, func.lower(Entity.name) == func.lower(wanted.c.name))
+        .where(Entity.world_id == world_id)
+        .order_by(wanted.c.name, (Entity.name == wanted.c.name).desc(), Entity.slug)
+        .subquery()
+    )
+    query = select(found.c.name, found.c.id)
+    if public_only:
+        query = query.where(found.c.hidden_from_public.is_(False))
+    return dict((await db.execute(query)).all())
 
 
 async def rebuild_mentions(db: AsyncSession, entity: Entity) -> None:

@@ -1,12 +1,18 @@
 import re
 import uuid
 
-from sqlalchemy import Text, bindparam, cast, desc, func, literal, or_, select, union_all
+from sqlalchemy import Integer, Text, bindparam, cast, desc, func, literal, or_, select, union_all
 from sqlalchemy.dialects.postgresql import ARRAY, REGCONFIG
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity
-from app.services.wikilinks import WIKILINK_RE
+from app.services.wikilinks import (
+    MAX_PUBLIC_LENGTH,
+    limit_texts,
+    parse_wikilinks,
+    resolve_names,
+    text_for_visitors,
+)
 
 _ENGLISH = cast(literal("english"), REGCONFIG)
 # « » markers survive JSON and are rendered as <mark> by the frontend without
@@ -55,27 +61,12 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _strip_hidden_wikilinks(text: str, hidden_names_lower: set[str]) -> str:
-    """Remove whole wikilink spans (`[[Target]]` / `[[Target|label]]`) that
-    reference a hidden entity's name (case-insensitively, matching
-    `wikilinks.resolve_name`'s own comparison). A visible entity's snippet
-    must never quote a hidden entity's name through its own prose, even
-    though the raw wikilink text is legitimately part of that visible
-    entity's stored body."""
-
-    def _replace(match: re.Match[str]) -> str:
-        target = match.group(1).strip().lower()
-        return "" if target in hidden_names_lower else match.group(0)
-
-    return WIKILINK_RE.sub(_replace, text)
-
-
 async def _sanitized_headlines(db: AsyncSession, docs: list[str], headline_tsq) -> list[str]:
     """Batch `ts_headline` over already-sanitized documents in one extra
     round trip (rather than one query per row) — WITH ORDINALITY preserves
     `docs` order so results zip straight back onto the caller's rows."""
     unnested = (
-        func.unnest(bindparam("docs", value=docs, type_=ARRAY(Text())))
+        func.unnest(bindparam("docs", type_=ARRAY(Text())))
         .table_valued("doc", with_ordinality="ord")
         .render_derived()
     )
@@ -84,7 +75,9 @@ async def _sanitized_headlines(db: AsyncSession, docs: list[str], headline_tsq) 
         .select_from(unnested)
         .order_by(unnested.c.ord)
     )
-    return [row[0] for row in (await db.execute(stmt)).all()]
+    # Not as a value in the statement, which would keep the texts in memory until
+    # the garbage collector gets to it.
+    return [row[0] for row in (await db.execute(stmt, {"docs": docs})).all()]
 
 
 async def search_entities(
@@ -103,50 +96,6 @@ async def search_entities(
         text_match = or_(text_match, Entity.search_tsv.op("@@")(prefix_tsq))
         rank = func.greatest(rank, func.ts_rank(Entity.search_tsv, prefix_tsq))
         headline_tsq = prefix_tsq
-
-    # Matching/ranking always run against the raw tsvector — no text from it
-    # ever ships, so a hidden entity's name embedded in a visible entity's
-    # tsvector is harmless there. Only the SNIPPET text is public-facing;
-    # when the world has any hidden entities, sanitize the snippet source
-    # document before computing headlines so a visible entity's WIKILINKED
-    # prose can never surface a hidden entity's name through its own
-    # snippet. This lookup runs unconditionally whenever public_only=True
-    # (not gated further), so public-mode search is always at least one
-    # query more than private mode: 2 queries total when the world has no
-    # hidden entities (this lookup + the fast-path select below), 3 when it
-    # has any (this lookup + the row select + _sanitized_headlines). Private
-    # mode never runs it: 1 query.
-    #
-    # What this leaves, by design:
-    #   (a) Plain-prose, non-bracketed mentions of a hidden entity's name in
-    #       a visible entity's summary/body are NOT redacted and WILL still
-    #       appear in public snippets. Only `[[Target]]`/`[[Target|label]]`
-    #       wikilink spans are machine-recognizable references we can
-    #       reliably find and strip; free-text prose isn't, and the public
-    #       entity-DETAIL page already ships that same author-controlled
-    #       prose verbatim (search snippets are just a shorter view onto
-    #       content that's already public elsewhere). Redacting arbitrary
-    #       substrings here would be inconsistent with the detail page and
-    #       would over-redact common words if a hidden entity happened to
-    #       be named e.g. "The King".
-    #   (b) Redaction keys on the hidden entity's NAME STRING, lowercased —
-    #       not its id. A visible entity that happens to share a hidden
-    #       entity's name (case-insensitively) has ITS OWN legitimate
-    #       `[[SharedName]]` links over-redacted from snippets too, since
-    #       `_strip_hidden_wikilinks` can't tell which entity a bare name
-    #       string was meant to resolve to. Always over-redaction, never
-    #       under-redaction — the safe direction for a privacy boundary.
-    hidden_names: list[str] = []
-    if public_only:
-        hidden_names = list(
-            (
-                await db.scalars(
-                    select(Entity.name).where(
-                        Entity.world_id == world_id, Entity.hidden_from_public.is_(True)
-                    )
-                )
-            ).all()
-        )
 
     # An entity matches by its text or by any part of its name. Names need
     # their own test: the full-text index stems words and drops stop words, so
@@ -188,7 +137,7 @@ async def search_entities(
         Entity.id,
     )
 
-    if not hidden_names:
+    if not public_only:
         document = func.concat_ws(" ", Entity.name, Entity.summary, Entity.body)
         snippet = func.ts_headline(_ENGLISH, document, headline_tsq, _HEADLINE_OPTS)
         stmt = (
@@ -198,16 +147,31 @@ async def search_entities(
         )
         return [dict(row._mapping) for row in (await db.execute(stmt)).all()]
 
+    # Visitors' snippets are made from what an entity's page shows them, where
+    # only links to visible entities are left. A name in the prose itself stays,
+    # as it does there. Matching is by the whole text, hidden names included:
+    # nothing of it is sent. The results share what one search reads, and a match
+    # after that gets a snippet from the beginning.
+    share = cast(MAX_PUBLIC_LENGTH // func.count().over(), Integer)
+    start = func.left(Entity.body, share)
+    document = func.left(func.concat_ws(" ", Entity.name, Entity.summary, start), share)
     stmt = (
-        select(*columns, Entity.summary, Entity.body)
+        select(*columns, document.label("document"))
         .join(top, top.c.id == Entity.id)
         .order_by(*best_first)
     )
     rows = (await db.execute(stmt)).all()
     if not rows:
         return []
-    hidden_lower = {n.lower() for n in hidden_names}
-    docs = [_strip_hidden_wikilinks(f"{r.name} {r.summary} {r.body}", hidden_lower) for r in rows]
+    docs = list(limit_texts(r.document for r in rows))
+    names = {name for doc, _ in docs for name in parse_wikilinks(doc)}
+    visible = await resolve_names(db, world_id, names, public_only=True)
+    docs = [
+        text_for_visitors(
+            doc, visible, drop_bare=True, cut=cut or len(doc) == MAX_PUBLIC_LENGTH // len(rows)
+        )
+        for doc, cut in docs
+    ]
     snippets = await _sanitized_headlines(db, docs, headline_tsq)
     return [
         {

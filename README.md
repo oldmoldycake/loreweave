@@ -50,6 +50,8 @@ Worlds are private by default. Flip **Published** in world settings and
 the world gets a read-only public site at `/p/{slug}` — no account
 needed — with the entity browser, individual entity pages, the graph,
 the timeline, and maps. Turning it back off drops the link immediately.
+An entity's page shows its text and markdown fields up to 1,000,000
+characters or 5,000 links in all, whichever comes first.
 
 Individual entities can be marked hidden from public, which means
 invisible everywhere: not in public lists, search, backlinks,

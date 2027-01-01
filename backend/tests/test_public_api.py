@@ -114,7 +114,9 @@ async def test_public_reference_field_resolves_visible_name(client, world, anon)
     d = await _reference_definition(client, world, label="Patron")
     await _set_custom_field(client, world, holder["id"], d["id"], target["id"])
     detail = (await anon.get(f"/api/public/{world['slug']}/entities/{holder['slug']}")).json()
-    assert {"label": "Patron", "value": "Referenced Ally"} in detail["custom_fields"]
+    assert detail["custom_fields"] == [
+        {"label": "Patron", "field_type": "reference", "value": "Referenced Ally"}
+    ]
 
 
 async def test_public_reference_field_to_hidden_drops_row(client, world, anon) -> None:
@@ -349,20 +351,63 @@ async def test_public_entity_backlinks_hide_hidden_source(client, world, anon) -
     assert detail["backlinks"] == []
 
 
-async def test_public_entity_links_null_slug_for_hidden_and_missing(client, world, anon) -> None:
+async def test_public_links_are_those_of_the_texts_that_lead_somewhere(client, world, anon) -> None:
     await _publish(client, world)
     hidden_target = await _entity(client, world, "Hidden Target")
     await _hide(client, world, hidden_target)
-    linker = await _entity(
+    await _entity(client, world, "Sam")
+    await _entity(client, world, "The Shire")
+    person = await _type_id(client, world)
+    fields = {}
+    for label, field_type in (("Oath", "markdown"), ("Motto", "text")):
+        made = await client.post(
+            f"/api/worlds/{world['id']}/entities/types/{person}/fields",
+            json={"label": label, "field_type": field_type, "config": {}},
+        )
+        fields[label] = made.json()["id"]
+    await _entity(
         client,
         world,
         "Linker",
-        body="Sees [[Hidden Target]] and [[Nonexistent Ghost]].",
+        body="[[Linker]] sees [[the\nshire|home]], [[Hidden Target]] and [[Nonexistent Ghost|it]].",
+        custom_fields={
+            fields["Oath"]: "To [[Sam]] and [[Hidden Target|another]].",
+            fields["Motto"]: "No [[markdown|here]]",
+        },
     )
-    detail = (await anon.get(f"/api/public/{world['slug']}/entities/{linker['slug']}")).json()
-    links_by_name = {link["name"]: link["slug"] for link in detail["links"]}
-    assert links_by_name["Hidden Target"] is None
-    assert links_by_name["Nonexistent Ghost"] is None
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/linker")).json()
+    assert detail["body"] == "[[Linker]] sees [[the\nshire|home]], Hidden Target and it."
+    assert detail["custom_fields"] == [
+        {"label": "Oath", "field_type": "markdown", "value": "To [[Sam]] and another."},
+        {"label": "Motto", "field_type": "text", "value": "No [[markdown|here]]"},
+    ]
+    # Each as the text has it, and none to the page itself: it isn't one for members either.
+    assert detail["links"] == [
+        {"name": "the shire", "slug": "the-shire"},
+        {"name": "Sam", "slug": "sam"},
+    ]
+
+
+async def test_public_pages_look_up_all_their_links_at_once(
+    client, world, anon, executed_sql
+) -> None:
+    await _publish(client, world)
+    names = [f"Hobbit {n}" for n in range(20)]
+    for name in names:
+        await _entity(client, world, name)
+    await _entity(client, world, "Few", body="A burrow of [[Hobbit 1]].")
+    warren = "A warren of " + ", ".join(f"[[{name}]]" for name in names)
+    for name in ("Many", "More"):
+        await _entity(client, world, name, body=warren)
+
+    async def queries(path: str) -> int:
+        executed_sql.clear()
+        resp = await anon.get(f"/api/public/{world['slug']}{path}")
+        assert resp.status_code == 200 and resp.json()
+        return len(executed_sql)
+
+    assert await queries("/entities/few") == await queries("/entities/many")
+    assert await queries("/search?q=burrow") == await queries("/search?q=warren")
 
 
 async def test_public_hidden_entity_detail_404(client, world, anon) -> None:
