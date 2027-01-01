@@ -146,14 +146,20 @@ async def update_calendar(
         await db.commit()
     except calendar_store.BreakingEditError as exc:
         await db.rollback()
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            counted(
-                exc.count,
+        if exc.dates:
+            detail = counted(
+                exc.dates,
                 "stored date would become invalid — fix it first",
                 "stored dates would become invalid — fix them first",
-            ),
-        ) from None
+            )
+        else:
+            ranges = counted(
+                exc.ranges,
+                "date range would end before it starts — change it first",
+                "date ranges would end before they start — change them first",
+            )
+            detail = f"In this calendar, {ranges}"
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from None
     except CalendarDateError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
@@ -199,7 +205,7 @@ async def activate_calendar(
         await db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"{counted(exc.count, 'stored date', 'stored dates')} cannot be represented"
+            f"{counted(exc.dates, 'stored date', 'stored dates')} cannot be represented"
             " in this calendar",
         ) from None
     # cal is `target`; activate_with_conversion flips is_active on it

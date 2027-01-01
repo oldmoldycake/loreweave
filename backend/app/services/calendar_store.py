@@ -254,11 +254,13 @@ def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
 
 
 class BreakingEditError(Exception):
-    """A calendar edit or activation would strand stored dates."""
+    """A calendar edit or activation would strand `dates` stored date sides, or
+    an edit would put the end of `ranges` others before their start."""
 
-    def __init__(self, count: int) -> None:
-        self.count = count
-        super().__init__(str(count))
+    def __init__(self, dates: int, ranges: int = 0) -> None:
+        self.dates = dates
+        self.ranges = ranges
+        super().__init__(f"{dates} dates, {ranges} ranges")
 
 
 def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
@@ -344,36 +346,36 @@ def _new_month_numbers(current: CalendarDef, candidate: CalendarDef) -> dict[int
 
 async def count_invalid_dates(
     db: AsyncSession, world_id: uuid.UUID, current: CalendarDef, candidate: CalendarDef
-) -> int:
+) -> tuple[int, int]:
     """How many stored date SIDES would be invalid under the candidate
     definition (deleted era, out-of-range year, deleted month, day past the
     leap-adjusted month length), once they have the new numbers of their
-    months. A range whose sides are valid, but which would end before it
-    starts, counts once. What's wrong already doesn't count, as the edit isn't
-    to blame: an inverted range, or a date that an earlier switch has left in
-    another calendar. O(dated rows) — fine at world scale."""
+    months. And how many ranges would end before they start, though their sides
+    are valid. What's wrong already doesn't count, as the edit isn't to blame:
+    an inverted range, or a date in another calendar. O(dated rows) — fine at
+    world scale."""
     numbers = _new_month_numbers(current, candidate)
-    count = 0
+    invalid = inverted = 0
     for model in DATED_MODELS:
         rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
-            before, invalid = _dates_of(row), 0
+            before = _dates_of(row)
             dates = before | {
                 name: numbers.get(before[name], 0)  # 0 is no month of any calendar
                 for name in ("start_month", "end_month")
                 if before[name] is not None
             }
-            for side in ("start", "end"):
-                if _has_date(current, before, side) and not _has_date(candidate, dates, side):
-                    invalid += 1
-            if (
-                not invalid
-                and dates_svc.validate_range(candidate, dates)
-                and not dates_svc.validate_range(current, before)
-            ):
-                invalid = 1
-            count += invalid
-    return count
+            invalid_sides = sum(
+                _has_date(current, before, side) and not _has_date(candidate, dates, side)
+                for side in ("start", "end")
+            )
+            invalid += invalid_sides
+            inverted += (
+                not invalid_sides
+                and dates_svc.validate_range(candidate, dates) is not None
+                and dates_svc.validate_range(current, before) is None
+            )
+    return invalid, inverted
 
 
 async def _renumber_months(db: AsyncSession, current: CalendarDef, candidate: CalendarDef) -> None:
@@ -463,9 +465,9 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     engine.validate_definition(candidate)
     current = load_def(cal)
     if cal.is_active:
-        invalid = await count_invalid_dates(db, cal.world_id, current, candidate)
-        if invalid:
-            raise BreakingEditError(invalid)
+        invalid, inverted = await count_invalid_dates(db, cal.world_id, current, candidate)
+        if invalid or inverted:
+            raise BreakingEditError(invalid, inverted)
     # Before the eras are changed: a save that has its entity already may still
     # need to look at the era, and would wait for us while we wait for the
     # entity.

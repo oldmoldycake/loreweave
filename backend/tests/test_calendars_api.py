@@ -768,15 +768,18 @@ async def test_an_edit_that_inverts_a_range_is_refused(client, world, database_e
     """Each side on its own would still be a date of the calendar."""
     era = (await active_eras(world["id"]))["BE"]
     event = await _event(client, world, "The Long Night", **_range(era, (100,), (50,)))
+    await _event(client, world, "The Long Day", **_range(era, (50,), (40,)))
     [active] = await _get_calendars(client, world["id"])
     url = f"/api/worlds/{world['id']}/calendars/{active['id']}"
     counting_up = _as_payload(active)
     counting_up["eras"][0].update(counts_backward=False, year_count=200)
     resp = await client.patch(url, json=counting_up)
     assert resp.status_code == 409, resp.text
-    assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
+    assert resp.json()["detail"] == (
+        "In this calendar, 2 date ranges would end before they start — change them first"
+    )
 
-    # One side that isn't a date anymore is what's counted, not the range too.
+    # Sides that aren't dates anymore come first, and are counted by themselves.
     counting_up["eras"][0].update(year_count=60)
     resp = await client.patch(url, json=counting_up)
     assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
@@ -791,7 +794,7 @@ async def test_an_edit_that_inverts_a_range_is_refused(client, world, database_e
     assert resp.status_code == 200, resp.text
     gregorian = await _calendar(client, world, _gregorian_payload())
     resp = await _activate(client, world, gregorian)
-    assert (resp.status_code, resp.json()["converted_dates"]) == (200, 2), resp.text
+    assert (resp.status_code, resp.json()["converted_dates"]) == (200, 4), resp.text
 
 
 async def _active_gregorian(client, world) -> dict:
@@ -936,11 +939,16 @@ async def test_dates_are_judged_in_their_new_month(client, world):
 
     long_month = {"name": "Highsummer", "day_count": 40, "is_intercalary": False}
     shorter = [*months[:7], long_month, {**months[7], "day_count": 19}, *months[8:]]
-    swapped = [*months[:7], months[8], months[7], *months[9:]]  # it would end before it starts
-    for edited in (shorter, swapped):
+    swapped = [*months[:7], months[8], months[7], *months[9:]]
+    for edited, answer in (
+        (shorter, "1 stored date would become invalid — fix it first"),
+        (
+            swapped,
+            "In this calendar, 1 date range would end before it starts — change it first",
+        ),
+    ):
         resp = await client.patch(url, json=_with_months(calendar, edited))
-        assert resp.status_code == 409, resp.text
-        assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
+        assert (resp.status_code, resp.json()["detail"]) == (409, answer)
 
 
 async def test_only_dates_of_the_edited_calendar_change(
