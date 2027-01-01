@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterable
 from typing import Literal
 
 from sqlalchemy import func, select, update
@@ -25,24 +26,32 @@ def slug_fits(slug: str, name: str) -> bool:
     return slug == base or (stem == base and number.isdecimal())
 
 
+def free_slugs(names: Iterable[str], taken: Iterable[str]) -> list[str]:
+    """One for each name that is neither taken nor given to a name before it."""
+    taken = set(taken)
+    slugs: list[str] = []
+    numbers: dict[str, int] = {}  # the next to try, as many can share a name
+    for name in names:
+        base = slug = _slug_base(name)
+        number = numbers.get(base, 2)
+        while slug in taken:
+            slug = f"{base}-{number}"
+            number += 1
+        numbers[base] = number
+        taken.add(slug)
+        slugs.append(slug)
+    return slugs
+
+
 async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
     base = _slug_base(name)
-    taken = set(
-        (
-            await db.scalars(
-                select(Entity.slug).where(
-                    Entity.world_id == world_id,
-                    (Entity.slug == base) | (Entity.slug.like(f"{base}-%")),
-                )
-            )
-        ).all()
+    taken = await db.scalars(
+        select(Entity.slug).where(
+            Entity.world_id == world_id,
+            (Entity.slug == base) | (Entity.slug.like(f"{base}-%")),
+        )
     )
-    if base not in taken:
-        return base
-    n = 2
-    while f"{base}-{n}" in taken:
-        n += 1
-    return f"{base}-{n}"
+    return free_slugs([name], taken)[0]
 
 
 # Whoever gives an entity a slug does it in turn (lock_world), so nobody else

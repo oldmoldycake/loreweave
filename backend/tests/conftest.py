@@ -80,25 +80,39 @@ APP_TABLES = [
 ]
 
 
-def _run_upgrade(connection: Connection) -> None:
+def upgrade_to(connection: Connection, revision: str) -> None:
+    """For `run_sync`."""
     cfg = AlembicConfig(str(BACKEND_DIR / "alembic.ini"))
     cfg.attributes["connection"] = connection
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, revision)
 
 
-@pytest.fixture(scope="session")
-async def database_engine() -> AsyncEngine:
-    """Recreate the test database and bring it to alembic head."""
-    base_url, db_name = TEST_DATABASE_URL.rsplit("/", 1)
+async def _empty_database(url: str) -> AsyncEngine:
+    """Recreated, without any tables."""
+    base_url, db_name = url.rsplit("/", 1)
     admin_engine = create_async_engine(f"{base_url}/postgres", isolation_level="AUTOCOMMIT")
     async with admin_engine.connect() as conn:
         await conn.execute(text(f'DROP DATABASE IF EXISTS "{db_name}"'))
         await conn.execute(text(f'CREATE DATABASE "{db_name}"'))
     await admin_engine.dispose()
+    return create_async_engine(url)
 
-    engine = create_async_engine(TEST_DATABASE_URL)
+
+@pytest.fixture(scope="session")
+async def database_engine() -> AsyncEngine:
+    """Recreate the test database and bring it to alembic head."""
+    engine = await _empty_database(TEST_DATABASE_URL)
     async with engine.begin() as conn:
-        await conn.run_sync(_run_upgrade)
+        await conn.run_sync(upgrade_to, "head")
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def migration_engine():
+    """A database of its own, created empty: the shared one is already at head,
+    so it can't exercise an upgrade path."""
+    engine = await _empty_database(f"{TEST_DATABASE_URL}_migration")
     yield engine
     await engine.dispose()
 

@@ -39,6 +39,7 @@ from app.models import (
 from app.schemas.calendar import MonthIn
 from app.services import calendar_store, storage, wikilinks
 from app.services import dates as dates_svc
+from app.services import entities as entities_svc
 from app.services import fields as fields_svc
 from app.services import media as media_svc
 from app.services import world_maps as maps_svc
@@ -385,16 +386,29 @@ async def _create_entities(
     tags: dict[str, uuid.UUID],
 ) -> None:
     fields = {t.id: {str(f.id): f for f in t.fields} for t in payload.entity_types}
+    # The slug of a hidden entity follows its name, as in update_entity. The
+    # others keep theirs: the file doesn't say whether visitors could see them,
+    # and then links to them have to work in the new place too.
+    outdated = [
+        item
+        for item in payload.entities
+        if item.hidden_from_public and not entities_svc.slug_fits(item.slug, item.name)
+    ]
+    new_slugs = entities_svc.free_slugs(
+        [item.name for item in outdated], [item.slug for item in payload.entities]
+    )
+    slugs = dict(zip([item.id for item in outdated], new_slugs, strict=True))
     db.add_all(
         Entity(
             id=ctx.entities[item.id],
             world_id=ctx.world_id,
             entity_type_id=ctx.types[item.entity_type_id],
+            slug=slugs.get(item.id, item.slug),
             custom_fields=_field_values(ctx, item, fields[item.entity_type_id]),
             **_dates(ctx, item, calendar, item.name),
             **item.model_dump(
                 include={
-                    *("name", "slug", "summary", "body", "dev_notes", "hidden_from_public"),
+                    *("name", "summary", "body", "dev_notes", "hidden_from_public"),
                     *("created_at", "updated_at"),
                 }
             ),

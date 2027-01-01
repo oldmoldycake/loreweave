@@ -587,6 +587,31 @@ async def test_values_the_app_lets_drift_still_import(full_world, importer) -> N
     assert not {"Tons", "Any"} & set(values)
 
 
+async def test_slugs_of_hidden_entities_follow_their_names(full_world, importer) -> None:
+    """The file doesn't say whether visitors saw the others, so links to them may
+    be out there."""
+    ana, world_id = full_world
+    bob, _ = importer
+    data, images = _unzip(await _export(ana, world_id))
+    wanted = [
+        # name, slug, hidden, slug after the import
+        ("Lord Vane", "zzz-king", True, "lord-vane-3"),
+        ("Lord Vane", "zzz-heir", True, "lord-vane-4"),
+        ("Lord Vane", "lord-vane-2", True, "lord-vane-2"),
+        ("Somebody", "lord-vane", False, "lord-vane"),
+        ("Renamed", "an-old-name", False, "an-old-name"),
+    ]
+    template = {**data["entities"][0], "images": [], "custom_fields": {}, "tags": []}
+    for name, slug, hidden, _ in wanted:
+        more = {"id": str(uuid.uuid4()), "name": name, "slug": slug, "hidden_from_public": hidden}
+        data["entities"].append({**template, **more})
+    resp = await _import(bob, _zip(data, images))
+    assert resp.status_code == 201, resp.text
+    copy, _ = _unzip(await _export(bob, resp.json()["id"]))
+    found = {(e["name"], e["slug"], e["hidden_from_public"]) for e in copy["entities"]}
+    assert {(name, after, hidden) for name, _, hidden, after in wanted} <= found
+
+
 async def test_photos_added_by_hand_lose_their_metadata(full_world, importer) -> None:
     ana, world_id = full_world
     bob, _ = importer
