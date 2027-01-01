@@ -946,8 +946,8 @@ async def test_dates_are_judged_in_their_new_month(client, world):
 async def test_only_dates_of_the_edited_calendar_change(
     client, world, database_engine, active_eras
 ):
-    """An inactive calendar has none. Old versions can still have some that
-    couldn't be converted, or whose era is gone."""
+    """Also if it isn't the active one: old versions can still have dates in it
+    that couldn't be converted. Those whose era is gone are in no calendar."""
     eras = await active_eras(world["id"])
     gregorian = await _calendar(client, world, _gregorian_payload())
     [simple] = [c for c in await _get_calendars(client, world["id"]) if c["is_active"]]
@@ -962,7 +962,7 @@ async def test_only_dates_of_the_edited_calendar_change(
                 text("UPDATE entity_versions SET start_era_id = :era WHERE name = :name"),
                 {"era": era, "name": name},
             )
-    before = await _stored_dates(database_engine)
+    expected = await _stored_dates(database_engine)
     for calendar in (gregorian, simple):
         payload = _with_months(calendar, [FESTIVAL, *_as_payload(calendar)["months"]])
         resp = await client.patch(
@@ -970,15 +970,45 @@ async def test_only_dates_of_the_edited_calendar_change(
         )
         assert resp.status_code == 200, resp.text
         assert [m["id"] for m in resp.json()["months"]][1:] == [m["id"] for m in calendar["months"]]
-        after = await _stored_dates(database_engine)
-        if calendar is gregorian:
-            assert after == before
-    ce = uuid.UUID(eras["CE"])
-    for model in DATED:
-        for key, row in after[model].items():
-            start_month = 9 if row[0] == ce else 8
-            assert row == (row[0], 10, start_month, 20, ce, 11, 9, None), (model, key)
-    assert len({row[0] for row in after[EntityVersion].values()}) == 3
+        edited = {uuid.UUID(era["id"]) for era in calendar["eras"]}
+        for rows in expected.values():
+            for key, (start, year, month, day, end, end_year, end_month, end_day) in rows.items():
+                start_month = month + 1 if start in edited else month
+                end_month = end_month + 1 if end in edited else end_month
+                rows[key] = (start, year, start_month, day, end, end_year, end_month, end_day)
+        assert await _stored_dates(database_engine) == expected, calendar["name"]
+    starts = {row[:3] for row in expected[EntityVersion].values()}
+    assert {month for _, _, month in starts} == {8, 9} and len(starts) == 3
+
+
+async def test_an_old_version_stays_in_its_month_while_its_calendar_is_inactive(
+    client, world, active_eras
+):
+    """It has a date from before the other calendar begins, so that one stays as
+    it is when switching there."""
+    eras = await active_eras(world["id"])
+    event = await _event(client, world, "The Sundering", **_range(eras["BE"], (5, 7), (5, 8, 20)))
+    url = f"/api/worlds/{world['id']}/entities/{event['id']}"
+    resp = await client.patch(url, json=_range(eras["CE"], (5, 7), (5, 8, 20)))
+    assert resp.status_code == 200, resp.text
+    [simple] = await _get_calendars(client, world["id"])
+    gregorian = _gregorian_payload()
+    gregorian["eras"] = gregorian["eras"][1:]
+    resp = await _activate(client, world, await _calendar(client, world, gregorian))
+    assert resp.status_code == 200, resp.text
+
+    resp = await client.patch(
+        f"/api/worlds/{world['id']}/calendars/{simple['id']}",
+        json=_with_months(simple, [FESTIVAL, *_as_payload(simple)["months"]]),
+    )
+    assert resp.status_code == 200, resp.text
+    resp = await _activate(client, world, simple)
+    assert resp.status_code == 200, resp.text
+    names = {m["position"] + 1: m["name"] for m in resp.json()["calendar"]["months"]}
+    version = (await client.get(f"{url}/versions/1")).json()
+    assert (version["start_era_id"], version["end_era_id"]) == (eras["BE"], eras["BE"])
+    months = [names[version[f"{side}_month"]] for side in ("start", "end")]
+    assert months == ["Month 7", "Month 8"]
 
 
 async def test_a_year_too_large_to_store_is_not_representable(client, world, active_eras):

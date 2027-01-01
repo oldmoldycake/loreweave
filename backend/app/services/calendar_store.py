@@ -381,8 +381,8 @@ async def count_invalid_dates(
 
 async def _renumber_months(db: AsyncSession, current: CalendarDef, candidate: CalendarDef) -> None:
     """Keeps every stored date of the calendar in its month when that gets
-    another number. One in a deleted month keeps its year: only old versions of
-    entities can have those (count_invalid_dates).
+    another number. One in a deleted month keeps its year. In the active
+    calendar only old versions of entities can have those (count_invalid_dates).
 
     Nobody edited the things that have these dates, so that isn't recorded: no
     version is added, and `updated_at` stays."""
@@ -449,7 +449,9 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     Eras and months are diffed by id and updated IN PLACE. Stored dates refer
     to eras: naive delete-and-recreate would trip the ON DELETE RESTRICT
     backstop even for legal edits. They address months by NUMBER, which is
-    rewritten for the active calendar where a month gets another one.
+    rewritten where a month gets another one. That's done for a calendar that
+    isn't active too: old versions can have dates in it that couldn't be
+    converted, and they count again once it's active.
     Weekdays/rules are recreated (nothing references them). Raises
     CalendarDateError (422) on a bad definition or an unknown or repeated id,
     BreakingEditError (409) when editing the active calendar would strand
@@ -462,15 +464,15 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     _check_ids("month", payload.months, cal.months)
     candidate = build_candidate_def(cal, payload)
     engine.validate_definition(candidate)
+    current = load_def(cal)
     if cal.is_active:
-        current = load_def(cal)
         invalid = await count_invalid_dates(db, cal.world_id, current, candidate)
         if invalid:
             raise BreakingEditError(invalid)
-        # Before the eras are changed: a save that has its entity already may
-        # still need to look at the era, and would wait for us while we wait
-        # for the entity.
-        await _renumber_months(db, current, candidate)
+    # Before the eras are changed: a save that has its entity already may still
+    # need to look at the era, and would wait for us while we wait for the
+    # entity.
+    await _renumber_months(db, current, candidate)
 
     cal.name = payload.name
     cal.description = payload.description
