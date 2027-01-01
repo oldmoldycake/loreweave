@@ -187,6 +187,21 @@ export function earliestWorldDay(
   return toWorldDay(cal, eraPos, year, monthPos ?? 0, day ?? 1)
 }
 
+/** Mirrors backend period_bounds: the first and last world day of a date of any
+ * precision. A month that leap rules leave without days counts as one day: the
+ * one it would start on, which can be in the next year or after the calendar's
+ * last. */
+export function periodBounds(
+  cal: CalendarDef, eraPos: number, year: number,
+  monthPos?: number | null, day?: number | null,
+): [number, number] {
+  const first = earliestWorldDay(cal, eraPos, year, monthPos, day)
+  if (day != null) return [first, first]
+  const ay = axisYearOf(cal, eraPos, year)
+  const length = monthPos == null ? yearLength(cal, ay) : monthLength(cal, ay, monthPos)
+  return [first, first + Math.max(length, 1) - 1]
+}
+
 /** Mirrors backend validate_date; returns the message (null = valid) —
  * kinder to form code than exceptions. */
 export function validateDate(

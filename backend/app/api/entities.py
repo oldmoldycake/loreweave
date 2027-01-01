@@ -137,8 +137,12 @@ async def update_entity(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     before = entity_versions.snapshot(entity)
     changes = payload.model_dump(exclude_unset=True)
-    merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
-    await calendar_store.require_valid_dates(db, ctx.world.id, merged)
+    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
+        await calendar_store.require_valid_dates(
+            db,
+            ctx.world.id,
+            {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS},
+        )
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):

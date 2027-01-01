@@ -10,6 +10,8 @@ Ordering: dated key (0, earliest_world_day, month or 0, day or 0) — partials
 sort as the earliest moment of their period but strictly before more
 specific same-moment dates (v1.0 contract); undated is (1, 0, 0, 0). The
 database orders by start_order, the same order apart from one rare case.
+Ranges are checked by whole periods instead, not by this key
+(date_range_is_valid).
 """
 
 import uuid
@@ -134,24 +136,24 @@ def start_order(cal: CalendarDef, model) -> list[ColumnElement[int]]:
     ]
 
 
+def _period_bounds(cal: CalendarDef, dates: dict, side: str) -> tuple[int, int]:
+    month = dates[f"{side}_month"]
+    return engine.period_bounds(
+        cal,
+        engine.era_position(cal, _as_uuid(dates[f"{side}_era_id"])),
+        dates[f"{side}_year"],
+        month - 1 if month is not None else None,
+        dates[f"{side}_day"],
+    )
+
+
 def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
-    """End must not precede start; comparable only when both years are set.
-    Compares full sort keys so v1.0's precision rule holds (a year-only end
-    precedes a fully-specified start at the same moment)."""
+    """Whether the end's last day isn't before the start's first. A date without
+    a day or month means some time in that period, so May 1000 to 1000 is a
+    range, and 1000 to 999 isn't. Without a year on both sides there's nothing
+    to compare. The sides themselves must be valid (validate_dates)."""
     if dates["start_year"] is None or dates["end_year"] is None:
         return True
-    start = start_sort_key(
-        cal,
-        dates["start_era_id"],
-        dates["start_year"],
-        dates["start_month"],
-        dates["start_day"],
-    )
-    end = start_sort_key(
-        cal,
-        dates["end_era_id"],
-        dates["end_year"],
-        dates["end_month"],
-        dates["end_day"],
-    )
-    return end >= start
+    first_day, _ = _period_bounds(cal, dates, "start")
+    _, last_day = _period_bounds(cal, dates, "end")
+    return last_day >= first_day

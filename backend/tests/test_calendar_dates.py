@@ -102,8 +102,23 @@ def test_range_validation():
     assert not ok(SIMPLE, _range(se=CE, sy=501, ee=CE, ey=500))
     assert not ok(SIMPLE, _range(se=CE, sy=5, ee=BE, ey=5))  # end before epoch
     assert not ok(SIMPLE, _range(se=CE, sy=500, sm=6, ee=CE, ey=500, em=2))
-    # v1.0 precision rule preserved: a year-only END precedes a specific start
-    assert not ok(SIMPLE, _range(se=CE, sy=500, sm=1, sd=1, ee=CE, ey=500))
+
+
+def test_a_range_may_end_within_the_period_it_starts_in():
+    ok = dates.date_range_is_valid
+    # An end without a month or day is some time in that year or month.
+    assert ok(SIMPLE, _range(se=CE, sy=1000, sm=5, ee=CE, ey=1000))
+    assert ok(SIMPLE, _range(se=CE, sy=1000, sm=12, sd=31, ee=CE, ey=1000))
+    assert ok(SIMPLE, _range(se=CE, sy=1000, sm=5, sd=30, ee=CE, ey=1000, em=5))
+    assert ok(SIMPLE, _range(se=CE, sy=1000, ee=CE, ey=1000, em=1, ed=1))
+    assert ok(SIMPLE, _range(se=BE, sy=5, sm=5, ee=BE, ey=5))
+    # It can't be over before the start.
+    assert not ok(SIMPLE, _range(se=CE, sy=1000, ee=CE, ey=999))
+    assert not ok(SIMPLE, _range(se=CE, sy=1000, sm=1, sd=1, ee=CE, ey=999, em=12, ed=31))
+    assert not ok(SIMPLE, _range(se=CE, sy=1000, sm=5, sd=1, ee=CE, ey=1000, em=4))
+    assert not ok(SIMPLE, _range(se=CE, sy=1000, sm=5, sd=30, ee=CE, ey=1000, em=5, ed=29))
+    assert not ok(SIMPLE, _range(se=BE, sy=5, ee=BE, ey=6))  # years count down
+    assert not ok(SIMPLE, _range(se=CE, sy=1, ee=BE, ey=1))
 
 
 def test_migration_ordering_is_preserved_exactly():

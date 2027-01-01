@@ -3,6 +3,8 @@ ACTIVE calendar (Simple Reckoning for fresh worlds), cleared by explicit null.""
 
 import uuid
 
+from sqlalchemy import text
+
 
 async def _event_type_id(client, world) -> str:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
@@ -149,3 +151,38 @@ async def test_patch_dates_and_merged_range_validation(client, world, active_era
     assert (await client.patch(url, json={"start_year": None})).status_code == 422
     # with the end cleared, a later end is accepted again
     assert (await client.patch(url, json={"end_era_id": ce, "end_year": 505})).status_code == 200
+
+
+async def test_the_end_may_be_the_year_of_the_start(client, world, active_eras):
+    ce = (await active_eras(world["id"]))["CE"]
+    may_1000 = {"start_era_id": ce, "start_year": 1000, "start_month": 5}
+    resp = await _create(client, world, **may_1000, end_era_id=ce, end_year=1000)
+    assert resp.status_code == 201, resp.text
+    resp = await _create(client, world, **may_1000, end_era_id=ce, end_year=999)
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "End date precedes start date"
+
+
+async def test_dates_are_only_checked_when_they_change(client, database_engine, world, active_eras):
+    """The stored range ends before it starts. That's no reason to refuse text."""
+    ce = (await active_eras(world["id"]))["CE"]
+    created = (
+        await _create(client, world, start_era_id=ce, start_year=500, end_era_id=ce, end_year=510)
+    ).json()
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE entities SET end_year = 490 WHERE id = :id"), {"id": created["id"]}
+        )
+    url = f"/api/worlds/{world['id']}/entities/{created['id']}"
+    resp = await client.patch(url, json={"body": "A new paragraph."})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["body"] == "A new paragraph."
+    assert (resp.json()["start_year"], resp.json()["end_year"]) == (500, 490)
+
+    # One date field is enough to check all of them, and to put them right.
+    resp = await client.patch(url, json={"body": "Another.", "end_year": 495})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "End date precedes start date"
+    resp = await client.patch(url, json={"end_year": 500})
+    assert resp.status_code == 200
+    assert resp.json()["body"] == "A new paragraph."

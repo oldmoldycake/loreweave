@@ -253,6 +253,32 @@ async def test_patch_updates_and_clears(client, database_engine, world, active_e
     assert [t["name"] for t in resp.json()["tags"]] == ["canon", "revised"]
 
 
+async def test_patch_only_checks_dates_that_change(
+    client, database_engine, world, active_eras
+) -> None:
+    """The stored range ends before it starts. That's no reason to refuse a note."""
+    ce = (await active_eras(world["id"]))["CE"]
+    frodo = await _entity(client, world, "person", "Frodo")
+    shire = await _entity(client, world, "place", "The Shire")
+    years = {"start_era_id": ce, "start_year": 500, "end_era_id": ce, "end_year": 510}
+    created = (await _link(client, database_engine, world, "born-in", frodo, shire, **years)).json()
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE relationships SET end_year = 490 WHERE id = :id"), {"id": created["id"]}
+        )
+    url = f"/api/worlds/{world['id']}/relationships/{created['id']}"
+    resp = await client.patch(url, json={"note": "updated", "tags": ["canon"]})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["note"] == "updated"
+    assert (resp.json()["start_year"], resp.json()["end_year"]) == (500, 490)
+
+    # One date field is enough to check all of them, and to put them right.
+    resp = await client.patch(url, json={"end_year": 495})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "End date precedes start date"
+    assert (await client.patch(url, json={"end_year": 500})).status_code == 200
+
+
 async def test_tags_have_a_limit(client, database_engine, world) -> None:
     frodo = await _entity(client, world, "person", "Frodo")
     shire = await _entity(client, world, "place", "The Shire")

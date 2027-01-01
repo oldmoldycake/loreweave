@@ -30,7 +30,7 @@ import {
   relationshipLabel,
 } from './labels'
 import RelationshipDetailFields from './RelationshipDetailFields'
-import { dateDraftToPatch } from '../dates/dates'
+import { dateDraftFrom, dateDraftToPatch } from '../dates/dates'
 import type { CalendarDef } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
 
@@ -216,16 +216,8 @@ function EditRelationshipForm({
   const [note, setNote] = useState(rel.note)
   const [weight, setWeight] = useState(rel.weight == null ? '' : String(rel.weight))
   const [tags, setTags] = useState(rel.tags.map((t) => t.name).join(', '))
-  const [dates, setDates] = useState({
-    se: rel.start_era_id ?? '',
-    sy: rel.start_year == null ? '' : String(rel.start_year),
-    sm: rel.start_month == null ? '' : String(rel.start_month),
-    sd: rel.start_day == null ? '' : String(rel.start_day),
-    ee: rel.end_era_id ?? '',
-    ey: rel.end_year == null ? '' : String(rel.end_year),
-    em: rel.end_month == null ? '' : String(rel.end_month),
-    ed: rel.end_day == null ? '' : String(rel.end_day),
-  })
+  const [datesBefore] = useState(() => dateDraftFrom(rel))
+  const [dates, setDates] = useState(datesBefore)
   const [formError, setFormError] = useState<string | null>(null)
 
   const update = useMutation({
@@ -249,7 +241,9 @@ function EditRelationshipForm({
     update.mutate({
       path: { world_id: worldId, relationship_id: rel.id },
       body: {
-        ...dateDraftToPatch(dates),
+        // The server checks dates that are sent, and a stored range may be one
+        // it refuses. That mustn't keep a note from being saved.
+        ...(JSON.stringify(dates) !== JSON.stringify(datesBefore) && dateDraftToPatch(dates)),
         note,
         weight: toIntOrNull(weight),
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),

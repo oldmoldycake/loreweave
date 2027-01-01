@@ -241,6 +241,24 @@ def earliest_world_day(
     )
 
 
+def period_bounds(
+    cal: CalendarDef,
+    era_pos: int,
+    year: int,
+    month_pos: int | None = None,
+    day: int | None = None,
+) -> tuple[int, int]:
+    """The first and last world day of a date of any precision. A month that
+    leap rules leave without days counts as one day: the one it would start on,
+    which can be in the next year or after the calendar's last."""
+    first = earliest_world_day(cal, era_pos, year, month_pos, day)
+    if day is not None:
+        return first, first
+    ay = axis_year(cal, era_pos, year)
+    length = year_length(cal, ay) if month_pos is None else month_length(cal, ay, month_pos)
+    return first, first + max(length, 1) - 1
+
+
 def validate_date(
     cal: CalendarDef,
     era_pos: int,

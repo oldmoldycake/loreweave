@@ -120,8 +120,12 @@ async def update_relationship(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship not found")
     changes = payload.model_dump(exclude_unset=True)
     tag_names = changes.pop("tags", None)
-    merged = {f: changes.get(f, getattr(rel, f)) for f in dates.DATE_FIELDS}
-    await calendar_store.require_valid_dates(db, ctx.world.id, merged)
+    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
+        await calendar_store.require_valid_dates(
+            db,
+            ctx.world.id,
+            {f: changes.get(f, getattr(rel, f)) for f in dates.DATE_FIELDS},
+        )
     for field, value in changes.items():
         setattr(rel, field, value)
     if tag_names is not None:
