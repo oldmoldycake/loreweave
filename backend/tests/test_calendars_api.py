@@ -926,21 +926,21 @@ async def test_a_month_that_dates_use_cannot_go(client, world, database_engine):
     }
 
 
-async def test_dates_are_judged_in_their_new_month(client, world, database_engine):
+async def test_dates_are_judged_in_their_new_month(client, world):
+    """With their old numbers, they'd be fine after both of these edits."""
     calendar = await _active_gregorian(client, world)
     era = calendar["eras"][1]["id"]
-    await _event(client, world, "Harvest", **_range(era, (10, 8, 31), (10, 9, 5)))
+    await _event(client, world, "Harvest", **_range(era, (10, 8, 20), (10, 9, 5)))
     months = _as_payload(calendar)["months"]
     url = f"/api/worlds/{world['id']}/calendars/{calendar['id']}"
-    one = (409, "1 stored date would become invalid — fix it first")
 
-    shorter = [*months[:7], FESTIVAL, {**months[7], "day_count": 30}, *months[8:]]
-    resp = await client.patch(url, json=_with_months(calendar, shorter))
-    assert (resp.status_code, resp.json()["detail"]) == one
-    # It would end before it starts.
-    swapped = [*months[:7], months[8], months[7], *months[9:]]
-    resp = await client.patch(url, json=_with_months(calendar, swapped))
-    assert (resp.status_code, resp.json()["detail"]) == one
+    long_month = {"name": "Highsummer", "day_count": 40, "is_intercalary": False}
+    shorter = [*months[:7], long_month, {**months[7], "day_count": 19}, *months[8:]]
+    swapped = [*months[:7], months[8], months[7], *months[9:]]  # it would end before it starts
+    for edited in (shorter, swapped):
+        resp = await client.patch(url, json=_with_months(calendar, edited))
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"] == "1 stored date would become invalid — fix it first"
 
 
 async def test_only_dates_of_the_edited_calendar_change(
