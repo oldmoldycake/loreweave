@@ -69,7 +69,7 @@ async def delete_tag(tag_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
 async def set_entity_tags(
     entity_id: uuid.UUID, payload: TagNamesIn, ctx: Editor, db: DbSession
 ) -> list[TagOut]:
-    entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     try:
@@ -83,7 +83,7 @@ async def set_entity_tags(
 async def change_entity_tags(
     entity_id: uuid.UUID, payload: TagChanges, ctx: Editor, db: DbSession
 ) -> list[TagOut]:
-    entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     try:

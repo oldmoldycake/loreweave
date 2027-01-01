@@ -114,7 +114,7 @@ async def upload_entity_media(
         # Read afresh, as it may be gone by now, and held until the commit so
         # that it stays. Shared: two portraits at once must both reach the
         # unique index, which turns one of them away.
-        entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock=True, shared=True)
+        entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock="shared")
         if entity is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
         await check_still_editor(ctx.world.id, user, db)

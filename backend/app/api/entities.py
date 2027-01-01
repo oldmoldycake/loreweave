@@ -135,7 +135,7 @@ async def update_entity(
 ) -> EntityOut:
     changes = payload.model_dump(exclude_unset=True)
     calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     before = entity_versions.snapshot(entity)
@@ -194,7 +194,7 @@ async def delete_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> Non
     await lock_world(db, ctx.world.id, in_turn=True)
     # Locked before its tags are deleted, the order in which a change to them
     # takes the two: the other way round they could wait for each other.
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     # Collect object keys BEFORE the delete: Media.entity_id cascades, so once

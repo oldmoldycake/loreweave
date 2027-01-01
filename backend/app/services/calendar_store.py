@@ -1,6 +1,10 @@
-"""ORM <-> engine bridge: load frozen CalendarDefs, and seed the default
-"Simple Reckoning" calendar every world starts with (the migration inlines
-its own copy of the same definition — migrations never import app code)."""
+"""Calendars in the database. Loads them as the frozen CalendarDefs of the
+engine, keeps them as they are while dates are checked and saved, and edits or
+switches them, which takes the stored dates along.
+
+Also seeds the default "Simple Reckoning" calendar every world starts with (the
+migration inlines its own copy of the same definition — migrations never import
+app code)."""
 
 import uuid
 from collections.abc import Iterable, Mapping
