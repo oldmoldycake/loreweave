@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.main import create_app
-from app.services import worlds as worlds_service
+from app.services import invitations as invitations_service
 from app.services.email import get_email_sender
 from tests.conftest import ANA_USER, BOB_USER, CSRF_HEADER, app_client, rows_held
 
@@ -294,7 +294,7 @@ async def test_only_one_of_many_gets_in(
         async def no_lock(db, world) -> None:
             pass
 
-        monkeypatch.setattr(worlds_service, "lock_membership", no_lock)
+        monkeypatch.setattr(invitations_service, "lock_membership", no_lock)
     created = await _invite(client, world)
     app = create_app()
     async with app_client(headers=CSRF_HEADER, app=app) as first:

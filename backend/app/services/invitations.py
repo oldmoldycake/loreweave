@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 from app.core.ratelimit import TokenBucketLimiter
 from app.core.security import hash_session_token
 from app.models import Invitation, User, World, WorldMember
-from app.services import worlds  # as a module: it imports this one too
+from app.services.worlds import NotTheOwnerError, lock_membership
 
 
 class AlreadyMemberError(Exception):
@@ -46,9 +46,10 @@ async def _withdraw(
 
 
 async def withdraw_from_member(db: AsyncSession, world_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    """Call when someone's role changes or they leave, or an open invitation
-    could undo that: one to their address, or to an address whose invitation
-    they accepted in this world. After lock_membership; the caller commits."""
+    """Call when someone gets a lower role or is no longer a member, or an open
+    invitation could undo that: one to their address, or to an address whose
+    invitation they accepted in this world. After lock_membership; the caller
+    commits."""
     accepted = aliased(Invitation)
     await _withdraw(
         db,
@@ -79,9 +80,9 @@ async def create_invitation(
 
     Pass `email_limiter` if the invitation will be emailed."""
     email_n = email.strip().lower()
-    await worlds.lock_membership(db, world)
+    await lock_membership(db, world)
     if world.owner_id != created_by.id:  # handed over a moment ago
-        raise worlds.NotTheOwnerError
+        raise NotTheOwnerError
     already = await db.scalar(
         select(WorldMember)
         .join(User, User.id == WorldMember.user_id)
@@ -132,7 +133,7 @@ async def accept_invitation(db: AsyncSession, token: str, user: User) -> uuid.UU
     if world is None:
         return None
     try:
-        await worlds.lock_membership(db, world)
+        await lock_membership(db, world)
     except InvalidRequestError:  # the world was deleted a moment ago
         return None
     try:

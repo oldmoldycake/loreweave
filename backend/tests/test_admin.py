@@ -149,27 +149,6 @@ async def test_deleted_account_leaves_its_worlds_to_the_admin(ana, bob):
         assert [(m["display_name"], m["role"]) for m in members] == [("Ana", "owner")]
 
 
-async def test_an_inherited_world_has_no_invitation_open_for_the_admin(ana, bob, anon):
-    """Someone had invited Ana to it before it was Bob's."""
-    client, _ = ana
-    bob_client, bob_user = bob
-    anon.headers.update(CSRF_HEADER)
-    await anon.post("/api/auth/register", json=EVE)
-    world = (await anon.post("/api/worlds", json={"name": "Eve's"})).json()
-    base = f"/api/worlds/{world['id']}"
-    for email in (BOB_USER["email"], ANA_USER["email"], "carol@example.com"):
-        invitation = await anon.post(f"{base}/invitations", json={"email": email, "role": "viewer"})
-        if email == BOB_USER["email"]:
-            token = {"token": invitation.json()["token"]}
-            await bob_client.post("/api/invitations/accept", json=token)
-    resp = await anon.post(f"{base}/transfer", json={"user_id": bob_user["id"]})
-    assert resp.status_code == 200, resp.text
-
-    assert (await client.delete(f"/api/admin/users/{bob_user['id']}")).status_code == 204
-    pending = (await client.get(f"{base}/invitations")).json()
-    assert [invitation["email"] for invitation in pending] == ["carol@example.com"]
-
-
 async def test_admin_deletes_neither_themselves_nor_nobody(ana):
     client, ana_user = ana
     assert (await client.delete(f"/api/admin/users/{ana_user['id']}")).status_code == 409

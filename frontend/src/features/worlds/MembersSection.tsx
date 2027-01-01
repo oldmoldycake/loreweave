@@ -47,7 +47,7 @@ export default function MembersSection({
     queryClient.invalidateQueries({
       queryKey: listMembersQueryKey({ path: { world_id: worldId } }),
     })
-  // Changing or removing a member withdraws invitations they could come back with.
+  // A lower role or a removal withdraws the invitations that could undo it.
   const invalidateInvitations = () =>
     queryClient.invalidateQueries({
       queryKey: listInvitationsQueryKey({ path: { world_id: worldId } }),

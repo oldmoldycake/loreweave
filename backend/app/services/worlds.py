@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, Media, User, World, WorldMap, WorldMember
-from app.services import calendar_store, invitations  # as modules: they import this one too
+from app.services import calendar_store  # as a module: it imports this one too
 from app.services.entity_types import seed_builtin_types
 from app.services.media import image_version
 from app.services.relationship_types import seed_builtin_relationship_types
@@ -141,8 +141,6 @@ async def transfer_world(
     members[owner_id].role = "editor"
     members[new_owner_id].role = "owner"
     world.owner_id = new_owner_id
-    for user_id in members:
-        await invitations.withdraw_from_member(db, world.id, user_id)
     await db.commit()
     return members[owner_id].role
 

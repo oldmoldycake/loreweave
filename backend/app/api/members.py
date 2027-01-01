@@ -64,8 +64,9 @@ async def update_member_role(
     member, user = pair
     if member.user_id == ctx.world.owner_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "The owner's role cannot be changed")
+    if member.role == "editor" and payload.role == "viewer":
+        await withdraw_from_member(db, ctx.world.id, user_id)
     member.role = payload.role
-    await withdraw_from_member(db, ctx.world.id, user_id)
     await db.commit()
     return _member_out(member, user)
 
