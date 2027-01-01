@@ -109,11 +109,8 @@ test('a published world shows visitors what it should, and no more', async ({
 
   await test.step('hide one entity', async () => {
     await owner.goto(`${world.url}/entities/${world.ids['The Traitor']}`)
-    await owner.getByRole('button', { name: 'Hidden from public' }).click()
-    await expect(owner.getByRole('button', { name: 'Hidden from public' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await owner.getByRole('button', { name: /^Visible once published/ }).click()
+    await expect(owner.getByRole('button', { name: /^Hidden from public/ })).toBeVisible()
   })
 
   await test.step('publish the world', async () => {

@@ -26,10 +26,10 @@ describe('Chip', () => {
   it('disabled button-variant chip gets the disabled attr and dimmed styling', () => {
     render(
       <Chip onClick={vi.fn()} disabled>
-        Hidden from public
+        Character
       </Chip>,
     )
-    const chip = screen.getByRole('button', { name: 'Hidden from public' })
+    const chip = screen.getByRole('button', { name: 'Character' })
     expect(chip).toBeDisabled()
     expect(chip.className).toContain('disabled:opacity-50')
     expect(chip.className).toContain('disabled:pointer-events-none')

@@ -5,6 +5,7 @@ import { onlineManager } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityDetailPage from './EntityDetailPage'
+import { getEntityOptions, getEntityQueryKey } from '../../api/generated/@tanstack/react-query.gen'
 
 const TYPES = [
   { id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9',
@@ -31,7 +32,7 @@ function stubApi({ deleteEntity }: { deleteEntity?: () => Promise<Response> } = 
     if (url.endsWith('/api/worlds/w1'))
       return jsonResponse({
         id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
-        role: 'owner', created_at: '2026-07-12T12:00:00Z',
+        role: 'owner', published: true, created_at: '2026-07-12T12:00:00Z',
         updated_at: '2026-07-12T12:00:00Z',
       })
     if (url.includes('/media')) return jsonResponse([])
@@ -195,31 +196,307 @@ describe('EntityDetailPage', () => {
       'Delete', 'Not this one',
     )
   })
+})
 
-  it('disables the "Hidden from public" chip while the toggle PATCH is in flight', async () => {
-    let resolveToggle!: (r: Response) => void
-    const held = new Promise<Response>((resolve) => {
-      resolveToggle = resolve
-    })
-    const baseImpl = stubApi().getMockImplementation()!
-    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+describe('EntityDetailPage, who can see the entity', () => {
+  const VISIBLE = 'Visible to public. Hide from public'
+  const LATER = 'Visible once published. Hide from public'
+  const HIDDEN = 'Hidden from public. Stop hiding'
+
+  function stubVisibility({
+    published = true,
+    hidden = false,
+    patch,
+    world,
+  }: {
+    published?: boolean
+    hidden?: boolean
+    patch?: () => Promise<Response>
+    world?: Promise<Response>
+  } = {}) {
+    const base = stubApi().getMockImplementation()!
+    let stored = { ...FRODO, hidden_from_public: hidden }
+    const api = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const req = input instanceof Request ? input : null
       const url = String(req ? req.url : input)
-      if (req?.method === 'PATCH' && url.includes('/e-frodo')) return held
-      return baseImpl(input)
+      if (url.endsWith('/api/worlds/w1'))
+        return (
+          world ??
+          jsonResponse({ id: 'w1', name: 'Aria', slug: 'aria', role: 'owner', published })
+        )
+      if (req?.method === 'PATCH' && url.endsWith('/e-frodo')) {
+        if (patch) {
+          const response = await patch()
+          if (response.ok) stored = await response.clone().json()
+          return response
+        }
+        stored = { ...stored, ...(await req.clone().json()) }
+        return jsonResponse(stored)
+      }
+      if (url.endsWith('/entities/e-frodo')) return jsonResponse(stored)
+      return base(input)
     })
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', api)
+    return api
+  }
+
+  const patches = (api: ReturnType<typeof stubVisibility>) =>
+    api.mock.calls.filter((c) => c[0] instanceof Request && c[0].method === 'PATCH')
+
+  function hold() {
+    let answer!: (r: Response) => void
+    const held = new Promise<Response>((resolve) => {
+      answer = resolve
+    })
+    return { held, answer }
+  }
+
+  it.each([
+    [true, false, VISIBLE, 'Visible to public', 'eye'],
+    [false, false, LATER, 'Visible once published', 'eye'],
+    [true, true, HIDDEN, 'Hidden from public', 'eye-off'],
+    [false, true, HIDDEN, 'Hidden from public', 'eye-off'],
+  ])('published %s, hidden %s: says so', async (published, hidden, name, words, icon) => {
+    stubVisibility({ published, hidden })
+    renderPage()
+    const button = await screen.findByRole('button', { name })
+    expect(button).toHaveTextContent(words)
+    expect(button).not.toHaveAttribute('aria-pressed')
+    expect(button.querySelector('svg')).toHaveClass(`tabler-icon-${icon}`)
+  })
+
+  it('claims nothing until it knows whether the world is published', async () => {
+    const { held, answer } = hold()
+    stubVisibility({ world: held })
     renderPage()
     await screen.findByRole('heading', { name: 'Frodo' })
+    expect(screen.queryByText(/visible|hidden from public/i)).toBeNull()
 
-    const chip = screen.getByRole('button', { name: 'Hidden from public' })
-    expect(chip).not.toBeDisabled()
+    answer(jsonResponse({ id: 'w1', name: 'Aria', slug: 'aria', role: 'owner', published: true }))
+    expect(await screen.findByRole('button', { name: VISIBLE })).toBeInTheDocument()
+  })
 
-    await userEvent.click(chip)
-    expect(chip).toBeDisabled()
+  it.each([
+    [true, false, VISIBLE, HIDDEN, 'Frodo hidden from public'],
+    [false, false, LATER, HIDDEN, 'Frodo hidden from public'],
+    [true, true, HIDDEN, VISIBLE, 'Frodo visible to public'],
+    [false, true, HIDDEN, LATER, 'Frodo visible once the world is published'],
+  ])(
+    'published %s, hidden %s: confirms the change',
+    async (published, hidden, before, after, message) => {
+      const api = stubVisibility({ published, hidden })
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: before }))
 
-    resolveToggle(jsonResponse({ ...FRODO, hidden_from_public: true }))
-    await waitFor(() => expect(chip).not.toBeDisabled())
+      expect(await screen.findByRole('button', { name: after })).toBeInTheDocument()
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(await (patches(api)[0][0] as Request).clone().json()).toEqual({
+        hidden_from_public: !hidden,
+      })
+    },
+  )
+
+  it('keeps its words and the focus while saving, and takes no second press', async () => {
+    const { held, answer } = hold()
+    const api = stubVisibility({ patch: () => held })
+    renderPage()
+    const button = await screen.findByRole('button', { name: VISIBLE })
+    button.focus()
+
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+    // A disabled button would drop the focus in a browser.
+    expect(button).not.toBeDisabled()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(button)
+    expect(patches(api)).toHaveLength(1)
+    expect(button).toHaveAccessibleName(VISIBLE)
+    expect(button).toHaveFocus()
+
+    answer(jsonResponse({ ...FRODO, hidden_from_public: true }))
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'false'))
+    expect(button).toHaveAccessibleName(HIDDEN)
+    expect(button).toHaveFocus()
+  })
+
+  it('stays as it was when the server refuses, and says why', async () => {
+    stubVisibility({ patch: async () => jsonResponse({ detail: 'Not now' }, 409) })
+    renderPage()
+    const button = await screen.findByRole('button', { name: VISIBLE })
+    await userEvent.click(button)
+
+    expect(await screen.findByText('Not now')).toBeInTheDocument()
+    expect(button).toHaveAccessibleName(VISIBLE)
+    expect(button).toHaveFocus()
+    expect(screen.queryByText(/^Frodo (hidden|visible)/)).toBeNull()
+  })
+
+  it('announces why the server refused, and ties it to the button', async () => {
+    stubVisibility({ patch: async () => jsonResponse({ detail: 'Not now' }, 409) })
+    renderPage()
+    const button = await screen.findByRole('button', { name: VISIBLE })
+    // It has to be there before the text arrives, or nothing is read out.
+    const alert = screen.getByRole('alert')
+    await userEvent.click(button)
+
+    await waitFor(() => expect(alert).toHaveTextContent('Not now'))
+    expect(button).toHaveAccessibleDescription('Not now')
+  })
+
+  it('is not undone by a fetch that was already under way', async () => {
+    const { held, answer } = hold()
+    const api = stubVisibility()
+    const { queryClient } = renderPage()
+    const button = await screen.findByRole('button', { name: VISIBLE })
+    const server = api.getMockImplementation()!
+    // The next fetch of the entity is slow, and was asked before the change.
+    // Later ones aren't answered, so only the change's own answer can show.
+    let fetches = 0
+    api.mockImplementation((input: Request) => {
+      if (input.method !== 'GET' || !input.url.endsWith('/entities/e-frodo'))
+        return server(input)
+      return ++fetches === 1 ? held : new Promise<Response>(() => {})
+    })
+    const queryKey = getEntityQueryKey({ path: { world_id: 'w1', entity_id: 'e-frodo' } })
+    act(() => void queryClient.invalidateQueries({ queryKey }))
+    await waitFor(() => expect(fetches).toBe(1))
+
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toHaveAccessibleName(HIDDEN))
+    // What that fetch was for is asked again.
+    await waitFor(() => expect(fetches).toBe(2))
+    answer(jsonResponse(FRODO))
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect(button).toHaveAccessibleName(HIDDEN)
+  })
+
+  it('is not undone by such a fetch after the page is left', async () => {
+    const save = hold()
+    const old = hold()
+    const api = stubVisibility({ patch: () => save.held })
+    const { router, queryClient } = renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: VISIBLE }))
+    await act(() => router.navigate('/worlds/w1/entities/e-copy'))
+    // Asked for by something that doesn't watch it, before the change is saved.
+    const server = api.getMockImplementation()!
+    api.mockImplementation((input: Request) =>
+      input.url.endsWith('/entities/e-frodo') && input.method === 'GET'
+        ? old.held
+        : server(input),
+    )
+    const query = getEntityOptions({ path: { world_id: 'w1', entity_id: 'e-frodo' } })
+    void queryClient.fetchQuery({ ...query, staleTime: 0 }).catch(() => {})
+
+    save.answer(jsonResponse({ ...FRODO, hidden_from_public: true }))
+    await screen.findByText('Frodo hidden from public')
+    old.answer(jsonResponse(FRODO))
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+
+    expect(queryClient.getQueryData(query.queryKey)).toMatchObject({ hidden_from_public: true })
+  })
+})
+
+describe('EntityDetailPage, when another entity is opened', () => {
+  /** Every change of `refused` is held until it is answered. */
+  function stubTwo(refused: 'PATCH' | '/duplicate') {
+    let answer!: (r: Response) => void
+    const held = new Promise<Response>((resolve) => {
+      answer = resolve
+    })
+    const base = stubApi().getMockImplementation()!
+    const hidden = new Set<string>()
+    const entity = (id: string) => ({
+      ...FRODO,
+      id,
+      name: id === 'e-copy' ? 'Frodo (copy)' : 'Frodo',
+      hidden_from_public: hidden.has(id),
+    })
+    const api = vi.fn().mockImplementation(async (req: Request) => {
+      const id = /\/entities\/(e-frodo|e-copy)$/.exec(req.url)?.[1]
+      if (req.url.endsWith('/e-frodo/duplicate') && refused === '/duplicate') return held
+      if (!id) return base(req)
+      if (req.method === 'PATCH') {
+        if (id === 'e-frodo' && refused === 'PATCH') {
+          const response = await held
+          if (response.ok) hidden.add(id)
+          return response
+        }
+        hidden.add(id)
+      }
+      return jsonResponse(entity(id))
+    })
+    vi.stubGlobal('fetch', api)
+    return { api, answer }
+  }
+
+  const button = () => screen.findByRole('button', { name: /^Visible to public/ })
+
+  async function openCopy(router: ReturnType<typeof renderPage>['router']) {
+    await act(() => router.navigate('/worlds/w1/entities/e-copy'))
+    await screen.findByRole('heading', { name: 'Frodo (copy)' })
+  }
+
+  it('saves this one while the other is still being saved', async () => {
+    const { api, answer } = stubTwo('PATCH')
+    const { router, queryClient } = renderPage()
+    await userEvent.click(await button())
+    await openCopy(router)
+
+    const here = await button()
+    expect(here).toHaveAttribute('aria-disabled', 'false')
+    await userEvent.click(here)
+    await waitFor(() => expect(here).toHaveAccessibleName(/^Hidden from public/))
+    expect(
+      api.mock.calls.filter((c) => (c[0] as Request).method === 'PATCH'),
+    ).toHaveLength(2)
+
+    answer(jsonResponse({ ...FRODO, hidden_from_public: true }))
+    expect(await screen.findByText('Frodo hidden from public')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Frodo (copy)' })).toBeInTheDocument()
+    expect(
+      queryClient.getQueryData(
+        getEntityQueryKey({ path: { world_id: 'w1', entity_id: 'e-frodo' } }),
+      ),
+    ).toMatchObject({ hidden_from_public: true })
+  })
+
+  it('names the other one when its change is refused later', async () => {
+    const { answer } = stubTwo('PATCH')
+    const { router } = renderPage()
+    await userEvent.click(await button())
+    await openCopy(router)
+
+    answer(jsonResponse({ detail: 'Not now' }, 409))
+    expect(
+      await screen.findByText('Could not update visibility of Frodo: Not now'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Not now')).toBeNull()
+    expect(await button()).not.toHaveAccessibleDescription()
+  })
+
+  it('leaves a refusal behind with the entity it is about', async () => {
+    const { answer } = stubTwo('PATCH')
+    const { router } = renderPage()
+    await userEvent.click(await button())
+    answer(jsonResponse({ detail: 'Not now' }, 409))
+    await screen.findByText('Not now')
+    // Said where it happened, and not a second time.
+    expect(screen.queryByText(/could not update visibility of/i)).toBeNull()
+
+    await openCopy(router)
+    expect(screen.queryByText('Not now')).toBeNull()
+  })
+
+  it('does the same for a copy that is refused', async () => {
+    const { answer } = stubTwo('/duplicate')
+    const { router } = renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Duplicate' }))
+    await openCopy(router)
+    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeEnabled()
+
+    answer(jsonResponse({ detail: 'Not now' }, 409))
+    expect(await screen.findByText('Could not duplicate Frodo: Not now')).toBeInTheDocument()
+    expect(screen.queryByText('Not now')).toBeNull()
   })
 })
 

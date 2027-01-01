@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
-import { IconCopy, IconHistory, IconPencil, IconTopologyStar3, IconTrash } from '@tabler/icons-react'
+import { IconCopy, IconEye, IconEyeOff, IconHistory, IconPencil, IconTopologyStar3, IconTrash } from '@tabler/icons-react'
 import {
   deleteEntityMutation,
   duplicateEntityMutation,
   getEntityOptions,
   getEntityQueryKey,
+  getWorldOptions,
   listEntitiesQueryKey,
   listEntityMediaOptions,
   listEntityTypesOptions,
@@ -39,16 +40,34 @@ import { fmtConvertedStart, fmtRange } from '../dates/dates'
 import { engineDefFrom } from '../calendars/engine'
 import { useActiveCalendar } from '../calendars/useCalendars'
 
+/** Each entity has a page of its own: what is being saved, was refused or is
+ * open on one doesn't follow to the next. */
 export default function EntityDetailPage() {
+  const { entityId } = useParams()
+  return <EntityPage key={entityId} />
+}
+
+function EntityPage() {
   const { worldId, entityId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const path = { world_id: worldId!, entity_id: entityId! }
   const { canEdit } = useWorldRole(worldId)
   const { calendar, extras } = useActiveCalendar(worldId)
+  // The same answer the role comes from, so it's there once canEdit is true.
+  const world = useQuery(getWorldOptions({ path: { world_id: worldId! } })).data
   const toast = useToast()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [goneId, setGoneId] = useState<string>()
+  const [gone, setGone] = useState(false)
+  const visibilityErrorId = useId()
+  // A change can be refused after someone has gone on to another page.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
@@ -84,30 +103,55 @@ export default function EntityDetailPage() {
       toast.success('Entity duplicated')
       navigate(`/worlds/${worldId}/entities/${copy.id}`)
     },
+    onError: (error) => {
+      if (here.current) return
+      toast.error(`Could not duplicate ${entity.data?.name}: ${errorDetail(error)}`)
+    },
   })
 
   const toggleHiddenFromPublic = useMutation({
     ...updateEntityMutation(),
     onSuccess: async (updated) => {
-      queryClient.setQueryData(getEntityQueryKey({ path }), updated)
+      const queryKey = getEntityQueryKey({ path })
+      // An answer from before the change must not come in after this one.
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(queryKey, updated)
+      // What such a fetch was for, tags for example, is asked again.
+      void queryClient.invalidateQueries({ queryKey })
+      const now = updated.hidden_from_public
+        ? 'hidden from public'
+        : world?.published
+          ? 'visible to public'
+          : 'visible once the world is published'
+      toast.success(`${updated.name} ${now}`)
       await queryClient.invalidateQueries({
         queryKey: listEntitiesQueryKey({ path: { world_id: worldId! } }),
       })
+    },
+    onError: (error) => {
+      if (here.current) return
+      toast.error(`Could not update visibility of ${entity.data?.name}: ${errorDetail(error)}`)
     },
   })
 
   // Once gone, it stays so until a fetch works: the next one can fail for another
   // reason, and its error then takes the place of the "not found".
-  if (isNotFound(entity.error) && goneId !== entityId) setGoneId(entityId)
-  if (entity.isSuccess && goneId === entityId) setGoneId(undefined)
+  if (isNotFound(entity.error) && !gone) setGone(true)
+  if (entity.isSuccess && gone) setGone(false)
 
   if (entity.isPending) return <SkeletonDetail />
-  if (goneId === entityId) return <PageError message="Entity not found" />
+  if (gone) return <PageError message="Entity not found" />
   // Fetching again may fail: then what is there stays.
   if (entity.isLoadingError)
     return <PageError message={errorDetail(entity.error, 'Entity not found')} />
 
   const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
+  const hidden = entity.data.hidden_from_public
+  const visibility = hidden
+    ? 'Hidden from public'
+    : world?.published
+      ? 'Visible to public'
+      : 'Visible once published'
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
@@ -200,20 +244,23 @@ export default function EntityDetailPage() {
           )}
         </div>
       </div>
-      <ErrorText>
-        {(duplicate.isError
-          ? errorDetail(duplicate.error, 'Could not duplicate this entity')
-          : null) ??
-          (toggleHiddenFromPublic.isError
+      {/* There before any error, so that a screen reader reads one out. */}
+      <div role="alert">
+        <ErrorText>
+          {duplicate.isError
+            ? errorDetail(duplicate.error, 'Could not duplicate this entity')
+            : null}
+        </ErrorText>
+        <ErrorText id={visibilityErrorId}>
+          {toggleHiddenFromPublic.isError
             ? errorDetail(toggleHiddenFromPublic.error, 'Could not update visibility')
-            : null)}
-      </ErrorText>
+            : null}
+        </ErrorText>
+      </div>
 
       <section data-slot="tags" className="flex flex-wrap items-center gap-2">
         {canEdit ? (
           <TagPicker
-            // What was typed or refused belongs to this entity.
-            key={entityId}
             worldId={worldId!}
             entityId={entityId!}
             currentTags={entity.data.tags ?? []}
@@ -226,18 +273,24 @@ export default function EntityDetailPage() {
           </div>
         )}
         {canEdit && (
-          <Chip
-            selected={entity.data.hidden_from_public}
-            disabled={toggleHiddenFromPublic.isPending}
-            onClick={() =>
-              toggleHiddenFromPublic.mutate({
-                path,
-                body: { hidden_from_public: !entity.data.hidden_from_public },
-              })
-            }
+          // A button among chips: it says how things are and changes it. While
+          // saving it's only aria-disabled, so that it keeps the focus. It takes
+          // a chip's height in the row, so nothing below moves when it appears.
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={hidden ? IconEyeOff : IconEye}
+            className="-my-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            aria-label={`${visibility}. ${hidden ? 'Stop hiding' : 'Hide from public'}`}
+            aria-disabled={toggleHiddenFromPublic.isPending}
+            aria-describedby={toggleHiddenFromPublic.isError ? visibilityErrorId : undefined}
+            onClick={() => {
+              if (toggleHiddenFromPublic.isPending) return
+              toggleHiddenFromPublic.mutate({ path, body: { hidden_from_public: !hidden } })
+            }}
           >
-            Hidden from public
-          </Chip>
+            {visibility}
+          </Button>
         )}
       </section>
 
