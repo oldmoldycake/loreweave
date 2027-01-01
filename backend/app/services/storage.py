@@ -25,8 +25,8 @@ CONNECT_TIMEOUT = 10
 READ_TIMEOUT = 20
 
 # Its own threads, so that calls that hang leave anyio's shared ones to
-# everything else. Writes don't queue behind reads: an upload holds a database
-# connection until its write ends.
+# everything else. Writes don't queue behind reads, or slow downloads would hold
+# up uploads.
 _THREADS = 40
 _reads = anyio.CapacityLimiter(_THREADS)
 _writes = anyio.CapacityLimiter(_THREADS)

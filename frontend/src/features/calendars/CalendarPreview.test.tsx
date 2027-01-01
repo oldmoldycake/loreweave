@@ -15,8 +15,8 @@ const MULTI_ERA: CalendarDraft = {
     { id: 'e1', name: 'Common Epoch', abbreviation: 'CE', yearCount: '', countsBackward: false },
   ],
   months: [
-    { name: 'Frostmoon', dayCount: '30', isIntercalary: false },
-    { name: 'Suntide', dayCount: '31', isIntercalary: false },
+    { id: null, name: 'Frostmoon', dayCount: '30', isIntercalary: false },
+    { id: null, name: 'Suntide', dayCount: '31', isIntercalary: false },
   ],
   weekdays: ['Oneday', 'Twoday'],
   rules: [{ everyN: '4', monthIndex: '1', dayDelta: '1' }],
@@ -52,8 +52,8 @@ describe('CalendarPreview — engine-computed panel', () => {
     const draft: CalendarDraft = {
       ...MULTI_ERA,
       months: [
-        { name: 'Frostmoon', dayCount: '30', isIntercalary: false },
-        { name: 'Midwinter Feast', dayCount: '1', isIntercalary: true },
+        { id: null, name: 'Frostmoon', dayCount: '30', isIntercalary: false },
+        { id: null, name: 'Midwinter Feast', dayCount: '1', isIntercalary: true },
       ],
       rules: [],
     }
@@ -66,7 +66,7 @@ describe('CalendarPreview — engine-computed panel', () => {
   })
 
   it('says "1 day" for a year of a single day', () => {
-    const festival = { name: 'Festival', dayCount: '1', isIntercalary: false }
+    const festival = { id: null, name: 'Festival', dayCount: '1', isIntercalary: false }
     render(<CalendarPreview draft={{ ...MULTI_ERA, months: [festival], rules: [] }} />)
     expect(screen.getByText('1 day per year')).toBeInTheDocument()
   })
@@ -95,8 +95,8 @@ describe('CalendarPreview — count-down era truth (T4.1 review case)', () => {
         { id: null, name: 'Third Age', abbreviation: 'TA', yearCount: '', countsBackward: false },
       ],
       months: [
-        { name: 'Emberfall', dayCount: '30', isIntercalary: false },
-        { name: 'Deepwinter', dayCount: '30', isIntercalary: false },
+        { id: null, name: 'Emberfall', dayCount: '30', isIntercalary: false },
+        { id: null, name: 'Deepwinter', dayCount: '30', isIntercalary: false },
       ],
       weekdays: [],
       rules: [{ everyN: '4', monthIndex: '0', dayDelta: '1' }],
@@ -124,7 +124,7 @@ describe('CalendarPreview — invalid draft', () => {
   it('shows the placeholder when a numeric field is mistyped', () => {
     const draft: CalendarDraft = {
       ...MULTI_ERA,
-      months: [{ name: 'Frostmoon', dayCount: 'oops', isIntercalary: false }],
+      months: [{ id: null, name: 'Frostmoon', dayCount: 'oops', isIntercalary: false }],
     }
     render(<CalendarPreview draft={draft} />)
     expect(

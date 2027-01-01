@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listCalendarsOptions } from '../../api/generated/@tanstack/react-query.gen'
 import type { CalendarOut } from '../../api/generated/types.gen'
-import { type CalendarDef, engineDefFrom } from './engine'
+import { type StoredCalendarDef, engineDefFrom } from './engine'
 
 export function useCalendars(worldId: string | undefined) {
   return useQuery({
@@ -15,7 +15,7 @@ export function useCalendars(worldId: string | undefined) {
  * extras (raw, for read-only conversion display). While loading, calendar
  * is null — date UI renders numeric fallbacks, never errors out. */
 export function useActiveCalendar(worldId: string | undefined): {
-  calendar: CalendarDef | null
+  calendar: StoredCalendarDef | null
   raw: CalendarOut | null
   extras: CalendarOut[]
   isPending: boolean

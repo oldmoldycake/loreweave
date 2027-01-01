@@ -77,6 +77,17 @@ describe('draftToUpdate', () => {
       entity_type_id: 't-place',
     })
   })
+
+  it('sends all of a version that is restored, but the dates only if they differ', () => {
+    const text = { name: 'Mira', summary: 'A keeper.', body: 'She waits.', dev_notes: '' }
+    const all = { entity_type_id: 't-person', ...text, custom_fields: ENTITY.custom_fields }
+    expect(draftToUpdate(stored, ENTITY, true)).toEqual(all)
+    expect(draftToUpdate(change({ dates: { ...stored.dates, sy: '13' } }), ENTITY, true)).toEqual({
+      ...all,
+      start_era_id: 'era1', start_year: 13, start_month: null, start_day: null,
+      end_era_id: null, end_year: null, end_month: null, end_day: null,
+    })
+  })
 })
 
 it('sends a new entity whole, without what was left empty', () => {

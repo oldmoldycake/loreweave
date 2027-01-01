@@ -41,6 +41,8 @@ def entity_out(
 async def create_entity(
     payload: EntityCreate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
+    date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, date_values)
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
     try:
@@ -54,8 +56,7 @@ async def create_entity(
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
-    date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    await calendar_store.require_valid_dates(db, ctx.world.id, date_values)
+    calendar_store.require_valid_dates(calendar, date_values)
 
     entity = Entity(
         world_id=ctx.world.id,
@@ -132,13 +133,13 @@ async def get_entity(entity_id: uuid.UUID, ctx: Viewer, db: DbSession) -> Entity
 async def update_entity(
     entity_id: uuid.UUID, payload: EntityUpdate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    changes = payload.model_dump(exclude_unset=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     before = entity_versions.snapshot(entity)
-    changes = payload.model_dump(exclude_unset=True)
-    merged = {f: changes.get(f, getattr(entity, f)) for f in dates.DATE_FIELDS}
-    await calendar_store.require_valid_dates(db, ctx.world.id, merged)
+    calendar_store.require_valid_dates(calendar, changes, entity)
     if "entity_type_id" in changes and (
         await svc.get_type_in_world(db, ctx.world.id, changes["entity_type_id"]) is None
     ):
@@ -190,10 +191,10 @@ async def update_entity(
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    await lock_world(db, ctx.world.id, deleting=True)
+    await lock_world(db, ctx.world.id, in_turn=True)
     # Locked before its tags are deleted, the order in which a change to them
     # takes the two: the other way round they could wait for each other.
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     # Collect object keys BEFORE the delete: Media.entity_id cascades, so once

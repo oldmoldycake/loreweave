@@ -602,6 +602,30 @@ async def test_timeline_keeps_a_year_without_an_era_last(
     assert await _load(database_engine, world, cap=2) == (["Ash", "Birch"], [], True)
 
 
+async def test_timeline_lists_an_era_of_another_calendar_as_undated(
+    client, database_engine, world, active_eras
+):
+    """After everything dated, and the rest of the page is as always."""
+    wid = uuid.UUID(world["id"])
+    async with AsyncSession(database_engine) as db:
+        era = CalendarEra(position=0, name="Elsewhere", abbreviation="EL", counts_backward=False)
+        db.add(Calendar(world_id=wid, name="Another", eras=[era], leap_rules=[]))
+        await db.flush()
+        eras = {**await active_eras(world["id"]), "EL": str(era.id)}
+        await db.commit()
+    await _insert(
+        database_engine,
+        world,
+        eras,
+        [("Beyond", ("EL", 1, 5)), ("Ash", ("CE", 2000))],
+        relationships=[("EL", 1), ("CE", 2000)],
+    )
+    resp = await client.get(f"/api/worlds/{world['id']}/timeline?relationships=true")
+    assert resp.status_code == 200, resp.text
+    assert [e["name"] for e in resp.json()["entities"]] == ["Ash", "Beyond"]
+    assert [r["start_year"] for r in resp.json()["relationships"]] == [2000, 1]
+
+
 async def test_timeline_keeps_an_era_of_another_calendar_last(
     database_engine, client, world, active_eras
 ):

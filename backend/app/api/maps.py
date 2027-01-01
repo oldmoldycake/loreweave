@@ -34,7 +34,7 @@ from app.deps import (
     require_world_access,
     upload_route,
 )
-from app.models import Entity, MapFeature, MapFeatureGroup, Media, WorldMap
+from app.models import Entity, MapFeature, MapFeatureGroup, Media, User, WorldMap
 from app.schemas.world_map import (
     EntityMapFeatureOut,
     FeatureEntityOut,
@@ -127,6 +127,7 @@ async def delete_map_feature_group(group_id: uuid.UUID, ctx: Editor, db: DbSessi
     as visible, so dropping the group would republish exactly the features the
     group existed to hide. Carry the flag down first: fail closed, and let the
     editor re-publish deliberately."""
+    await lock_world(db, ctx.world.id, in_turn=True)
     group = await _require_group(db, ctx.world.id, group_id)
     if group.hidden_from_public:
         await db.execute(
@@ -184,14 +185,25 @@ async def _read_validated_image(
     return clean, content_type, width, height
 
 
-async def _store(db, object_key: str, clean: bytes, content_type: str) -> None:
-    """Storage failure rolls back and 502s (same contract as media upload)."""
+async def _store(
+    db, world_id: uuid.UUID, user: User, object_key: str, clean: bytes, content_type: str
+) -> None:
+    """Storage failure 502s (same contract as media upload). It may take long:
+    this holds no database connection meanwhile, and then checks again whether
+    the user may still edit the world. If not, the file goes again. Commits, so
+    call it before changing anything."""
+    await db.commit()
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
-        await db.rollback()
         log.exception("map_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    try:
+        await check_still_editor(world_id, user, db)
+    except HTTPException:
+        await db.rollback()
+        await media_svc.delete_objects([object_key])
+        raise
 
 
 async def _commit_and_process(db, enqueue: Enqueuer, world_map: WorldMap) -> None:
@@ -231,6 +243,7 @@ async def create_world_map(
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
     )
+    await _store(db, ctx.world.id, user, object_key, clean, content_type)
     world_map = WorldMap(
         id=map_id,
         world_id=ctx.world.id,
@@ -245,7 +258,6 @@ async def create_world_map(
         object_key=object_key,
     )
     db.add(world_map)
-    await _store(db, object_key, clean, content_type)
     await _commit_and_process(db, enqueue, world_map)
     return _map_out(world_map)
 
@@ -288,7 +300,7 @@ async def update_world_map(
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_map(map_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    await lock_world(db, ctx.world.id, deleting=True)
+    await lock_world(db, ctx.world.id, in_turn=True)
     # Locked until the commit: meanwhile nobody can link a new shape here, and
     # no worker or replacement can add objects that would be left behind.
     world_map = await db.scalar(
@@ -331,7 +343,7 @@ async def replace_world_map_image(
     object_key = svc.original_key(
         ctx.world.id, map_id, uuid.uuid4().hex[:8], svc.MAP_ALLOWED_TYPES[content_type]
     )
-    await _store(db, object_key, clean, content_type)
+    await _store(db, ctx.world.id, user, object_key, clean, content_type)
     # Read afresh, and locked until the commit: the worker or another
     # replacement may have changed the row, and with it which objects are old.
     # Only now, so that nobody has to wait for storage to edit the map.
@@ -538,8 +550,10 @@ async def _feature_out_one(db, feature: MapFeature) -> MapFeatureOut:
 
 @router.post("/{map_id}/features", status_code=status.HTTP_201_CREATED)
 async def create_map_feature(
-    map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, db: DbSession
+    map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> MapFeatureOut:
+    date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, date_values)
     await _require_map(db, ctx.world.id, map_id)
     # MapFeatureCreate already checked these at the boundary; re-checking here
     # is the service-layer half the JSONB geometry needs (no DB CHECK exists),
@@ -549,9 +563,7 @@ async def create_map_feature(
     await _validate_feature_targets(
         db, ctx.world.id, map_id, payload.entity_id, payload.target_map_id, payload.group_id
     )
-    await calendar_store.require_valid_dates(
-        db, ctx.world.id, {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    )
+    calendar_store.require_valid_dates(calendar, date_values)
     feature = MapFeature(map_id=map_id, **payload.model_dump())
     db.add(feature)
     await db.commit()
@@ -570,15 +582,17 @@ async def update_map_feature(
     feature_id: uuid.UUID,
     payload: MapFeatureUpdate,
     ctx: Editor,
+    user: CurrentUser,
     db: DbSession,
 ) -> MapFeatureOut:
+    changes = payload.model_dump(exclude_unset=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
     await _require_map(db, ctx.world.id, map_id)
     feature = await db.scalar(
         select(MapFeature).where(MapFeature.id == feature_id, MapFeature.map_id == map_id)
     )
     if feature is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Feature not found")
-    changes = payload.model_dump(exclude_unset=True)
     # `kind` is immutable, so the STORED kind is what the new geometry must fit
     # — MapFeatureUpdate cannot make this check itself.
     if "geometry" in changes:
@@ -607,12 +621,7 @@ async def update_map_feature(
         merged["target_map_id"],
         changes.get("group_id", feature.group_id),
     )
-    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
-        await calendar_store.require_valid_dates(
-            db,
-            ctx.world.id,
-            {f: changes.get(f, getattr(feature, f)) for f in dates.DATE_FIELDS},
-        )
+    calendar_store.require_valid_dates(calendar, changes, feature)
     for field, value in changes.items():
         setattr(feature, field, value)
     await db.commit()

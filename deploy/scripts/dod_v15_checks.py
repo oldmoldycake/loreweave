@@ -121,7 +121,8 @@ def main() -> int:
                       "year_count": e["year_count"],
                       "counts_backward": e["counts_backward"]}
                      for e in cal["eras"] if e["abbreviation"] != "DY"],
-            "months": [{"name": m["name"], "day_count": m["day_count"],
+            "months": [{"id": m["id"], "name": m["name"],
+                        "day_count": m["day_count"],
                         "is_intercalary": m["is_intercalary"]}
                        for m in cal["months"]],
             "weekdays": cal["weekdays"], "leap_rules": cal["leap_rules"],

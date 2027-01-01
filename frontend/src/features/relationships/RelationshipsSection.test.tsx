@@ -176,6 +176,41 @@ describe('RelationshipsSection', () => {
     expect(body.note).toBe('met at Bag End')
   })
 
+  it('sends dates only when they change', async () => {
+    const fetchMock = stubApi({
+      rels: [{
+        ...REL('r1', 'rt-born', FRODO, SHIRE),
+        start_era_id: 'era-1', start_year: 500, end_era_id: 'era-1', end_year: 510,
+      }],
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSection()
+    const save = async (label: RegExp, typed: string) => {
+      fetchMock.mockClear()
+      await userEvent.click(await screen.findByRole('button', { name: /edit relationship/i }))
+      const input = screen.getAllByLabelText(label).at(-1)!
+      await userEvent.clear(input)
+      await userEvent.type(input, typed)
+      await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument(),
+      )
+      const patch = fetchMock.mock.calls
+        .map((c) => c[0])
+        .find((arg): arg is Request => arg instanceof Request && arg.method === 'PATCH')
+      return patch!.clone().json()
+    }
+
+    expect(await save(/note/i, 'met at Bag End')).toEqual({
+      note: 'met at Bag End', weight: null, tags: [],
+    })
+    expect(await save(/year/i, '520')).toEqual({
+      start_era_id: 'era-1', start_year: 500, start_month: null, start_day: null,
+      end_era_id: 'era-1', end_year: 520, end_month: null, end_day: null,
+      note: '', weight: null, tags: [],
+    })
+  })
+
   it('blocks add-submit and shows an error on a non-numeric weight, without calling the API', async () => {
     const fetchMock = stubApi()
     vi.stubGlobal('fetch', fetchMock)

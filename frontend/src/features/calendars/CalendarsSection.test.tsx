@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
@@ -182,9 +182,101 @@ describe('CalendarsSection', () => {
     const body = await ((patch![0] as Request).clone().json() as Promise<{
       name: string
       eras: { id?: string }[]
+      months: { id?: string }[]
     }>)
     expect(body.name).toBe('Imperial Reckoning')
-    expect(body.eras[0].id).toBe('e0') // wholesale PATCH keeps era ids
+    // wholesale PATCH keeps era and month ids
+    expect(body.eras[0].id).toBe('e0')
+    expect(body.months[11].id).toBe('m11')
+  })
+
+  const STRANDED = '2 stored dates would become invalid — fix them first'
+
+  it('says beside the Save button why a calendar cannot be saved', async () => {
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) =>
+      req.method === 'PATCH' ? jsonResponse({ detail: STRANDED }, 409) : api(req),
+    )
+    renderSection()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+    )
+    const save = await screen.findByRole('button', { name: /save calendar/i })
+    await userEvent.click(save)
+    expect(await within(save.parentElement!).findByText(STRANDED)).toBeInTheDocument()
+    expect(screen.getAllByText(STRANDED)).toHaveLength(1)
+  })
+
+  it('does not say it about the calendar that is opened next', async () => {
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) =>
+      ['PATCH', 'POST'].includes(req.method) ? jsonResponse({ detail: STRANDED }, 409) : api(req),
+    )
+    renderSection()
+    const open = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }))
+    const refuse = async () => {
+      await open('Save calendar')
+      expect(await screen.findByText(STRANDED)).toBeInTheDocument()
+    }
+    await open('edit Simple Reckoning')
+    await refuse()
+    await open('edit Tally of the Weave')
+    expect(screen.getByLabelText('Calendar name')).toHaveValue('Tally of the Weave')
+    expect(screen.queryByText(STRANDED)).toBeNull()
+
+    await open('Cancel')
+    await open('New calendar')
+    await userEvent.type(screen.getByLabelText('Calendar name'), 'Moons')
+    await refuse()
+    await open('edit Simple Reckoning')
+    expect(screen.queryByText(STRANDED)).toBeNull()
+  })
+
+  it('knows a month it just added when the editor is opened again at once', async () => {
+    const LEAP = { id: 'm12', position: 12, name: 'Leap', day_count: 1, is_intercalary: true }
+    const bodies: { months: { id?: string }[] }[] = []
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) => {
+      if (req.method === 'PATCH') {
+        bodies.push(await req.json())
+        return jsonResponse({ ...SIMPLE, months: [...SIMPLE.months, LEAP] })
+      }
+      // The list isn't fetched again before the editor opens.
+      return bodies.length > 0 ? new Promise(() => {}) : api(req)
+    })
+    renderSection()
+    const save = async () => {
+      await userEvent.click(
+        await screen.findByRole('button', { name: /edit Simple Reckoning/i }),
+      )
+      await userEvent.click(await screen.findByRole('button', { name: /save calendar/i }))
+      await waitFor(() => expect(screen.queryByLabelText('Calendar name')).toBeNull())
+    }
+    await save()
+    await save()
+    const ids = SIMPLE.months.map((m) => m.id)
+    expect(bodies.map((b) => b.months.map((m) => m.id))).toEqual([ids, [...ids, 'm12']])
+  })
+
+  it.each([
+    ['Simple Reckoning', SIMPLE, true],
+    ['Tally of the Weave', TALLY, false],
+  ])('fetches dates again only if they are in it, after saving %s', async (name, calendar, refetched) => {
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) =>
+      req.method === 'PATCH' ? jsonResponse(calendar) : api(req),
+    )
+    const queryClient = renderSectionWithClient()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    await userEvent.click(await screen.findByRole('button', { name: `edit ${name}` }))
+    await userEvent.click(await screen.findByRole('button', { name: /save calendar/i }))
+    await screen.findByText('Calendar saved')
+    for (const key of [listEntitiesQueryKey, listRelationshipsQueryKey, getTimelineQueryKey]) {
+      const call = { queryKey: key({ path: { world_id: 'w1' } }) }
+      if (refetched) expect(invalidateSpy).toHaveBeenCalledWith(call)
+      else expect(invalidateSpy).not.toHaveBeenCalledWith(call)
+    }
   })
 
   it('deletes only non-active calendars', async () => {

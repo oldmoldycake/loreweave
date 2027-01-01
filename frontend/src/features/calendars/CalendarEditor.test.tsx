@@ -14,8 +14,8 @@ const DRAFT: CalendarDraft = {
     { id: 'e1', name: 'Common Epoch', abbreviation: 'CE', yearCount: '', countsBackward: false },
   ],
   months: [
-    { name: 'Frostmoon', dayCount: '30', isIntercalary: false },
-    { name: 'Suntide', dayCount: '31', isIntercalary: false },
+    { id: 'm0', name: 'Frostmoon', dayCount: '30', isIntercalary: false },
+    { id: 'm1', name: 'Suntide', dayCount: '31', isIntercalary: false },
   ],
   weekdays: ['Oneday', 'Twoday'],
   rules: [{ everyN: '4', monthIndex: '1', dayDelta: '1' }],
@@ -117,6 +117,27 @@ describe('CalendarEditor — behavior preserved', () => {
     const next = onChange.mock.calls.at(-1)![0] as CalendarDraft
     expect(next.eras[0].abbreviation).toBe('BEX')
     expect(DRAFT.eras[0].abbreviation).toBe('BE') // original untouched
+  })
+
+  it.each([
+    ['Move month 2 earlier', ['Suntide', 'Frostmoon'], ['0']],
+    ['Move month 1 later', ['Suntide', 'Frostmoon'], ['0']],
+    ['Remove month 1', ['Suntide'], ['0']],
+    ['Remove month 2', ['Frostmoon'], []],
+  ])('%s: the leap rule goes with Suntide', async (button, months, ruleMonths) => {
+    const { onChange } = renderEditor()
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    const next = onChange.mock.calls.at(-1)![0] as CalendarDraft
+    expect(next.months.map((m) => m.name)).toEqual(months)
+    expect(next.rules.map((r) => r.monthIndex)).toEqual(ruleMonths)
+  })
+
+  it('keeps the first weekday when another one is removed', async () => {
+    const { onChange } = renderEditor({ draft: { ...DRAFT, epochWeekday: '1' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove weekday 1' }))
+    expect(onChange.mock.calls.at(-1)![0]).toMatchObject({
+      weekdays: ['Twoday'], epochWeekday: '0',
+    })
   })
 
   it('disables counts-down on every era but the earliest', () => {

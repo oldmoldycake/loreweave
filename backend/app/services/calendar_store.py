@@ -1,16 +1,23 @@
-"""ORM <-> engine bridge: load frozen CalendarDefs, and seed the default
-"Simple Reckoning" calendar every world starts with (the migration inlines
-its own copy of the same definition — migrations never import app code)."""
+"""Calendars in the database. Loads them as the frozen CalendarDefs of the
+engine, keeps them as they are while dates are checked and saved, and edits or
+switches them, which takes the stored dates along.
 
-import contextlib
+Also seeds the default "Simple Reckoning" calendar every world starts with (the
+migration inlines its own copy of the same definition — migrations never import
+app code)."""
+
 import uuid
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Integer, and_, case, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
+from sqlalchemy.orm.attributes import flag_modified
 
+from app.deps import require_world_access
 from app.models import (
     Calendar,
     CalendarEra,
@@ -21,10 +28,12 @@ from app.models import (
     EntityVersion,
     MapFeature,
     Relationship,
+    User,
     WorldMap,
 )
 from app.services import calendars as engine
 from app.services import dates as dates_svc
+from app.services import worlds  # as a module: it imports this one too
 from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
 
 SIMPLE_RECKONING_NAME = "Simple Reckoning"
@@ -122,7 +131,8 @@ async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar
     heal would evaporate at request end and every future request would keep
     re-discovering the same gap instead of it actually getting fixed. Safe
     to commit early — this is always the first DB write in a request, before
-    a caller stages anything else in the session."""
+    a caller stages anything else in the session. It lets go of the caller's
+    locks, though: see lock_calendars."""
     cal = await db.scalar(select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active))
     if cal is not None:
         return cal
@@ -145,13 +155,59 @@ async def get_active_calendar_def(db: AsyncSession, world_id: uuid.UUID) -> Cale
     return load_def(await get_active_calendar(db, world_id))
 
 
-async def require_valid_dates(db: AsyncSession, world_id: uuid.UUID, dates: dict) -> None:
-    """Raises HTTPException 422 unless `dates` (all of DATE_FIELDS) is a range
-    that exists in the world's active calendar."""
-    cal = await get_active_calendar_def(db, world_id)
-    error = dates_svc.validate_dates(cal, dates)
-    if error is None and not dates_svc.date_range_is_valid(cal, dates):
-        error = "End date precedes start date"
+async def lock_calendars(
+    db: AsyncSession, world_id: uuid.UUID, user: User, *, changing: bool = False
+) -> Calendar:
+    """Keeps the world's calendars as they are until the caller commits, and
+    returns the active one. Pass `changing` to edit, switch or delete one.
+
+    Call it first. What was loaded before it may have changed during the wait,
+    and the world is always locked before what's in it (lock_world). The world
+    may be gone by then, or the user's access to it, so that is checked again,
+    with the same answers: owners change calendars, editors save dates."""
+    check_access = require_world_access("owner" if changing else "editor")
+    while True:
+        await worlds.lock_world(db, world_id, dated=not changing, in_turn=changing)
+        await check_access(world_id, user, db)
+        cal = await db.scalar(
+            select(Calendar)
+            .where(Calendar.world_id == world_id, Calendar.is_active)
+            .execution_options(populate_existing=True)
+        )
+        if cal is not None:
+            return cal
+        await get_active_calendar(db, world_id)  # makes one and commits: lock again
+
+
+async def lock_for_dates(
+    db: AsyncSession, world_id: uuid.UUID, user: User, changes: Iterable[str]
+) -> CalendarDef | None:
+    """What require_valid_dates needs, if one of the DATE_FIELDS is among the
+    fields to save. Otherwise None, and nothing is locked. Call it before
+    loading what they're saved on (lock_calendars)."""
+    if set(dates_svc.DATE_FIELDS).isdisjoint(changes):
+        return None
+    return load_def(await lock_calendars(db, world_id, user))
+
+
+def require_valid_dates(
+    cal: CalendarDef | None,
+    changes: Mapping[str, Any],
+    row: Entity | Relationship | MapFeature | None = None,
+) -> None:
+    """Raises HTTPException 422 unless the dates in `changes`, with those that
+    `row` has for the rest, are a range that exists in `cal`. That's what
+    lock_for_dates returned: without dates to save there's nothing to check."""
+    if cal is None:
+        return
+    dates = {f: changes.get(f, getattr(row, f, None)) for f in dates_svc.DATE_FIELDS}
+    error = dates_svc.validate_range(cal, dates)
+    eras = {None, *(era.id for era in cal.eras)}
+    for side in ("end", "start"):
+        # From a page that was opened before the calendars were switched, most
+        # likely. "Unknown era" wouldn't say what to do about it.
+        if dates[f"{side}_era_id"] not in eras:
+            error = f"The world's calendar has changed — choose the {side} date again"
     if error is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, error)
 
@@ -208,16 +264,18 @@ def create_default_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar:
 
 
 class BreakingEditError(Exception):
-    """A calendar edit or activation would strand stored dates."""
+    """A calendar edit or activation would strand `dates` stored date sides, or
+    an edit would put the end of `ranges` others before their start."""
 
-    def __init__(self, count: int) -> None:
-        self.count = count
-        super().__init__(str(count))
+    def __init__(self, dates: int, ranges: int = 0) -> None:
+        self.dates = dates
+        self.ranges = ranges
+        super().__init__(f"{dates} dates, {ranges} ranges")
 
 
 def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
-    """Engine-form candidate from a wholesale CalendarPayload. Kept eras
-    carry their existing ids; new eras mint fresh ones (also used as the
+    """Engine-form candidate from a wholesale CalendarPayload. Kept eras and
+    months carry their existing ids; new ones mint fresh ones (also used as the
     inserted row ids so stored-date FKs line up)."""
     return CalendarDef(
         id=cal.id,
@@ -240,6 +298,7 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
                 name=m.name,
                 day_count=m.day_count,
                 is_intercalary=m.is_intercalary,
+                id=m.id or uuid.uuid4(),
             )
             for i, m in enumerate(payload.months)
         ),
@@ -277,52 +336,152 @@ def dated_rows_stmt(model: type, world_id: uuid.UUID):
     return stmt.where(model.world_id == world_id)
 
 
-async def count_invalid_dates(db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef) -> int:
+def _dates_of(row: Entity | Relationship | MapFeature | EntityVersion) -> dict[str, Any]:
+    return {f: getattr(row, f) for f in dates_svc.DATE_FIELDS}
+
+
+def _has_date(cal: CalendarDef, dates: Mapping[str, Any], side: str) -> bool:
+    """Whether the `start` or `end` in `dates` is a valid date of `cal`, or
+    there is none."""
+    one_side = {field: value for field, value in dates.items() if field.startswith(side)}
+    return dates_svc.validate_dates(cal, one_side) is None
+
+
+def _new_month_numbers(current: CalendarDef, candidate: CalendarDef) -> dict[int, int]:
+    """The numbers that stored dates have for the months of `current`, and the
+    ones they need in `candidate`. A month that isn't there anymore has none."""
+    new = {m.id: m.position + 1 for m in candidate.months}
+    return {m.position + 1: new[m.id] for m in current.months if m.id in new}
+
+
+async def count_invalid_dates(
+    db: AsyncSession, world_id: uuid.UUID, current: CalendarDef, candidate: CalendarDef
+) -> tuple[int, int]:
     """How many stored date SIDES would be invalid under the candidate
-    definition (deleted era, out-of-range year, missing month, day past the
-    leap-adjusted month length). O(dated rows) — fine at world scale."""
-    count = 0
+    definition (deleted era, out-of-range year, deleted month, day past the
+    leap-adjusted month length), once they have the new numbers of their
+    months. And how many ranges would end before they start, though their sides
+    are valid. What's wrong already doesn't count, as the edit isn't to blame:
+    an inverted range, or a date in another calendar. O(dated rows) — fine at
+    world scale."""
+    numbers = _new_month_numbers(current, candidate)
+    invalid = inverted = 0
     for model in DATED_MODELS:
         rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
-            for side in ("start", "end"):
-                era_id = getattr(row, f"{side}_era_id")
-                if era_id is None:
-                    continue
-                month = getattr(row, f"{side}_month")
-                try:
-                    engine.validate_date(
-                        candidate,
-                        engine.era_position(candidate, era_id),
-                        getattr(row, f"{side}_year"),
-                        month - 1 if month is not None else None,
-                        getattr(row, f"{side}_day"),
-                    )
-                except engine.CalendarDateError:
-                    count += 1
-    return count
+            before = _dates_of(row)
+            dates = before | {
+                name: numbers.get(before[name], 0)  # 0 is no month of any calendar
+                for name in ("start_month", "end_month")
+                if before[name] is not None
+            }
+            invalid_sides = sum(
+                _has_date(current, before, side) and not _has_date(candidate, dates, side)
+                for side in ("start", "end")
+            )
+            invalid += invalid_sides
+            inverted += (
+                not invalid_sides
+                and dates_svc.validate_range(candidate, dates) is not None
+                and dates_svc.validate_range(current, before) is None
+            )
+    return invalid, inverted
+
+
+async def _renumber_months(db: AsyncSession, current: CalendarDef, candidate: CalendarDef) -> None:
+    """Keeps every stored date of the calendar in its month when that gets
+    another number. One in a deleted month keeps its year. In the active
+    calendar only old versions of entities can have those (count_invalid_dates).
+
+    Nobody edited the things that have these dates, so that isn't recorded: no
+    version is added, and `updated_at` stays."""
+    numbers = _new_month_numbers(current, candidate)
+    old_numbers = [m.position + 1 for m in current.months]
+    changes = {old: numbers.get(old) for old in old_numbers if numbers.get(old) != old}
+    if not changes:
+        return
+    era_ids = [e.id for e in current.eras]
+    for model in (*DATED_MODELS, EntityVersion):
+        affected, values = [], {}
+        for side in ("start", "end"):
+            era, month, day = (getattr(model, f"{side}_{p}") for p in ("era_id", "month", "day"))
+            is_affected = and_(era.in_(era_ids), month.in_(changes))
+            # The type is for the None of a deleted month.
+            number = case({old: literal(new, Integer) for old, new in changes.items()}, value=month)
+            values[month] = case((is_affected, number), else_=month)
+            values[day] = case((and_(is_affected, number.is_(None)), None), else_=day)
+            affected.append(is_affected)
+        if model is not EntityVersion:
+            # In id order, like load_entities_in_world. That also waits for
+            # saves that add a version with the dates as they were.
+            await db.execute(
+                select(model.id)
+                .where(or_(*affected))
+                .order_by(model.id)
+                .with_for_update(key_share=True)
+            )
+            values[model.updated_at] = model.updated_at
+        await db.execute(
+            update(model)
+            .where(or_(*affected))
+            .values(values)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def _check_ids(what: str, parts: Iterable[Any], rows: Iterable[Any]) -> None:
+    ids = [part.id for part in parts if part.id is not None]
+    if not {row.id for row in rows}.issuperset(ids):
+        raise engine.CalendarDateError(f"unknown {what} id")
+    if len(set(ids)) < len(ids):
+        raise engine.CalendarDateError(f"repeated {what} id")
+
+
+def _update_in_place(
+    rows: list[Any], specs: Iterable[EraDef | MonthDef], model: type[CalendarEra | CalendarMonth]
+) -> None:
+    """Makes the rows say what the specs do, adding one for each new spec. The
+    fields of the specs are columns of the rows."""
+    by_id = {row.id: row for row in rows}
+    for spec in specs:
+        row = by_id.get(spec.id)
+        if row is None:
+            rows.append(model(**vars(spec)))
+        else:
+            for name, value in vars(spec).items():
+                setattr(row, name, value)
 
 
 async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     """Wholesale nested replace in one transaction (caller commits).
 
-    Eras are diffed by id and updated IN PLACE — naive delete-and-recreate
-    would trip the ON DELETE RESTRICT backstop on referenced eras even for
-    legal edits. Months/weekdays/rules are recreated (nothing references
-    them; stored dates address months by NUMBER). Raises CalendarDateError
-    (422) on a bad definition or unknown era id, BreakingEditError (409)
-    when editing the active calendar would strand stored dates.
+    Eras and months are diffed by id and updated IN PLACE. Stored dates refer
+    to eras: naive delete-and-recreate would trip the ON DELETE RESTRICT
+    backstop even for legal edits. They address months by NUMBER, which is
+    rewritten where a month gets another one. That's done for a calendar that
+    isn't active too: old versions can have dates in it that couldn't be
+    converted, and they count again once it's active.
+    Weekdays/rules are recreated (nothing references them). Raises
+    CalendarDateError (422) on a bad definition or an unknown or repeated id,
+    BreakingEditError (409) when editing the active calendar would strand
+    stored dates.
+
+    `cal` is either new, and nobody else can see it yet, or was loaded after
+    lock_calendars(changing=True).
     """
-    existing_ids = {e.id for e in cal.eras}
-    for era in payload.eras:
-        if era.id is not None and era.id not in existing_ids:
-            raise engine.CalendarDateError("unknown era id")
+    _check_ids("era", payload.eras, cal.eras)
+    _check_ids("month", payload.months, cal.months)
     candidate = build_candidate_def(cal, payload)
     engine.validate_definition(candidate)
+    current = load_def(cal)
     if cal.is_active:
-        invalid = await count_invalid_dates(db, cal.world_id, candidate)
-        if invalid:
-            raise BreakingEditError(invalid)
+        invalid, inverted = await count_invalid_dates(db, cal.world_id, current, candidate)
+        if invalid or inverted:
+            raise BreakingEditError(invalid, inverted)
+    # Before the eras are changed: a save that has its entity already may still
+    # need to look at the era, and would wait for us while we wait for the
+    # entity.
+    await _renumber_months(db, current, candidate)
 
     cal.name = payload.name
     cal.description = payload.description
@@ -331,53 +490,26 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
 
     # Children out first: the (calendar_id, position) unique constraints are
     # not deferred, so deletes must flush before replacement inserts, and
-    # kept eras park on offset positions before taking their final ones.
+    # kept eras and months park on offset positions before taking their final
+    # ones.
     cal.leap_rules.clear()
-    cal.months.clear()
     cal.weekdays.clear()
-    by_id = {e.id: e for e in cal.eras}
-    keep_ids = {spec.id for spec in candidate.eras}
-    for row in [e for e in cal.eras if e.id not in keep_ids]:
-        cal.eras.remove(row)  # delete-orphan; RESTRICT backstops references
-    for row in cal.eras:
-        row.position += 1000
+    for rows, specs in ((cal.eras, candidate.eras), (cal.months, candidate.months)):
+        keep_ids = {spec.id for spec in specs}
+        for row in [r for r in rows if r.id not in keep_ids]:
+            rows.remove(row)  # delete-orphan; RESTRICT backstops references to eras
+        for row in rows:
+            row.position += 1000
     await db.flush()
 
-    for spec in candidate.eras:
-        row = by_id.get(spec.id)
-        if row is None:
-            cal.eras.append(
-                CalendarEra(
-                    id=spec.id,
-                    position=spec.position,
-                    name=spec.name,
-                    abbreviation=spec.abbreviation,
-                    year_count=spec.year_count,
-                    counts_backward=spec.counts_backward,
-                )
-            )
-        else:
-            row.position = spec.position
-            row.name = spec.name
-            row.abbreviation = spec.abbreviation
-            row.year_count = spec.year_count
-            row.counts_backward = spec.counts_backward
-    month_rows = [
-        CalendarMonth(
-            position=i,
-            name=m.name,
-            day_count=m.day_count,
-            is_intercalary=m.is_intercalary,
-        )
-        for i, m in enumerate(payload.months)
-    ]
-    cal.months.extend(month_rows)
+    _update_in_place(cal.eras, candidate.eras, CalendarEra)
+    _update_in_place(cal.months, candidate.months, CalendarMonth)
     cal.weekdays.extend(CalendarWeekday(position=i, name=n) for i, n in enumerate(payload.weekdays))
     await db.flush()
     cal.leap_rules.extend(
         CalendarLeapRule(
             every_n_years=r.every_n_years,
-            month_id=month_rows[r.month_index].id,
+            month_id=candidate.months[r.month_index].id,
             day_delta=r.day_delta,
         )
         for r in payload.leap_rules
@@ -387,11 +519,10 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
 
 async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target: Calendar) -> int:
     """Switch the storage calendar, bulk-converting every stored date
-    through the shared day-axis in one transaction (caller commits).
-    Partial dates convert via their earliest moment and KEEP their
-    precision (a year-only date stays year-only). Returns the number of
-    converted date sides; raises BreakingEditError with the count of
-    unrepresentable dates (caller rolls back).
+    through the shared day-axis in one transaction (caller commits), see
+    dates.convert_dates. Returns the number of converted date sides; raises
+    BreakingEditError with the count of unrepresentable dates (caller rolls
+    back). `target` was loaded after lock_calendars(changing=True).
 
     The dates in old versions of entities are converted along, but don't count
     and don't stop it: one that can't be converted stays as it is."""
@@ -399,51 +530,41 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
     if source.id == target.id:
         return 0
     src, dst = load_def(source), load_def(target)
-    era_id_at = {e.position: e.id for e in dst.eras}
+    era_ids = {e.id for e in src.eras}
 
-    def convert(row, side: str) -> None:
-        month = getattr(row, f"{side}_month")
-        day = getattr(row, f"{side}_day")
-        date = (
-            engine.era_position(src, getattr(row, f"{side}_era_id")),
-            getattr(row, f"{side}_year"),
-            month - 1 if month is not None else None,
-            day,
-        )
-        engine.validate_date(src, *date)  # an old version's may not be anymore
-        world_day = engine.earliest_world_day(src, *date)
-        era_pos, new_year, new_month_pos, new_day = engine.from_world_day(dst, world_day)
-        setattr(row, f"{side}_era_id", era_id_at[era_pos])
-        setattr(row, f"{side}_year", new_year)
-        setattr(row, f"{side}_month", new_month_pos + 1 if month is not None else None)
-        setattr(row, f"{side}_day", new_day if day is not None else None)
+    def convert(row) -> int:
+        dates, impossible = dates_svc.convert_dates(src, dst, _dates_of(row))
+        for field, value in dates.items():
+            setattr(row, field, value)
+        return impossible
 
     converted = 0
     failures = 0
     for model in DATED_MODELS:
-        rows = await db.scalars(dated_rows_stmt(model, world_id))
+        # Locked, as they can be edited or deleted meanwhile, and in id order,
+        # like load_entities_in_world.
+        rows = await db.scalars(
+            dated_rows_stmt(model, world_id)
+            .order_by(model.id)
+            .with_for_update(key_share=True, of=model)
+        )
         for row in rows:
-            for side in ("start", "end"):
-                if getattr(row, f"{side}_era_id") is None:
-                    continue
-                try:
-                    convert(row, side)
-                    converted += 1
-                except engine.CalendarDateError:
-                    failures += 1
+            converted += (row.start_era_id in era_ids) + (row.end_era_id in era_ids)
+            failures += convert(row)
+            # Saved as it is, or it would become the moment of the switch: nobody
+            # edited the thing that has the date.
+            flag_modified(row, "updated_at")
     if failures:
         raise BreakingEditError(failures)
-    era_ids = {e.id for e in src.eras}
+    # After the entities: a save of other fields, which adds a version with the
+    # dates as they were, is done once its entity could be locked.
     versions = await db.scalars(
         select(EntityVersion)
         .options(load_only(*(getattr(EntityVersion, name) for name in dates_svc.DATE_FIELDS)))
         .where(EntityVersion.start_era_id.in_(era_ids) | EntityVersion.end_era_id.in_(era_ids))
     )
     for version in versions:
-        for side in ("start", "end"):
-            if getattr(version, f"{side}_era_id") in era_ids:
-                with contextlib.suppress(engine.CalendarDateError):
-                    convert(version, side)
+        convert(version)
     source.is_active = False
     await db.flush()  # the partial unique index frees before target claims it
     target.is_active = True

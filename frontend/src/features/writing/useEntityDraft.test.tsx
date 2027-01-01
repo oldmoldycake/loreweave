@@ -5,16 +5,18 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { Link, Route, Routes, useLocation, useParams } from 'react-router'
 import {
   getEntityQueryKey,
+  getEntityVersionQueryKey,
   listEntitiesOptions,
   listFieldDefinitionsQueryKey,
 } from '../../api/generated/@tanstack/react-query.gen'
-import { entity, field, NO_DATES, OLD, serve, TYPES } from '../../test/entityServer'
+import { entity, field, OLD, serve, TYPES } from '../../test/entityServer'
 import { renderWithProviders } from '../../test/helpers'
 import { useClothWorld } from '../cloth/useClothWorld'
 import LeaveWarning from './LeaveWarning'
 import { useEntityDraft } from './useEntityDraft'
 
 const ENTITY_KEY = getEntityQueryKey({ path: { world_id: 'w1', entity_id: 'e1' } })
+const VERSION_KEY = getEntityVersionQueryKey({ path: { world_id: 'w1', entity_id: 'e1', number: 1 } })
 const FIELDS_KEY = listFieldDefinitionsQueryKey({ path: { world_id: 'w1', type_id: 't-person' } })
 
 let server: ReturnType<typeof serve>
@@ -112,6 +114,29 @@ describe('opening', () => {
     await go(router, '/e1/edit')
     await waitFor(() => expect(hook.status).toBe('ready'))
     expect(hook.draft.body).toBe('one, and a chapter from another tab')
+  })
+
+  it('does the same for an old version, as its dates move with the calendars', async () => {
+    const router = open('/elsewhere')
+    client.setQueryData(VERSION_KEY, { ...OLD, start_era_id: 'era-1', start_year: 1000 })
+    server.versions[1] = { ...OLD, start_era_id: 'era-2', start_year: 1018 }
+    const answer = server.hold('GET /entities/e1/versions/1')
+    await go(router, '/e1/edit?version=1')
+    await waitFor(() => expect(client.getQueryState(ENTITY_KEY)?.status).toBe('success'))
+    expect(hook.status).toBe('loading')
+    await answer()
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    expect(hook.draft.dates).toMatchObject({ se: 'era-2', sy: '1018' })
+    expect(hook.version).toMatchObject({ start_year: 1018 })
+  })
+
+  it('has no use for an old copy of a version that cannot be loaded anymore', async () => {
+    const router = open('/elsewhere')
+    client.setQueryData(VERSION_KEY, OLD)
+    server.refuse['GET /entities/e1/versions/1'] = 'offline'
+    await go(router, '/e1/edit?version=1')
+    await waitFor(() => expect(hook.status).toBe('failed'))
+    expect(hook.error).toBe('Could not load this version')
   })
 
   it('starts from an old version, and from ?name=', async () => {
@@ -571,13 +596,14 @@ describe('saving', () => {
     write({ body: 'none at all' })
     await answer()
     expect(await result).toMatchObject({ name: 'Mirabel', custom_fields: {} })
-    // All of the version, and nothing it doesn't know about.
+    // All of the version but the dates, which are the same, and nothing it
+    // doesn't know about.
     expect(server.sent).toEqual([
       {
         route: 'PATCH /entities/e1',
         body: {
           entity_type_id: 't-person', name: 'Mirabel', summary: '', body: 'none', dev_notes: '',
-          custom_fields: { 'f-age': null }, ...NO_DATES,
+          custom_fields: { 'f-age': null },
         },
       },
     ])

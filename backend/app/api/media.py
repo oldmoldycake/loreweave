@@ -4,6 +4,7 @@ import uuid
 from typing import Annotated
 from urllib.parse import quote
 
+import anyio
 import structlog
 from botocore.exceptions import ClientError
 from fastapi import (
@@ -92,44 +93,64 @@ async def upload_entity_media(
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
 
-    if media_role == "portrait":
-        await svc.demote_existing_portrait(db, entity.id)
     # Pre-generate the id so the final object_key is known BEFORE the row
     # exists. An object_key="" placeholder + flush would INSERT the same
     # literal "" into a non-deferrable unique column, making every second
     # concurrent upload block on its flush until the first transaction
-    # resolves (Pillow + storage + commit) — app-wide upload serialization.
+    # resolves — app-wide upload serialization.
     media_id = uuid.uuid4()
     object_key = svc.original_key(ctx.world.id, media_id, svc.ALLOWED_TYPES[content_type])
-    media = Media(
-        id=media_id,
-        world_id=ctx.world.id,
-        entity_id=entity.id,
-        uploader_id=user.id,
-        media_role=media_role,
-        sort_order=await svc.next_sort_order(db, entity.id),
-        filename=(file.filename or "upload")[:255],
-        content_type=content_type,
-        size_bytes=len(clean),
-        object_key=object_key,
-    )
-    db.add(media)
+    # Before anything is changed or locked, so that nobody has to wait for
+    # storage to edit the world, and without a database connection, so that
+    # slow uploads don't take them all.
+    await db.commit()
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
-        await db.rollback()
         log.exception("media_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    committing = False
     try:
+        # Read afresh, as it may be gone by now, and held until the commit so
+        # that it stays. Shared: two portraits at once must both reach the
+        # unique index, which turns one of them away.
+        entity = await get_entity_in_world(db, ctx.world.id, entity_id, lock="shared")
+        if entity is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+        await check_still_editor(ctx.world.id, user, db)
+        if media_role == "portrait":
+            await svc.demote_existing_portrait(db, entity.id)
+        media = Media(
+            id=media_id,
+            world_id=ctx.world.id,
+            entity_id=entity.id,
+            uploader_id=user.id,
+            media_role=media_role,
+            sort_order=await svc.next_sort_order(db, entity.id),
+            filename=(file.filename or "upload")[:255],
+            content_type=content_type,
+            size_bytes=len(clean),
+            object_key=object_key,
+        )
+        db.add(media)
+        await db.flush()  # what the database refuses, it refuses here
+        committing = True
         await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        # The object landed but the row lost a portrait race: clean up.
-        await svc.delete_objects([object_key])
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Another upload claimed the portrait slot concurrently",
-        ) from None
+    except BaseException as exc:
+        # Without an answer to the commit, there's no telling whether the row is
+        # there or still will be. Then the file stays: one too many is better
+        # than a picture without its file.
+        refused = isinstance(exc, IntegrityError)
+        with anyio.CancelScope(shield=True):
+            await db.rollback()
+            if refused or not committing:
+                await svc.delete_objects([object_key])
+        if refused:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Another upload claimed the portrait slot concurrently",
+            ) from None
+        raise
     # Enqueue seam NEVER raises for infra failures — it returns False
     # (Redis down, pool creation failed, etc). The upload still succeeds;
     # only the thumbnail enhancement is lost, so we flip thumb_status.

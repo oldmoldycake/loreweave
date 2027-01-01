@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarOut } from '../../api/generated/types.gen'
-import { draftFromCalendar, draftToPayload, emptyDraft, moveItem } from './calendarDraft'
+import {
+  type CalendarDraft,
+  draftFromCalendar,
+  draftToPayload,
+  emptyDraft,
+  moveItem,
+  moveMonth,
+  removeMonth,
+  removeWeekday,
+} from './calendarDraft'
 
 const OUT: CalendarOut = {
   id: 'c1', name: 'Tally', description: 'd', anchor_day_offset: 5,
@@ -20,7 +29,7 @@ const OUT: CalendarOut = {
 }
 
 describe('calendarDraft', () => {
-  it('round-trips CalendarOut -> draft -> payload, keeping era ids', () => {
+  it('round-trips CalendarOut -> draft -> payload, keeping era and month ids', () => {
     const result = draftToPayload(draftFromCalendar(OUT))
     expect('payload' in result).toBe(true)
     if (!('payload' in result)) return
@@ -31,7 +40,9 @@ describe('calendarDraft', () => {
       year_count: null, counts_backward: true,
     })
     expect(result.payload.eras[1].year_count).toBe(300)
-    expect(result.payload.months[1].is_intercalary).toBe(true)
+    expect(result.payload.months[1]).toEqual({
+      id: 'm1', name: 'Midwinter Rest', day_count: 1, is_intercalary: true,
+    })
     expect(result.payload.leap_rules).toEqual([
       { every_n_years: 5, month_index: 1, day_delta: 1 },
     ])
@@ -49,6 +60,9 @@ describe('calendarDraft', () => {
   it('emptyDraft starts usable: one forward era, one month, no weekdays', () => {
     const result = draftToPayload(emptyDraft())
     expect('payload' in result).toBe(true)
+    if (!('payload' in result)) return
+    expect(result.payload.eras[0].id).toBeUndefined()
+    expect(result.payload.months[0].id).toBeUndefined()
   })
 
   it('moveItem swaps without mutating', () => {
@@ -56,5 +70,70 @@ describe('calendarDraft', () => {
     expect(moveItem(list, 2, -1)).toEqual(['a', 'c', 'b'])
     expect(moveItem(list, 0, -1)).toEqual(['a', 'b', 'c']) // clamped
     expect(list).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('moving and removing what other parts point at', () => {
+  const DRAFT: CalendarDraft = {
+    ...emptyDraft(),
+    months: ['Jan', 'Feb', 'Mar', 'Apr'].map((name) => ({
+      id: name, name, dayCount: '30', isIntercalary: false,
+    })),
+    weekdays: ['Sun', 'Moon', 'Star'],
+    rules: ['0', '1', '2', '3', '1'].map((monthIndex, i) => ({
+      everyN: String(i + 1), monthIndex, dayDelta: '1',
+    })),
+  }
+  const names = (d: CalendarDraft) => d.months.map((m) => m.name)
+  /** every N years -> the month it changes */
+  const leapMonths = (d: CalendarDraft) =>
+    Object.fromEntries(d.rules.map((r) => [r.everyN, d.months[Number(r.monthIndex)].name]))
+
+  it.each([
+    [1, 1, ['Jan', 'Mar', 'Feb', 'Apr']],
+    [1, -1, ['Feb', 'Jan', 'Mar', 'Apr']],
+    [0, -1, ['Jan', 'Feb', 'Mar', 'Apr']],
+    [3, 1, ['Jan', 'Feb', 'Mar', 'Apr']],
+  ])('moveMonth(%i, %i) leaves every leap rule on its month', (index, delta, order) => {
+    const moved = moveMonth(DRAFT, index, delta)
+    expect(names(moved)).toEqual(order)
+    expect(leapMonths(moved)).toEqual({ 1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'Feb' })
+  })
+
+  it.each([
+    [0, { 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'Feb' }],
+    [1, { 1: 'Jan', 3: 'Mar', 4: 'Apr' }],
+    [3, { 1: 'Jan', 2: 'Feb', 3: 'Mar', 5: 'Feb' }],
+  ])('removeMonth(%i) takes its leap rules along, and no others', (index, rules) => {
+    const removed = removeMonth(DRAFT, index)
+    expect(names(removed)).toEqual(names(DRAFT).filter((_, i) => i !== index))
+    expect(leapMonths(removed)).toEqual(rules)
+  })
+
+  it.each([
+    ['Sun', 'Star', 'Star'],
+    ['Star', 'Sun', 'Sun'],
+    // The first day itself: the one that follows it in the week.
+    ['Moon', 'Moon', 'Star'],
+    ['Star', 'Star', 'Sun'],
+  ])('without %s, a first day on %s becomes %s', (day, first, expected) => {
+    const epochWeekday = String(DRAFT.weekdays.indexOf(first))
+    const index = DRAFT.weekdays.indexOf(day)
+    const removed = removeWeekday({ ...DRAFT, epochWeekday }, index)
+    expect(removed.weekdays).toEqual(DRAFT.weekdays.filter((w) => w !== day))
+    expect(removed.weekdays[Number(removed.epochWeekday)]).toBe(expected)
+  })
+
+  it('without any weekday left, the first is the first that is added', () => {
+    const removed = removeWeekday({ ...DRAFT, weekdays: ['Sun'], epochWeekday: '0' }, 0)
+    expect(removed).toMatchObject({ weekdays: [], epochWeekday: '0' })
+  })
+
+  it('leaves the draft it was given alone', () => {
+    const before = structuredClone(DRAFT)
+    moveMonth(DRAFT, 1, 1)
+    removeMonth(DRAFT, 1)
+    removeWeekday(DRAFT, 0)
+    expect(DRAFT).toEqual(before)
   })
 })

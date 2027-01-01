@@ -12,6 +12,7 @@ from app.schemas.entity import EntityTypeListItem, EntityTypeOut
 from app.schemas.entity_type import EntityTypeCreate, EntityTypeUpdate
 from app.services import entity_types as svc
 from app.services.entities import get_type_in_world
+from app.services.worlds import lock_world
 
 # Included BEFORE the entities router: /entities/types is a literal segment
 # that /entities/{entity_id} would otherwise capture (v0.3 lesson with
@@ -85,6 +86,7 @@ async def update_entity_type(
 
 @router.delete("/{type_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_entity_type(type_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
+    await lock_world(db, ctx.world.id, in_turn=True)
     etype = await get_type_in_world(db, ctx.world.id, type_id)
     if etype is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity type not found")

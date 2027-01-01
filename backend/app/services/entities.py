@@ -92,14 +92,20 @@ async def get_type_in_world(
 
 
 async def get_entity_in_world(
-    db: AsyncSession, world_id: uuid.UUID, entity_id: uuid.UUID, *, lock: bool = False
+    db: AsyncSession,
+    world_id: uuid.UUID,
+    entity_id: uuid.UUID,
+    *,
+    lock: Literal["exclusive", "shared"] | None = None,
 ) -> Entity | None:
-    """`lock` makes others who want to change it wait until this transaction
-    is done. Links to it can still be made (that's what key_share is for)."""
+    """A lock makes others who want to change it wait until this transaction
+    is done. Links to it can still be made (that's what key_share is for).
+    "shared" lets others hold it the same way at the same time: nobody can
+    change or delete it, and that's all."""
     query = select(Entity).where(Entity.id == entity_id, Entity.world_id == world_id)
-    if lock:
+    if lock is not None:
         await lock_world(db, world_id)
-        query = query.with_for_update(key_share=True)
+        query = query.with_for_update(read=lock == "shared", key_share=lock == "exclusive")
     return await db.scalar(query)
 
 

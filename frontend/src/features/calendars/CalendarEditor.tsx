@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
 import type { CalendarDraft, EraDraft, MonthDraft, RuleDraft } from './calendarDraft'
-import { moveItem } from './calendarDraft'
+import { moveMonth, removeMonth, removeWeekday } from './calendarDraft'
 import CalendarPreview from './CalendarPreview'
 import {
   Button,
@@ -226,21 +226,21 @@ export default function CalendarEditor({
                 label={`Move month ${i + 1} earlier`}
                 icon={IconArrowUp}
                 disabled={i === 0}
-                onClick={() => set({ months: moveItem(draft.months, i, -1) })}
+                onClick={() => onChange(moveMonth(draft, i, -1))}
               />
               <IconButton
                 size="sm"
                 label={`Move month ${i + 1} later`}
                 icon={IconArrowDown}
                 disabled={i === draft.months.length - 1}
-                onClick={() => set({ months: moveItem(draft.months, i, 1) })}
+                onClick={() => onChange(moveMonth(draft, i, 1))}
               />
               <IconButton
                 size="sm"
                 label={`Remove month ${i + 1}`}
                 icon={IconX}
                 variant="ghost-danger"
-                onClick={() => set({ months: draft.months.filter((_, j) => j !== i) })}
+                onClick={() => onChange(removeMonth(draft, i))}
               />
             </div>
           </div>
@@ -250,7 +250,8 @@ export default function CalendarEditor({
           size="sm"
           icon={IconPlus}
           onClick={() => set({
-            months: [...draft.months, { name: '', dayCount: '30', isIntercalary: false }],
+            months: [...draft.months,
+              { id: null, name: '', dayCount: '30', isIntercalary: false }],
           })}
         >
           Add month
@@ -288,7 +289,7 @@ export default function CalendarEditor({
               label={`Remove weekday ${i + 1}`}
               icon={IconX}
               variant="ghost-danger"
-              onClick={() => set({ weekdays: draft.weekdays.filter((_, j) => j !== i) })}
+              onClick={() => onChange(removeWeekday(draft, i))}
             />
           </div>
         ))}

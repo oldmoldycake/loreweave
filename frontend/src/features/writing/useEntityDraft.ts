@@ -15,6 +15,7 @@ import {
   getEntityVersionOptions,
   getGraphOverviewQueryKey,
   getWorldQueryKey,
+  listCalendarsQueryKey,
   listEntitiesQueryKey,
   listEntityTypesOptions,
   listEntityTypesQueryKey,
@@ -203,6 +204,7 @@ export function useEntityDraft(
       path: { world_id: worldId, entity_id: entityId ?? '', number: Number(versionNumber) },
     }),
     enabled: versionNumber !== null,
+    refetchOnMount: 'always',
   })
   const definitions = useQuery({
     ...listFieldDefinitionsOptions({ path: { world_id: worldId, type_id: draft.typeId } }),
@@ -215,6 +217,8 @@ export function useEntityDraft(
   // The browser's copy can be hours old, and people would write on in a text
   // that has long been changed in another tab. So only a fresh one will do.
   const isFresh = entity.isFetchedAfterMount && !entity.isFetching && !isBeingSaved
+  // Old versions change too: their dates, with the calendars.
+  const isVersionFresh = version.isFetchedAfterMount && !version.isFetching
 
   const failure =
     entityId === undefined
@@ -222,7 +226,8 @@ export function useEntityDraft(
       : isFresh && entity.isError
         ? errorDetail(entity.error, 'Could not load this entity — try reloading.')
         : versionNumber !== null &&
-          version.isLoadingError &&
+          isVersionFresh &&
+          version.isError &&
           errorDetail(version.error, 'Could not load this version')
 
   useEffect(() => {
@@ -248,7 +253,7 @@ export function useEntityDraft(
         })
     } else if (isFresh && entity.data) {
       if (versionNumber === null) fill({ draft: draftFrom(entity.data), saved: entity.data })
-      else if (version.data)
+      else if (isVersionFresh && version.data)
         fill({
           draft: draftFrom(startFromVersion(entity.data, version.data)),
           saved: entity.data,
@@ -257,7 +262,7 @@ export function useEntityDraft(
     }
   }, [
     update, state.filled, failure, worldId, entityId, versionNumber, name,
-    types.data, isFresh, entity.data, version.data,
+    types.data, isFresh, entity.data, isVersionFresh, version.data,
   ])
 
   const currentDefinitions = definitions.isFetching ? undefined : definitions.data
@@ -407,8 +412,13 @@ export function useEntityDraft(
       return await run(send)
     } catch (error) {
       finish(explain(error))
-      // It may have been refused because the fields are others by now.
+      // It may have been refused because the fields are others by now, or the
+      // calendar.
       refetchDefinitions()
+      void queryClient.refetchQueries({
+        queryKey: listCalendarsQueryKey({ path: { world_id: worldId } }),
+        exact: true,
+      })
       return null
     }
   }, [queryClient, update, run])

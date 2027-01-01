@@ -4,6 +4,8 @@ import {
   type CalendarDef,
   earliestWorldDay,
   fromWorldDay,
+  monthLength,
+  periodBounds,
   startSortKey,
   toWorldDay,
   validateDate,
@@ -27,6 +29,7 @@ function defFromFixture(f: FixtureCalendar): CalendarDef {
 
 const GREGORIAN = defFromFixture(CALENDAR_FIXTURES.calendars.gregorian)
 const TALLY = defFromFixture(CALENDAR_FIXTURES.calendars.tally)
+const HOLLOW = defFromFixture(CALENDAR_FIXTURES.calendars.hollow)
 
 /** Seeded PRNG (mulberry32) — deterministic property tests, no new deps. */
 function mulberry32(seed: number) {
@@ -75,6 +78,52 @@ describe('properties', () => {
   })
 })
 
+/** [era, year, month or null, first day, last day] of every year and month in
+ * order, counted up from the first. 30 years of an open era. */
+function* walkPeriods(
+  cal: CalendarDef,
+): Generator<[number, number, number | null, number, number]> {
+  const years = cal.eras.flatMap((era) => {
+    const numbers = Array.from({ length: era.year_count ?? 30 }, (_, i) => i + 1)
+    if (era.counts_backward) numbers.reverse()
+    return numbers.map((year) => ({ era, year }))
+  })
+  const daysIn = (axisYear: number) => cal.months.map((m) => monthLength(cal, axisYear, m.position))
+  const sum = (days: number[]) => days.reduce((a, b) => a + b, 0)
+  let axisYear = 1 - years.filter(({ era }) => era.counts_backward).length
+  let wd = cal.anchor_day_offset
+  for (let y = axisYear; y < 1; y++) wd -= sum(daysIn(y))
+  for (const { era, year } of years) {
+    const start = wd
+    for (const [month, days] of daysIn(axisYear).entries()) {
+      yield [era.position, year, month, wd, wd + Math.max(days, 1) - 1]
+      wd += days
+    }
+    yield [era.position, year, null, start, wd - 1]
+    axisYear += 1
+  }
+}
+
+describe('periodBounds (mirrors backend period_bounds)', () => {
+  for (const [name, cal] of Object.entries({ gregorian: GREGORIAN, tally: TALLY, hollow: HOLLOW })) {
+    it(`matches the golden values of ${name}`, () => {
+      const posByAbbr = new Map(cal.eras.map((e) => [e.abbreviation, e.position]))
+      for (const [abbr, year, month, day, first, last] of CALENDAR_FIXTURES.periods[name]) {
+        const bounds = periodBounds(
+          cal, posByAbbr.get(abbr)!, year, month === null ? null : month - 1, day,
+        )
+        expect(bounds, `${abbr} ${year}-${month}-${day}`).toEqual([first, last])
+      }
+    })
+
+    it(`matches a walk through ${name}`, () => {
+      for (const [era, year, month, first, last] of walkPeriods(cal)) {
+        expect(periodBounds(cal, era, year, month), `${era} ${year}-${month}`).toEqual([first, last])
+      }
+    })
+  }
+})
+
 describe('validateDate', () => {
   it('leap-aware day bounds with specific messages', () => {
     expect(validateDate(TALLY, 1, 5, 5, 3)).toBeNull() // leap year: 3 days
@@ -106,6 +155,8 @@ describe('startSortKey (mirrors backend dates.start_sort_key)', () => {
     expect(lt(k('era-0', 40, null, null), k('era-0', 1, null, null))).toBe(true) // backward
     expect(lt(k('era-0', 1, 8, 30), k('era-1', 1, 1, 1))).toBe(true) // era boundary
     expect(lt(k('era-2', 1, 1, 1), k(null, null, null, null))).toBe(true) // undated last
+    // an era this calendar doesn't have says nothing about when it was
+    expect(k('gone', 5, 13, 40)).toEqual(k(null, null, null, null))
     expect(earliestWorldDay(TALLY, 1, 5)).toBe(toWorldDay(TALLY, 1, 5, 0, 1))
   })
 })

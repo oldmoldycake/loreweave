@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, Media, User, World, WorldMap, WorldMember
-from app.services.calendar_store import create_default_calendar
+from app.services import calendar_store  # as a module: it imports this one too
 from app.services.entity_types import seed_builtin_types
 from app.services.media import image_version
 from app.services.relationship_types import seed_builtin_relationship_types
@@ -91,7 +91,7 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
     db.add(WorldMember(world_id=world.id, user_id=owner.id, role="owner"))
     seed_builtin_types(db, world.id)
     seed_builtin_relationship_types(db, world.id)
-    create_default_calendar(db, world.id)
+    calendar_store.create_default_calendar(db, world.id)
     await db.commit()
     await db.refresh(world)
     return world
@@ -104,15 +104,21 @@ async def lock_membership(db: AsyncSession, world: World) -> None:
     await db.refresh(world, with_for_update=True)
 
 
-async def lock_world(db: AsyncSession, world_id: uuid.UUID, *, deleting: bool = False) -> None:
+async def lock_world(
+    db: AsyncSession, world_id: uuid.UUID, *, dated: bool = False, in_turn: bool = False
+) -> None:
     """Call before locking anything in the world, the order delete_world has:
-    the other way round, two requests can end up waiting for each other. To
-    delete an entity or a map, pass `deleting`: these take turns, as both can
-    need the same mentions and map shapes."""
+    the other way round, two requests can end up waiting for each other.
+
+    What's done `in_turn` happens one at a time: deleting an entity, an entity
+    type, a map or a group of its shapes, as two of these can need the same
+    mentions, map shapes or old versions, and changing, switching or deleting a
+    calendar. Saving dates (`dated`) waits for that, as it needs the calendars
+    to stay as they are. Other saves don't."""
     await db.execute(
         select(World.id)
         .where(World.id == world_id)
-        .with_for_update(read=not deleting, key_share=True)
+        .with_for_update(read=not in_turn, key_share=not dated)
     )
 
 

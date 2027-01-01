@@ -21,6 +21,7 @@ from app.services.calendars import (
     earliest_world_day,
     from_world_day,
     month_length,
+    period_bounds,
     to_world_day,
     validate_date,
     validate_definition,
@@ -55,6 +56,7 @@ def def_from_json(spec: dict) -> CalendarDef:
 
 GREGORIAN = def_from_json(FIXTURES["calendars"]["gregorian"])
 TALLY = def_from_json(FIXTURES["calendars"]["tally"])
+HOLLOW = def_from_json(FIXTURES["calendars"]["hollow"])
 SIMPLE = CalendarDef(  # the migration default, tested here ahead of Task 2
     eras=(
         EraDef(0, "Before Epoch", "BE", None, True),
@@ -182,6 +184,46 @@ def test_earliest_world_day_partials():
     # missing month/day = earliest moment of the period
     assert earliest_world_day(TALLY, 1, 5) == to_world_day(TALLY, 1, 5, 0, 1)
     assert earliest_world_day(TALLY, 1, 5, 2) == to_world_day(TALLY, 1, 5, 2, 1)
+
+
+# --- the days of a period --------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["gregorian", "tally", "hollow"])
+def test_period_bounds_golden_values(name):
+    cal = def_from_json(FIXTURES["calendars"][name])
+    validate_definition(cal)
+    abbr_pos = {e.abbreviation: e.position for e in cal.eras}
+    for abbr, year, month, day, first, last in FIXTURES["periods"][name]:
+        month_pos = month - 1 if month else None
+        bounds = period_bounds(cal, abbr_pos[abbr], year, month_pos, day)
+        assert bounds == (first, last), (abbr, year, month, day)
+
+
+def walk_periods(cal):
+    """((era, year, month or None), (first day, last day)) of every year and
+    month in order, counted up from the first. 30 years of an open era."""
+    years = []
+    for era in cal.eras:
+        numbers = range(1, (era.year_count or 30) + 1)
+        years += [(era, y) for y in (reversed(numbers) if era.counts_backward else numbers)]
+    ay = 1 - sum(era.counts_backward for era, _ in years)
+    months = range(len(cal.months))
+    wd = cal.anchor_day_offset - sum(month_length(cal, y, m) for y in range(ay, 1) for m in months)
+    for era, year in years:
+        start = wd
+        for m in months:
+            days = month_length(cal, ay, m)
+            yield (era.position, year, m), (wd, wd + max(days, 1) - 1)
+            wd += days
+        yield (era.position, year, None), (start, wd - 1)
+        ay += 1
+
+
+@pytest.mark.parametrize("cal", [GREGORIAN, TALLY, HOLLOW, SIMPLE])
+def test_period_bounds_match_a_walk_through_the_calendar(cal):
+    for period, bounds in walk_periods(cal):
+        assert period_bounds(cal, *period) == bounds, period
 
 
 # --- validation -----------------------------------------------------------

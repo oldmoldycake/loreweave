@@ -14,9 +14,11 @@ function datedOf(item: TimelineItem) {
 export const UNDATED_LABEL = 'Undated'
 
 /** The ONE client-side ordering seam: engine.startSortKey — (nulls_last,
- * earliest_world_day, month or 0, day or 0). Undated items (and era-less
- * strays) sort after every dated one; a stale era id degrades to undated
- * rather than throwing mid-render. */
+ * earliest_world_day, month or 0, day or 0). Undated items, and those in an
+ * era the calendar doesn't have, sort after every dated one. So do those two
+ * or more months past its last: the engine throws then, and mid-render that
+ * would take the whole page. It happens after months were added, until the
+ * calendar is fetched again. */
 export function sortKey(
   item: TimelineItem, cal: CalendarDef,
 ): [number, number, number, number] {

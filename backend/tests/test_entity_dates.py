@@ -3,6 +3,8 @@ ACTIVE calendar (Simple Reckoning for fresh worlds), cleared by explicit null.""
 
 import uuid
 
+from sqlalchemy import text
+
 
 async def _event_type_id(client, world) -> str:
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
@@ -66,7 +68,11 @@ async def test_hierarchy_and_calendar_validation(client, world, active_eras):
         ({"start_era_id": ce, "start_year": 5, "start_month": 13}, "unknown month"),
         ({"start_era_id": ce, "start_year": 5, "start_month": 1, "start_day": 32}, "has 31 days"),
         ({"start_era_id": ce, "start_year": 0}, "1 or greater"),
-        ({"start_era_id": str(uuid.uuid4()), "start_year": 5}, "unknown era"),
+        ({"start_era_id": str(uuid.uuid4()), "start_year": 5}, "choose the start date again"),
+        (
+            {"start_era_id": ce, "start_year": 5, "end_era_id": str(uuid.uuid4()), "end_year": 6},
+            "choose the end date again",
+        ),
     ]
     for extra, fragment in cases:
         resp = await _create(client, world, **extra)
@@ -75,15 +81,17 @@ async def test_hierarchy_and_calendar_validation(client, world, active_eras):
 
 
 async def test_foreign_world_era_rejected(client, bob, world, active_eras):
-    """An era id from ANOTHER world's calendar is 422 'unknown era' — dates
-    are stored in THIS world's active calendar only."""
+    """An era id from ANOTHER world's calendar is 422 — dates are stored in
+    THIS world's active calendar only."""
     bob_client, _ = bob
     resp = await bob_client.post("/api/worlds", json={"name": "Bobland"})
     assert resp.status_code == 201
     bob_eras = await active_eras(resp.json()["id"])
     resp = await _create(client, world, start_era_id=bob_eras["CE"], start_year=5)
     assert resp.status_code == 422
-    assert "unknown era" in resp.json()["detail"]
+    assert resp.json()["detail"] == (
+        "The world's calendar has changed — choose the start date again"
+    )
 
 
 async def test_end_before_start_rejected_across_eras(client, world, active_eras):
@@ -149,3 +157,38 @@ async def test_patch_dates_and_merged_range_validation(client, world, active_era
     assert (await client.patch(url, json={"start_year": None})).status_code == 422
     # with the end cleared, a later end is accepted again
     assert (await client.patch(url, json={"end_era_id": ce, "end_year": 505})).status_code == 200
+
+
+async def test_the_end_may_be_the_year_of_the_start(client, world, active_eras):
+    ce = (await active_eras(world["id"]))["CE"]
+    may_1000 = {"start_era_id": ce, "start_year": 1000, "start_month": 5}
+    resp = await _create(client, world, **may_1000, end_era_id=ce, end_year=1000)
+    assert resp.status_code == 201, resp.text
+    resp = await _create(client, world, **may_1000, end_era_id=ce, end_year=999)
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "End date precedes start date"
+
+
+async def test_dates_are_only_checked_when_they_change(client, database_engine, world, active_eras):
+    """The stored range ends before it starts. That's no reason to refuse text."""
+    ce = (await active_eras(world["id"]))["CE"]
+    created = (
+        await _create(client, world, start_era_id=ce, start_year=500, end_era_id=ce, end_year=510)
+    ).json()
+    async with database_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE entities SET end_year = 490 WHERE id = :id"), {"id": created["id"]}
+        )
+    url = f"/api/worlds/{world['id']}/entities/{created['id']}"
+    resp = await client.patch(url, json={"body": "A new paragraph."})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["body"] == "A new paragraph."
+    assert (resp.json()["start_year"], resp.json()["end_year"]) == (500, 490)
+
+    # One date field is enough to check all of them, and to put them right.
+    resp = await client.patch(url, json={"body": "Another.", "end_year": 495})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "End date precedes start date"
+    resp = await client.patch(url, json={"end_year": 500})
+    assert resp.status_code == 200
+    assert resp.json()["body"] == "A new paragraph."

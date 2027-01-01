@@ -8,7 +8,7 @@ from app.api.entities import entity_out
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import Entity, EntityType, FieldDefinition
 from app.schemas.entity import EntityOut, EntityTypeOut
-from app.services import dates, entity_versions, wikilinks
+from app.services import calendar_store, dates, entity_versions, wikilinks
 from app.services import entities as entities_svc
 from app.services import fields as fields_svc
 from app.services.entities import get_entity_in_world, get_type_in_world
@@ -31,6 +31,10 @@ async def duplicate_entity(
     """Use an entity as a template: copies content, custom-field values and
     tags — never relationships (a copy has its own social life) or history."""
     original = await get_entity_in_world(db, ctx.world.id, entity_id)
+    if original is not None and (original.start_era_id or original.end_era_id):
+        # Copying dates is saving them, so they must be the active calendar's.
+        await calendar_store.lock_calendars(db, ctx.world.id, user)
+        original = await db.get(Entity, entity_id, populate_existing=True)
     if original is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     name = _copy_name(original.name, 200)

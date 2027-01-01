@@ -45,6 +45,11 @@ export interface CalendarDef {
   epoch_weekday: number
 }
 
+/** One that is stored, unlike what a form holds. */
+export interface StoredCalendarDef extends CalendarDef {
+  id: string
+}
+
 const fdiv = (a: number, b: number) => Math.floor(a / b)
 const mod = (a: number, b: number) => ((a % b) + b) % b
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
@@ -187,6 +192,21 @@ export function earliestWorldDay(
   return toWorldDay(cal, eraPos, year, monthPos ?? 0, day ?? 1)
 }
 
+/** Mirrors backend period_bounds: the first and last world day of a date of any
+ * precision. A month that leap rules leave without days counts as one day: the
+ * one it would start on, which can be in the next year or after the calendar's
+ * last. */
+export function periodBounds(
+  cal: CalendarDef, eraPos: number, year: number,
+  monthPos?: number | null, day?: number | null,
+): [number, number] {
+  const first = earliestWorldDay(cal, eraPos, year, monthPos, day)
+  if (day != null) return [first, first]
+  const ay = axisYearOf(cal, eraPos, year)
+  const length = monthPos == null ? yearLength(cal, ay) : monthLength(cal, ay, monthPos)
+  return [first, first + Math.max(length, 1) - 1]
+}
+
 /** Mirrors backend validate_date; returns the message (null = valid) —
  * kinder to form code than exceptions. */
 export function validateDate(
@@ -208,7 +228,8 @@ export function validateDate(
 }
 
 /** Mirrors backend dates.start_sort_key: (nulls_last, earliest_world_day,
- * month or 0, day or 0). month/day arguments are 1-BASED (storage form). */
+ * month or 0, day or 0). An era this calendar doesn't have counts as undated.
+ * month/day arguments are 1-BASED (storage form). */
 export function startSortKey(
   cal: CalendarDef,
   eraId: string | null | undefined,
@@ -216,18 +237,19 @@ export function startSortKey(
   month: number | null | undefined,
   day: number | null | undefined,
 ): [number, number, number, number] {
-  if (year == null || eraId == null) return [1, 0, 0, 0]
+  const era = cal.eras.find((e) => e.id === eraId)
+  if (year == null || !era) return [1, 0, 0, 0]
   const wd = earliestWorldDay(
-    cal, eraPosition(cal, eraId), year,
-    month == null ? null : month - 1, day,
+    cal, era.position, year, month == null ? null : month - 1, day,
   )
   return [0, wd, month ?? 0, day ?? 0]
 }
 
 /** CalendarOut -> engine form. months arrive position-ordered, so a leap
  * rule's month_index IS its month_position. */
-export function engineDefFrom(out: CalendarOut): CalendarDef {
+export function engineDefFrom(out: CalendarOut): StoredCalendarDef {
   return {
+    id: out.id,
     anchor_day_offset: out.anchor_day_offset,
     epoch_weekday: out.epoch_weekday,
     eras: out.eras.map((e) => ({

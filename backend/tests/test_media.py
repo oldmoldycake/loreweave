@@ -17,16 +17,18 @@ from botocore.exceptions import ClientError
 from PIL import Image, UnidentifiedImageError, features
 from PIL.PngImagePlugin import PngInfo
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.models import Media
 from app.services import media as media_svc
 from app.services import storage
 from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
 from tests import icc_profiles, see_through
-from tests.conftest import BOB_USER, CSRF_HEADER, app_client
+from tests.conftest import BOB_USER, CSRF_HEADER, app_client, rows_held
 
 
 def _png(size=(64, 64), color=(200, 30, 30)) -> bytes:
@@ -570,6 +572,200 @@ async def test_portrait_upload_swaps_existing(media_env) -> None:
     assert roles[second["id"]] == "portrait"
 
 
+async def _portraits_and_files(database_engine) -> tuple[list, list[str]]:
+    """(every media row as (id, role), those of their files that are there)"""
+    async with database_engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT id, media_role, object_key FROM media"))).all()
+    for row in rows:
+        assert await storage.get_object_bytes(row.object_key)
+    return [(str(row.id), row.media_role) for row in rows], [row.object_key for row in rows]
+
+
+async def _is_stored(key: str) -> bool:
+    try:
+        await storage.get_object_bytes(key)
+    except ClientError:
+        return False
+    return True
+
+
+async def test_nobody_waits_for_storage_while_a_portrait_is_replaced(
+    media_env, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    await _upload(client, world["id"], entity["id"], role="portrait")
+    put_object, keys = storage.put_object, []
+    storing, answer = asyncio.Event(), asyncio.Event()
+
+    async def held_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+        storing.set()
+        await answer.wait()
+
+    monkeypatch.setattr(storage, "put_object", held_put)
+    upload = asyncio.create_task(_upload(client, world["id"], entity["id"], role="portrait"))
+    base = f"/api/worlds/{world['id']}"
+    try:
+        async with asyncio.timeout(5):
+            await storing.wait()
+            deleted = await client.delete(f"{base}/entities/{entity['id']}")
+            renamed = await client.patch(base, json={"name": "Brea"})
+    finally:
+        answer.set()
+    assert (deleted.status_code, renamed.status_code) == (204, 200)
+    assert (await upload).status_code == 404
+    assert not await _is_stored(keys[0])
+
+
+async def test_a_failed_storage_call_leaves_the_portrait_as_it_was(
+    media_env, database_engine, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    old = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
+
+    async def fail(*args) -> None:
+        raise RuntimeError("storage is down")
+
+    monkeypatch.setattr(storage, "put_object", fail)
+    resp = await _upload(client, world["id"], entity["id"], role="portrait")
+    assert resp.status_code == 502
+    rows, _ = await _portraits_and_files(database_engine)
+    assert rows == [(old["id"], "portrait")]
+
+
+async def test_an_upload_whose_row_cannot_be_saved_leaves_no_file(media_env, monkeypatch) -> None:
+    client, _, world, entity = media_env
+    put_object, keys = storage.put_object, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    async def fail(*args) -> int:
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    monkeypatch.setattr(media_svc, "next_sort_order", fail)
+    with pytest.raises(RuntimeError):
+        await _upload(client, world["id"], entity["id"])
+    assert keys
+    assert not await _is_stored(keys[0])
+
+
+async def test_two_portraits_at_the_same_moment_leave_one(
+    media_env, database_engine, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    old = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
+    put_object, keys = storage.put_object, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    held = "SELECT 1 FROM media WHERE id = :id FOR UPDATE"
+    async with rows_held(database_engine, held, id=old["id"]) as until_waiting:
+        uploads = [
+            asyncio.create_task(_upload(client, world["id"], entity["id"], role="portrait"))
+            for _ in range(2)
+        ]
+        await until_waiting(2)
+    answers = [await upload for upload in uploads]
+    assert sorted(answer.status_code for answer in answers) == [201, 409]
+    rows, stored = await _portraits_and_files(database_engine)
+    assert sorted(role for _, role in rows) == ["gallery", "portrait"]
+    assert [await _is_stored(key) for key in keys] == [key in stored for key in keys]
+
+
+async def test_an_entity_deleted_as_its_upload_is_saved_leaves_no_file(
+    media_env, database_engine, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    old = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
+    put_object, keys = storage.put_object, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    held = "SELECT 1 FROM media WHERE id = :id FOR UPDATE"
+    url = f"/api/worlds/{world['id']}/entities/{entity['id']}"
+    async with rows_held(database_engine, held, id=old["id"]) as until_waiting:
+        upload = asyncio.create_task(_upload(client, world["id"], entity["id"], role="portrait"))
+        await until_waiting(1)
+        deletion = asyncio.create_task(client.delete(url))
+        await until_waiting(2)
+    assert ((await upload).status_code, (await deletion).status_code) == (201, 204)
+    assert not await _is_stored(keys[0])
+
+
+async def test_an_upload_cancelled_while_it_waits_for_a_lock_leaves_no_file(
+    media_env, database_engine, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    put_object, keys = storage.put_object, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    held = "SELECT 1 FROM entities WHERE id = :id FOR UPDATE"
+    async with rows_held(database_engine, held, id=entity["id"]) as until_waiting:
+        upload = asyncio.create_task(_upload(client, world["id"], entity["id"]))
+        await until_waiting(1)
+        upload.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await upload
+    assert await _portraits_and_files(database_engine) == ([], [])
+    assert keys
+    assert not await _is_stored(keys[0])
+
+
+@pytest.mark.parametrize("took_effect", [True, False])
+async def test_an_upload_keeps_its_file_when_its_commit_gets_no_answer(
+    media_env, database_engine, monkeypatch, took_effect
+) -> None:
+    """The row may be there, or still come: better a file without a row than a
+    picture without its file."""
+    client, _, world, entity = media_env
+    put_object, commit, keys = storage.put_object, AsyncSession.commit, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    async def commit_without_an_answer(session: AsyncSession) -> None:
+        rows = (*session.new, *session.identity_map.values())
+        if not any(isinstance(row, Media) for row in rows):
+            return await commit(session)
+        if took_effect:
+            await commit(session)
+        raise ConnectionError("the database went away")
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    monkeypatch.setattr(AsyncSession, "commit", commit_without_an_answer)
+    with pytest.raises(ConnectionError):
+        await _upload(client, world["id"], entity["id"])
+    assert await _is_stored(keys[0])
+    _, stored = await _portraits_and_files(database_engine)
+    assert stored == (keys if took_effect else [])
+
+
+async def test_an_upload_does_not_wait_for_a_change_to_the_calendars(
+    media_env, database_engine
+) -> None:
+    """Nor the other way round, so an upload locks the world no stronger."""
+    client, _, world, entity = media_env
+    held = "SELECT 1 FROM worlds WHERE id = :id FOR NO KEY UPDATE"
+    async with rows_held(database_engine, held, id=world["id"]), asyncio.timeout(5):
+        resp = await _upload(client, world["id"], entity["id"], role="portrait")
+    assert resp.status_code == 201, resp.text
+
+
 async def test_patch_role_and_sort_order(media_env) -> None:
     client, _, world, entity = media_env
     a = (await _upload(client, world["id"], entity["id"], role="portrait")).json()
@@ -927,6 +1123,48 @@ async def test_a_waiting_upload_holds_no_connection(media_env, kind) -> None:
     assert upload.result().status_code in (200, 201), upload.result().text
 
 
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_reads_answer_while_more_uploads_than_connections_are_being_stored(
+    media_env, monkeypatch, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, fields, _ = await _upload_target(client, world, entity, kind)
+    app = create_app()
+
+    async def record(*job: object) -> bool:
+        return True
+
+    put_object, storing, answer = storage.put_object, asyncio.Semaphore(0), asyncio.Event()
+
+    async def held_put(key: str, *args) -> None:
+        storing.release()
+        await answer.wait()
+        await put_object(key, *args)
+
+    monkeypatch.setattr(storage, "put_object", held_put)
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    async with app_client(headers=CSRF_HEADER, app=app) as uploader:
+        uploader.cookies = client.cookies
+        pool = app.state.engine.pool
+        files = {"file": ("art.png", _png(), "image/png")}
+        uploads = [
+            asyncio.create_task(uploader.post(url, files=files, data=fields))
+            for _ in range(pool.size() + pool._max_overflow + 1)
+        ]
+        try:
+            async with asyncio.timeout(10):
+                for _ in uploads:
+                    await storing.acquire()
+            assert pool.checkedout() == 0
+            async with asyncio.timeout(5):
+                resp = await uploader.get(f"/api/worlds/{world['id']}")
+            assert resp.status_code == 200
+        finally:
+            answer.set()
+            answers = await asyncio.gather(*uploads)
+    assert {answer.status_code for answer in answers} <= {200, 201}
+
+
 @pytest.mark.parametrize("kind", ["map image", "cover"])
 async def test_no_connection_is_held_while_replaced_files_are_deleted(
     media_env, monkeypatch, kind
@@ -954,10 +1192,14 @@ async def test_no_connection_is_held_while_replaced_files_are_deleted(
     assert set(held) == {0}
 
 
-_STORED_IMAGES = text(
-    "SELECT object_key FROM media UNION SELECT object_key FROM maps"
-    " UNION SELECT cover_object_key FROM worlds"
-)
+async def _stored_images(database_engine) -> set[str]:
+    """What the database has the keys of."""
+    query = text(
+        "SELECT object_key FROM media UNION SELECT object_key FROM maps"
+        " UNION SELECT cover_object_key FROM worlds WHERE cover_object_key IS NOT NULL"
+    )
+    async with database_engine.connect() as conn:
+        return set(await conn.scalars(query))
 
 
 @pytest.mark.parametrize("kind", ["map image", "cover"])
@@ -980,29 +1222,27 @@ async def test_replacements_at_the_same_time_leave_one_image(
     assert [answer.status_code for answer in answers] == [200] * 3
     images = await asyncio.gather(*map(storage.get_object_bytes, keys), return_exceptions=True)
     left = [key for key, image in zip(keys, images, strict=True) if isinstance(image, bytes)]
-    async with database_engine.connect() as conn:
-        assert left == [key for key in await conn.scalars(_STORED_IMAGES) if key]
+    assert set(left) == await _stored_images(database_engine)
 
 
-@pytest.mark.parametrize(
+no_longer_allowed = pytest.mark.parametrize(
     ("change", "answer"),
     [("deleted", 404), ("removed", 404), ("demoted", 403), ("account deleted", 404)],
 )
-@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
-async def test_an_upload_no_longer_allowed_after_it_waited_changes_nothing(
-    media_env, bob, grant_role, database_engine, kind, change, answer
-) -> None:
+
+
+@pytest.fixture
+async def doomed_upload(media_env, bob, grant_role, database_engine, kind, change):
+    """(client of an editor, where to upload, the form fields, what makes
+    `change` happen: afterwards the upload isn't allowed anymore, or what it's
+    for is gone). That gives the images which are there then."""
     client, _, world, entity = media_env
     editor, editor_user = bob
     await grant_role(world["id"], editor_user["id"], "editor")
     url, fields, doomed = await _upload_target(client, world, entity, kind)
     member = f"/api/worlds/{world['id']}/members/{editor_user['id']}"
 
-    async def stored_images() -> set:
-        async with database_engine.connect() as conn:
-            return set(await conn.scalars(_STORED_IMAGES))
-
-    async with _waiting_upload(editor, url, **fields) as (_, upload):
+    async def make_it_happen() -> set:
         if change == "deleted":
             resp = await client.delete(doomed)
         elif change == "removed":
@@ -1014,9 +1254,42 @@ async def test_an_upload_no_longer_allowed_after_it_waited_changes_nothing(
                 "/api/auth/delete-account", json={"password": BOB_USER["password"]}
             )
         assert resp.status_code in (200, 204), resp.text
-        before = await stored_images()
+        return await _stored_images(database_engine)
+
+    return editor, url, fields, make_it_happen
+
+
+@no_longer_allowed
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_an_upload_no_longer_allowed_after_it_waited_changes_nothing(
+    doomed_upload, database_engine, answer
+) -> None:
+    editor, url, fields, make_it_happen = doomed_upload
+    async with _waiting_upload(editor, url, **fields) as (_, upload):
+        before = await make_it_happen()
     assert upload.result().status_code == answer, upload.result().text
-    assert await stored_images() == before
+    assert await _stored_images(database_engine) == before
+
+
+@no_longer_allowed
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_an_upload_no_longer_allowed_once_it_is_stored_leaves_nothing(
+    doomed_upload, database_engine, monkeypatch, answer
+) -> None:
+    editor, url, fields, make_it_happen = doomed_upload
+    put_object, stored = storage.put_object, {}
+
+    async def put_meanwhile(key: str, *args) -> None:
+        await put_object(key, *args)
+        stored[key] = await make_it_happen()
+
+    monkeypatch.setattr(storage, "put_object", put_meanwhile)
+    files = {"file": ("art.png", _png(), "image/png")}
+    resp = await editor.post(url, files=files, data=fields)
+    assert resp.status_code == answer, resp.text
+    [(key, before)] = stored.items()
+    assert await _stored_images(database_engine) == before
+    assert not await _is_stored(key)
 
 
 @pytest.mark.parametrize("kind", ["map image", "cover"])
