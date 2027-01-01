@@ -207,6 +207,32 @@ describe('CalendarsSection', () => {
     expect(screen.getAllByText(STRANDED)).toHaveLength(1)
   })
 
+  it('does not say it about the calendar that is opened next', async () => {
+    const api = stubApi()
+    vi.stubGlobal('fetch', async (req: Request) =>
+      ['PATCH', 'POST'].includes(req.method) ? jsonResponse({ detail: STRANDED }, 409) : api(req),
+    )
+    renderSection()
+    const open = async (name: string) =>
+      userEvent.click(await screen.findByRole('button', { name }))
+    const refuse = async () => {
+      await open('Save calendar')
+      expect(await screen.findByText(STRANDED)).toBeInTheDocument()
+    }
+    await open('edit Simple Reckoning')
+    await refuse()
+    await open('edit Tally of the Weave')
+    expect(screen.getByLabelText('Calendar name')).toHaveValue('Tally of the Weave')
+    expect(screen.queryByText(STRANDED)).toBeNull()
+
+    await open('Cancel')
+    await open('New calendar')
+    await userEvent.type(screen.getByLabelText('Calendar name'), 'Moons')
+    await refuse()
+    await open('edit Simple Reckoning')
+    expect(screen.queryByText(STRANDED)).toBeNull()
+  })
+
   it('knows a month it just added when the editor is opened again at once', async () => {
     const LEAP = { id: 'm12', position: 12, name: 'Leap', day_count: 1, is_intercalary: true }
     const bodies: { months: { id?: string }[] }[] = []

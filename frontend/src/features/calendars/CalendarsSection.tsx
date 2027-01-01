@@ -116,13 +116,16 @@ export default function CalendarsSection({
 
   const openEditor = (cal: CalendarOut | null) => {
     setFormError(null)
+    // What the server said was about the calendar that was open before.
+    create.reset()
+    update.reset()
     setEditing(cal ? cal.id : 'new')
     setDraft(cal ? draftFromCalendar(cal) : emptyDraft())
   }
 
   // Draft state is lifted here, so closing the builder doesn't drop it on
-  // its own — reset explicitly (T4.3) so a later open never leaks a stale
-  // draft or a lingering save-failed message from the cancelled attempt.
+  // its own — reset explicitly so a later open never leaks a stale draft or a
+  // lingering save-failed message from the cancelled attempt.
   const cancelEditor = () => {
     setEditing(null)
     setDraft(emptyDraft())
