@@ -529,6 +529,45 @@ def test_clean_animated_image_is_stored_as_it_is(name) -> None:
     assert media_svc.check_stored_image(plain, max_px=1000) == (plain, content_type)
 
 
+@pytest.mark.parametrize("sizes", [(1,), (3,), (5,), (3, 1), (4, 4)])
+def test_a_gif_with_timing_of_a_wrong_size_gets_its_thumbnail(sizes) -> None:
+    clean = animations.CASES["GIF"].clean
+    parts = animations.gif_parts(clean)
+    assert parts[4][:3] == b"!\xf9\4"  # sanity: for the second frame
+    wrong = animations.gif_extension(0xF9, *map(bytes, sizes))
+    data, without = (b"".join([*parts[:4], *part, *parts[5:]]) for part in ([wrong], []))
+
+    uploaded = media_svc.sanitize_image(data, "image/gif", max_px=1000)
+    imported, _ = media_svc.check_stored_image(data, max_px=1000)
+
+    assert uploaded == imported == without
+    assert worker._render_thumbnail(uploaded) == worker._render_thumbnail(clean)
+
+
+def test_an_imported_animated_image_is_not_opened_again_to_clean_it(monkeypatch) -> None:
+    opened = []
+
+    def open_image(data: bytes) -> Image.Image:
+        opened.append(data)
+        return Image.open(io.BytesIO(data))
+
+    monkeypatch.setattr(media_svc, "open_image", open_image)
+    for name, (content_type, plain, tagged) in animations.CASES.items():
+        opened.clear()
+        assert media_svc.check_stored_image(tagged, max_px=1000) == (plain, content_type)
+        assert len(opened) == 2, name  # the first is for its structure, and can't be used again
+
+
+@pytest.mark.parametrize("bits", [1, 2, 4, 8])
+def test_a_png_without_its_palette_is_refused(bits) -> None:
+    buf = io.BytesIO()
+    Image.linear_gradient("L").quantize(2**bits).save(buf, format="PNG", bits=bits)
+    parts = animations.png_parts(buf.getvalue())
+    assert parts[1][16:18] == bytes([bits, 3]) and parts[2][4:8] == b"PLTE"  # sanity
+    with pytest.raises(ValueError, match="not a valid image"):
+        media_svc.sanitize_image(b"".join(parts[:2] + parts[3:]), "image/png", max_px=1000)
+
+
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF"])
 async def test_cut_off_image_is_422(media_env, fmt) -> None:
     """A JPEG's structure check passes without decoding, so a partial file only

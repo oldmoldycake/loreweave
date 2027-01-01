@@ -283,6 +283,8 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
             return strip_metadata(data, sniffed)
         # Not every orientation needs transposing, so decode here by name.
         img.load()
+        if img.mode == "P" and img.palette is None:
+            raise ValueError("The palette is missing")
         _fix_transparent_color(img, data)
         # In place, or the whole image is copied even when nothing turns.
         ImageOps.exif_transpose(img, in_place=True)
@@ -330,18 +332,15 @@ def check_stored_image(data: bytes, *, max_px: int) -> tuple[bytes, str]:
     """(image, content type) for an image that was most likely cleaned before,
     as those in a world file were. Kept as it is unless it carries metadata:
     cleaning it again would cost a JPEG or WebP quality and size every time a
-    world is moved. An animated image always goes through sanitize_image: what
-    Pillow reports is from its first frame, and cleaning costs it nothing. A GIF
-    needs a whole frame, and ends after its last one. Same limits, and the same
-    ValueErrors, as sanitize_image."""
+    world is moved. An animated image is always cleaned: what Pillow reports is
+    from its first frame, and cleaning costs it nothing. A GIF needs a whole
+    frame, and ends after its last one. Same limits, and the same ValueErrors, as
+    sanitize_image."""
     img, content_type = _open_checked(data, max_px)
     try:
-        clean = (
-            img.format != "MPO"
-            and not _is_animated(img)
-            and not img.getexif()
-            and set(img.info) <= _HARMLESS_INFO
-        )
+        if _is_animated(img):
+            return strip_metadata(data, content_type), content_type
+        clean = img.format != "MPO" and not img.getexif() and set(img.info) <= _HARMLESS_INFO
         if clean and content_type == "image/gif":
             # Only its start was read: it may be cut off in its only frame, or
             # after the first of several.

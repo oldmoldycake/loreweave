@@ -38,9 +38,10 @@ _NO_PART = re.compile(rb"[^!,;]*")
 
 def strip_metadata(data: bytes, content_type: str) -> bytes:
     """An animated PNG, WebP or GIF without its metadata; the same bytes if it
-    has none. A GIF that can't be followed to its end, because it is cut off or
-    damaged, keeps the whole frames before that. Raises ValueError if there are
-    none, or if it's a PNG or WebP."""
+    has none. Pictures are copied as they are: a damaged one can have a comment
+    inside it, and that stays. A GIF that can't be followed to its end, because
+    it is cut off or damaged, keeps the whole frames before that. Raises
+    ValueError if there are none, or if it's a PNG or WebP."""
     strip = {"image/png": _strip_png, "image/webp": _strip_webp, "image/gif": _strip_gif}
     try:
         return strip[content_type](data)
@@ -181,8 +182,9 @@ def _walk_gif(data: bytes) -> tuple[bytes, slice, bool]:
                 loops.clear()
             elif data[start] == _GIF_EXTENSION:
                 at = _after_blocks(data, start + 2)
-                # Empty ones say nothing, and Pillow misreads what comes after them.
-                if data[start + 1] == _GIF_TIMING and data[start + 2] > 0:
+                # Pillow misreads what comes after empty ones, and fails at timing that
+                # isn't one block of 4 bytes.
+                if data[start + 1] == _GIF_TIMING and data[start + 2] == 4 and at == start + 8:
                     out.write(view[start:at])
                 elif (
                     data[start + 1] == _GIF_APPLICATION
