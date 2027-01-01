@@ -157,10 +157,16 @@ def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
     range, and 1000 to 999 isn't. Without an era and a year on both sides
     there's nothing to compare. The sides themselves must be valid
     (validate_dates)."""
+    return _is_range(cal, cal, dates)
+
+
+def _is_range(start_cal: CalendarDef, end_cal: CalendarDef, dates: dict) -> bool:
+    """date_range_is_valid for sides that are each in a calendar of their own:
+    all calendars count the same days."""
     if any(dates[f"{side}_{part}"] is None for side in _SIDES for part in ("era_id", "year")):
         return True
-    first_day, _ = _period_bounds(cal, dates, "start")
-    _, last_day = _period_bounds(cal, dates, "end")
+    first_day, _ = _period_bounds(start_cal, dates, "start")
+    _, last_day = _period_bounds(end_cal, dates, "end")
     return last_day >= first_day
 
 
@@ -183,7 +189,8 @@ def _middle(source: CalendarDef, target: CalendarDef) -> _PickDay:
 
 def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tuple[dict, int]:
     """The dates, which are in `source`, in `target`, and how many of the two
-    sides have no place there. Those stay as they are.
+    sides have no place there. Those stay as they are. So does a side that
+    is in `target` already, but that's the place it should have.
 
     A year becomes a year, and a month a month: the one its middle day is in,
     so that switching there and back gives the same one. By its first day it
@@ -200,11 +207,14 @@ def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tupl
 
     The middle can invert a range, like the last day of 919 to 919. Its start
     then goes by its first day and its end by its last, which can't."""
+    target_eras = {era.id for era in target.eras}
+    eras = [dates[f"{side}_era_id"] for side in _SIDES]
+    start_cal, end_cal = (target if era in target_eras else source for era in eras)
 
     def convert(start_day: _PickDay, end_day: _PickDay) -> tuple[dict, int]:
         converted, impossible = dict(dates), 0
-        for side, pick_day in zip(_SIDES, (start_day, end_day), strict=True):
-            if dates[f"{side}_era_id"] is None:
+        for side, era, pick_day in zip(_SIDES, eras, (start_day, end_day), strict=True):
+            if era is None or era in target_eras:
                 continue
             try:
                 converted |= _convert_side(source, target, dates, side, pick_day)
@@ -216,8 +226,9 @@ def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tupl
     converted, impossible = convert(middle, middle)
     if (
         not impossible
+        and validate_dates(target, converted) is None  # one that was there may be wrong
         and not date_range_is_valid(target, converted)
-        and date_range_is_valid(source, dates)  # otherwise it was inverted already
+        and _is_range(start_cal, end_cal, dates)  # otherwise it was inverted already
     ):
         return convert(min, max)
     return converted, impossible

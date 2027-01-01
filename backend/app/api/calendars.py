@@ -174,8 +174,14 @@ async def delete_calendar(
     cal = await _calendar_to_change(db, ctx.world.id, user, calendar_id)
     if cal.is_active:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cannot delete the active calendar")
-    await db.delete(cal)  # anchored extras hold no date references
-    await db.commit()
+    # Switching converts every date, so there are normally none in this calendar.
+    # If there are, the database refuses to delete its eras.
+    await db.delete(cal)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Dates still use this calendar") from None
 
 
 @router.post("/{calendar_id}/activate")

@@ -328,6 +328,13 @@ def _dates_of(row: Entity | Relationship | MapFeature | EntityVersion) -> dict[s
     return {f: getattr(row, f) for f in dates_svc.DATE_FIELDS}
 
 
+def _has_date(cal: CalendarDef, dates: Mapping[str, Any], side: str) -> bool:
+    """Whether the `start` or `end` in `dates` is a valid date of `cal`, or
+    there is none."""
+    one_side = {field: value for field, value in dates.items() if field.startswith(side)}
+    return dates_svc.validate_dates(cal, one_side) is None
+
+
 def _new_month_numbers(current: CalendarDef, candidate: CalendarDef) -> dict[int, int]:
     """The numbers that stored dates have for the months of `current`, and the
     ones they need in `candidate`. A month that isn't there anymore has none."""
@@ -342,8 +349,9 @@ async def count_invalid_dates(
     definition (deleted era, out-of-range year, deleted month, day past the
     leap-adjusted month length), once they have the new numbers of their
     months. A range whose sides are valid, but which would end before it
-    starts, counts once, unless it does so already: then the edit isn't to
-    blame. O(dated rows) — fine at world scale."""
+    starts, counts once. What's wrong already doesn't count, as the edit isn't
+    to blame: an inverted range, or a date that an earlier switch has left in
+    another calendar. O(dated rows) — fine at world scale."""
     numbers = _new_month_numbers(current, candidate)
     count = 0
     for model in DATED_MODELS:
@@ -356,19 +364,7 @@ async def count_invalid_dates(
                 if before[name] is not None
             }
             for side in ("start", "end"):
-                era_id = dates[f"{side}_era_id"]
-                if era_id is None:
-                    continue
-                month = dates[f"{side}_month"]
-                try:
-                    engine.validate_date(
-                        candidate,
-                        engine.era_position(candidate, era_id),
-                        dates[f"{side}_year"],
-                        month - 1 if month is not None else None,
-                        dates[f"{side}_day"],
-                    )
-                except engine.CalendarDateError:
+                if _has_date(current, before, side) and not _has_date(candidate, dates, side):
                     invalid += 1
             if (
                 not invalid
@@ -522,6 +518,7 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
     if source.id == target.id:
         return 0
     src, dst = load_def(source), load_def(target)
+    era_ids = {e.id for e in src.eras}
 
     def convert(row) -> int:
         dates, impossible = dates_svc.convert_dates(src, dst, _dates_of(row))
@@ -540,7 +537,7 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
             .with_for_update(key_share=True, of=model)
         )
         for row in rows:
-            converted += (row.start_era_id is not None) + (row.end_era_id is not None)
+            converted += (row.start_era_id in era_ids) + (row.end_era_id in era_ids)
             failures += convert(row)
             # Saved as it is, or it would become the moment of the switch: nobody
             # edited the thing that has the date.
@@ -549,7 +546,6 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
         raise BreakingEditError(failures)
     # After the entities: a save of other fields, which adds a version with the
     # dates as they were, is done once its entity could be locked.
-    era_ids = {e.id for e in src.eras}
     versions = await db.scalars(
         select(EntityVersion)
         .options(load_only(*(getattr(EntityVersion, name) for name in dates_svc.DATE_FIELDS)))

@@ -1027,6 +1027,50 @@ async def test_switching_is_not_an_edit_of_what_has_dates(
         assert await _last_edits(database_engine) == before
 
 
+@pytest.mark.parametrize("left", [("start",), ("end",), ("start", "end")], ids="-".join)
+async def test_dates_left_in_an_inactive_calendar_are_repaired_by_switching_back(
+    client, world, database_engine, active_eras, left
+):
+    """They don't stand in the way of edits either, as the dates of the active
+    calendar do."""
+    era = (await active_eras(world["id"]))["CE"]
+    stored = _range(era, (1000, 6), (1001,))
+    await _store_on_everything(database_engine, world, [stored])
+    before = await _stored_dates(database_engine)
+    [simple] = await _get_calendars(client, world["id"])
+    gregorian = await _active_gregorian(client, world)
+    fields = [field for field in DATE_FIELDS if field.startswith(left)]
+    async with database_engine.begin() as conn:
+        for table in ("entities", "relationships", "map_features"):
+            changes = ", ".join(f"{field} = :{field}" for field in fields)
+            await conn.execute(
+                text(f"UPDATE {table} SET {changes} WHERE start_year IS NOT NULL"),
+                {field: stored[field] for field in fields},
+            )
+
+    calendars = f"/api/worlds/{world['id']}/calendars"
+    renamed = _as_payload(gregorian) | {"name": "Civil"}
+    resp = await client.patch(f"{calendars}/{gregorian['id']}", json=renamed)
+    assert resp.status_code == 200, resp.text
+    if len(left) == 1:
+        renamed["eras"][1]["year_count"] = 500  # both are after 1000
+        resp = await client.patch(f"{calendars}/{gregorian['id']}", json=renamed)
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"] == "3 stored dates would become invalid — fix them first"
+
+    resp = await client.delete(f"{calendars}/{simple['id']}")
+    assert (resp.status_code, resp.json()["detail"]) == (409, "Dates still use this calendar")
+    resp = await _activate(client, world, await _calendar(client, world, _tally_payload()))
+    assert resp.status_code == 409, resp.text
+    count = 3 * len(left)
+    assert resp.json()["detail"] == f"{count} stored dates cannot be represented in this calendar"
+
+    resp = await _activate(client, world, simple)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["converted_dates"] == 3 * 2 - count
+    assert await _stored_dates(database_engine) == before
+
+
 async def test_a_year_too_large_to_store_is_not_representable(client, world, active_eras):
     era = (await active_eras(world["id"]))["CE"]
     await _event(client, world, "The Far End", start_era_id=era, start_year=20_000_000)

@@ -424,8 +424,37 @@ def test_dates_the_other_calendar_has_no_place_for_stay():
     converted, impossible = dates.convert_dates(SIMPLE, short, stored)
     assert impossible == 1
     assert converted == {**stored, "start_era_id": short.eras[0].id}
-    # Nor can a date be read that its own calendar doesn't have.
-    assert dates.convert_dates(SIMPLE, GREGORIAN, _range(CE, 5, 13, None, AD, 5))[1] == 2
+    # Nor can a date be read that its own calendar doesn't have, or that's in
+    # neither of the two.
+    neither = HOLLOW.eras[0].id
+    assert dates.convert_dates(SIMPLE, GREGORIAN, _range(CE, 5, 13, None, neither, 5))[1] == 2
+
+
+def _side(stored: dict, side: str) -> dict:
+    return {field: value for field, value in stored.items() if field.startswith(side)}
+
+
+def test_a_date_that_is_in_the_other_calendar_already_stays():
+    stored = _range(CE, 1000, 6, 15, CE, 1001)
+    there = _converted(SIMPLE, GREGORIAN, stored)
+    for side in ("start", "end"):
+        assert _converted(GREGORIAN, SIMPLE, there | _side(stored, side)) == stored
+    assert _converted(GREGORIAN, SIMPLE, stored) == stored
+    # Also one that isn't a date there.
+    no_date = _range(CE, 5, 13, None, AD, 1018)
+    assert _converted(GREGORIAN, SIMPLE, no_date) == _range(CE, 5, 13, None, CE, 1000)
+
+
+def test_a_range_over_both_calendars_becomes_one():
+    """December 1018 begins in month 6 of 1000, where its middle is too, and
+    ends in month 7."""
+    stored = _range(CE, 1000, 7, 1, AD, 1018, 12)
+    assert _converted(GREGORIAN, SIMPLE, stored) == _range(CE, 1000, 7, 1, CE, 1000, 7)
+    stored = _range(AD, 1018, 12, None, CE, 1000, 6, 1)
+    assert _converted(GREGORIAN, SIMPLE, stored)["start_month"] == 6
+    # 1017 is over before 1000 begins: there's no range to keep.
+    stored = _range(CE, 1000, None, None, AD, 1017)
+    assert _converted(GREGORIAN, SIMPLE, stored) == _range(CE, 1000, None, None, CE, 999)
 
 
 def test_a_converted_year_must_fit_its_column():
