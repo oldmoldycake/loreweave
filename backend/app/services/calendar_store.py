@@ -11,6 +11,7 @@ from sqlalchemy import Integer, and_, case, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.deps import require_world_access
 from app.models import (
@@ -541,6 +542,9 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
         for row in rows:
             converted += (row.start_era_id is not None) + (row.end_era_id is not None)
             failures += convert(row)
+            # Saved as it is, or it would become the moment of the switch: nobody
+            # edited the thing that has the date.
+            flag_modified(row, "updated_at")
     if failures:
         raise BreakingEditError(failures)
     # After the entities: a save of other fields, which adds a version with the

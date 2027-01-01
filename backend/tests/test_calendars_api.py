@@ -1011,6 +1011,22 @@ async def test_an_old_version_stays_in_its_month_while_its_calendar_is_inactive(
     assert months == ["Month 7", "Month 8"]
 
 
+async def test_switching_is_not_an_edit_of_what_has_dates(
+    client, world, database_engine, active_eras
+):
+    """Or it would all be at the top of what was edited last."""
+    era = (await active_eras(world["id"]))["CE"]
+    ranges = [_range(era, (10, 8, 20), (11, 8)), _range(era, (12,), (12,))]
+    await _store_on_everything(database_engine, world, ranges)
+    before = await _last_edits(database_engine)
+    [simple] = await _get_calendars(client, world["id"])
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    for calendar in (gregorian, simple):
+        resp = await _activate(client, world, calendar)
+        assert (resp.status_code, resp.json()["converted_dates"]) == (200, 12), resp.text
+        assert await _last_edits(database_engine) == before
+
+
 async def test_a_year_too_large_to_store_is_not_representable(client, world, active_eras):
     era = (await active_eras(world["id"]))["CE"]
     await _event(client, world, "The Far End", start_era_id=era, start_year=20_000_000)
