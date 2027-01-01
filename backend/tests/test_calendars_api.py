@@ -1349,6 +1349,78 @@ async def test_edits_of_the_months_and_batches_take_entities_in_the_same_order(
     assert months == {9}
 
 
+@pytest.mark.parametrize(
+    ("what", "change"),
+    [("map group", "switch"), ("map group", "months"), ("entity type", "switch")],
+)
+async def test_deleting_what_many_dated_things_have_and_changing_calendars_take_turns(
+    client, world, database_engine, active_eras, what, change
+):
+    """Deleting a hidden group changes its map shapes, and deleting a type the
+    old versions that had it, in the order they were stored in. Changes to
+    calendars go by their ids. Both lock the world first, so one waits for the
+    other."""
+    wid, era = uuid.UUID(world["id"]), (await active_eras(world["id"]))["CE"]
+    dates = _range(uuid.UUID(era), (5, 8), (5, 9))
+    base = f"/api/worlds/{world['id']}"
+    if what == "map group":
+        group = {"name": "Camps", "color": "#aabbcc", "hidden_from_public": True}
+        doomed = await _created(client, f"{base}/map-groups", group)
+    else:
+        doomed = await _created(client, f"{base}/entities/types", {"name": "Camp"})
+    doomed_id = uuid.UUID(doomed.rsplit("/", 1)[1])
+    ids = [uuid.UUID(int=number) for number in (3, 2, 1)]
+    async with AsyncSession(database_engine) as db:
+        type_id = await db.scalar(
+            select(EntityType.id).where(EntityType.world_id == wid, EntityType.is_builtin).limit(1)
+        )
+        world_map = WorldMap(
+            **{"world_id": wid, "name": "Coast", "filename": "c.png", "content_type": "image/png"},
+            **{"size_bytes": 10, "width": 800, "height": 600, "object_key": uuid.uuid4().hex},
+        )
+        db.add(world_map)
+        await db.flush()
+        for row_id in ids:
+            if what == "map group":
+                place = {"kind": "pin", "label": "Camp", "geometry": {"x": 0.5, "y": 0.5}}
+                row = MapFeature(
+                    id=row_id, map_id=world_map.id, group_id=doomed_id, **place, **dates
+                )
+            else:
+                name = {"name": "Camp", "slug": row_id.hex}
+                db.add(Entity(id=row_id, world_id=wid, entity_type_id=type_id, **name))
+                await db.flush()
+                row = EntityVersion(
+                    **{"entity_id": row_id, "number": 1, "name": "Camp", "summary": ""},
+                    **{"body": "", "dev_notes": "", "custom_fields": {}},
+                    entity_type_id=doomed_id,
+                    **dates,
+                )
+            db.add(row)
+            await db.flush()
+        await db.commit()
+
+    [simple] = await _get_calendars(client, world["id"])
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    if change == "switch":
+        changing = _activate(client, world, gregorian)
+    else:
+        payload = _with_months(simple, [FESTIVAL, *_as_payload(simple)["months"]])
+        changing = client.patch(f"{base}/calendars/{simple['id']}", json=payload)
+    held = (
+        "SELECT 1 FROM map_features WHERE id = :id FOR UPDATE"
+        if what == "map group"
+        else "SELECT 1 FROM entity_versions WHERE entity_id = :id FOR UPDATE"
+    )
+    async with rows_held(database_engine, held, id=ids[1]) as until_waiting:
+        sent = []
+        for request in (changing, client.delete(doomed)):
+            sent.append(asyncio.create_task(request))
+            await until_waiting(len(sent))
+    answers = await asyncio.gather(*sent, return_exceptions=True)
+    assert [getattr(answer, "status_code", answer) for answer in answers] == [200, 204]
+
+
 async def test_changes_to_calendars_take_turns(client, world, database_engine, active_eras):
     """Each one sees what the one before it left."""
     era = (await active_eras(world["id"]))["CE"]

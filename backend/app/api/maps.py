@@ -127,6 +127,7 @@ async def delete_map_feature_group(group_id: uuid.UUID, ctx: Editor, db: DbSessi
     as visible, so dropping the group would republish exactly the features the
     group existed to hide. Carry the flag down first: fail closed, and let the
     editor re-publish deliberately."""
+    await lock_world(db, ctx.world.id, in_turn=True)
     group = await _require_group(db, ctx.world.id, group_id)
     if group.hidden_from_public:
         await db.execute(
