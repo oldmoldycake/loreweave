@@ -63,10 +63,14 @@ def get_oidc_client(settings: Settings):
 
 
 async def _linked_user(db: AsyncSession, issuer: str, subject: str) -> User | None:
+    """The user and then the identity stay locked until the transaction ends,
+    normally with the new session. So an identity that is just being removed
+    can't get one: this waits, and then no longer finds it."""
     return await db.scalar(
         select(User)
         .join(Identity, Identity.user_id == User.id)
         .where(Identity.issuer == issuer, Identity.subject == subject)
+        .with_for_update(read=True, key_share=True)
     )
 
 
@@ -82,6 +86,9 @@ async def resolve_oidc_user(
     user = await _linked_user(db, issuer, subject)
     if user is not None:
         return user
+    # An identity removed during the wait leaves its user locked. Let go, or
+    # two such sign-ins deadlock when they lock that row again below.
+    await db.commit()
 
     email_n = email.strip().lower() if email else ""
     if not email_n:

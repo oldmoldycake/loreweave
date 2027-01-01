@@ -602,3 +602,49 @@ async def test_address_confirmed_while_signing_in(sso, database_engine) -> None:
 
         assert (await confirm).status_code == 400
         assert (await owner.get("/api/auth/me")).json()["email"] == "ana@example.com"
+
+
+# Another identity at the provider that arrives with Ana's address.
+OLD_CLAIMS = {**ANA_CLAIMS, "sub": "sub-old"}
+
+
+def _provider_says(monkeypatch, claims: dict) -> None:
+    """For the sign-ins that start from now on."""
+    monkeypatch.setattr(
+        "app.services.oidc.get_oidc_client", lambda settings: _FakeOidcClient(claims=claims)
+    )
+
+
+@pytest.mark.parametrize(
+    ("verified", "answer"),
+    # Unverified, it may not lead into the account again. Verified, it is a
+    # first sign-in once more.
+    [(False, 403), (True, 307)],
+)
+async def test_identity_removed_while_it_signs_in(
+    sso, database_engine, monkeypatch, verified: bool, answer: int
+) -> None:
+    async with sso() as old, sso() as old_too, sso() as old_third, sso() as owner:
+        _provider_says(monkeypatch, {**OLD_CLAIMS, "email_verified": False})
+        await _sso_sign_in(old)  # makes the account and links the identity
+
+        # The owner's sign-in stops halfway, at this session, holding the account.
+        async with rows_held(database_engine, "SELECT id FROM sessions FOR UPDATE") as waits:
+            _provider_says(monkeypatch, ANA_CLAIMS)
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await waits(1)
+            _provider_says(monkeypatch, {**OLD_CLAIMS, "email_verified": verified})
+            late = []
+            for waiting, browser in enumerate((old_too, old_third), start=2):
+                late.append(asyncio.create_task(browser.get("/api/auth/oidc/callback")))
+                await waits(waiting)
+        await signing_in
+
+        assert [(await task).status_code for task in late] == [answer, answer]
+        assert await _count(database_engine, "users") == 1
+        assert await _count(database_engine, "identities") == 1
+        if not verified:
+            assert (await old_too.get("/api/auth/me")).status_code == 401
+            assert (await old_third.get("/api/auth/me")).status_code == 401
+            assert await _count(database_engine, "sessions") == 1
+            assert (await owner.get("/api/auth/me")).status_code == 200
