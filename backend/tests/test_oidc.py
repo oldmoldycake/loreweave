@@ -56,6 +56,7 @@ async def test_identity_match_wins_even_if_email_changed(
             email_verified=True,
             display_name="Eve",
         )
+        await db.commit()
     async with maker() as db:
         again = await resolve_oidc_user(
             db,
@@ -91,6 +92,7 @@ async def test_verified_email_attaches_to_existing_account(client, database_engi
         )
         assert str(user.id) == ana_id  # attached, not duplicated
         assert user.password_hash is None
+        await db.commit()
 
 
 async def test_unverified_email_collision_rejected(client, database_engine) -> None:
@@ -139,7 +141,7 @@ async def test_concurrent_identical_logins_race_to_409_not_403(
 
     async def _attempt():
         async with maker() as db:
-            return await resolve_oidc_user(
+            user = await resolve_oidc_user(
                 db,
                 issuer=ISSUER,
                 subject=subject,
@@ -147,6 +149,8 @@ async def test_concurrent_identical_logins_race_to_409_not_403(
                 email_verified=True,
                 display_name="Race",
             )
+            await db.commit()
+            return user
 
     results = await asyncio.gather(_attempt(), _attempt(), return_exceptions=True)
     successes = [r for r in results if not isinstance(r, BaseException)]
@@ -482,8 +486,10 @@ async def test_attaching_removes_other_identities(database_engine) -> None:
     claim = {"issuer": ISSUER, "email": "ana@example.com", "display_name": "Ana"}
     async with maker() as db:
         await resolve_oidc_user(db, subject="unproven", email_verified=False, **claim)
+        await db.commit()
     async with maker() as db:
         await resolve_oidc_user(db, subject="proven", email_verified=True, **claim)
+        await db.commit()
         assert (await db.scalars(select(Identity.subject))).all() == ["proven"]
     async with maker() as db:
         with pytest.raises(OidcAccountError):
@@ -648,3 +654,58 @@ async def test_identity_removed_while_it_signs_in(
             assert (await old_third.get("/api/auth/me")).status_code == 401
             assert await _count(database_engine, "sessions") == 1
             assert (await owner.get("/api/auth/me")).status_code == 200
+
+
+async def test_two_identities_sign_in_to_one_account_at_once(
+    sso, database_engine, monkeypatch
+) -> None:
+    async with sso() as before, sso() as old, sso() as owner:
+        await _register_ana(before)
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as waits:
+            _provider_says(monkeypatch, OLD_CLAIMS)
+            first = asyncio.create_task(_sso_sign_in(old))
+            await waits(1)
+            _provider_says(monkeypatch, ANA_CLAIMS)
+            second = asyncio.create_task(_sso_sign_in(owner))
+            await waits(2)
+        await asyncio.gather(first, second)
+
+        # The later one took over, so the earlier one's session is gone.
+        assert (await old.get("/api/auth/me")).status_code == 401
+        assert (await owner.get("/api/auth/me")).status_code == 200
+        assert await _count(database_engine, "sessions") == 1
+
+
+async def test_sign_in_before_a_new_account_has_its_session(
+    sso, database_engine, monkeypatch
+) -> None:
+    create_session = auth_service.create_session
+    reached, resume = asyncio.Event(), asyncio.Event()
+
+    async def pause_the_first(*args, **kwargs) -> str:
+        if not reached.is_set():
+            reached.set()
+            await resume.wait()
+        return await create_session(*args, **kwargs)
+
+    monkeypatch.setattr("app.services.auth.create_session", pause_the_first)
+    async with sso() as old, sso() as owner:
+        _provider_says(monkeypatch, {**OLD_CLAIMS, "email_verified": False})
+        making = asyncio.create_task(_sso_sign_in(old))  # makes the account
+        async with asyncio.timeout(5):
+            await reached.wait()
+        _provider_says(monkeypatch, ANA_CLAIMS)
+        async with rows_held(database_engine, "SELECT 1") as waits:  # holds nothing
+            meanwhile = asyncio.create_task(owner.get("/api/auth/oidc/callback"))
+            waiting = asyncio.create_task(waits(1))
+            await asyncio.wait({meanwhile, waiting}, return_when=asyncio.FIRST_COMPLETED)
+            waiting.cancel()
+        resume.set()
+        await making
+
+        # Told to try again, and that takes the account over.
+        assert (await meanwhile).status_code == 409
+        await _sso_sign_in(owner)
+        assert (await old.get("/api/auth/me")).status_code == 401
+        assert (await owner.get("/api/auth/me")).status_code == 200
+        assert await _count(database_engine, "sessions") == 1

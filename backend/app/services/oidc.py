@@ -64,8 +64,8 @@ def get_oidc_client(settings: Settings):
 
 async def _linked_user(db: AsyncSession, issuer: str, subject: str) -> User | None:
     """The user and then the identity stay locked until the transaction ends,
-    normally with the new session. So an identity that is just being removed
-    can't get one: this waits, and then no longer finds it."""
+    with the new session. So an identity that is just being removed can't get
+    one: this waits, and then no longer finds it."""
     return await db.scalar(
         select(User)
         .join(Identity, Identity.user_id == User.id)
@@ -83,6 +83,9 @@ async def resolve_oidc_user(
     email_verified: bool,
     display_name: str,
 ) -> User:
+    """Leaves the transaction open, for the caller to commit together with the
+    session (create_session does). Its locks keep another sign-in from removing
+    the identity in between."""
     user = await _linked_user(db, issuer, subject)
     if user is not None:
         return user
@@ -108,7 +111,6 @@ async def resolve_oidc_user(
                 # one waited, and then there is nothing left to take over.
                 linked = await _linked_user(db, issuer, subject)
                 if linked is not None:
-                    await db.commit()
                     return linked
                 await drop_all_access(db, user)
         if user is None:
@@ -122,7 +124,7 @@ async def resolve_oidc_user(
             db.add(user)
             await db.flush()
         db.add(Identity(user_id=user.id, issuer=issuer, subject=subject))
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         if not email_verified:
