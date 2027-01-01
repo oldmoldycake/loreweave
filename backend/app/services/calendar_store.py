@@ -2,8 +2,9 @@
 "Simple Reckoning" calendar every world starts with (the migration inlines
 its own copy of the same definition — migrations never import app code)."""
 
-import contextlib
 import uuid
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -25,6 +26,7 @@ from app.models import (
 )
 from app.services import calendars as engine
 from app.services import dates as dates_svc
+from app.services import worlds  # as a module: it imports this one too
 from app.services.calendars import CalendarDef, EraDef, LeapRuleDef, MonthDef
 
 SIMPLE_RECKONING_NAME = "Simple Reckoning"
@@ -122,7 +124,8 @@ async def get_active_calendar(db: AsyncSession, world_id: uuid.UUID) -> Calendar
     heal would evaporate at request end and every future request would keep
     re-discovering the same gap instead of it actually getting fixed. Safe
     to commit early — this is always the first DB write in a request, before
-    a caller stages anything else in the session."""
+    a caller stages anything else in the session. It lets go of the caller's
+    locks, though: see lock_calendars."""
     cal = await db.scalar(select(Calendar).where(Calendar.world_id == world_id, Calendar.is_active))
     if cal is not None:
         return cal
@@ -145,13 +148,51 @@ async def get_active_calendar_def(db: AsyncSession, world_id: uuid.UUID) -> Cale
     return load_def(await get_active_calendar(db, world_id))
 
 
-async def require_valid_dates(db: AsyncSession, world_id: uuid.UUID, dates: dict) -> None:
-    """Raises HTTPException 422 unless `dates` (all of DATE_FIELDS) is a range
-    that exists in the world's active calendar."""
-    cal = await get_active_calendar_def(db, world_id)
-    error = dates_svc.validate_dates(cal, dates)
-    if error is None and not dates_svc.date_range_is_valid(cal, dates):
-        error = "End date precedes start date"
+async def lock_calendars(
+    db: AsyncSession, world_id: uuid.UUID, *, changing: bool = False
+) -> Calendar:
+    """Keeps the world's calendars as they are until the caller commits, and
+    returns the active one. Pass `changing` to edit, switch or delete one.
+    Raises HTTPException 404 if the world is gone.
+
+    Call it first. What was loaded before it may have changed during the wait,
+    and the world is always locked before what's in it (lock_world)."""
+    while True:
+        if not await worlds.lock_world(db, world_id, dated=not changing, in_turn=changing):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+        cal = await db.scalar(
+            select(Calendar)
+            .where(Calendar.world_id == world_id, Calendar.is_active)
+            .execution_options(populate_existing=True)
+        )
+        if cal is not None:
+            return cal
+        await get_active_calendar(db, world_id)  # makes one and commits: lock again
+
+
+async def lock_for_dates(
+    db: AsyncSession, world_id: uuid.UUID, changes: Iterable[str]
+) -> CalendarDef | None:
+    """What require_valid_dates needs, if one of the DATE_FIELDS is among the
+    fields to save. Otherwise None, and nothing is locked. Call it before
+    loading what they're saved on (lock_calendars)."""
+    if set(dates_svc.DATE_FIELDS).isdisjoint(changes):
+        return None
+    return load_def(await lock_calendars(db, world_id))
+
+
+def require_valid_dates(
+    cal: CalendarDef | None,
+    changes: Mapping[str, Any],
+    row: Entity | Relationship | MapFeature | None = None,
+) -> None:
+    """Raises HTTPException 422 unless the dates in `changes`, with those that
+    `row` has for the rest, are a range that exists in `cal`. That's what
+    lock_for_dates returned: without dates to save there's nothing to check."""
+    if cal is None:
+        return
+    dates = {f: changes.get(f, getattr(row, f, None)) for f in dates_svc.DATE_FIELDS}
+    error = dates_svc.validate_range(cal, dates)
     if error is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, error)
 
@@ -277,29 +318,45 @@ def dated_rows_stmt(model: type, world_id: uuid.UUID):
     return stmt.where(model.world_id == world_id)
 
 
-async def count_invalid_dates(db: AsyncSession, world_id: uuid.UUID, candidate: CalendarDef) -> int:
+def _dates_of(row: Entity | Relationship | MapFeature | EntityVersion) -> dict[str, Any]:
+    return {f: getattr(row, f) for f in dates_svc.DATE_FIELDS}
+
+
+async def count_invalid_dates(
+    db: AsyncSession, world_id: uuid.UUID, current: CalendarDef, candidate: CalendarDef
+) -> int:
     """How many stored date SIDES would be invalid under the candidate
     definition (deleted era, out-of-range year, missing month, day past the
-    leap-adjusted month length). O(dated rows) — fine at world scale."""
+    leap-adjusted month length). A range whose sides are valid, but which would
+    end before it starts, counts once, unless it does so already: then the edit
+    isn't to blame. O(dated rows) — fine at world scale."""
     count = 0
     for model in DATED_MODELS:
         rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
+            dates, invalid = _dates_of(row), 0
             for side in ("start", "end"):
-                era_id = getattr(row, f"{side}_era_id")
+                era_id = dates[f"{side}_era_id"]
                 if era_id is None:
                     continue
-                month = getattr(row, f"{side}_month")
+                month = dates[f"{side}_month"]
                 try:
                     engine.validate_date(
                         candidate,
                         engine.era_position(candidate, era_id),
-                        getattr(row, f"{side}_year"),
+                        dates[f"{side}_year"],
                         month - 1 if month is not None else None,
-                        getattr(row, f"{side}_day"),
+                        dates[f"{side}_day"],
                     )
                 except engine.CalendarDateError:
-                    count += 1
+                    invalid += 1
+            if (
+                not invalid
+                and dates_svc.validate_range(candidate, dates)
+                and not dates_svc.validate_range(current, dates)
+            ):
+                invalid = 1
+            count += invalid
     return count
 
 
@@ -312,6 +369,9 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     them; stored dates address months by NUMBER). Raises CalendarDateError
     (422) on a bad definition or unknown era id, BreakingEditError (409)
     when editing the active calendar would strand stored dates.
+
+    `cal` is either new, and nobody else can see it yet, or was loaded after
+    lock_calendars(changing=True).
     """
     existing_ids = {e.id for e in cal.eras}
     for era in payload.eras:
@@ -320,7 +380,7 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     candidate = build_candidate_def(cal, payload)
     engine.validate_definition(candidate)
     if cal.is_active:
-        invalid = await count_invalid_dates(db, cal.world_id, candidate)
+        invalid = await count_invalid_dates(db, cal.world_id, load_def(cal), candidate)
         if invalid:
             raise BreakingEditError(invalid)
 
@@ -387,11 +447,10 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
 
 async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target: Calendar) -> int:
     """Switch the storage calendar, bulk-converting every stored date
-    through the shared day-axis in one transaction (caller commits).
-    Partial dates convert via their earliest moment and KEEP their
-    precision (a year-only date stays year-only). Returns the number of
-    converted date sides; raises BreakingEditError with the count of
-    unrepresentable dates (caller rolls back).
+    through the shared day-axis in one transaction (caller commits), see
+    dates.convert_dates. Returns the number of converted date sides; raises
+    BreakingEditError with the count of unrepresentable dates (caller rolls
+    back). `target` was loaded after lock_calendars(changing=True).
 
     The dates in old versions of entities are converted along, but don't count
     and don't stop it: one that can't be converted stays as it is."""
@@ -399,40 +458,30 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
     if source.id == target.id:
         return 0
     src, dst = load_def(source), load_def(target)
-    era_id_at = {e.position: e.id for e in dst.eras}
 
-    def convert(row, side: str) -> None:
-        month = getattr(row, f"{side}_month")
-        day = getattr(row, f"{side}_day")
-        date = (
-            engine.era_position(src, getattr(row, f"{side}_era_id")),
-            getattr(row, f"{side}_year"),
-            month - 1 if month is not None else None,
-            day,
-        )
-        engine.validate_date(src, *date)  # an old version's may not be anymore
-        world_day = engine.earliest_world_day(src, *date)
-        era_pos, new_year, new_month_pos, new_day = engine.from_world_day(dst, world_day)
-        setattr(row, f"{side}_era_id", era_id_at[era_pos])
-        setattr(row, f"{side}_year", new_year)
-        setattr(row, f"{side}_month", new_month_pos + 1 if month is not None else None)
-        setattr(row, f"{side}_day", new_day if day is not None else None)
+    def convert(row) -> int:
+        dates, impossible = dates_svc.convert_dates(src, dst, _dates_of(row))
+        for field, value in dates.items():
+            setattr(row, field, value)
+        return impossible
 
     converted = 0
     failures = 0
     for model in DATED_MODELS:
-        rows = await db.scalars(dated_rows_stmt(model, world_id))
+        # Locked, as they can be edited or deleted meanwhile, and in id order,
+        # like load_entities_in_world.
+        rows = await db.scalars(
+            dated_rows_stmt(model, world_id)
+            .order_by(model.id)
+            .with_for_update(key_share=True, of=model)
+        )
         for row in rows:
-            for side in ("start", "end"):
-                if getattr(row, f"{side}_era_id") is None:
-                    continue
-                try:
-                    convert(row, side)
-                    converted += 1
-                except engine.CalendarDateError:
-                    failures += 1
+            converted += (row.start_era_id is not None) + (row.end_era_id is not None)
+            failures += convert(row)
     if failures:
         raise BreakingEditError(failures)
+    # After the entities: a save of other fields, which adds a version with the
+    # dates as they were, is done once its entity could be locked.
     era_ids = {e.id for e in src.eras}
     versions = await db.scalars(
         select(EntityVersion)
@@ -440,10 +489,7 @@ async def activate_with_conversion(db: AsyncSession, world_id: uuid.UUID, target
         .where(EntityVersion.start_era_id.in_(era_ids) | EntityVersion.end_era_id.in_(era_ids))
     )
     for version in versions:
-        for side in ("start", "end"):
-            if getattr(version, f"{side}_era_id") in era_ids:
-                with contextlib.suppress(engine.CalendarDateError):
-                    convert(version, side)
+        convert(version)
     source.is_active = False
     await db.flush()  # the partial unique index frees before target claims it
     target.is_active = True

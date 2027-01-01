@@ -223,7 +223,8 @@ export function validateDate(
 }
 
 /** Mirrors backend dates.start_sort_key: (nulls_last, earliest_world_day,
- * month or 0, day or 0). month/day arguments are 1-BASED (storage form). */
+ * month or 0, day or 0). An era this calendar doesn't have counts as undated.
+ * month/day arguments are 1-BASED (storage form). */
 export function startSortKey(
   cal: CalendarDef,
   eraId: string | null | undefined,
@@ -231,10 +232,10 @@ export function startSortKey(
   month: number | null | undefined,
   day: number | null | undefined,
 ): [number, number, number, number] {
-  if (year == null || eraId == null) return [1, 0, 0, 0]
+  const era = cal.eras.find((e) => e.id === eraId)
+  if (year == null || !era) return [1, 0, 0, 0]
   const wd = earliestWorldDay(
-    cal, eraPosition(cal, eraId), year,
-    month == null ? null : month - 1, day,
+    cal, era.position, year, month == null ? null : month - 1, day,
   )
   return [0, wd, month ?? 0, day ?? 0]
 }

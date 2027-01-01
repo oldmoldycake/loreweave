@@ -155,6 +155,8 @@ describe('startSortKey (mirrors backend dates.start_sort_key)', () => {
     expect(lt(k('era-0', 40, null, null), k('era-0', 1, null, null))).toBe(true) // backward
     expect(lt(k('era-0', 1, 8, 30), k('era-1', 1, 1, 1))).toBe(true) // era boundary
     expect(lt(k('era-2', 1, 1, 1), k(null, null, null, null))).toBe(true) // undated last
+    // an era this calendar doesn't have says nothing about when it was
+    expect(k('gone', 5, 13, 40)).toEqual(k(null, null, null, null))
     expect(earliestWorldDay(TALLY, 1, 5)).toBe(toWorldDay(TALLY, 1, 5, 0, 1))
   })
 })

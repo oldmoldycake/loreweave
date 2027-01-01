@@ -4,6 +4,8 @@ proof — v1.0 tuple order == Simple Reckoning world-day order, exactly."""
 
 import random
 import uuid
+from dataclasses import replace
+from datetime import date
 
 import pytest
 from sqlalchemy import Integer, Uuid, column, select, values
@@ -20,6 +22,7 @@ from app.services.calendars import (
     validate_date,
     validate_definition,
 )
+from tests import test_calendar_engine
 
 BE = uuid.uuid4()
 CE = uuid.uuid4()
@@ -32,6 +35,11 @@ SIMPLE = CalendarDef(
     weekdays=(),
     leap_rules=(),
 )
+GREGORIAN, HOLLOW = (
+    replace(cal, eras=tuple(replace(era, id=uuid.uuid4()) for era in cal.eras))
+    for cal in (test_calendar_engine.GREGORIAN, test_calendar_engine.HOLLOW)
+)
+AD = GREGORIAN.eras[1].id
 
 
 def _range(se=None, sy=None, sm=None, sd=None, ee=None, ey=None, em=None, ed=None):
@@ -91,6 +99,8 @@ def test_sort_key_semantics():
     assert key(SIMPLE, BE, 1, 12, 31) < key(SIMPLE, CE, 1, 1, 1)
     # undated (no year) sorts last
     assert key(SIMPLE, None, None, None, None) > key(SIMPLE, CE, 9999, 12, 31)
+    # an era this calendar doesn't have says nothing about when it was
+    assert key(SIMPLE, uuid.uuid4(), 5, 13, 40) == key(SIMPLE, None, None, None, None)
 
 
 def test_range_validation():
@@ -251,3 +261,113 @@ async def test_the_database_keeps_a_month_without_days_in_its_year(database_engi
     assert in_database == [feast_day, year_5, thaw_1, thaw_2]
     by_key = sorted(stored, key=lambda date: dates.start_sort_key(cal, *date))
     assert by_key == [year_5, thaw_1, feast_day, thaw_2]
+
+
+def _converted(source: CalendarDef, target: CalendarDef, stored: dict) -> dict:
+    converted, impossible = dates.convert_dates(source, target, stored)
+    assert impossible == 0, stored
+    return converted
+
+
+def test_converted_dates_keep_their_precision():
+    """Day 1 of the Gregorian calendar here is date.min, in the same place as
+    day 1 of the other. The middle of year 1000 is its 186th day of 372."""
+    middle = date.fromordinal(999 * 372 + 186)
+    assert _converted(SIMPLE, GREGORIAN, _range(se=CE, sy=1000)) == _range(se=AD, sy=middle.year)
+    middle = date.fromordinal(999 * 372 + 5 * 31 + 16)
+    assert _converted(SIMPLE, GREGORIAN, _range(ee=CE, ey=1000, em=6)) == _range(
+        ee=AD, ey=middle.year, em=middle.month
+    )
+    day = date.fromordinal(999 * 372 + 5 * 31 + 15)
+    assert _converted(SIMPLE, GREGORIAN, _range(se=CE, sy=1000, sm=6, sd=15)) == _range(
+        se=AD, sy=day.year, sm=day.month, sd=day.day
+    )
+    assert _converted(SIMPLE, GREGORIAN, _range()) == _range()
+
+
+def test_years_and_months_survive_switching_there_and_back():
+    for year in range(2, 2000):
+        for month in (None, *range(1, 13)):
+            stored = _range(se=CE, sy=year, sm=month, ee=CE, ey=year, em=month)
+            there = _converted(SIMPLE, GREGORIAN, stored)
+            assert _converted(GREGORIAN, SIMPLE, there) == stored
+
+
+def _random_range(rng: random.Random, cal: CalendarDef) -> dict:
+    """Valid dates on both sides, not always in order, and often close."""
+    sides, era = {}, rng.choice(cal.eras)
+    near = rng.randint(1, min(era.year_count or 60, 60))
+    for side in ("start", "end"):
+        year = min(max(near + rng.randint(-1, 1), 1), era.year_count or 99)
+        month = rng.choice([None, *range(1, len(cal.months) + 1)])
+        days = month and month_length(cal, axis_year(cal, era.position, year), month - 1)
+        day = rng.randint(1, days) if days and rng.random() < 0.6 else None
+        parts = (era.id, year, month, day)
+        for part, value in zip(("era_id", "year", "month", "day"), parts, strict=True):
+            sides[f"{side}_{part}"] = value
+    assert dates.validate_dates(cal, sides) is None
+    return sides
+
+
+def test_a_range_is_still_one_in_another_calendar():
+    calendars = {**CALENDARS, "gregorian": GREGORIAN, "hollow": HOLLOW}
+    rng = random.Random(20270101)
+    checked = 0
+    for source in calendars.values():
+        for target in calendars.values():
+            for _ in range(400):
+                stored = _random_range(rng, source)
+                converted, impossible = dates.convert_dates(source, target, stored)
+                if impossible or not dates.date_range_is_valid(source, stored):
+                    continue
+                assert dates.validate_dates(target, converted) is None, stored
+                assert dates.date_range_is_valid(target, converted), stored
+                checked += 1
+    assert checked > 4000
+
+
+def test_a_range_the_middle_would_invert_goes_by_its_outer_days():
+    """919-12-31 is the first day of 937, and the middle of 919 is in 936."""
+    last_day = date.fromordinal(919 * 372)
+    assert (last_day.year, last_day.month, last_day.day) == (937, 1, 1)
+    year = _range(ee=CE, ey=919)
+    assert _converted(SIMPLE, GREGORIAN, year)["end_year"] == 936
+    stored = {**year, "start_era_id": CE, "start_year": 919, "start_month": 12, "start_day": 31}
+    assert _converted(SIMPLE, GREGORIAN, stored) == _range(AD, 937, 1, 1, AD, 937)
+
+
+def test_a_range_that_was_no_range_before_goes_by_the_middle():
+    """The same way there and back, or each switch would move it further."""
+    stored = _range(CE, 1000, None, None, CE, 998)
+    there = _converted(SIMPLE, GREGORIAN, stored)
+    assert (there["start_year"], there["end_year"]) == (1018, 1016)
+    assert _converted(GREGORIAN, SIMPLE, there) == stored
+
+
+def test_dates_the_other_calendar_has_no_place_for_stay():
+    short = CalendarDef(
+        eras=(EraDef(0, "Now", "N", 10, False, id=uuid.uuid4()),),
+        months=(MonthDef(0, "Only", 372, False),),
+        weekdays=(),
+        leap_rules=(),
+    )
+    stored = _range(CE, 10, None, None, CE, 11)
+    converted, impossible = dates.convert_dates(SIMPLE, short, stored)
+    assert impossible == 1
+    assert converted == {**stored, "start_era_id": short.eras[0].id}
+    # Nor can a date be read that its own calendar doesn't have.
+    assert dates.convert_dates(SIMPLE, GREGORIAN, _range(CE, 5, 13, None, AD, 5))[1] == 2
+
+
+def test_a_converted_year_must_fit_its_column():
+    one_day_years = CalendarDef(
+        eras=(EraDef(0, "Days", "D", None, False, id=uuid.uuid4()),),
+        months=(MonthDef(0, "Day", 1, False),),
+        weekdays=(),
+        leap_rules=(),
+    )
+    for year in (dates.MAX_STORED_YEAR, dates.MAX_STORED_YEAR + 1):
+        later = replace(SIMPLE, anchor_day_offset=year - 1)
+        converted, impossible = dates.convert_dates(later, one_day_years, _range(CE, 1, 1, 1))
+        assert impossible == (year > dates.MAX_STORED_YEAR)
+        assert converted["start_year"] == (1 if impossible else year)

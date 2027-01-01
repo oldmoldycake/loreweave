@@ -27,6 +27,8 @@ Editor = Annotated[WorldContext, Depends(require_world_access("editor"))]
 async def create_relationship(
     payload: RelationshipCreate, ctx: Editor, db: DbSession
 ) -> RelationshipOut:
+    date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, date_values)
     rtype = await svc.get_type_in_world(db, ctx.world.id, payload.relationship_type_id)
     if rtype is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown relationship type")
@@ -37,8 +39,7 @@ async def create_relationship(
     for entity_id in (payload.source_entity_id, payload.target_entity_id):
         if await get_entity_in_world(db, ctx.world.id, entity_id) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity")
-    date_values = {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    await calendar_store.require_valid_dates(db, ctx.world.id, date_values)
+    calendar_store.require_valid_dates(calendar, date_values)
 
     source_id, target_id = svc.canonical_pair(
         rtype, payload.source_entity_id, payload.target_entity_id
@@ -115,17 +116,13 @@ async def get_relationship(
 async def update_relationship(
     relationship_id: uuid.UUID, payload: RelationshipUpdate, ctx: Editor, db: DbSession
 ) -> RelationshipOut:
+    changes = payload.model_dump(exclude_unset=True)
+    tag_names = changes.pop("tags", None)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, changes)
     rel = await svc.get_relationship_in_world(db, ctx.world.id, relationship_id)
     if rel is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Relationship not found")
-    changes = payload.model_dump(exclude_unset=True)
-    tag_names = changes.pop("tags", None)
-    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
-        await calendar_store.require_valid_dates(
-            db,
-            ctx.world.id,
-            {f: changes.get(f, getattr(rel, f)) for f in dates.DATE_FIELDS},
-        )
+    calendar_store.require_valid_dates(calendar, changes, rel)
     for field, value in changes.items():
         setattr(rel, field, value)
     if tag_names is not None:

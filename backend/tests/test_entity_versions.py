@@ -225,7 +225,8 @@ async def test_dates_follow_the_calendar(client, world, active_eras) -> None:
     # The old version isn't counted, and can't stop it: its year 5 is past the end.
     assert (resp.status_code, resp.json()["converted_dates"]) == (200, 1), resp.text
     current = (await client.get(entity)).json()
-    assert (current["start_era_id"], current["start_year"]) == (new["eras"][0]["id"], 1)
+    # The middle of a month of 31 days, in a calendar with 10 to a year.
+    assert (current["start_era_id"], current["start_year"]) == (new["eras"][0]["id"], 2)
     newest, first = [await _version(client, entity, n) for n in (2, 1)]
     assert {k: newest[k] for k in DATE_FIELDS} == {k: current[k] for k in DATE_FIELDS}
     assert (first["start_era_id"], first["start_year"], first["start_month"]) == (eras["CE"], 5, 2)

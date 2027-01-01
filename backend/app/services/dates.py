@@ -15,6 +15,7 @@ Ranges are checked by whole periods instead, not by this key
 """
 
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy import ColumnElement, and_, case, func
 
@@ -92,13 +93,17 @@ def start_sort_key(
     day: int | None,
 ) -> tuple[int, int, int, int]:
     """(nulls_last, earliest_world_day, month or 0, day or 0). Undated items
-    sort after every dated one. Callers guarantee stored dates are valid
-    (service validation + breaking-edit blocking), so era_id resolves."""
+    sort after every dated one. So does a date in an era that isn't one of
+    `cal`'s, as there's no telling when that was."""
     if year is None or era_id is None:
+        return (1, 0, 0, 0)
+    try:
+        era_pos = engine.era_position(cal, _as_uuid(era_id))
+    except engine.CalendarDateError:
         return (1, 0, 0, 0)
     world_day = engine.earliest_world_day(
         cal,
-        engine.era_position(cal, _as_uuid(era_id)),
+        era_pos,
         year,
         month - 1 if month is not None else None,
         day,
@@ -110,8 +115,7 @@ def start_order(cal: CalendarDef, model) -> list[ColumnElement[int]]:
     """start_sort_key as ORDER BY expressions over `model`'s start columns,
     all ascending and never null: era position, year (negated where years
     count backward), month or 0, day or 0. Rows without a year or an era tie
-    after every dated one; so do rows whose era isn't one of `cal`'s, for
-    which start_sort_key raises.
+    after every dated one; so do rows whose era isn't one of `cal`'s.
 
     One difference: when a month and all after it have no days in some year
     (leap rules can do that), start_sort_key puts "that month", without a day,
@@ -150,10 +154,83 @@ def _period_bounds(cal: CalendarDef, dates: dict, side: str) -> tuple[int, int]:
 def date_range_is_valid(cal: CalendarDef, dates: dict) -> bool:
     """Whether the end's last day isn't before the start's first. A date without
     a day or month means some time in that period, so May 1000 to 1000 is a
-    range, and 1000 to 999 isn't. Without a year on both sides there's nothing
-    to compare. The sides themselves must be valid (validate_dates)."""
-    if dates["start_year"] is None or dates["end_year"] is None:
+    range, and 1000 to 999 isn't. Without an era and a year on both sides
+    there's nothing to compare. The sides themselves must be valid
+    (validate_dates)."""
+    if any(dates[f"{side}_{part}"] is None for side in _SIDES for part in ("era_id", "year")):
         return True
     first_day, _ = _period_bounds(cal, dates, "start")
     _, last_day = _period_bounds(cal, dates, "end")
     return last_day >= first_day
+
+
+def validate_range(cal: CalendarDef, dates: dict) -> str | None:
+    """validate_dates, and then the order of the two sides."""
+    error = validate_dates(cal, dates)
+    if error is None and not date_range_is_valid(cal, dates):
+        error = "End date precedes start date"
+    return error
+
+
+# Which day to go by, given the first and the last.
+_PickDay = Callable[[int, int], int]
+
+
+def _middle(first_day: int, last_day: int) -> int:
+    return (first_day + last_day) // 2
+
+
+def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tuple[dict, int]:
+    """The dates, which are in `source`, in `target`, and how many of the two
+    sides have no place there. Those stay as they are.
+
+    A year becomes a year, and a month a month: the one its middle day is in,
+    so that switching there and back gives the same one. By its first day it
+    would end up earlier, and again with every switch.
+
+    The middle can invert a range, like the last day of 919 to 919. Its start
+    then goes by its first day and its end by its last, which can't."""
+
+    def convert(start_day: _PickDay, end_day: _PickDay) -> tuple[dict, int]:
+        converted, impossible = dict(dates), 0
+        for side, pick_day in zip(_SIDES, (start_day, end_day), strict=True):
+            if dates[f"{side}_era_id"] is None:
+                continue
+            try:
+                converted |= _convert_side(source, target, dates, side, pick_day)
+            except engine.CalendarDateError:
+                impossible += 1
+        return converted, impossible
+
+    converted, impossible = convert(_middle, _middle)
+    if (
+        not impossible
+        and not date_range_is_valid(target, converted)
+        and date_range_is_valid(source, dates)  # otherwise it was inverted already
+    ):
+        return convert(min, max)
+    return converted, impossible
+
+
+def _convert_side(
+    source: CalendarDef, target: CalendarDef, dates: dict, side: str, pick_day: _PickDay
+) -> dict:
+    month, day = dates[f"{side}_month"], dates[f"{side}_day"]
+    engine.validate_date(
+        source,
+        engine.era_position(source, _as_uuid(dates[f"{side}_era_id"])),
+        dates[f"{side}_year"],
+        month - 1 if month is not None else None,
+        day,
+    )
+    era_pos, new_year, new_month_pos, new_day = engine.from_world_day(
+        target, pick_day(*_period_bounds(source, dates, side))
+    )
+    if new_year > MAX_STORED_YEAR:
+        raise engine.CalendarDateError("year is too large")
+    return {
+        f"{side}_era_id": target.eras[era_pos].id,
+        f"{side}_year": new_year,
+        f"{side}_month": new_month_pos + 1 if month is not None else None,
+        f"{side}_day": new_day if day is not None else None,
+    }

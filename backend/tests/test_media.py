@@ -700,6 +700,17 @@ async def test_an_entity_deleted_as_its_upload_is_saved_leaves_no_file(
     assert not await _is_stored(keys[0])
 
 
+async def test_an_upload_does_not_wait_for_a_change_to_the_calendars(
+    media_env, database_engine
+) -> None:
+    """Nor the other way round, so an upload locks the world no stronger."""
+    client, _, world, entity = media_env
+    held = "SELECT 1 FROM worlds WHERE id = :id FOR NO KEY UPDATE"
+    async with rows_held(database_engine, held, id=world["id"]), asyncio.timeout(5):
+        resp = await _upload(client, world["id"], entity["id"], role="portrait")
+    assert resp.status_code == 201, resp.text
+
+
 async def test_patch_role_and_sort_order(media_env) -> None:
     client, _, world, entity = media_env
     a = (await _upload(client, world["id"], entity["id"], role="portrait")).json()

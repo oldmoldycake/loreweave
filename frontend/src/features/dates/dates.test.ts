@@ -73,10 +73,37 @@ describe('fmtConvertedStart', () => {
     expect(fmtConvertedStart(TALLY, decimal, {
       start_era_id: 'fw', start_year: 1, start_month: 1, start_day: 11,
     })).toBe('1 Turn, AT 2')
+    // FW 1 has world-days 0 to 60; its middle, 30, is the first day of AT 4
     expect(fmtConvertedStart(TALLY, decimal, {
       start_era_id: 'fw', start_year: 1,
-    })).toBe('AT 1')
+    })).toBe('AT 4')
     expect(fmtConvertedStart(TALLY, decimal, {})).toBeNull()
+  })
+
+  it('shows a year or a month as switching calendars would convert it', () => {
+    const year = (abbreviation: string, days: number[]): CalendarDef => ({
+      anchor_day_offset: 0, epoch_weekday: 0,
+      eras: [{ id: abbreviation, position: 0, name: abbreviation, abbreviation,
+               year_count: null, counts_backward: false }],
+      months: days.map((day_count, position) =>
+        ({ position, name: `Month ${position + 1}`, day_count, is_intercalary: false })),
+      weekdays: [], leap_rules: [],
+    })
+    const simple = year('CE', Array(12).fill(31))
+    const gregorian = {
+      ...year('AD', [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]),
+      leap_rules: [[4, 1], [100, -1], [400, 1]].map(([every_n_years, day_delta]) =>
+        ({ every_n_years, month_position: 1, day_delta })),
+    }
+    const converted = (start_year: number, start_month?: number, start_day?: number) =>
+      fmtConvertedStart(simple, gregorian, {
+        start_era_id: 'CE', start_year, start_month, start_day,
+      })
+    // The same dates as in the backend's test_calendars_api.py
+    expect(converted(1000)).toBe('AD 1018')
+    expect(converted(919)).toBe('AD 936')
+    expect(converted(1000, 6)).toBe('Month 12, AD 1018')
+    expect(converted(919, 12, 31)).toBe('1 Month 1, AD 937')
   })
 })
 

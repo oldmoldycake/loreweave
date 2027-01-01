@@ -288,7 +288,7 @@ async def update_world_map(
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_map(map_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    await lock_world(db, ctx.world.id, deleting=True)
+    await lock_world(db, ctx.world.id, in_turn=True)
     # Locked until the commit: meanwhile nobody can link a new shape here, and
     # no worker or replacement can add objects that would be left behind.
     world_map = await db.scalar(
@@ -540,6 +540,8 @@ async def _feature_out_one(db, feature: MapFeature) -> MapFeatureOut:
 async def create_map_feature(
     map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, db: DbSession
 ) -> MapFeatureOut:
+    date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, date_values)
     await _require_map(db, ctx.world.id, map_id)
     # MapFeatureCreate already checked these at the boundary; re-checking here
     # is the service-layer half the JSONB geometry needs (no DB CHECK exists),
@@ -549,9 +551,7 @@ async def create_map_feature(
     await _validate_feature_targets(
         db, ctx.world.id, map_id, payload.entity_id, payload.target_map_id, payload.group_id
     )
-    await calendar_store.require_valid_dates(
-        db, ctx.world.id, {f: getattr(payload, f) for f in dates.DATE_FIELDS}
-    )
+    calendar_store.require_valid_dates(calendar, date_values)
     feature = MapFeature(map_id=map_id, **payload.model_dump())
     db.add(feature)
     await db.commit()
@@ -572,13 +572,14 @@ async def update_map_feature(
     ctx: Editor,
     db: DbSession,
 ) -> MapFeatureOut:
+    changes = payload.model_dump(exclude_unset=True)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, changes)
     await _require_map(db, ctx.world.id, map_id)
     feature = await db.scalar(
         select(MapFeature).where(MapFeature.id == feature_id, MapFeature.map_id == map_id)
     )
     if feature is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Feature not found")
-    changes = payload.model_dump(exclude_unset=True)
     # `kind` is immutable, so the STORED kind is what the new geometry must fit
     # — MapFeatureUpdate cannot make this check itself.
     if "geometry" in changes:
@@ -607,12 +608,7 @@ async def update_map_feature(
         merged["target_map_id"],
         changes.get("group_id", feature.group_id),
     )
-    if not changes.keys().isdisjoint(dates.DATE_FIELDS):
-        await calendar_store.require_valid_dates(
-            db,
-            ctx.world.id,
-            {f: changes.get(f, getattr(feature, f)) for f in dates.DATE_FIELDS},
-        )
+    calendar_store.require_valid_dates(calendar, changes, feature)
     for field, value in changes.items():
         setattr(feature, field, value)
     await db.commit()
