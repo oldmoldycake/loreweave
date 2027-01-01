@@ -15,7 +15,15 @@ from app.core.security import (
     hash_session_token,
     verify_password,
 )
-from app.models import EmailChange, PasswordReset, ServerSettings, User, UserSession, World
+from app.models import (
+    EmailChange,
+    Identity,
+    PasswordReset,
+    ServerSettings,
+    User,
+    UserSession,
+    World,
+)
 
 SignUp = Literal["open", "invited", "off"]
 EmailChangeMode = Literal["by_link", "at_once", "off"]
@@ -124,6 +132,21 @@ async def delete_expired_sessions(db: AsyncSession) -> int:
     return result.rowcount
 
 
+async def _lock_user(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Call before using up a link of the account's. An SSO sign-in that takes
+    the account over (see drop_all_access) locks the user and then the links,
+    so the other order would deadlock."""
+    await db.get(User, user_id, with_for_update=True, populate_existing=True)
+
+
+async def drop_all_access(db: AsyncSession, user: User) -> None:
+    """Ends every way into the account: its password, sessions, links and SSO
+    identities. Lock the user first; the caller commits."""
+    user.password_hash = None
+    for model in (UserSession, PasswordReset, EmailChange, Identity):
+        await db.execute(delete(model).where(model.user_id == user.id))
+
+
 async def set_password(
     db: AsyncSession, user: User, password: str, *, keep_session: str | None = None
 ) -> None:
@@ -174,16 +197,16 @@ def password_reset_url(app_base_url: str, token: str) -> str:
 
 
 async def reset_password(db: AsyncSession, token: str, password: str) -> bool:
-    # DELETE ... RETURNING, so that a link can't be used twice at once.
-    user_id = await db.scalar(
-        delete(PasswordReset)
-        .where(
-            PasswordReset.token_hash == hash_session_token(token),
-            PasswordReset.expires_at > datetime.now(UTC),
-        )
-        .returning(PasswordReset.user_id)
+    link = (
+        PasswordReset.token_hash == hash_session_token(token),
+        PasswordReset.expires_at > datetime.now(UTC),
     )
+    user_id = await db.scalar(select(PasswordReset.user_id).where(*link))
     if user_id is None:
+        return False
+    await _lock_user(db, user_id)
+    # DELETE ... RETURNING, so that a link can't be used twice at once.
+    if await db.scalar(delete(PasswordReset).where(*link).returning(PasswordReset.id)) is None:
         return False
     user = await db.get_one(User, user_id)
     await set_password(db, user, password)
@@ -238,6 +261,7 @@ def email_change_url(app_base_url: str, token: str) -> str:
 async def confirm_email_change(db: AsyncSession, user: User, token: str) -> bool:
     """Only for the account that asked. If the address was mistyped, the link
     went to a stranger, who could reset the password once it's confirmed."""
+    await _lock_user(db, user.id)
     email = await db.scalar(
         delete(EmailChange)
         .where(

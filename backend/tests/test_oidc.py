@@ -8,14 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.api.auth import _safe_next_path
 from app.core.config import Settings, get_settings
 from app.main import create_app
-from app.models import Identity
+from app.models import Identity, User
+from app.services import auth as auth_service
 from app.services.oidc import (
     OidcAccountError,
     OidcIdentityRaceError,
     email_verified_claim,
     resolve_oidc_user,
 )
-from tests.conftest import app_client
+from tests.conftest import ANA_USER, CSRF_HEADER, app_client, rows_held
 
 ISSUER = "https://idp.example.com"
 
@@ -89,7 +90,7 @@ async def test_verified_email_attaches_to_existing_account(client, database_engi
             display_name="Ana P.",
         )
         assert str(user.id) == ana_id  # attached, not duplicated
-        assert user.password_hash is not None  # password login still works
+        assert user.password_hash is None
 
 
 async def test_unverified_email_collision_rejected(client, database_engine) -> None:
@@ -393,3 +394,211 @@ async def test_callback_string_false_email_verified_is_not_trusted(
     async with database_engine.connect() as conn:
         identities = (await conn.execute(text("SELECT count(*) FROM identities"))).scalar_one()
     assert identities == 0  # Ana's account was NOT silently taken over
+
+
+ANA_CLAIMS = {
+    "iss": ISSUER,
+    "sub": "sub-ana",
+    "email": ANA_USER["email"],
+    "email_verified": True,
+    "name": "Ana",
+}
+ANA_ROW = "SELECT id FROM users WHERE email = 'ana@example.com'"
+ANA_LOGIN = {"email": ANA_USER["email"], "password": ANA_USER["password"]}
+
+
+@pytest.fixture
+async def sso(database_engine, monkeypatch):
+    """An app with SSO and passwords, whose provider vouches for ANA_USER's
+    address. Yields a function that makes a browser of its own for it."""
+    monkeypatch.setattr(
+        "app.services.oidc.get_oidc_client", lambda settings: _FakeOidcClient(claims=ANA_CLAIMS)
+    )
+    app = _app(oidc_enabled=True, oidc_issuer=ISSUER)
+    async with app_client(app=app) as first:
+
+        def browser() -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                transport=first._transport, base_url="http://test", headers=CSRF_HEADER
+            )
+
+        yield browser
+
+
+async def _sso_sign_in(browser: httpx.AsyncClient) -> None:
+    resp = await browser.get("/api/auth/oidc/callback")
+    assert resp.status_code == 307, resp.text
+
+
+async def _register_ana(browser: httpx.AsyncClient) -> None:
+    resp = await browser.post("/api/auth/register", json=ANA_USER)
+    assert resp.status_code == 201
+
+
+async def _reset_token(engine: AsyncEngine) -> str:
+    async with _sessionmaker(engine)() as db:
+        user = await db.scalar(select(User).where(User.email == ANA_USER["email"]))
+        return await auth_service.create_password_reset(db, user)
+
+
+async def _email_change_token(engine: AsyncEngine, email: str) -> str:
+    async with _sessionmaker(engine)() as db:
+        user = await db.scalar(select(User).where(User.email == ANA_USER["email"]))
+        return await auth_service.create_email_change(db, user, email)
+
+
+async def _count(engine: AsyncEngine, table: str) -> int:
+    async with engine.connect() as conn:
+        return await conn.scalar(text(f"SELECT count(*) FROM {table}"))
+
+
+async def test_first_sso_sign_in_ends_all_earlier_access(sso, database_engine) -> None:
+    async with sso() as before, sso() as other, sso() as owner:
+        await _register_ana(before)
+        reset = await _reset_token(database_engine)
+        await _email_change_token(database_engine, "new@example.com")
+
+        await _sso_sign_in(owner)
+
+        me = await owner.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json()["has_password"] is False
+        assert (await before.get("/api/auth/me")).status_code == 401
+        assert (await other.post("/api/auth/login", json=ANA_LOGIN)).status_code == 401
+        resp = await other.post(
+            "/api/auth/password/reset", json={"token": reset, "new_password": "a new passphrase"}
+        )
+        assert resp.status_code == 400
+        assert await _count(database_engine, "password_resets") == 0
+        assert await _count(database_engine, "email_changes") == 0
+
+        # Without a password, the account can still be deleted.
+        resp = await owner.post("/api/auth/delete-account", json={"password": None})
+        assert resp.status_code == 204, resp.text
+
+
+async def test_attaching_removes_other_identities(database_engine) -> None:
+    maker = _sessionmaker(database_engine)
+    claim = {"issuer": ISSUER, "email": "ana@example.com", "display_name": "Ana"}
+    async with maker() as db:
+        await resolve_oidc_user(db, subject="unproven", email_verified=False, **claim)
+    async with maker() as db:
+        await resolve_oidc_user(db, subject="proven", email_verified=True, **claim)
+        assert (await db.scalars(select(Identity.subject))).all() == ["proven"]
+    async with maker() as db:
+        with pytest.raises(OidcAccountError):
+            await resolve_oidc_user(db, subject="unproven", email_verified=False, **claim)
+
+
+async def test_linked_identity_sign_in_changes_nothing(sso, database_engine) -> None:
+    async with sso() as owner, sso() as again:
+        await _register_ana(owner)
+        await _sso_sign_in(owner)
+        # A password gotten back afterwards, such as by an admin's link.
+        resp = await owner.post(
+            "/api/auth/password/reset",
+            json={
+                "token": await _reset_token(database_engine),
+                "new_password": ANA_USER["password"],
+            },
+        )
+        assert resp.status_code == 204
+        assert (await owner.post("/api/auth/login", json=ANA_LOGIN)).status_code == 200
+        reset = await _reset_token(database_engine)
+
+        await _sso_sign_in(again)
+
+        assert (await owner.get("/api/auth/me")).status_code == 200
+        assert (await again.get("/api/auth/me")).json()["has_password"] is True
+        assert await _count(database_engine, "password_resets") == 1
+        resp = await again.post(
+            "/api/auth/password/reset", json={"token": reset, "new_password": "a new passphrase"}
+        )
+        assert resp.status_code == 204
+
+
+async def test_two_first_sign_ins_at_once_into_an_existing_account(sso, database_engine) -> None:
+    async with sso() as before, sso() as first, sso() as second:
+        await _register_ana(before)
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as until_waiting:
+            one = asyncio.create_task(_sso_sign_in(first))
+            two = asyncio.create_task(_sso_sign_in(second))
+            await until_waiting(2)
+        await asyncio.gather(one, two)
+
+        assert (await first.get("/api/auth/me")).status_code == 200
+        assert (await second.get("/api/auth/me")).status_code == 200
+        assert await _count(database_engine, "identities") == 1
+
+
+async def test_address_changed_while_signing_in(sso, database_engine) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        change = "UPDATE users SET email = 'moved@example.com' WHERE email = 'ana@example.com'"
+        async with rows_held(database_engine, change) as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+        await signing_in
+
+        moved = (await before.get("/api/auth/me")).json()
+        assert (moved["email"], moved["has_password"]) == ("moved@example.com", True)
+        own = (await owner.get("/api/auth/me")).json()
+        assert own["email"] == "ana@example.com"
+        assert own["id"] != moved["id"]
+
+
+async def test_password_changed_while_signing_in(sso, database_engine) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        change = "UPDATE users SET password_hash = 'changed' WHERE email = 'ana@example.com'"
+        async with rows_held(database_engine, change) as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+        await signing_in
+
+        assert (await owner.get("/api/auth/me")).json()["has_password"] is False
+
+
+async def test_password_login_finished_while_signing_in(sso, database_engine) -> None:
+    async with sso() as before, sso() as other, sso() as owner:
+        await _register_ana(before)
+        # Holds back the sign-in, but not a login, which only adds a session.
+        held = f"{ANA_ROW} FOR NO KEY UPDATE"
+        async with rows_held(database_engine, held) as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+            assert (await other.post("/api/auth/login", json=ANA_LOGIN)).status_code == 200
+        await signing_in
+
+        assert (await other.get("/api/auth/me")).status_code == 401
+        assert (await owner.get("/api/auth/me")).status_code == 200
+
+
+async def test_reset_link_opened_while_signing_in(sso, database_engine) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        body = {"token": await _reset_token(database_engine), "new_password": "a new passphrase"}
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+            reset = asyncio.create_task(before.post("/api/auth/password/reset", json=body))
+            await until_waiting(2)
+        await signing_in
+
+        assert (await reset).status_code == 400
+        assert (await owner.get("/api/auth/me")).json()["has_password"] is False
+
+
+async def test_address_confirmed_while_signing_in(sso, database_engine) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        body = {"token": await _email_change_token(database_engine, "new@example.com")}
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+            confirm = asyncio.create_task(before.post("/api/auth/email/confirm", json=body))
+            await until_waiting(2)
+        await signing_in
+
+        assert (await confirm).status_code == 400
+        assert (await owner.get("/api/auth/me")).json()["email"] == "ana@example.com"

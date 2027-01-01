@@ -115,6 +115,19 @@ changed here. It also can't on a server that has SSO, no SMTP, and
 `REGISTRATION_ENABLED=false`: a first SSO sign-in leads to the account with
 that address, so someone could claim another person's.
 
+### Single sign-on
+
+With SSO set up (`OIDC_*` in `.env`), the first SSO sign-in with the address of
+an existing account leads into that account, if the provider says it has
+verified the address. Worlds and roles stay, but the account then signs in
+through SSO only: its password is removed, it is signed out everywhere, and
+password reset links and a requested address change stop working. Later SSO
+sign-ins change nothing.
+
+Someone who wants to use a password as well needs a new one after that first
+sign-in, from an admin's reset link or the command below. "Forgot your
+password?" doesn't send links to accounts without a password.
+
 ### Forgotten passwords
 
 With SMTP set up (`SMTP_*` in `.env`), "Forgot your password?" on the login
