@@ -16,6 +16,7 @@ const WORLD: PublicWorldOut = {
   types: [],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 function renderPublicNotFound() {

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas'
 import type { CanvasPin, CanvasShape } from './mapData'
 
@@ -607,6 +608,32 @@ describe('MapCanvas shape layer', () => {
 // 124 from the top.
 const at = (x: number, y: number) => ({ clientX: 48 + 704 * x, clientY: 124 + 352 * y })
 
+/** Where the map is: from the left, from the top, and its zoom. */
+const view = () =>
+  /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/
+    .exec(document.querySelector<HTMLElement>('[style*="scale"]')!.style.transform)!
+    .slice(1)
+    .map(Number)
+/** d3 reads the window off the event, and jsdom takes none of ours for it. */
+function mouse(target: Element | Document, type: string, init: MouseEventInit) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+  Object.defineProperty(event, 'view', { value: window })
+  fireEvent(target, event)
+}
+// After a drag, d3 swallows every click on the page until the next timer.
+afterEach(() => new Promise((done) => setTimeout(done)))
+/** Drags the background to the right by a tenth of the map: how far it went. */
+function pan(button: number, keys: MouseEventInit = {}) {
+  const canvas = screen.getByTestId('map-canvas')
+  const [from] = view()
+  fireEvent.pointerDown(canvas, { ...at(0.5, 0.5), button, ...keys })
+  mouse(canvas, 'mousedown', { ...at(0.5, 0.5), button, ...keys })
+  mouse(document, 'mousemove', at(0.6, 0.5))
+  mouse(document, 'mouseup', { ...at(0.6, 0.5), button })
+  fireEvent.pointerUp(canvas, { ...at(0.6, 0.5), button })
+  return Math.round(view()[0] - from)
+}
+
 describe('MapCanvas editing', () => {
   const ring = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.8]] as [number, number][]
   const selected = { pins: [], selectedId: 'r1', editable: true }
@@ -664,6 +691,7 @@ describe('MapCanvas editing', () => {
     ['nothing is selected', { selectedId: null }, {}, at(0.6, 0.2)],
     ['it may not be edited', { editable: false }, {}, at(0.6, 0.2)],
     ['a finger does it', {}, { pointerType: 'touch' }, at(0.6, 0.2)],
+    ['Ctrl is held', {}, { ctrlKey: true }, at(0.6, 0.2)],
     ['it starts inside the region', {}, {}, at(0.5, 0.4)],
   ])('moves no corner when %s', (_when, props, init, from) => {
     const onShapeMoved = vi.fn()
@@ -690,24 +718,6 @@ describe('MapCanvas editing', () => {
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 
-  const left = () => Number(/translate\(([-\d.]+)px/.exec(document.querySelector<HTMLElement>('[style*="scale"]')!.style.transform)![1])
-  /** d3 reads the window off the event, and jsdom takes none of ours for it. */
-  function mouse(target: Element | Document, type: string, init: MouseEventInit) {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init })
-    Object.defineProperty(event, 'view', { value: window })
-    fireEvent(target, event)
-  }
-  function pan(button: number) {
-    const canvas = screen.getByTestId('map-canvas')
-    const from = left()
-    fireEvent.pointerDown(canvas, { ...at(0.5, 0.5), button })
-    mouse(canvas, 'mousedown', { ...at(0.5, 0.5), button })
-    mouse(document, 'mousemove', at(0.6, 0.5))
-    mouse(document, 'mouseup', { ...at(0.6, 0.5), button })
-    fireEvent.pointerUp(canvas, { ...at(0.6, 0.5), button })
-    return Math.round(left() - from)
-  }
-
   it('moves the map while drawing with the middle button or Space, not otherwise', () => {
     const onDrawRun = vi.fn()
     renderCanvas({ pins: [], tool: 'region', onDrawRun })
@@ -725,6 +735,79 @@ describe('MapCanvas editing', () => {
     expect(pan(0)).toBe(0)
   })
 
+  it('draws nothing from a stroke whose release got lost', () => {
+    const onDrawRun = vi.fn()
+    renderCanvas({ pins: [], tool: 'region', onDrawRun })
+    const canvas = screen.getByTestId('map-canvas')
+    const stray = () => {
+      fireEvent.pointerDown(canvas, at(0.2, 0.2))
+      fireEvent.pointerMove(canvas, at(0.4, 0.4))
+    }
+    stray()
+    expect(pan(1)).toBe(70)
+    stray()
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(pan(0)).toBe(70)
+    expect(onDrawRun).not.toHaveBeenCalled()
+  })
+
+  it('a corner follows only the pointer that picked it up', () => {
+    const onShapeMoved = vi.fn()
+    renderCanvas({ ...selected, shapes: [region({ rings: [ring] })], onShapeMoved })
+    const canvas = screen.getByTestId('map-canvas')
+    const [pen, finger] = [{ pointerId: 2 }, { pointerId: 3, pointerType: 'touch' }]
+    const outline = () => document.querySelector('[data-outline="r1"]')!.getAttribute('d')
+    const home = outline()
+
+    // A finger that was there first leaves it alone.
+    fireEvent.pointerDown(canvas, { ...at(0.1, 0.9), ...finger })
+    fireEvent.pointerDown(canvas, { ...at(0.6, 0.2), ...pen })
+    fireEvent.pointerMove(canvas, { ...at(0.75, 0.1), ...pen })
+    fireEvent.pointerMove(canvas, { ...at(0.2, 0.9), ...finger })
+    expect(outline()).toContain('L750.00 50.00')
+    fireEvent.pointerUp(canvas, { ...at(0.2, 0.9), ...finger })
+    expect(onShapeMoved).not.toHaveBeenCalled()
+
+    // One put down later ends it, and the corner goes back.
+    fireEvent.pointerDown(canvas, { ...at(0.1, 0.9), ...finger })
+    expect(outline()).toBe(home)
+    fireEvent.pointerMove(canvas, { ...at(0.2, 0.9), ...finger })
+    fireEvent.pointerUp(canvas, { ...at(0.2, 0.9), ...finger })
+    fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    expect(outline()).toBe(home)
+    expect(onShapeMoved).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['corner', region({ rings: [ring] }), at(0.6, 0.2)],
+    ['text', region({ kind: 'label', name: 'The Grey Sea', rings: [], point: [0.5, 0.5], size: 40 }), at(0.5, 0.5)],
+  ])('a %s is let go when its own pointer is taken away, and saved once when released', (_what, shape, from) => {
+    const onShapeMoved = vi.fn()
+    renderCanvas({ ...selected, shapes: [shape], onShapeMoved })
+    const canvas = screen.getByTestId('map-canvas')
+    const [pen, finger] = [{ pointerId: 2 }, { pointerId: 3, pointerType: 'touch' }]
+    const pickUp = () => {
+      fireEvent.pointerDown(canvas, { ...from, ...pen })
+      fireEvent.pointerMove(canvas, { ...at(0.75, 0.1), ...pen })
+      expect(canvas.className).toContain('cursor-grabbing')
+    }
+
+    for (const takeAway of [fireEvent.pointerCancel, fireEvent.lostPointerCapture]) {
+      pickUp()
+      takeAway(canvas, pen)
+      expect(canvas.className).not.toContain('cursor-grabbing')
+      fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    }
+    expect(onShapeMoved).not.toHaveBeenCalled()
+
+    pickUp()
+    fireEvent.pointerCancel(canvas, finger)
+    fireEvent.lostPointerCapture(canvas, finger)
+    fireEvent.pointerUp(canvas, { ...at(0.75, 0.1), ...pen })
+    fireEvent.lostPointerCapture(canvas, pen)
+    expect(onShapeMoved).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves Space alone while typing, and away from the map', () => {
     render(<input aria-label="search" />)
     renderCanvas({ pins: [], tool: 'region' })
@@ -733,6 +816,302 @@ describe('MapCanvas editing', () => {
     fireEvent.pointerMove(canvas, at(0.5, 0.5))
     expect(fireEvent.keyDown(screen.getByLabelText('search'), { key: ' ' })).toBe(true)
     expect(canvas.className).toContain('cursor-crosshair')
+  })
+})
+
+describe('MapCanvas moved by hand', () => {
+  const pinButton = (name = 'Frodo') => screen.getByRole('button', { name })
+  const place = (el: HTMLElement) => [parseFloat(el.style.left), parseFloat(el.style.top)].map(Math.round)
+
+  it.each([
+    ['a finger', { pointerType: 'touch' }],
+    ['the right button', { button: 2 }],
+    ['the middle button', { button: 1 }],
+    ['a press with Ctrl', { ctrlKey: true }],
+  ])('%s moves no pin', (_what, init) => {
+    const onPinMoved = vi.fn()
+    renderCanvas({ draggable: true, onPinMoved })
+    const before = place(pinButton())
+    fireEvent.pointerDown(pinButton(), { ...at(0.5, 0.5), ...init })
+    fireEvent.pointerMove(pinButton(), { ...at(0.6, 0.6), ...init })
+    expect(place(pinButton())).toEqual(before)
+    fireEvent.pointerUp(pinButton(), { ...at(0.6, 0.6), ...init })
+    expect(onPinMoved).not.toHaveBeenCalled()
+  })
+
+  // Opening the menu in the middle of a drag does the second.
+  it.each([
+    ['the system', fireEvent.pointerCancel],
+    ['another element', fireEvent.lostPointerCapture],
+  ])('a pin whose pointer was taken by %s goes back, and stays there', (_what, takeAway) => {
+    const onPinMoved = vi.fn()
+    renderCanvas({ draggable: true, onPinMoved })
+    const before = place(pinButton())
+    fireEvent.pointerDown(pinButton(), at(0.5, 0.5))
+    fireEvent.pointerMove(pinButton(), at(0.6, 0.6))
+    takeAway(pinButton())
+    expect(place(pinButton())).toEqual(before)
+    fireEvent.pointerMove(pinButton(), at(0.7, 0.7))
+    fireEvent.pointerUp(pinButton(), at(0.7, 0.7))
+    expect(place(pinButton())).toEqual(before)
+    expect(onPinMoved).not.toHaveBeenCalled()
+  })
+
+  it('a pin that is released is moved once, and its card stays closed', () => {
+    const onPinMoved = vi.fn()
+    const { onSelect } = renderCanvas({ draggable: true, onPinMoved })
+    fireEvent.pointerDown(pinButton(), at(0.5, 0.5))
+    fireEvent.pointerMove(pinButton(), at(0.6, 0.6))
+    fireEvent.pointerUp(pinButton(), at(0.6, 0.6))
+    fireEvent.lostPointerCapture(pinButton()) // after every release
+    fireEvent.click(pinButton())
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+    expect(place(pinButton())).toEqual([470, 335])
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  /** What d3 listens to, for a finger that is alone on the screen. */
+  function touch(target: Element, type: string, where: { clientX: number; clientY: number }) {
+    const changedTouches = [{ identifier: 1, target, ...where } as unknown as Touch]
+    const touches = type === 'touchend' ? [] : changedTouches
+    fireEvent(target, new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches }))
+  }
+  function swipe(pointerType: string) {
+    const from = view()
+    fireEvent.pointerDown(pinButton(), { ...at(0.5, 0.5), pointerType })
+    touch(pinButton(), 'touchstart', at(0.5, 0.5))
+    fireEvent.pointerMove(pinButton(), { ...at(0.6, 0.5), pointerType })
+    touch(pinButton(), 'touchmove', at(0.6, 0.5))
+    fireEvent.pointerUp(pinButton(), { ...at(0.6, 0.5), pointerType })
+    touch(pinButton(), 'touchend', at(0.6, 0.5))
+    return Math.round(view()[0] - from[0])
+  }
+
+  it('a finger on a pin moves the map, a pen moves the pin', () => {
+    const onPinMoved = vi.fn()
+    renderCanvas({ draggable: true, onPinMoved })
+    expect(swipe('touch')).toBe(70)
+    expect(onPinMoved).not.toHaveBeenCalled()
+    // A pen sends touches as well.
+    expect(swipe('pen')).toBe(0)
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+  })
+
+  it('the map goes on following a finger whose pin has gone', () => {
+    const canvas = (pins: CanvasPin[]) => (
+      <MapCanvas width={1000} height={500} imageUrl="x" pins={pins} shapes={[]} selectedId={null}
+        onSelect={() => {}} />
+    )
+    const { rerender } = render(canvas([pin()]))
+    const [[from], button] = [view(), pinButton()]
+    touch(button, 'touchstart', at(0.5, 0.5))
+    touch(button, 'touchmove', at(0.55, 0.5))
+    rerender(canvas([]))
+    touch(button, 'touchmove', at(0.6, 0.5))
+    expect(Math.round(view()[0] - from)).toBe(70)
+    touch(button, 'touchend', at(0.6, 0.5))
+    touch(button, 'touchmove', at(0.7, 0.5))
+    expect(Math.round(view()[0] - from)).toBe(70)
+  })
+
+  describe('by a pen, with a finger near', () => {
+    const two = [pin(), pin({ id: 'p2', name: 'Bilbo', x: 0.2, y: 0.2 })]
+    const pen = { pointerType: 'pen', pointerId: 2 }
+    const finger = { pointerType: 'touch', pointerId: 3 }
+
+    function setUp() {
+      const onPinMoved = vi.fn()
+      const { onSelect } = renderCanvas({ pins: two, draggable: true, onPinMoved })
+      const [frodo, bilbo] = [pinButton(), pinButton('Bilbo')]
+      return { onPinMoved, onSelect, frodo, bilbo, home: place(frodo) }
+    }
+    function pickUp(button: HTMLElement) {
+      fireEvent.pointerDown(button, { ...at(0.5, 0.5), ...pen })
+      fireEvent.pointerMove(button, { ...at(0.6, 0.6), ...pen })
+      expect(place(button)).toEqual([470, 335])
+    }
+
+    it('a tap opens a card right after the pen has moved a pin', () => {
+      const { onPinMoved, onSelect, frodo, bilbo } = setUp()
+      pickUp(frodo)
+      fireEvent.pointerUp(frodo, { ...at(0.6, 0.6), ...pen }) // no click follows, as with a mouse
+      expect(onPinMoved).toHaveBeenCalledTimes(1)
+      fireEvent.pointerDown(bilbo, { ...at(0.2, 0.2), ...finger })
+      fireEvent.pointerUp(bilbo, { ...at(0.2, 0.2), ...finger })
+      fireEvent.click(bilbo)
+      expect(onSelect).toHaveBeenCalledWith('p2')
+    })
+
+    it('a finger moves the map, not the pin whose release got lost', () => {
+      const { onPinMoved, frodo, home } = setUp()
+      pickUp(frodo)
+      expect(swipe('touch')).toBe(70)
+      expect(place(frodo)).toEqual([home[0] + 70, home[1]])
+      expect(onPinMoved).not.toHaveBeenCalled()
+    })
+
+    it.each(['on another pin', 'next to it'])('a finger put down %s ends the drag, and the pin goes back', (where) => {
+      const { onPinMoved, frodo, bilbo, home } = setUp()
+      const target = where === 'on another pin' ? bilbo : screen.getByTestId('map-canvas')
+      pickUp(frodo)
+      fireEvent.pointerDown(target, { ...at(0.2, 0.2), ...finger })
+      expect(place(frodo)).toEqual(home)
+      fireEvent.pointerMove(target, { ...at(0.3, 0.3), ...finger })
+      fireEvent.pointerMove(frodo, { ...at(0.7, 0.7), ...pen })
+      fireEvent.pointerUp(target, { ...at(0.3, 0.3), ...finger })
+      fireEvent.pointerUp(frodo, { ...at(0.7, 0.7), ...pen })
+      expect(place(frodo)).toEqual(home)
+      expect(onPinMoved).not.toHaveBeenCalled()
+    })
+
+    it('a finger that was there first leaves the drag alone', () => {
+      const { onPinMoved, onSelect, frodo, bilbo } = setUp()
+      fireEvent.pointerDown(bilbo, { ...at(0.2, 0.2), ...finger })
+      pickUp(frodo)
+      fireEvent.pointerMove(bilbo, { ...at(0.21, 0.21), ...finger })
+      expect(place(frodo)).toEqual([470, 335])
+      fireEvent.pointerUp(bilbo, { ...at(0.21, 0.21), ...finger })
+      fireEvent.click(bilbo)
+      expect(onSelect).toHaveBeenCalledWith('p2')
+      fireEvent.pointerCancel(bilbo, finger) // or the system takes it away
+      fireEvent.lostPointerCapture(bilbo, finger)
+      expect(place(frodo)).toEqual([470, 335])
+      fireEvent.pointerUp(frodo, { ...at(0.6, 0.6), ...pen })
+      expect(onPinMoved).toHaveBeenCalledTimes(1)
+      const [id, { x, y }] = onPinMoved.mock.calls[0]
+      expect([id, x.toFixed(2), y.toFixed(2)]).toEqual(['p1', '0.60', '0.60'])
+    })
+  })
+
+  it('a pin stays in sight while it is dragged over others, and joins them once it is stored there', () => {
+    const [bilbo, sam] = [pin({ id: 'a', name: 'Bilbo' }), pin({ id: 'z', name: 'Sam', x: 0.505 })]
+    const canvas = (moved: CanvasPin) => (
+      <MapCanvas width={1000} height={500} imageUrl="x" pins={[bilbo, moved, sam]} shapes={[]}
+        selectedId={null} onSelect={() => {}} draggable onPinMoved={onPinMoved} />
+    )
+    const onPinMoved = vi.fn()
+    const { rerender } = render(canvas(pin({ x: 0.1, y: 0.1 })))
+    const names = () => [...document.querySelectorAll('.map-pin')].map((el) => el.getAttribute('aria-label'))
+    const [button, before] = [pinButton(), names()]
+    fireEvent.pointerDown(button, at(0.1, 0.1))
+    fireEvent.pointerMove(button, at(0.51, 0.51))
+    // In the same place in the page too: a button that's moved loses the pointer.
+    expect(names()).toEqual(before)
+    fireEvent.pointerUp(button, at(0.51, 0.51))
+    expect(onPinMoved).toHaveBeenCalledTimes(1)
+    expect(names()).toEqual(before)
+    rerender(canvas(pin({ x: 0.51, y: 0.51 })))
+    expect(names()).toEqual(['3 pins'])
+  })
+
+  it('a finger on a pin draws nothing and moves nothing while drawing', () => {
+    renderCanvas({ draggable: true, tool: 'region' })
+    expect(swipe('touch')).toBe(0)
+  })
+
+  it('the right button does not move the map, whatever the tool', () => {
+    const { unmount } = renderCanvas({ pins: [] })
+    expect(pan(0)).toBe(70)
+    expect(pan(1)).toBe(70)
+    expect(pan(2)).toBe(0)
+    unmount()
+    renderCanvas({ pins: [], tool: 'region' })
+    fireEvent.pointerMove(screen.getByTestId('map-canvas'), at(0.5, 0.5))
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(pan(2)).toBe(0)
+    expect(pan(0)).toBe(70)
+  })
+
+  it('a press with Ctrl does not move the map, whatever the tool', () => {
+    // On a Mac it opens the menu, as the right button does.
+    const { unmount } = renderCanvas({ pins: [] })
+    expect(pan(0, { ctrlKey: true })).toBe(0)
+    expect(pan(0, { metaKey: true })).toBe(70)
+    unmount()
+    renderCanvas({ pins: [], tool: 'region' })
+    fireEvent.pointerMove(screen.getByTestId('map-canvas'), at(0.5, 0.5))
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(pan(0, { ctrlKey: true })).toBe(0)
+  })
+
+  it('the wheel zooms over a pin, but not over its card', () => {
+    renderCanvas({ selectedId: 'p1', renderPopover: () => <p>The card</p> })
+    const [, , before] = view()
+    fireEvent.wheel(screen.getByText('The card'), { deltaY: -100, ...at(0.5, 0.5) })
+    expect(view()[2]).toBe(before)
+    fireEvent.wheel(pinButton(), { deltaY: -100, ...at(0.5, 0.5) })
+    const [, , after] = view()
+    expect(after).toBeGreaterThan(before)
+    // A pinch on a trackpad.
+    fireEvent.wheel(pinButton(), { deltaY: -10, ctrlKey: true, ...at(0.5, 0.5) })
+    expect(view()[2]).toBeGreaterThan(after)
+  })
+})
+
+describe('MapCanvas with the keyboard', () => {
+  // jsdom only guesses at :focus-visible, and not from the last key or click.
+  let byKeyboard = true
+  beforeEach(() => {
+    byKeyboard = true
+    const { matches } = Element.prototype
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+      return selector === ':focus-visible' ? byKeyboard : matches.call(this, selector)
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const [near, far] = [pin({ id: 'a', name: 'Near' }), pin({ id: 'b', name: 'Far', x: 0.95, y: 0.9 })]
+  const place = (el: HTMLElement) => [parseFloat(el.style.left), parseFloat(el.style.top)].map(Math.round)
+
+  function zoomedIn(props: Partial<React.ComponentProps<typeof MapCanvas>> = {}) {
+    renderCanvas({ pins: [near, far], ...props })
+    for (let i = 0; i < 4; i++)
+      fireEvent.wheel(screen.getByTestId('map-canvas'), { deltaY: -250, ...at(0.5, 0.5) })
+    return view()
+  }
+
+  it('shows a pin that gets the focus, at the same zoom', async () => {
+    const [x, y, k] = zoomedIn()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Near' })).toHaveFocus()
+    expect(view()).toEqual([x, y, k]) // it was there already
+
+    await userEvent.tab()
+    const button = screen.getByRole('button', { name: 'Far' })
+    expect(button).toHaveFocus()
+    expect(place(button)).toEqual([400, 300])
+    expect(view()[2]).toBe(k)
+  })
+
+  it('shows a group of pins that gets the focus, which keeps it', async () => {
+    const three = ['b', 'c', 'd'].map((id) => ({ ...far, id }))
+    const [, , k] = zoomedIn({ pins: [near, ...three] })
+    await userEvent.tab()
+    await userEvent.tab()
+    const group = screen.getByRole('button', { name: '3 pins' })
+    expect(group).toHaveFocus()
+    expect(place(group)).toEqual([400, 300])
+    expect(view()[2]).toBe(k)
+  })
+
+  it('shows the pin when the focus goes into its card', async () => {
+    zoomedIn({ selectedId: 'b', renderPopover: () => <button type="button">Open entity</button> })
+    act(() => screen.getByRole('button', { name: 'Open entity' }).focus())
+    expect(place(screen.getByRole('button', { name: 'Far' }))).toEqual([400, 300])
+  })
+
+  it('stays put when a click gives the focus, or coming back to the window', () => {
+    const before = zoomedIn()
+    const button = screen.getByRole('button', { name: 'Far' })
+    byKeyboard = false
+    act(() => button.focus())
+    expect(view()).toEqual(before)
+
+    // The browser gives it back to where it was, as if by keyboard.
+    byKeyboard = true
+    fireEvent.blur(button)
+    fireEvent.focus(button)
+    expect(view()).toEqual(before)
   })
 })
 
@@ -758,23 +1137,18 @@ describe('MapCanvas in a canvas that changes size', () => {
         Object.defineProperty(canvas, 'clientHeight', { value: h, configurable: true })
         changed()
       })
-    const view = () =>
-      /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/
-        .exec(document.querySelector<HTMLElement>('[style*="scale"]')!.style.transform)!
-        .slice(1)
-        .map(Number)
-    return { handle, resize, view, canvas }
+    return { handle, resize, canvas }
   }
 
   it('fits the map again', () => {
-    const { resize, view } = setUp()
+    const { resize } = setUp()
     expect(view()).toEqual([48, 124, 0.704])
     resize(596, 600)
     expect(view()).toEqual([48, 175, 0.5])
   })
 
   it('keeps showing what it glided to', () => {
-    const { handle, resize, view } = setUp()
+    const { handle, resize } = setUp()
     act(() => handle.current!.glideTo(0.25, 0.5))
     expect(view()).toEqual([150, 50, 1])
     resize(600, 600)
@@ -782,7 +1156,7 @@ describe('MapCanvas in a canvas that changes size', () => {
   })
 
   it('keeps the middle in the middle once someone has moved the map', () => {
-    const { resize, view, canvas } = setUp()
+    const { resize, canvas } = setUp()
     fireEvent.wheel(canvas, { deltaY: -100, ...at(0.5, 0.5) })
     const [x, y, k] = view()
     expect(k).toBeGreaterThan(0.704)

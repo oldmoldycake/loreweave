@@ -11,6 +11,7 @@ from app.services import entities as svc
 from app.services import fields as fields_svc
 from app.services import media as media_svc
 from app.services.tags import normalize_tag_filters
+from app.services.worlds import lock_world
 
 router = APIRouter(prefix="/worlds/{world_id}/entities", tags=["entities"])
 
@@ -189,7 +190,10 @@ async def update_entity(
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_entity(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> None:
-    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id)
+    await lock_world(db, ctx.world.id, deleting=True)
+    # Locked before its tags are deleted, the order in which a change to them
+    # takes the two: the other way round they could wait for each other.
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
     # Collect object keys BEFORE the delete: Media.entity_id cascades, so once

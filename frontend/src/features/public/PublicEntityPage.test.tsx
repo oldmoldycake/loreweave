@@ -17,6 +17,7 @@ const WORLD: PublicWorldOut = {
   types: [{ id: 't-person', key: 'person', name: 'Person', icon: 'user', color: '#3e5ba9' }],
   tags: [],
   calendar: null,
+  cover_version: null,
 }
 
 const OTHER_CARD = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -169,6 +170,19 @@ describe('PublicEntityPage', () => {
     expect(screen.getAllByText('Sam').length).toBeGreaterThan(0)
     expect(screen.getByText(/referenced by/i)).toBeInTheDocument()
     expect(screen.getByText('Bilbo')).toBeInTheDocument()
+  })
+
+  it.each([
+    [499, false],
+    [500, true],
+  ])('with %i backlinks, says the list may be cut off: %s', async (count, shown) => {
+    const backlinks = Array.from({ length: count }, (_, i) =>
+      OTHER_CARD({ id: `e-${i}`, slug: `hobbit-${i}`, name: `Hobbit ${i}` }),
+    )
+    vi.stubGlobal('fetch', stubApi({ ...FRODO, backlinks }))
+    renderPage()
+    expect(await screen.findByText('Hobbit 0')).toBeInTheDocument()
+    expect(screen.queryAllByText('Showing the first 500.')).toHaveLength(shown ? 1 : 0)
   })
 
   it('renders no truncation note when relationships_truncated is false', async () => {

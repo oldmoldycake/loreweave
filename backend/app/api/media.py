@@ -1,11 +1,9 @@
-import functools
 import hashlib
 import re
 import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-import anyio.to_thread
 import structlog
 from botocore.exceptions import ClientError
 from fastapi import (
@@ -21,9 +19,17 @@ from fastapi import (
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    WorldContext,
+    check_still_editor,
+    require_world_access,
+    upload_route,
+)
 from app.models import Media
 from app.schemas.media import MediaOut, MediaRole, MediaUpdate
 from app.services import media as svc
@@ -72,14 +78,19 @@ async def upload_entity_media(
         )
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
+    # Cleaning may wait its turn for a while: hold no database connection
+    # meanwhile, and check again what may have changed.
+    await db.commit()
     try:
         # map_max_px is the app-wide per-side dimension ceiling for ANY
         # image upload, not just maps — see its config comment.
-        clean = await anyio.to_thread.run_sync(
-            functools.partial(svc.sanitize_image, data, content_type, max_px=settings.map_max_px)
-        )
+        clean = await svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    ctx = await check_still_editor(ctx.world.id, user, db)
+    entity = await get_entity_in_world(db, ctx.world.id, entity_id)
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
 
     if media_role == "portrait":
         await svc.demote_existing_portrait(db, entity.id)
@@ -113,10 +124,8 @@ async def upload_entity_media(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        try:  # the object landed but the row lost a portrait race: clean up
-            await storage.delete_object(object_key)
-        except Exception:
-            log.warning("media_cleanup_failed", key=object_key)
+        # The object landed but the row lost a portrait race: clean up.
+        await svc.delete_objects([object_key])
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Another upload claimed the portrait slot concurrently",
@@ -210,26 +219,47 @@ def _content_disposition(filename: str) -> str:
     return f"inline; filename=\"{fallback}\"; filename*=UTF-8''{quote(trimmed, safe='')}"
 
 
+# In seconds. An entity's image never changes under its address, as each one
+# has an id of its own.
+MEDIA_MAX_AGE = 3600
+
+
 async def stream_media_object(
-    request: Request, object_key: str, content_type: str, filename: str
+    request: Request,
+    db: AsyncSession,
+    object_key: str,
+    content_type: str,
+    filename: str,
+    *,
+    max_age: int = 0,
 ) -> Response:
     """Shared object-storage streaming helper: ETag/304 + StreamingResponse.
     Reused by the public media routes (app/api/public.py) — the storage
-    lookup and caching headers are identical there, only the visibility
-    gate differs."""
+    lookup is identical there, only the visibility gate differs. Closes the
+    session: call it last.
+
+    For `max_age` seconds browsers show the image again without asking. Leave
+    it at 0 where another image can take its place: they then ask each time,
+    and get a 304 while it's the same."""
     headers = {
         "ETag": _etag(object_key),
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": f"private, max-age={max_age}" if max_age else "private, no-cache",
         "Content-Disposition": _content_disposition(filename),
     }
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    # Storage may take long to answer: hold no database connection meanwhile.
+    await db.close()
     try:
-        stream = await storage.open_object_stream(object_key)
+        stream, size = await storage.open_object_stream(object_key)
     except ClientError as exc:
         if storage.is_missing(exc):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Object missing from storage") from None
         raise
+    if size is not None:
+        # Without it, a download that storage cuts off would look complete, and
+        # browsers would keep half an image.
+        headers["Content-Length"] = str(size)
     return StreamingResponse(stream, media_type=content_type, headers=headers)
 
 
@@ -240,7 +270,9 @@ async def get_media_file(
     media = await svc.get_media_in_world(db, ctx.world.id, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
+    return await stream_media_object(
+        request, db, media.object_key, media.content_type, media.filename, max_age=MEDIA_MAX_AGE
+    )
 
 
 @router.get("/media/{media_id}/thumb")
@@ -252,5 +284,5 @@ async def get_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}", max_age=MEDIA_MAX_AGE
     )

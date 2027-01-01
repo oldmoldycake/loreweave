@@ -1,3 +1,4 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,10 +21,24 @@ os.environ.setdefault("AUTH_RATE_LIMIT_RPM", "0")
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
+import structlog  # noqa: E402
 from alembic.config import Config as AlembicConfig  # noqa: E402
 from asgi_lifespan import LifespanManager  # noqa: E402
-from sqlalchemy import Connection, text  # noqa: E402
+from sqlalchemy import Connection, Engine, event, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine  # noqa: E402
+
+_configure_structlog = structlog.configure
+
+
+def _configure_without_cache(**kwargs) -> None:
+    """A logger kept from its first use writes past `capture_logs` once the
+    next app has configured logging anew, so whether a test saw a line would
+    depend on which tests ran before it."""
+    _configure_structlog(**{**kwargs, "cache_logger_on_first_use": False})
+
+
+# Ahead of the app import below, which already configures logging.
+structlog.configure = _configure_without_cache
 
 from alembic import command  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -104,6 +119,28 @@ async def app_client(headers: dict[str, str] | None = None, app=None):
             transport=transport, base_url="http://test", headers=headers
         ) as c:
             yield c
+
+
+@asynccontextmanager
+async def rows_held(engine: AsyncEngine, statement: str, **params):
+    """Keeps the rows that `statement` locks until the end of the block, so that
+    requests sent inside meet for certain. Yields a function that waits until
+    so many of them have to wait for a lock."""
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity"
+        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    async with engine.connect() as watcher, engine.begin() as holder:
+        await holder.execute(text(statement), params)
+
+        async def until_waiting(requests: int) -> None:
+            async with asyncio.timeout(5):
+                while await watcher.scalar(waiting) < requests:
+                    await watcher.rollback()  # or the same snapshot is read again
+                    await asyncio.sleep(0.01)
+            await watcher.rollback()
+
+        yield until_waiting
 
 
 @pytest.fixture
@@ -187,6 +224,20 @@ async def anon(database_engine: AsyncEngine):
     whatever `client`/`world` committed."""
     async with app_client() as c:
         yield c
+
+
+@pytest.fixture
+def executed_sql():
+    """Every statement sent to the database, as (sql, parameters), whichever
+    app or engine sent it. Clear it right before the call under test."""
+    statements: list[tuple[str, tuple]] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+        statements.append((statement, parameters))
+
+    event.listen(Engine, "before_cursor_execute", record)
+    yield statements
+    event.remove(Engine, "before_cursor_execute", record)
 
 
 @pytest.fixture

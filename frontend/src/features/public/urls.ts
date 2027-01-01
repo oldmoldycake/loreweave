@@ -7,12 +7,15 @@ export const publicMediaFileUrl = (worldSlug: string, mediaId: string) =>
 export const publicMediaThumbUrl = (worldSlug: string, mediaId: string) =>
   `/api/public/${worldSlug}/media/${mediaId}/thumb`
 
-export const publicMapRenderUrl = (worldSlug: string, mapId: string) =>
-  `/api/public/${worldSlug}/maps/${mapId}/render`
+/** Map images, twins of ../maps/urls.ts: `version` is the map's `image_version`. */
+export const publicMapRenderUrl = (worldSlug: string, mapId: string, version: string | null) =>
+  `/api/public/${worldSlug}/maps/${mapId}/render?v=${version}`
 
-export const publicMapThumbUrl = (worldSlug: string, mapId: string) =>
-  `/api/public/${worldSlug}/maps/${mapId}/thumb`
+export const publicMapThumbUrl = (worldSlug: string, mapId: string, version: string | null) =>
+  `/api/public/${worldSlug}/maps/${mapId}/thumb?v=${version}`
 
 /** A published world's cover — public, streamed by slug. Twin of the authed
- * ../worlds/urls.ts helpers; the header hero serves the original at /cover. */
-export const publicWorldCoverUrl = (worldSlug: string) => `/api/public/${worldSlug}/cover`
+ * ../worlds/urls.ts helpers, `version` included; the hero of the first page
+ * serves the original at /cover. */
+export const publicWorldCoverUrl = (worldSlug: string, version: string | null) =>
+  `/api/public/${worldSlug}/cover?v=${version}`

@@ -195,6 +195,65 @@ describe('GraphCanvas', () => {
     const transform = container.querySelector('svg > g')!.getAttribute('transform')!
     expect(transform).not.toContain('scale(1)') // zoomed to ≥1.2
   })
+
+  it('only the primary button drags a node, and so does a finger', () => {
+    draw()
+    const node = screen.getByRole('button', { name: 'n-a' })
+    // With Ctrl, a click opens the menu on a Mac.
+    for (const press of [{ button: 1 }, { button: 2 }, { ctrlKey: true }]) {
+      fireEvent.pointerDown(node, { ...press, clientX: 100, clientY: 100 })
+      fireEvent.pointerMove(node, { ...press, clientX: 150, clientY: 100 })
+      fireEvent.pointerUp(node, { ...press, clientX: 150, clientY: 100 })
+    }
+    expect(drag.start).not.toHaveBeenCalled()
+    expect(drag.move).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(node, { pointerType: 'touch', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(node, { pointerType: 'touch', clientX: 150, clientY: 100 })
+    expect(drag.start).toHaveBeenCalledTimes(1)
+    expect(drag.move).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click selects a node right after a finger has moved another, also with Ctrl', () => {
+    const onSelect = vi.fn()
+    draw({ onSelect })
+    const [a, b] = ['n-a', 'n-b'].map((name) => screen.getByRole('button', { name }))
+    fireEvent.pointerDown(a, { pointerType: 'touch', clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(a, { pointerType: 'touch', clientX: 150, clientY: 100 })
+    fireEvent.pointerUp(a, { pointerType: 'touch', clientX: 150, clientY: 100 }) // no click follows
+    fireEvent.pointerDown(b, { ctrlKey: true })
+    fireEvent.pointerUp(b, { ctrlKey: true })
+    fireEvent.click(b, { ctrlKey: true })
+    expect(onSelect).toHaveBeenCalledWith('b')
+  })
+
+  it('zooms with the wheel over a node, and moves unless the press opens the menu', () => {
+    const { container } = draw()
+    const svg = container.querySelector('svg')!
+    const view = () => svg.querySelector('g')!.getAttribute('transform')
+    // d3 reads the window off the event, and jsdom takes none of ours for it.
+    const mouse = (target: Element | Document, type: string, init: MouseEventInit) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+      Object.defineProperty(event, 'view', { value: window })
+      fireEvent(target, event)
+    }
+    const pan = (button: number, keys: MouseEventInit = {}) => {
+      mouse(svg, 'mousedown', { clientX: 100, clientY: 100, button, ...keys })
+      mouse(document, 'mousemove', { clientX: 150, clientY: 100 })
+      mouse(document, 'mouseup', { clientX: 150, clientY: 100, button })
+      return view()
+    }
+    expect(pan(2)).toBe('translate(400 300) scale(1)')
+    expect(pan(0, { ctrlKey: true })).toBe('translate(400 300) scale(1)')
+    expect(pan(0)).toBe('translate(450 300) scale(1)')
+    expect(pan(1)).toBe('translate(500 300) scale(1)')
+
+    fireEvent.wheel(screen.getByRole('button', { name: 'n-a' }), { deltaY: -500 })
+    expect(view()).toContain('scale(2)')
+    // A pinch on a trackpad.
+    fireEvent.wheel(screen.getByRole('button', { name: 'n-a' }), { deltaY: 50, ctrlKey: true })
+    expect(view()).toContain('scale(1)')
+  })
 })
 
 // Live-wired harness (real useSimulation → GraphCanvas) for the cost property:

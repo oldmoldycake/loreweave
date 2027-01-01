@@ -1,7 +1,15 @@
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useQueryClient } from '@tanstack/react-query'
 import { Route, Routes, useParams } from 'react-router'
+import {
+  getWorldMapQueryKey,
+  listEntityMapFeaturesQueryKey,
+  listMapFeaturesQueryKey,
+} from '../../api/generated/@tanstack/react-query.gen'
+import type { WorldMapOut } from '../../api/generated/types.gen'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import { MAP_POLL_MAX_ATTEMPTS, MAP_POLL_MS } from './mapPolling'
 import MapsPage from './MapsPage'
@@ -14,12 +22,20 @@ const MAP_BASE = {
   sort_order: 0, filename: 'a.png', content_type: 'image/png', size_bytes: 123,
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 }
-const OVERWORLD = { ...MAP_BASE, id: 'm1', name: 'Overworld', width: 1000, height: 500, image_status: 'ready', feature_count: 3 }
-const UNDERDARK = { ...MAP_BASE, id: 'm2', name: 'Underdark', width: 800, height: 800, image_status: 'pending', feature_count: 0 }
+const OVERWORLD = { ...MAP_BASE, id: 'm1', name: 'Overworld', width: 1000, height: 500, image_status: 'ready', image_version: 'v1', feature_count: 3 }
+const UNDERDARK = { ...MAP_BASE, id: 'm2', name: 'Underdark', width: 800, height: 800, image_status: 'pending', image_version: 'v2', feature_count: 0 }
 
 function ViewerStub() {
   const { mapId } = useParams()
-  return <p>Viewer for {mapId}</p>
+  const known = useQueryClient().getQueryData<WorldMapOut>(
+    getWorldMapQueryKey({ path: { world_id: 'w1', map_id: mapId! } }),
+  )
+  return (
+    <p>
+      Viewer for {mapId}
+      {known && `, first with image ${known.image_version}`}
+    </p>
+  )
 }
 
 function renderPage() {
@@ -65,7 +81,7 @@ describe('MapsPage', () => {
     renderPage()
 
     const overworldThumb = await screen.findByRole('img', { name: 'Overworld' })
-    expect(overworldThumb).toHaveAttribute('src', '/api/worlds/w1/maps/m1/thumb')
+    expect(overworldThumb).toHaveAttribute('src', '/api/worlds/w1/maps/m1/thumb?v=v1')
     expect(screen.getByText('3 features')).toBeInTheDocument()
     expect(screen.getByText('0 features')).toBeInTheDocument()
     expect(screen.getByText('Processing')).toBeInTheDocument()
@@ -149,6 +165,48 @@ describe('MapsPage', () => {
     expect(
       screen.queryByText('Aspect ratio changed — existing pins may have shifted'),
     ).not.toBeInTheDocument()
+  })
+
+  it('leads to the new image right after a replacement', async () => {
+    const replaced = { ...OVERWORLD, image_status: 'pending', image_version: 'v3' }
+    vi.stubGlobal(
+      'fetch',
+      stubApi([OVERWORLD], { 'POST /api/worlds/w1/maps/m1/image': () => jsonResponse(replaced) }),
+    )
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /replace image/i }))
+    const file = new File(['png-bytes'], 'new.png', { type: 'image/png' })
+    await userEvent.upload(screen.getByLabelText('Choose image'), file)
+    await screen.findByText('Image replaced')
+    await userEvent.click(screen.getByRole('button', { name: 'Overworld' }))
+    expect(await screen.findByText('Viewer for m1, first with image v3')).toBeInTheDocument()
+  })
+
+  it('loads an image once it is ready, and the others no second time', async () => {
+    let maps = [OVERWORLD, UNDERDARK]
+    vi.stubGlobal(
+      'fetch',
+      stubApi([], { 'GET /api/worlds/w1/maps': () => jsonResponse(maps) }),
+    )
+    vi.useFakeTimers()
+    renderPage()
+    const poll = () => act(() => vi.advanceTimersByTimeAsync(MAP_POLL_MS))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    const overworld = screen.getByRole('img', { name: 'Overworld' })
+    // Setting the same address again would show in here as well.
+    const changes = vi.fn()
+    new MutationObserver(changes).observe(overworld, { attributes: true })
+
+    await poll()
+    expect(screen.queryByRole('img', { name: 'Underdark' })).not.toBeInTheDocument()
+    maps = [OVERWORLD, { ...UNDERDARK, image_status: 'ready', image_version: 'v3' }]
+    await poll()
+    expect(screen.getByRole('img', { name: 'Underdark' })).toHaveAttribute(
+      'src',
+      '/api/worlds/w1/maps/m2/thumb?v=v3',
+    )
+    expect(screen.getByRole('img', { name: 'Overworld' })).toBe(overworld)
+    expect(changes).not.toHaveBeenCalled()
   })
 
   it('shows the empty state with an add-map hint when the world has no maps', async () => {
@@ -247,6 +305,51 @@ describe('MapsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /add map/i }))
     expect(await screen.findByLabelText('new map name')).toHaveValue('')
     expect(screen.queryByText('A map named this already exists')).not.toBeInTheDocument()
+  })
+
+  it('says before a deletion what goes with the map', async () => {
+    vi.stubGlobal('fetch', stubApi([OVERWORLD]))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Delete Overworld?' })).toHaveTextContent(
+      'Everything drawn on it goes too, and so do pins and shapes on other maps that only lead here. This cannot be undone.',
+    )
+  })
+
+  it('forgets what it knew about shapes once a map is deleted', async () => {
+    vi.stubGlobal('fetch', stubApi([OVERWORLD, UNDERDARK], {
+      'DELETE /api/worlds/w1/maps/m2': () => new Response(null, { status: 204 }),
+    }))
+    const path = { world_id: 'w1' }
+    const onAnotherMap = listMapFeaturesQueryKey({ path: { ...path, map_id: 'm1' } })
+    const ofAnEntity = listEntityMapFeaturesQueryKey({ path: { ...path, entity_id: 'e1' } })
+    const deletedMap = getWorldMapQueryKey({ path: { ...path, map_id: 'm2' } })
+    let client!: ReturnType<typeof useQueryClient>
+    // As left behind by the pages visited before this one.
+    function Visited() {
+      client = useQueryClient()
+      useState(() => {
+        for (const key of [onAnotherMap, ofAnEntity]) client.setQueryData<unknown>(key, [])
+        client.setQueryData<unknown>(deletedMap, UNDERDARK)
+      })
+      return <MapsPage />
+    }
+    renderWithProviders(
+      <Routes>
+        <Route path="/worlds/:worldId/maps" element={<Visited />} />
+      </Routes>,
+      { route: '/worlds/w1/maps' },
+    )
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Delete' }))[1])
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByText('Map deleted')).toBeInTheDocument()
+    for (const key of [onAnotherMap, ofAnEntity, deletedMap]) {
+      expect(client.getQueryState(key)).toBeUndefined()
+    }
   })
 
   it('says in the dialog why a map cannot be deleted', async () => {

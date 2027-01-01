@@ -189,7 +189,11 @@ function Hero({
         <Cloth
           mood={world.mood}
           world={woven}
-          cover={world.cover_status === 'ready' ? worldCoverThumbUrl(world.id) : undefined}
+          cover={
+            world.cover_status === 'ready'
+              ? worldCoverThumbUrl(world.id, world.cover_version)
+              : undefined
+          }
           title={title}
           onPainted={(painted) => setOnHill(painted.onHill)}
           onOpen={(id) => navigate(`${entities}/${id}`)}

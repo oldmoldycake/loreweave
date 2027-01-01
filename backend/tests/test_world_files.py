@@ -2,24 +2,40 @@
 
 import io
 import json
+import tracemalloc
 import uuid
 import zipfile
+from collections.abc import Iterator
+from typing import Any, get_args, get_origin
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ReadTimeoutError
 from PIL import Image
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
+from app.api.world_files import _parse
 from app.core.config import get_settings
 from app.main import create_app
+from app.schemas.world_file import WorldFile
 from app.services import storage, world_import
 from app.services.jobs import get_enqueuer
+from app.services.world_import import WorldFileError
 from tests.conftest import ANA_USER, CSRF_HEADER, app_client
 from tests.test_maps import _gif, _png
 
 NOISE = Image.effect_noise((300, 200), 60).convert("RGB")
+
+STORAGE_DOWN = pytest.mark.parametrize(
+    "error",
+    [
+        ClientError({"Error": {"Code": "ServiceUnavailable"}}, "AnyCall"),
+        ReadTimeoutError(endpoint_url="http://storage:9000"),
+    ],
+    ids=["refuses", "hangs"],
+)
 
 
 def _image(fmt: str, **options) -> bytes:
@@ -526,20 +542,23 @@ async def test_an_image_lost_from_storage_doesnt_stop_an_export(
         ("Coast", "failed", 200, 5),
         ("Ys: Harbour/1", "pending", 300, 0),
     ]
+    assert copy["cover_version"] is None
+    assert [m["image_version"] is None for m in maps] == [True, False]
     assert len(jobs) == 3
 
 
-async def test_export_fails_cleanly_when_storage_is_down(full_world, monkeypatch) -> None:
+@STORAGE_DOWN
+async def test_export_fails_cleanly_when_storage_is_down(full_world, monkeypatch, error) -> None:
     """Before the first byte, so that nobody is left with half a file that
     looks like a backup."""
     ana, world_id = full_world
 
     async def down(key: str):
-        raise ClientError({"Error": {"Code": "ServiceUnavailable"}}, "GetObject")
+        raise error
 
     monkeypatch.setattr(storage, "open_object_stream", down)
-    with pytest.raises(ClientError):  # the test client's version of a 500
-        await ana.get(f"/api/worlds/{world_id}/export")
+    resp = await ana.get(f"/api/worlds/{world_id}/export")
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The image storage isn't answering")
 
 
 async def test_values_the_app_lets_drift_still_import(full_world, importer) -> None:
@@ -648,6 +667,8 @@ BAD_FILES = {
     "newer version": (_set("version", 3), "newer version of Loreweave"),
     "version nonsense": (_set("version", "one"), "This isn't a world exported from Loreweave"),
     "missing part": (lambda d, i: d.pop("maps"), "mistake at maps: Field required"),
+    "not a list": (_set("maps", {}), "mistake at maps: Input should be a valid array"),
+    "not an object": (_set("world", []), "mistake at world: Input should be an object"),
     "empty name": (_set("world.name", ""), "mistake at world.name"),
     "unknown mood": (_set("world.mood", "volcano"), "mistake at world.mood"),
     "slug with a path": (_set("entities.0.slug", "../x"), "mistake at entities.0.slug"),
@@ -667,6 +688,12 @@ BAD_FILES = {
     "object in a field": (_first("text", {"a": 1}), "'Motto' must be a string"),
     "bad reference": (_first("reference", "mara"), "'Captain' must be an entity id"),
     "unknown field": (_set("entities.0.custom_fields", {STRANGER: 1}), "isn't in the file"),
+    "many unknown config keys": (
+        lambda d, i: next(t for t in d["entity_types"] if t["fields"])["fields"][0].update(
+            config={f"x{n}": 1 for n in range(9)}
+        ),
+        "Unknown config keys: x0, x1, x2, x3, x4 and 4 more",
+    ),
     "unknown field config": (
         lambda d, i: next(t for t in d["entity_types"] if t["fields"])["fields"][0].update(
             config={"x": 1}
@@ -728,6 +755,73 @@ async def test_bad_files_leave_nothing_behind(full_world, importer, written) -> 
     assert jobs == []
 
 
+async def test_a_million_bad_items_are_one_mistake(importer) -> None:
+    bob, _ = importer
+    empty = dict.fromkeys(
+        ("calendars", "entity_types", "tags", "relationship_types", "relationships"), []
+    )
+    data = json.dumps(
+        {
+            "format": "loreweave-world",
+            "version": 2,
+            "world": {"name": "Big", "description": "", "cover": None},
+            **empty,
+            "entities": [0] * 1_000_000,
+            "map_groups": [],
+            "maps": [],
+        }
+    ).encode()
+
+    with pytest.raises(ValidationError) as caught:
+        WorldFile.model_validate_json(data)
+    assert caught.value.error_count() == 1
+
+    resp = await _import(bob, _zip(data, {}))
+    assert resp.status_code == 422
+    detail = "The file has a mistake at entities.0: Input should be an object"
+    assert resp.json()["detail"] == detail
+
+
+def test_missing_parts_dont_each_copy_the_file() -> None:
+    # Nine parts are missing, and they share one copy of the content.
+    data = b'{"format":"loreweave-world","version":2,"junk":[' + b"0," * 999_999 + b"0]}"
+    tracemalloc.start()
+    try:
+        with pytest.raises(WorldFileError, match="mistake at world: Field required"):
+            _parse(data)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 30_000_000  # the list is 8 MB
+
+
+def _types_in(annotation) -> Iterator[Any]:
+    yield annotation
+    for part in get_args(annotation):
+        yield from _types_in(part)
+
+
+def _lists_in(model: type[BaseModel]) -> Iterator[tuple[type[BaseModel], str]]:
+    """(model, field) for every list in `model` and in the models it holds."""
+    for name, field in model.model_fields.items():
+        types = list(_types_in(field.annotation))
+        if any(get_origin(part) is list for part in types):
+            yield model, name
+        for part in types:
+            if isinstance(part, type) and issubclass(part, BaseModel):
+                yield from _lists_in(part)
+
+
+def test_every_list_stops_at_its_first_mistake() -> None:
+    lists = list(_lists_in(WorldFile))
+    assert {"entities", "eras", "features"} <= {name for _, name in lists}
+    for model, name in lists:
+        with pytest.raises(ValidationError) as caught:
+            model.model_validate({name: [object(), object()]})
+        mistakes = [error for error in caught.value.errors() if error["loc"][0] == name]
+        assert len(mistakes) == 1, f"{model.__name__}.{name}"
+
+
 async def test_files_that_arent_world_files(importer) -> None:
     bob, _ = importer
     other = io.BytesIO()
@@ -781,8 +875,9 @@ async def test_what_a_small_file_can_unpack_to_is_limited(
         assert await refused(_zip(data, padded)) == "cover.jpg is too large"
 
 
+@STORAGE_DOWN
 async def test_failing_storage_leaves_nothing_behind(
-    full_world, importer, written, monkeypatch
+    full_world, importer, written, monkeypatch, error
 ) -> None:
     ana, world_id = full_world
     bob, jobs = importer
@@ -792,12 +887,12 @@ async def test_failing_storage_leaves_nothing_behind(
     async def fails_third(key: str, data: bytes, content_type: str) -> None:
         puts.append(key)
         if len(puts) == 3:
-            raise ClientError({"Error": {"Code": "ServiceUnavailable"}}, "PutObject")
+            raise error
         await put_object(key, data, content_type)
 
     monkeypatch.setattr(storage, "put_object", fails_third)
-    with pytest.raises(ClientError):
-        await _import(bob, exported)
+    resp = await _import(bob, exported)
+    assert (resp.status_code, resp.json()["detail"]) == (502, "The image storage isn't answering")
     assert len(puts) >= 3
     assert written() == set()
     assert (await bob.get("/api/worlds")).json() == []

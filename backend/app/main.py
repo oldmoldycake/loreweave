@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import structlog
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -202,6 +203,18 @@ def create_app() -> FastAPI:
                         headers={"Retry-After": "10"},
                     )
             return await call_next(request)
+
+    # What storage calls raise when there's no answer, and when it's a refusal.
+    # Routes deal with what they expect, such as a missing image; what gets here
+    # means that storage is down or set up wrong.
+    @app.exception_handler(BotoCoreError)
+    @app.exception_handler(ClientError)
+    async def storage_failed(request: Request, exc: Exception) -> JSONResponse:
+        log.error("storage_failed", error=str(exc))
+        return JSONResponse(
+            {"detail": "The image storage isn't answering"},
+            status_code=status.HTTP_502_BAD_GATEWAY,
+        )
 
     app.include_router(api_router, prefix="/api")
 

@@ -258,7 +258,7 @@ async def _write_zip(data: dict[str, Any], images: list[tuple[str, str]]) -> Asy
     with zipfile.ZipFile(out, "w") as archive:
         for name, object_key in images:
             try:
-                stream = await storage.open_object_stream(object_key)
+                stream, _ = await storage.open_object_stream(object_key)
             except ClientError as exc:
                 if not storage.is_missing(exc):
                     raise

@@ -5,6 +5,7 @@ import { publicGetEntityOptions } from '../../api/generated/@tanstack/react-quer
 import type { PublicRelationshipOut } from '../../api/generated/types.gen'
 import NotFoundPage from '../../components/NotFoundPage'
 import { Badge, Chip, chipLinkClass, SectionRule, SkeletonDetail } from '../../components/ui'
+import { BACKLINKS_LIMIT } from '../wikilinks/backlinks'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
 import { foldName } from '../wikilinks/wikilinkText'
 import { fmtRange } from '../dates/dates'
@@ -68,7 +69,7 @@ export default function PublicEntityPage() {
   )
 
   if (entity.isPending) return <SkeletonDetail />
-  if (entity.isError) return <NotFoundPage />
+  if (entity.isError) return <NotFoundPage inset />
 
   const type = world.types.find((t) => t.id === entity.data.entity_type_id)
   const dateRange = fmtRange(entity.data, calendar)
@@ -212,6 +213,9 @@ export default function PublicEntityPage() {
               </li>
             ))}
           </ul>
+          {entity.data.backlinks.length >= BACKLINKS_LIMIT && (
+            <p className="mt-2 text-xs text-ink-muted">Showing the first {BACKLINKS_LIMIT}.</p>
+          )}
         </section>
       )}
     </div>

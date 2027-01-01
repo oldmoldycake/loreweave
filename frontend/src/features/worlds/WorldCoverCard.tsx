@@ -48,8 +48,8 @@ export default function WorldCoverCard({ worldId }: { worldId: string }) {
     world.data?.cover_status === 'pending',
   )
 
-  // Covers surface on the hub cards (listWorlds) and the dashboard/public
-  // header (each world's own query). Upload returns the fresh WorldOut so we
+  // Covers surface on the hub cards (listWorlds), the dashboard and the public
+  // first page (each world's own query). Upload returns the fresh WorldOut so we
   // seed getWorld directly (kicks off the poll); the hub list just needs
   // marking stale so it re-reads cover_status on its next mount.
   const invalidateHub = () =>
@@ -92,7 +92,7 @@ export default function WorldCoverCard({ worldId }: { worldId: string }) {
       <Card className="space-y-3">
         {status === 'ready' && (
           <img
-            src={worldCoverThumbUrl(worldId)}
+            src={worldCoverThumbUrl(worldId, world.data.cover_version)}
             alt="World cover"
             className="aspect-video w-full rounded object-cover"
           />

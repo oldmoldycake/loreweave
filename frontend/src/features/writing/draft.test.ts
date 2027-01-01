@@ -105,6 +105,14 @@ describe('catchUp', () => {
     expect(catchUp(sent, sent, answer)).toEqual(answer)
   })
 
+  it('takes over the tags of others, with what was added or removed meanwhile', () => {
+    const sent = change({ tags: ['a', 'b'] })
+    const draft = change({ tags: ['b', 'c'] })
+    const answer = change({ tags: ['a', 'b', 'c', 'theirs'] })
+    expect(catchUp(draft, sent, answer).tags).toEqual(['b', 'c', 'theirs'])
+    expect(catchUp(sent, sent, answer).tags).toEqual(answer.tags)
+  })
+
   it('keeps the fields of a type that was picked meanwhile', () => {
     const draft = change({ typeId: 't-place', fields: { 'f-size': 'small' } })
     expect(catchUp(draft, stored, stored)).toEqual(draft)

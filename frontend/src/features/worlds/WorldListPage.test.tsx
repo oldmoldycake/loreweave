@@ -12,6 +12,7 @@ const WORLD = (
     entity_count?: number
     last_entity_edit?: string | null
     cover_status?: string | null
+    cover_version?: string | null
   } = {},
 ) => ({
   id: crypto.randomUUID(),
@@ -25,6 +26,7 @@ const WORLD = (
   hidden_entity_count: 0,
   last_entity_edit: null,
   cover_status: null,
+  cover_version: null,
   created_at: '2026-07-10T12:00:00Z',
   updated_at: '2026-07-10T12:00:00Z',
   ...extra,
@@ -91,7 +93,7 @@ describe('WorldListPage', () => {
       'fetch',
       vi.fn().mockResolvedValue(
         jsonResponse([
-          WORLD('Middle Earth', 'middle-earth', { id: 'w-me', cover_status: 'ready' }),
+          WORLD('Middle Earth', 'middle-earth', { id: 'w-me', cover_status: 'ready', cover_version: 'v1' }),
           WORLD('Aria', 'aria', { id: 'w-aria', cover_status: 'pending' }),
           WORLD('Nowhere', 'nowhere', { id: 'w-no', cover_status: null }),
         ]),
@@ -102,7 +104,7 @@ describe('WorldListPage', () => {
     // The strip is decorative (alt="", the world name sits right beside it), so
     // it carries no img role — query the DOM directly.
     const readyCard = (await screen.findByText('Middle Earth')).closest('li')!
-    expect(readyCard.querySelector('img')).toHaveAttribute('src', '/api/worlds/w-me/cover/thumb')
+    expect(readyCard.querySelector('img')).toHaveAttribute('src', '/api/worlds/w-me/cover/thumb?v=v1')
     // Pending and no-cover worlds render no strip — no gray placeholder.
     expect(screen.getByText('Aria').closest('li')!.querySelector('img')).toBeNull()
     expect(screen.getByText('Nowhere').closest('li')!.querySelector('img')).toBeNull()

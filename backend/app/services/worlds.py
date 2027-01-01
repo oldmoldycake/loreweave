@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Entity, Media, User, World, WorldMap, WorldMember
 from app.services.calendar_store import create_default_calendar
 from app.services.entity_types import seed_builtin_types
+from app.services.media import image_version
 from app.services.relationship_types import seed_builtin_relationship_types
 from app.services.slugs import slugify_key
 
@@ -42,6 +43,13 @@ def cover_content_type(object_key: str) -> str:
     stores no filename/content_type for the cover (only key + status), so
     both the private and public serve routes derive it here."""
     return _COVER_EXT_TO_TYPE.get(object_key.rsplit(".", 1)[-1], "application/octet-stream")
+
+
+def cover_version(world: World) -> str | None:
+    """See image_version. None without a cover."""
+    if world.cover_object_key is None or world.cover_status is None:
+        return None
+    return image_version(world.cover_object_key, world.cover_status)
 
 
 async def unique_slug(db: AsyncSession, name: str) -> str:
@@ -94,6 +102,18 @@ async def lock_membership(db: AsyncSession, world: World) -> None:
     then happen one at a time and see the current owner; otherwise someone
     could leave just as they're made the owner."""
     await db.refresh(world, with_for_update=True)
+
+
+async def lock_world(db: AsyncSession, world_id: uuid.UUID, *, deleting: bool = False) -> None:
+    """Call before locking anything in the world, the order delete_world has:
+    the other way round, two requests can end up waiting for each other. To
+    delete an entity or a map, pass `deleting`: these take turns, as both can
+    need the same mentions and map shapes."""
+    await db.execute(
+        select(World.id)
+        .where(World.id == world_id)
+        .with_for_update(read=not deleting, key_share=True)
+    )
 
 
 async def transfer_world(

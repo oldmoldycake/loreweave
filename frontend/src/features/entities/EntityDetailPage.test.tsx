@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router'
 import { expectRefusedInDialog, jsonResponse, renderWithProviders } from '../../test/helpers'
 import EntityDetailPage from './EntityDetailPage'
@@ -169,6 +170,7 @@ describe('EntityDetailPage', () => {
     await screen.findByRole('heading', { name: 'Frodo' })
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const dialog = await screen.findByRole('alertdialog', { name: /Delete .+\?/ })
+    expect(dialog).toHaveTextContent('history and its pins and shapes on maps will be removed.')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     // in flight: the dialog's confirm button is disabled (the trigger button
@@ -218,5 +220,89 @@ describe('EntityDetailPage', () => {
 
     resolveToggle(jsonResponse({ ...FRODO, hidden_from_public: true }))
     await waitFor(() => expect(chip).not.toBeDisabled())
+  })
+})
+
+describe('EntityDetailPage, when something fails after it has loaded', () => {
+  const field = () => screen.getByPlaceholderText(/add tag/i)
+
+  async function open(after: (req: Request) => Response | null) {
+    const api = stubApi()
+    let loaded = false
+    vi.stubGlobal('fetch', async (req: Request) => (loaded && after(req)) || api(req))
+    renderPage()
+    await screen.findByRole('heading', { name: 'Frodo' })
+    await waitFor(() => expect(field()).toBeInTheDocument())
+    loaded = true
+  }
+
+  const taken = () => jsonResponse([{ id: 'x', name: 'ring' }])
+
+  it('keeps the page, the refusal and the typed text without a server', async () => {
+    await open(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    await userEvent.type(field(), 'ring{Enter}')
+    expect(await screen.findByText(/could not add #ring/i)).toBeInTheDocument()
+    await userEvent.type(field(), 'bear')
+
+    expect(screen.getByRole('heading', { name: 'Frodo' })).toBeInTheDocument()
+    expect(field()).toHaveValue('bear')
+  })
+
+  it('keeps the page when fetching the entity again fails', async () => {
+    let failed = 0
+    await open((req) => {
+      if (req.method === 'PATCH') return taken()
+      if (!req.url.endsWith('/entities/e-frodo')) return null
+      failed++
+      return jsonResponse({ detail: 'Internal error' }, 500)
+    })
+
+    await userEvent.type(field(), 'ring{Enter}bear')
+    await waitFor(() => expect(failed).toBe(1))
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+
+    expect(screen.getByRole('heading', { name: 'Frodo' })).toBeInTheDocument()
+    expect(field()).toHaveValue('bear')
+  })
+
+  it('says so when the entity turns out to be gone', async () => {
+    await open((req) => {
+      if (req.method === 'PATCH') return taken()
+      if (!req.url.endsWith('/entities/e-frodo')) return null
+      return jsonResponse({ detail: 'Entity not found' }, 404)
+    })
+
+    await userEvent.type(field(), 'ring{Enter}')
+
+    expect(await screen.findByText('Entity not found')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Frodo' })).toBeNull()
+  })
+
+  it('stays gone while fetching the entity again fails, whatever the reason', async () => {
+    const answers = [
+      jsonResponse({ detail: 'Entity not found' }, 404),
+      jsonResponse({ detail: 'Internal error' }, 500),
+      jsonResponse(FRODO),
+    ]
+    let asked = 0
+    await open((req) => (req.url.endsWith('/entities/e-frodo') ? answers[asked++] : null))
+    const fetchAgain = async () => {
+      const before = asked
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+      await waitFor(() => expect(asked).toBe(before + 1))
+      await act(() => new Promise((done) => setTimeout(done, 20)))
+    }
+
+    await fetchAgain()
+    expect(screen.getByText('Entity not found')).toBeInTheDocument()
+    await fetchAgain()
+    expect(screen.getByText('Entity not found')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Frodo' })).toBeNull()
+    await fetchAgain()
+    expect(screen.getByRole('heading', { name: 'Frodo' })).toBeInTheDocument()
   })
 })

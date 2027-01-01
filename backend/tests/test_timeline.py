@@ -3,10 +3,20 @@ through the shared date seam (app/services/dates.py)."""
 
 import uuid
 
+from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models import (
+    Calendar,
+    CalendarEra,
+    Entity,
+    EntityType,
+    Relationship,
+    RelationshipType,
+)
 from app.services import calendar_store
 from app.services import timeline as timeline_svc
+from app.services.dates import DATE_FIELDS
 
 
 async def _type_ids(client, wid) -> dict[str, str]:
@@ -150,9 +160,9 @@ async def test_timeline_relationship_overlay(client, world, active_eras):
 
 
 async def test_timeline_tie_breaks_same_date_by_name(client, world, active_eras):
-    """Pins the ordering contract for same-dated items: with no SQL ORDER BY,
+    """Pins the ordering contract for same-dated items: without a tie-break,
     Postgres row order for ties is plan-dependent, so the service must apply
-    a deterministic tie-break (name, then id) after the shared sort key.
+    a deterministic one (name, then id) after the shared date order.
     Creation order is deliberately scrambled and does not match name order,
     so a passing test here isn't just insertion-order luck."""
     wid = world["id"]
@@ -207,6 +217,21 @@ async def test_timeline_tie_breaks_same_date_by_name(client, world, active_eras)
         "Mid Landing",
         "Zeta Landing",  # exact-date tie, by name
     ]
+
+
+async def test_timeline_tie_breaks_names_by_code_point(
+    database_engine, client, world, active_eras, executed_sql
+):
+    """Not by the database's language, which differs between servers and would
+    put "apple" first and skip the space. This database may order by code point
+    of itself, so the query has to say it."""
+    names = ["Zebra", "a z", "ab", "apple", "\u00c9mile"]
+    dated = [(name, ("CE", 10)) for name in reversed(names)]
+    await _insert(database_engine, world, await active_eras(world["id"]), dated)
+    executed_sql.clear()
+    assert (await _load(database_engine, world, cap=5))[0] == names
+    [query] = [sql for sql, _ in executed_sql if "entities.start_year IS NOT NULL" in sql]
+    assert 'entities.name COLLATE "C"' in query.split("ORDER BY")[1]
 
 
 async def test_timeline_requires_membership(client, bob, world):
@@ -387,3 +412,225 @@ async def test_timeline_relationship_items_carry_era_ids(client, world, active_e
     item = resp.json()["relationships"][0]
     assert item["start_era_id"] == eras["CE"]
     assert item["end_era_id"] is None
+
+
+async def _insert(engine, world, eras, entities, relationships=()) -> None:
+    """Straight into the tables, for more rows than the API could create in a
+    test. Entities are (name, start date), relationships are start dates; a
+    date is (era abbreviation or None, year[, month])."""
+    wid = uuid.UUID(world["id"])
+
+    def start(date) -> dict:
+        era, year, month = (*date, None)[:3]
+        return {
+            "start_era_id": uuid.UUID(eras[era]) if era else None,
+            "start_year": year,
+            "start_month": month,
+        }
+
+    async with AsyncSession(engine) as db:
+        event_type, rel_type = [
+            await db.scalar(select(model.id).where(model.world_id == wid, model.key == key))
+            for model, key in ((EntityType, "event"), (RelationshipType, "born-in"))
+        ]
+        ids = [uuid.uuid4() for _ in entities]
+        await db.execute(
+            insert(Entity),
+            [
+                {
+                    "id": id_,
+                    "world_id": wid,
+                    "entity_type_id": event_type,
+                    "name": name,
+                    "slug": id_.hex,
+                    "body": f"The story of {name}.",
+                    **start(date),
+                }
+                for id_, (name, date) in zip(ids, entities, strict=True)
+            ],
+        )
+        if relationships:
+            pairs = [(a, b) for a in ids for b in ids if a != b][: len(relationships)]
+            await db.execute(
+                insert(Relationship),
+                [
+                    {
+                        "world_id": wid,
+                        "relationship_type_id": rel_type,
+                        "source_entity_id": source,
+                        "target_entity_id": target,
+                        **start(date),
+                    }
+                    for (source, target), date in zip(pairs, relationships, strict=True)
+                ],
+            )
+        await db.commit()
+
+
+async def _load(engine, world, *, cap) -> tuple[list[str], list[int], bool]:
+    """(entity names, relationship years, truncated) of the whole timeline."""
+    wid = uuid.UUID(world["id"])
+    async with AsyncSession(engine) as db:
+        cal = await calendar_store.get_active_calendar_def(db, wid)
+        entities, pairs, truncated = await timeline_svc.load_timeline(
+            db, wid, [], cal, relationships=True, cap=cap
+        )
+    return [e.name for e in entities], [rel.start_year for rel, _ in pairs], truncated
+
+
+async def test_timeline_items_show_the_stored_values(client, world, active_eras):
+    wid = world["id"]
+    eras = await active_eras(wid)
+    entities = await _seed_events(client, world, eras)
+    rel_types = (await client.get(f"/api/worlds/{wid}/relationships/types")).json()
+    resp = await client.post(
+        f"/api/worlds/{wid}/relationships",
+        json={
+            "relationship_type_id": next(t["id"] for t in rel_types if t["key"] == "born-in"),
+            "source_entity_id": entities["person"]["id"],
+            "target_entity_id": entities["sundering"]["id"],
+            "start_era_id": eras["CE"],
+            "start_year": 498,
+            "end_era_id": eras["CE"],
+            "end_year": 499,
+            "end_month": 2,
+            "note": "In the old palace",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    rel = resp.json()
+
+    body = (await client.get(f"/api/worlds/{wid}/timeline?relationships=true")).json()
+    shown = ("id", "name", "slug", "entity_type_id", "summary", *DATE_FIELDS)
+    order = ("sundering", "person", "coronation", "siege_april", "gullwing")
+    assert body == {
+        "entities": [{key: entities[name][key] for key in shown} for name in order],
+        "relationships": [
+            {
+                "type_key": "born-in",
+                "label": "born in",
+                **{key: rel[key] for key in ("id", "source", "target", "note", *DATE_FIELDS)},
+            }
+        ],
+        "truncated": False,
+    }
+
+
+async def test_timeline_loads_only_what_it_shows(
+    client, database_engine, world, active_eras, executed_sql
+):
+    """One row more than it shows, to know that there are more. Texts and tags
+    aren't on the timeline at all."""
+    eras = await active_eras(world["id"])
+    dates = [("CE", year) for year in range(1, 601)]
+    await _insert(
+        database_engine, world, eras, [(f"Event {d[1]:03}", d) for d in dates], relationships=dates
+    )
+    executed_sql.clear()
+    resp = await client.get(f"/api/worlds/{world['id']}/timeline?relationships=true")
+    assert len(resp.json()["entities"]) == 500
+
+    dated = [(sql, params) for sql, params in executed_sql if "start_year IS NOT NULL" in sql]
+    assert len(dated) == 2
+    assert all("LIMIT" in sql and 501 in params for sql, params in dated)
+    assert not any("entities.body" in sql or "_tags" in sql for sql, _ in executed_sql)
+
+
+async def test_timeline_cuts_entities_and_relationships_at_one_point(
+    client, database_engine, world, active_eras, anon
+):
+    """With entities 501-600 left out, a relationship in 650 would leave a
+    hole that the page can't show."""
+    await _insert(
+        database_engine,
+        world,
+        await active_eras(world["id"]),
+        [(f"Event {year}", ("CE", year)) for year in range(1, 601)],
+        relationships=[("CE", 650), ("CE", 20)],
+    )
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    for reader, path in (
+        (client, f"/api/worlds/{world['id']}/timeline"),
+        (anon, f"/api/public/{world['slug']}/timeline"),
+    ):
+        body = (await reader.get(path, params={"relationships": "true"})).json()
+        assert [e["start_year"] for e in body["entities"]] == list(range(1, 501))
+        assert [r["start_year"] for r in body["relationships"]] == [20]
+        assert body["truncated"] is True
+
+
+async def test_timeline_cut_on_a_shared_date(database_engine, client, world, active_eras):
+    """The page shows a date's entities before its relationships, so the cut
+    treats them in that order: nothing is shown after an item left out."""
+    await _insert(
+        database_engine,
+        world,
+        await active_eras(world["id"]),
+        [(name, ("CE", 10)) for name in ("Ash", "Birch", "Cedar")],
+        relationships=[("CE", 5), ("CE", 10), ("CE", 10)],
+    )
+    # Cedar is left out, so the relationships of 10 are too.
+    assert await _load(database_engine, world, cap=2) == (["Ash", "Birch"], [5], True)
+
+
+async def test_timeline_cut_among_the_relationships(database_engine, client, world, active_eras):
+    await _insert(
+        database_engine,
+        world,
+        await active_eras(world["id"]),
+        [("Ash", ("CE", 9)), ("Birch", ("CE", 10)), ("Cedar", ("CE", 10, 2))],
+        relationships=[("CE", 5), ("CE", 10), ("CE", 10), ("CE", 10), ("CE", 11)],
+    )
+    # Every entity up to the last relationship's date comes before it.
+    assert await _load(database_engine, world, cap=3) == (["Ash", "Birch"], [5, 10, 10], True)
+
+
+async def test_timeline_keeps_a_year_without_an_era_last(
+    database_engine, client, world, active_eras
+):
+    """It has no place in time, so it follows everything that does, and is the
+    first to go."""
+    await _insert(
+        database_engine,
+        world,
+        await active_eras(world["id"]),
+        [("Nowhen", (None, 1)), ("Ash", ("CE", 10)), ("Birch", ("CE", 20))],
+        relationships=[(None, 2), ("CE", 30)],
+    )
+    everything = (["Ash", "Birch", "Nowhen"], [30, 2], False)
+    assert await _load(database_engine, world, cap=3) == everything
+    assert await _load(database_engine, world, cap=2) == (["Ash", "Birch"], [], True)
+
+
+async def test_timeline_keeps_an_era_of_another_calendar_last(
+    database_engine, client, world, active_eras
+):
+    """Like a year without an era, whatever month and day it has."""
+    wid = uuid.UUID(world["id"])
+    elsewhere = uuid.uuid4()
+    async with AsyncSession(database_engine) as db:
+        era = CalendarEra(
+            id=elsewhere, position=0, name="Elsewhere", abbreviation="EL", counts_backward=False
+        )
+        db.add(Calendar(world_id=wid, name="Another", eras=[era], leap_rules=[]))
+        await db.commit()
+    eras = {**await active_eras(world["id"]), "EL": str(elsewhere)}
+    await _insert(
+        database_engine,
+        world,
+        eras,
+        [
+            ("Beyond", ("EL", 1, 5)),
+            ("Ash", ("CE", 2000)),
+            ("Adrift", (None, 7, 9)),
+            ("Birch", ("BE", 3)),
+            ("Cast away", ("EL", 1)),
+        ],
+    )
+    async with AsyncSession(database_engine) as db:
+        cal = await calendar_store.get_active_calendar_def(db, wid)
+        entities, truncated = await timeline_svc.dated_entities(db, wid, [], cal)
+        first, _ = await timeline_svc.dated_entities(db, wid, [], cal, cap=2)
+    assert [e.name for e in entities] == ["Birch", "Ash", "Adrift", "Beyond", "Cast away"]
+    assert [e.name for e in first] == ["Birch", "Ash"]
+    assert truncated is False

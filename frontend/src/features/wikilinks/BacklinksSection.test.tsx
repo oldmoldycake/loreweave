@@ -25,6 +25,19 @@ describe('BacklinksSection', () => {
     expect(screen.getByRole('link', { name: 'Sam' })).toBeInTheDocument()
   })
 
+  it.each([
+    [499, false],
+    [500, true],
+  ])('with %i backlinks, says the list may be cut off: %s', async (count, shown) => {
+    const refs = Array.from({ length: count }, (_, i) => (
+      { id: `e-${i}`, name: `Hobbit ${i}`, slug: `hobbit-${i}`, entity_type_id: 't-person' }
+    ))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(refs)))
+    renderWithProviders(<BacklinksSection worldId="w1" entityId="e-shire" />)
+    expect(await screen.findByText('Hobbit 0')).toBeInTheDocument()
+    expect(screen.queryAllByText('Showing the first 500.')).toHaveLength(shown ? 1 : 0)
+  })
+
   it('renders nothing when nobody references the entity', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])))
     const { container } = renderWithProviders(

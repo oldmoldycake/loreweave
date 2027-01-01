@@ -1896,7 +1896,7 @@
           "links"
         ],
         "summary": "Get Entity Backlinks",
-        "description": "'Referenced by' \u2014 entities whose prose wiki-links to this one.",
+        "description": "'Referenced by' \u2014 the first 500 entities, by name, whose prose\nwiki-links to this one.",
         "operationId": "get_entity_backlinks",
         "parameters": [
           {
@@ -2625,6 +2625,71 @@
                     "$ref": "#/components/schemas/TagOut"
                   },
                   "title": "Response Set Entity Tags"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Change Entity Tags",
+        "operationId": "change_entity_tags",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagOut"
+                  },
+                  "title": "Response Change Entity Tags"
                 }
               }
             }
@@ -6853,6 +6918,7 @@
               "$ref": "#/components/schemas/EraIn"
             },
             "type": "array",
+            "maxItems": 100,
             "minItems": 1,
             "title": "Eras"
           },
@@ -6861,6 +6927,7 @@
               "$ref": "#/components/schemas/MonthIn"
             },
             "type": "array",
+            "maxItems": 400,
             "minItems": 1,
             "title": "Months"
           },
@@ -6871,6 +6938,7 @@
               "minLength": 1
             },
             "type": "array",
+            "maxItems": 100,
             "title": "Weekdays"
           },
           "leap_rules": {
@@ -6878,6 +6946,7 @@
               "$ref": "#/components/schemas/LeapRuleIn"
             },
             "type": "array",
+            "maxItems": 100,
             "title": "Leap Rules"
           }
         },
@@ -10883,6 +10952,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "width": {
             "type": "integer",
             "title": "Width"
@@ -10902,6 +10982,7 @@
           "name",
           "sort_order",
           "image_status",
+          "image_version",
           "width",
           "height",
           "feature_count"
@@ -11576,6 +11657,17 @@
               }
             ],
             "title": "Cover Status"
+          },
+          "cover_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Version"
           }
         },
         "type": "object",
@@ -11586,7 +11678,8 @@
           "mood",
           "entity_count",
           "types",
-          "tags"
+          "tags",
+          "cover_version"
         ],
         "title": "PublicWorldOut"
       },
@@ -11764,6 +11857,7 @@
               "type": "string"
             },
             "type": "array",
+            "maxItems": 50,
             "title": "Tags"
           }
         },
@@ -12210,7 +12304,8 @@
                 "items": {
                   "type": "string"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 50
               },
               {
                 "type": "null"
@@ -12304,6 +12399,28 @@
           "open_signup"
         ],
         "title": "ServerSettingsUpdate"
+      },
+      "TagChanges": {
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Add"
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Remove"
+          }
+        },
+        "type": "object",
+        "title": "TagChanges"
       },
       "TagCreate": {
         "properties": {
@@ -12848,6 +12965,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12874,6 +13002,7 @@
           "width",
           "height",
           "image_status",
+          "image_version",
           "created_at",
           "updated_at",
           "feature_count"
@@ -12919,6 +13048,17 @@
             "type": "string",
             "title": "Image Status"
           },
+          "image_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12941,6 +13081,7 @@
           "width",
           "height",
           "image_status",
+          "image_version",
           "created_at",
           "updated_at"
         ],
@@ -13050,6 +13191,17 @@
             ],
             "title": "Cover Status"
           },
+          "cover_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Version"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -13075,6 +13227,7 @@
           "hidden_entity_count",
           "last_entity_edit",
           "cover_status",
+          "cover_version",
           "created_at",
           "updated_at"
         ],

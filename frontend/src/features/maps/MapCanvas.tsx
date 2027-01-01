@@ -12,6 +12,7 @@ import 'd3-transition' // side effect: patches Selection.prototype.transition
 import { IconPhotoOff } from '@tabler/icons-react'
 import { EmptyState } from '../../components/ui'
 import { motionSafe } from '../graph/graphStyles'
+import { opensMenu } from '../graph/pointer'
 import { clusterPins } from './clustering'
 import { isDragGesture } from './drawController'
 import { FeatureLayer, type DraftShape } from './FeatureLayer'
@@ -84,13 +85,15 @@ const LABEL_FIT_FACTOR = 1.4
 const POPOVER_W = 288 // matches Tailwind's `w-72` (18rem @ 16px root)
 /** No ref-measuring: a reasonable overflow-safe estimate for typical popover
  * content (title + summary blurb + actions), just enough to decide whether
- * the popover should flip above the pin instead of clipping under the
- * canvas's `overflow-hidden` bottom edge. */
+ * the popover should flip above the pin instead of being cut off at the
+ * canvas's bottom edge. */
 const POPOVER_EST_H = 240
 /** How far below or above a pin's tip its popover starts: clear of the name
  * under it, and of the dot. */
 const POPOVER_BELOW = 24
 const POPOVER_ABOVE = 22
+/** How far from the edge a pin or a cluster has to be to count as in view. */
+const PIN_ROOM = 16
 
 /** What to show for a given size of the canvas. */
 type View = (w: number, h: number) => ZoomTransform
@@ -150,6 +153,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   >(null)
   const dragState = useRef({
     id: null as string | null,
+    pointerId: -1,
     moved: false,
     startX: 0,
     startY: 0,
@@ -166,6 +170,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   const spaceHeldRef = useRef(false)
   spaceHeldRef.current = spaceHeld
   const pointerInsideRef = useRef(false)
+  // What has the focus here while another window has the browser's.
+  const keptFocusRef = useRef<Element | null>(null)
 
   // The selected shape being changed by hand: what to show for it instead of
   // the stored one. After the drop it stays until the stored one follows, for
@@ -180,6 +186,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   const gripRef = useRef<{
     shape: CanvasShape
     grip: Grip
+    pointerId: number
     /** From the text's own point to where it was picked up. */
     offset: Pt
     startX: number
@@ -223,21 +230,38 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     return zoomIdentity.translate(center[0], center[1]).scale(k).translate(-wx, -wy)
   }
 
-  function applyTransform(target: ZoomTransform) {
+  function applyTransform(target: ZoomTransform, glide = motionSafe()) {
     const el = containerRef.current
     const behavior = behaviorRef.current
     if (!el || !behavior) return
     const selection = select(el)
-    if (motionSafe()) {
+    if (glide) {
       selection.transition().duration(GLIDE_DURATION_MS).call(behavior.transform, target)
     } else {
       selection.call(behavior.transform, target)
     }
   }
 
-  function show(view: View) {
+  function show(view: View, glide?: boolean) {
     viewRef.current = view
-    applyTransform(view(...viewportSize()))
+    applyTransform(view(...viewportSize()), glide)
+  }
+
+  /** The canvas can't scroll to what gets the keyboard focus, so a pin out of
+   * view comes to the middle. At once, as a browser scrolls: a glide zooms out
+   * and in again, and on the way the pin could end up in a cluster and lose
+   * the focus. */
+  function bringIntoView(e: React.FocusEvent, pin: { sx: number; sy: number }) {
+    if (!e.target.matches(':focus-visible')) return
+    // Back from another window, someone may have moved the map away from it.
+    if (e.target === keptFocusRef.current) return
+    const [w, h] = viewportSize()
+    const [x, y] = transform.invert([pin.sx, pin.sy])
+    // Where the map is, or is on its way to.
+    const target = viewRef.current?.(w, h) ?? transformRef.current
+    const [sx, sy] = target.apply([x, y])
+    if (Math.min(sx, sy, w - sx, h - sy) >= PIN_ROOM) return
+    show(centredOn(x, y, target.k), false)
   }
 
   function zoomBy(factor: number) {
@@ -290,16 +314,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           [w, h],
         ]
       })
-      // Pin buttons own their pointer events (drag-to-move, click-to-select),
-      // and so does the popover: it renders inside this zoom surface, so
+      // The popover owns its events: it renders inside this zoom surface, so
       // without the exclusion, dragging to select text in one of its inputs
       // would pan the map out from under it.
       // No containment check needed here, unlike handleBackgroundClick: d3
       // binds a NATIVE listener, and a portaled node on document.body isn't
       // a DOM descendant, so its events never reach this element at all.
       .filter((event: Event) => {
-        if ((event.target as Element).closest('.map-pin, .map-popover')) return false
+        const target = event.target as Element
+        if (target.closest('.map-popover')) return false
         if (event.type === 'wheel') return true
+        if (opensMenu(event as MouseEvent)) return false
+        // Pins own their mouse events (drag-to-move, click-to-select), but a
+        // finger moves the map from there as well. A pen sends touches too,
+        // and has picked the pin up by then.
+        if (target.closest('.map-pin')) {
+          if (event.type !== 'touchstart' || dragState.current.id !== null) return false
+        }
         if (gripRef.current) return false // dragging a corner, not the map
         // While a drawing tool is active, a primary-button drag is a freehand
         // trace, not a pan. The middle button or Space still pans.
@@ -313,6 +344,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       })
     sel.call(behavior)
     behaviorRef.current = behavior
+
+    // A touch stays with the element it began on. If that's a pin that goes
+    // into a cluster during a pinch, its events no longer come by here, and
+    // the pinch would stop halfway.
+    const passOn = (e: TouchEvent) => {
+      if ((e.target as Element).isConnected) return
+      const changedTouches = [...e.changedTouches]
+      el.dispatchEvent(new TouchEvent(e.type, { changedTouches, cancelable: true }))
+    }
+    const follow = ({ target }: TouchEvent) => {
+      for (const type of ['touchmove', 'touchend', 'touchcancel'] as const)
+        (target as Element).addEventListener(type, passOn as EventListener)
+    }
+    // Before d3, which lets no other listener have the event.
+    el.addEventListener('touchstart', follow, { capture: true, passive: true })
+
     // Start fitted — synchronous, no transition (same rationale as the
     // graph's one-time initial pan).
     let [w, h] = viewportSize()
@@ -337,6 +384,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     observer?.observe(el)
     return () => {
       observer?.disconnect()
+      el.removeEventListener('touchstart', follow, { capture: true })
       sel.on('.zoom', null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -500,7 +548,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (!drawing) {
       // A finger moves the map, wherever it lands: on a phone there's no
       // telling that it was on a corner, and no form to put it back in.
-      if (target.closest('.map-pin') || e.pointerType === 'touch') return
+      if (target.closest('.map-pin') || e.pointerType === 'touch' || opensMenu(e)) return
       const pt = toPt(e.clientX, e.clientY)
       const held = gripAt(pt)
       if (!held) return
@@ -508,6 +556,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       const point = held.shape.point ?? pt
       gripRef.current = {
         ...held,
+        pointerId: e.pointerId,
         offset: [pt[0] - point[0], pt[1] - point[1]],
         startX: e.clientX,
         startY: e.clientY,
@@ -532,6 +581,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     pointerInsideRef.current = true
     const held = gripRef.current
     if (held) {
+      if (e.pointerId !== held.pointerId) return
       if (!held.moved && !isDragGesture(held.startX, held.startY, e.clientX, e.clientY)) return
       held.moved = true
       setReshaped({
@@ -561,6 +611,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
   function handleSurfacePointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const held = gripRef.current
     if (held) {
+      if (e.pointerId !== held.pointerId) return
       // A plain click on a text still goes through, to what's under it.
       skipClickRef.current = held.moved || held.grip !== 'text'
       if (held.moved) {
@@ -582,13 +633,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     onDrawRun?.(state.pts, { altKey: e.altKey, scale: transformRef.current.k })
   }
 
-  /** Capture loss / touch interruption. Without this the run stays `active`
-   * forever: pointermove keeps taking the run branch, so the snap preview
-   * freezes while pts grows on every move until the next pointerdown. */
-  function handleSurfacePointerCancel() {
+  /** Gives up the stroke, the corner or the pin in hand; a corner or a pin
+   * goes back to where it was. For a pointer that the system takes away, and
+   * before every press:
+   *  - a release can get lost, and a later one would then draw or save what
+   *    the pointer passed in the meantime;
+   *  - a drag with a pen need not end in a click, which is what clears
+   *    `moved`, and the next tap would be taken for that click;
+   *  - a second finger means the map, not what the first pointer holds. */
+  function letGo() {
     runRef.current = { active: false, moved: false, startX: 0, startY: 0, pts: [] }
     gripRef.current = null
     setReshaped((prev) => (prev?.live ? null : prev))
+    dragState.current = { id: null, pointerId: -1, moved: false, startX: 0, startY: 0 }
+    setDragPos((prev) => (prev?.live ? null : prev))
+  }
+
+  /** A pointer was taken away: by the system, or by the menu that a right-click
+   * opens in the middle of a drag. That ends what this pointer holds, not what
+   * another one does. The browser reports the second after every release too,
+   * and by then nothing is held. */
+  function handlePointerLost(e: React.PointerEvent<HTMLDivElement>) {
+    const held = gripRef.current ?? (dragState.current.id === null ? null : dragState.current)
+    if (held ? held.pointerId === e.pointerId : e.type === 'pointercancel') letGo()
   }
 
   function handlePinPointerDown(id: string, e: React.PointerEvent<HTMLButtonElement>) {
@@ -597,13 +664,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // must not be draggable out from under a stroke traced through it.
     if (drawing) return
     if (!draggable) return
+    // Only the primary button, as in handleSurfacePointerDown. And no finger:
+    // it moves the map, wherever it lands.
+    if (e.button !== 0 || opensMenu(e) || e.pointerType === 'touch') return
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    dragState.current = { id, moved: false, startX: e.clientX, startY: e.clientY }
+    dragState.current = {
+      id,
+      pointerId: e.pointerId,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+    }
   }
 
   function handlePinPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
     const state = dragState.current
-    if (!draggable || state.id === null) return
+    if (!draggable || state.id === null || e.pointerId !== state.pointerId) return
     if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) > MOVE_THRESHOLD) {
       state.moved = true
       // Same projection the drop uses, so the marker under the pointer and the
@@ -614,6 +690,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   function handlePinPointerUp(id: string, e: React.PointerEvent<HTMLButtonElement>) {
     const state = dragState.current
+    if (e.pointerId !== state.pointerId) return // a finger that was there before the drag
     if (draggable && state.id === id && state.moved) {
       const pos = toNormalized(e.clientX, e.clientY)
       onPinMoved?.(id, pos)
@@ -638,7 +715,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     if (drawing) return // the vertex was handled by handleBackgroundClick
     if (e.detail > 1) return // a double-click would select it and let go again
     const state = dragState.current
-    if (state.moved) {
+    // With a pin still in hand, it's the tap of another finger.
+    if (state.moved && state.id === null) {
       state.moved = false
       return // drop, not a click
     }
@@ -647,26 +725,32 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
 
   const { x: tx, y: ty, k } = transform
   const showLabels = k >= fitKRef.current * LABEL_FIT_FACTOR
-  const screenPins = pins.map((pin) => {
+  // In screen pixels, but from the corner of the picture: moving the map then
+  // leaves the clusters as they are. A pin that went into one as it came into
+  // view would lose the focus.
+  const placedPins = pins.map((pin) => {
     // The dragged pin projects from its live pointer position, not its stale
     // stored one, so it renders under the cursor mid-drag.
     const src = dragPos && pin.id === dragPos.id ? dragPos : pin
-    return {
-      ...pin,
-      sx: tx + k * src.x * width,
-      sy: ty + k * src.y * height,
-    }
+    // In a cluster it would lose its button, and with it the pointer.
+    const alone = pin.id === dragPos?.id
+    return { ...pin, alone, sx: k * src.x * width, sy: k * src.y * height }
+  })
+  const onScreen = <T extends { sx: number; sy: number }>(item: T): T => ({
+    ...item,
+    sx: tx + item.sx,
+    sy: ty + item.sy,
   })
   // The selected pin never clusters away (its popover is open).
-  const clusterable = screenPins.filter((p) => p.id !== selectedId)
-  const { singles, clusters } = clusterPins(clusterable)
-  const visiblePins = selectedId
-    ? [...singles, ...screenPins.filter((p) => p.id === selectedId)]
-    : singles
-  const selectedPin = screenPins.find((p) => p.id === selectedId) ?? null
+  const grouped = clusterPins(placedPins.filter((p) => p.id !== selectedId))
+  const clusters = grouped.clusters.map(onScreen)
+  const selected = placedPins.find((p) => p.id === selectedId)
+  const selectedPin = selected ? onScreen(selected) : null
+  const singles = grouped.singles.map(onScreen)
+  const visiblePins = selectedPin ? [...singles, selectedPin] : singles
 
   function zoomIntoCluster(memberIds: string[]) {
-    const members = screenPins.filter((p) => memberIds.includes(p.id))
+    const members = pins.filter((p) => memberIds.includes(p.id))
     if (members.length === 0) return
     const xs = members.map((p) => p.x * width)
     const ys = members.map((p) => p.y * height)
@@ -698,18 +782,25 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
         : ''
 
   return (
-    // The zoom surface: a plain div, so pins/popovers are ordinary DOM.
+    // The zoom surface: a plain div, so pins/popovers are ordinary DOM. `clip`,
+    // because a browser scrolls what is merely `hidden` to the focused pin, and
+    // every click would then land next to where it was made.
     <div
       ref={containerRef}
-      className={`relative h-full w-full touch-none overflow-hidden bg-ground ${cursor}`}
+      className={`relative h-full w-full touch-none overflow-clip bg-ground ${cursor}`}
       data-testid="map-canvas"
       onClick={handleBackgroundClick}
+      onPointerDownCapture={letGo}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
-      onPointerCancel={handleSurfacePointerCancel}
+      onPointerCancel={handlePointerLost}
+      onLostPointerCapture={handlePointerLost}
       onPointerLeave={() => {
         pointerInsideRef.current = false
+      }}
+      onBlur={(e) => {
+        keptFocusRef.current = document.activeElement === e.target ? e.target : null
       }}
     >
       <div
@@ -783,6 +874,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
             onPointerMove={handlePinPointerMove}
             onPointerUp={(e) => handlePinPointerUp(pin.id, e)}
             onClick={(e) => handlePinClick(pin.id, e)}
+            onFocus={(e) => bringIntoView(e, pin)}
             onMouseEnter={() => setHoveredId(pin.id)}
             onMouseLeave={() => setHoveredId(null)}
           >
@@ -811,6 +903,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
           className="map-pin absolute z-10 flex h-8 min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-hairline bg-surface px-1.5 text-xs font-semibold text-ink shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           style={{ left: cluster.sx, top: cluster.sy }}
           onClick={() => zoomIntoCluster(cluster.memberIds)}
+          onFocus={(e) => bringIntoView(e, cluster)}
         >
           {cluster.count}
         </button>
@@ -818,8 +911,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
       {selectedPin && renderPopover && (() => {
         const [vw, vh] = viewportSize()
         // Flip above the pin when the estimated popover height would run
-        // past the canvas's bottom edge (clipped invisible under
-        // overflow-hidden otherwise) — see POPOVER_EST_H above.
+        // past the canvas's bottom edge (cut off otherwise) — see
+        // POPOVER_EST_H above.
         const flipped = selectedPin.sy + POPOVER_BELOW + POPOVER_EST_H > vh
         return (
           <div
@@ -832,6 +925,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
               top: selectedPin.sy + (flipped ? -POPOVER_ABOVE : POPOVER_BELOW),
               transform: flipped ? 'translateY(-100%)' : undefined,
             }}
+            onFocus={(e) => bringIntoView(e, selectedPin)}
           >
             {renderPopover(selectedPin)}
           </div>

@@ -14,7 +14,7 @@ import {
   updateEntityMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import CustomFieldsDisplay from '../fields/CustomFieldsDisplay'
-import { errorDetail } from '../../api/errors'
+import { errorDetail, isNotFound } from '../../api/errors'
 import {
   Badge,
   Button,
@@ -48,6 +48,7 @@ export default function EntityDetailPage() {
   const { calendar, extras } = useActiveCalendar(worldId)
   const toast = useToast()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [goneId, setGoneId] = useState<string>()
 
   const entity = useQuery(getEntityOptions({ path }))
   const types = useQuery(listEntityTypesOptions({ path: { world_id: worldId! } }))
@@ -95,8 +96,16 @@ export default function EntityDetailPage() {
     },
   })
 
+  // Once gone, it stays so until a fetch works: the next one can fail for another
+  // reason, and its error then takes the place of the "not found".
+  if (isNotFound(entity.error) && goneId !== entityId) setGoneId(entityId)
+  if (entity.isSuccess && goneId === entityId) setGoneId(undefined)
+
   if (entity.isPending) return <SkeletonDetail />
-  if (entity.isError) return <PageError message={errorDetail(entity.error, 'Entity not found')} />
+  if (goneId === entityId) return <PageError message="Entity not found" />
+  // Fetching again may fail: then what is there stays.
+  if (entity.isLoadingError)
+    return <PageError message={errorDetail(entity.error, 'Entity not found')} />
 
   const type = (types.data ?? []).find((t) => t.id === entity.data.entity_type_id)
 
@@ -177,7 +186,7 @@ export default function EntityDetailPage() {
                   remove.reset()
                 }}
                 title={`Delete ${entity.data.name}?`}
-                description="Its relationships, mentions, media links and history will be removed. This cannot be undone."
+                description="Its relationships, mentions, media links, history and its pins and shapes on maps will be removed. This cannot be undone."
                 confirmLabel="Delete"
                 danger
                 busy={remove.isPending}
@@ -202,7 +211,13 @@ export default function EntityDetailPage() {
 
       <section data-slot="tags" className="flex flex-wrap items-center gap-2">
         {canEdit ? (
-          <TagPicker worldId={worldId!} entityId={entityId!} currentTags={entity.data.tags ?? []} />
+          <TagPicker
+            // What was typed or refused belongs to this entity.
+            key={entityId}
+            worldId={worldId!}
+            entityId={entityId!}
+            currentTags={entity.data.tags ?? []}
+          />
         ) : (
           <div className="flex flex-wrap gap-1">
             {(entity.data.tags ?? []).map((t) => (

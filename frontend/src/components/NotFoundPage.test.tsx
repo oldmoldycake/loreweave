@@ -50,6 +50,15 @@ describe('NotFoundPage', () => {
     renderWithProviders(<NotFoundPage brand={false} />)
     expect(screen.queryByText('Loreweave')).not.toBeInTheDocument()
   })
+
+  it('takes the height of the window, or with `inset` that of the layout around it', () => {
+    const { container, unmount } = renderWithProviders(<NotFoundPage />)
+    expect(container.firstElementChild).toHaveClass('min-h-screen')
+    unmount()
+    const inset = renderWithProviders(<NotFoundPage inset />).container
+    expect(inset.firstElementChild).toHaveClass('min-h-full')
+    expect(inset.firstElementChild).not.toHaveClass('min-h-screen')
+  })
 })
 
 describe('catch-all routing (full App, fetch mocked at the fetch boundary)', () => {

@@ -36,7 +36,11 @@ export default function WritingPage() {
               mood={world.mood}
               world={cloth.world}
               focus={cloth.focus}
-              cover={world.cover_status === 'ready' ? worldCoverThumbUrl(worldId) : undefined}
+              cover={
+                world.cover_status === 'ready'
+                  ? worldCoverThumbUrl(worldId, world.cover_version)
+                  : undefined
+              }
               saves={cloth.saves}
               still={typing}
               onOpen={(id) => {

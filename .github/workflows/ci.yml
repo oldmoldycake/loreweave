@@ -21,6 +21,10 @@ jobs:
         run: uv sync --frozen
       - name: Lint (ruff)
         run: uv run ruff check .
+      - name: Every service comes back after a reboot
+        run: |
+          docker compose config --format json |
+            jq -e '.services | map_values(.restart), all(.restart == "unless-stopped")'
       - name: Start the database, Redis and object storage
         # The compose services themselves, so CI tests the images, versions
         # and flags that self-hosters run.

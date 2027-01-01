@@ -1,9 +1,7 @@
-import functools
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-import anyio.to_thread
 import structlog
 from fastapi import (
     APIRouter,
@@ -19,7 +17,14 @@ from fastapi.responses import Response
 
 from app.api.media import stream_media_object
 from app.core.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession, WorldContext, require_world_access, upload_route
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    WorldContext,
+    check_still_editor,
+    require_world_access,
+    upload_route,
+)
 from app.models import World
 from app.schemas.world import WorldCreate, WorldOut, WorldTransfer, WorldUpdate
 from app.services import media as media_svc
@@ -58,6 +63,7 @@ def world_out(
         hidden_entity_count=hidden_entity_count,
         last_entity_edit=last_entity_edit,
         cover_status=world.cover_status,
+        cover_version=worlds_service.cover_version(world),
         created_at=world.created_at,
         updated_at=world.updated_at,
     )
@@ -146,11 +152,7 @@ async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[b
     if not data:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty file")
     try:
-        clean = await anyio.to_thread.run_sync(
-            functools.partial(
-                media_svc.sanitize_image, data, content_type, max_px=settings.map_max_px
-            )
-        )
+        clean = await media_svc.sanitize(data, content_type, max_px=settings.map_max_px)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     return clean, content_type
@@ -159,6 +161,7 @@ async def _read_validated_cover(file: UploadFile, settings: Settings) -> tuple[b
 @router.post("/{world_id}/cover")
 async def upload_world_cover(
     ctx: Editor,
+    user: CurrentUser,
     db: DbSession,
     settings: AppSettings,
     enqueue: Enqueuer,
@@ -169,21 +172,32 @@ async def upload_world_cover(
     the thumb. Every upload writes a fresh {rev} key, so the guarded worker
     UPDATE can tell a stale render from the current one. Replacing collects
     the old keys and deletes their objects only AFTER the commit lands."""
+    # Cleaning may wait its turn for a while: hold no database connection
+    # meanwhile, and check again what may have changed.
+    await db.commit()
     clean, content_type = await _read_validated_cover(file, settings)
-    world = ctx.world
-    old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
+    ctx = await check_still_editor(ctx.world.id, user, db)
     object_key = worlds_service.cover_original_key(
-        world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
+        ctx.world.id, uuid.uuid4().hex[:8], worlds_service.COVER_ALLOWED_TYPES[content_type]
     )
-    world.cover_object_key = object_key
-    world.cover_thumb_key = None
-    world.cover_status = "pending"
     try:
         await storage.put_object(object_key, clean, content_type)
     except Exception:
         await db.rollback()
         log.exception("cover_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    # Read afresh, and locked until the commit: the worker or another upload may
+    # have changed the row, and with it which objects are old. Only now, so that
+    # nobody has to wait for storage to edit the world.
+    world = await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
+    if world is None:
+        await db.rollback()
+        await media_svc.delete_objects([object_key])
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+    old_keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
+    world.cover_object_key = object_key
+    world.cover_thumb_key = None
+    world.cover_status = "pending"
     await db.commit()
     await db.refresh(world)
     enqueued = await enqueue("process_cover_image", str(world.id))
@@ -192,18 +206,19 @@ async def upload_world_cover(
         world.cover_status = "failed"
         await db.commit()
         await db.refresh(world)
-    for key in old_keys:
-        try:  # AFTER commit — best-effort; an orphaned object beats a phantom key
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("cover_object_delete_failed", key=key)
     ec, hec, led = await worlds_service.world_stats(db, world.id)
+    await db.commit()  # storage may take long: hold no database connection meanwhile
+    await media_svc.delete_objects(old_keys)
     return world_out(world, ctx.role, ec, hec, led)
 
 
 @router.delete("/{world_id}/cover", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
-    world = ctx.world
+    # Locked until the commit, as in upload_world_cover: a worker or an upload
+    # finishing meanwhile would leave objects behind.
+    world = await db.get(World, ctx.world.id, populate_existing=True, with_for_update=True)
+    if world is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
     if world.cover_object_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
     keys = [k for k in (world.cover_object_key, world.cover_thumb_key) if k]
@@ -211,15 +226,11 @@ async def delete_world_cover(ctx: Editor, db: DbSession) -> None:
     world.cover_thumb_key = None
     world.cover_status = None
     await db.commit()
-    for key in keys:
-        try:  # AFTER commit — same best-effort contract as map delete
-            await storage.delete_object(key)
-        except Exception:
-            log.warning("cover_object_delete_failed", key=key)
+    await media_svc.delete_objects(keys)
 
 
 @router.get("/{world_id}/cover")
-async def get_world_cover(ctx: Viewer, request: Request) -> Response:
+async def get_world_cover(ctx: Viewer, db: DbSession, request: Request) -> Response:
     world = ctx.world
     if world.cover_object_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No cover image")
@@ -228,6 +239,7 @@ async def get_world_cover(ctx: Viewer, request: Request) -> Response:
     ext = world.cover_object_key.rsplit(".", 1)[-1]
     return await stream_media_object(
         request,
+        db,
         world.cover_object_key,
         worlds_service.cover_content_type(world.cover_object_key),
         f"cover.{ext}",
@@ -235,12 +247,12 @@ async def get_world_cover(ctx: Viewer, request: Request) -> Response:
 
 
 @router.get("/{world_id}/cover/thumb")
-async def get_world_cover_thumb(ctx: Viewer, request: Request) -> Response:
+async def get_world_cover_thumb(ctx: Viewer, db: DbSession, request: Request) -> Response:
     world = ctx.world
     if world.cover_status != "ready" or world.cover_thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cover thumbnail not ready")
     thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
     ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
     return await stream_media_object(
-        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
+        request, db, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
     )

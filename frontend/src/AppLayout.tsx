@@ -20,8 +20,11 @@ export default function AppLayout() {
           {!writing && <Header />}
           {!writing && <WorldTabBar />}
           <WorldMood />
-          {/* A scrollbar that only comes with a longer text would push it aside. */}
-          <main className={`min-h-0 flex-1 ${writing ? 'overflow-y-scroll' : 'overflow-y-auto'}`}>
+          {/* `relative`, so that what is placed absolutely in a page scrolls with
+              it. Against the document it would make that longer than the window.
+              The scrollbar: one that only comes with a longer text would push
+              the text aside. */}
+          <main className={`relative min-h-0 flex-1 ${writing ? 'overflow-y-scroll' : 'overflow-y-auto'}`}>
             <Outlet />
           </main>
         </div>

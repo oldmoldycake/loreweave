@@ -101,7 +101,8 @@ class MapFeature(TimestampMixin, Base):
     entity_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("entities.id", ondelete="CASCADE"), index=True, default=None
     )
-    # Nested-map drill-down target; dies with the target map.
+    # Nested-map drill-down target. CASCADE is for a feature with nothing but
+    # this link: deleting a map through the API first clears it on the others.
     target_map_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("maps.id", ondelete="CASCADE"), default=None
     )

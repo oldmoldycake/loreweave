@@ -60,7 +60,7 @@ export default function PublicMapsPage() {
               >
                 {map.image_status === 'ready' ? (
                   <img
-                    src={publicMapThumbUrl(world.slug, map.id)}
+                    src={publicMapThumbUrl(world.slug, map.id, map.image_version)}
                     alt={map.name}
                     className="aspect-video w-full rounded object-cover"
                   />

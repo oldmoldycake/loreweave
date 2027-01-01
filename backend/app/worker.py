@@ -17,7 +17,7 @@ from arq import ArqRedis, cron
 from arq.connections import RedisSettings
 from arq.constants import default_queue_name
 from arq.jobs import Job
-from PIL import Image
+from PIL import Image, ImageMath
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -39,6 +39,33 @@ THUMB_QUALITY = 80
 MAP_RENDER_QUALITY = 80
 
 
+def _eight_bit_gray(img: Image.Image) -> Image.Image:
+    """A 16-bit gray image scaled to 8 bits. convert() alone would clip every
+    value over 255 to white."""
+    key = img.info.pop("transparency", None)
+    gray = img.point(lambda value: value * (1 / 256)).convert("L")
+    if key is not None:
+        # A strip at a time: comparing takes several 32-bit copies of its input.
+        opaque = Image.new("L", img.size)
+        for top in range(0, img.height, 256):
+            strip = img.crop((0, top, img.width, min(top + 256, img.height)))
+            mask = ImageMath.lambda_eval(
+                lambda args: args["convert"]((args["image"] != key) * 255, "L"),
+                image=strip.convert("I"),
+            )
+            opaque.paste(mask, (0, top))
+        gray.putalpha(opaque)
+    return gray
+
+
+def _for_rendering(img: Image.Image) -> Image.Image:
+    """As RGBA if any of it can be see-through, else RGB."""
+    mode = "RGBA" if img.has_transparency_data else "RGB"
+    if img.mode.startswith("I;16"):
+        img = _eight_bit_gray(img)
+    return img.convert(mode)
+
+
 def _render_map_rendition(original: bytes, max_px: int) -> bytes | None:
     """Pure CPU: WebP display rendition capped at max_px on the longest side,
     or None when the original is already within the cap (serve it as-is).
@@ -46,8 +73,7 @@ def _render_map_rendition(original: bytes, max_px: int) -> bytes | None:
     img = media_svc.open_image(original)
     if max(img.size) <= max_px:
         return None
-    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
-    img = img.convert("RGBA" if has_alpha else "RGB")
+    img = _for_rendering(img)
     scale = max_px / max(img.size)
     img = img.resize(
         (max(1, round(img.size[0] * scale)), max(1, round(img.size[1] * scale))),
@@ -64,15 +90,12 @@ def _render_thumbnail(original: bytes) -> tuple[bytes, str, str]:
     img = media_svc.open_image(original)
     if getattr(img, "is_animated", False):
         img.seek(0)
-    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+    img = _for_rendering(img)
+    img.thumbnail((THUMB_MAX, THUMB_MAX))
     buf = io.BytesIO()
-    if has_alpha:
-        img = img.convert("RGBA")
-        img.thumbnail((THUMB_MAX, THUMB_MAX))
+    if img.mode == "RGBA":
         img.save(buf, format="WEBP", quality=THUMB_QUALITY)
         return buf.getvalue(), "webp", "image/webp"
-    img = img.convert("RGB")
-    img.thumbnail((THUMB_MAX, THUMB_MAX))
     img.save(buf, format="JPEG", quality=THUMB_QUALITY)
     return buf.getvalue(), "jpg", "image/jpeg"
 
@@ -294,3 +317,5 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    # One job at a time: each may decode an image of half a gigabyte or more.
+    max_jobs = 1

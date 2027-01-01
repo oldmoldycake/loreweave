@@ -422,7 +422,7 @@ describe('saving', () => {
   it('saves tags after the entity, and can try only those again', async () => {
     await start('/new')
     write({ name: 'Mira', tags: ['sea', 'keeper'] })
-    server.refuse['PUT /entities/e9/tags'] = { status: 422, detail: 'Tag name must be 1-100 characters' }
+    server.refuse['PATCH /entities/e9/tags'] = { status: 422, detail: 'Tag name must be 1-100 characters' }
     expect(await save()).toBeNull()
     expect(hook).toMatchObject({
       error: 'Saved, but not the tags: Tag name must be 1-100 characters',
@@ -435,7 +435,7 @@ describe('saving', () => {
     expect(await save()).toMatchObject({ id: 'e9', body: 'She waits.', tags: [{ name: 'keeper' }, { name: 'sea' }] })
     expect(server.sent.slice(2)).toEqual([
       { route: 'PATCH /entities/e9', body: { body: 'She waits.' } },
-      { route: 'PUT /entities/e9/tags', body: { names: ['sea', 'keeper'] } },
+      { route: 'PATCH /entities/e9/tags', body: { add: ['sea', 'keeper'], remove: [] } },
     ])
     expect(hook).toMatchObject({ error: null, dirty: false, draft: { tags: ['keeper', 'sea'] } })
   })
@@ -449,10 +449,72 @@ describe('saving', () => {
     expect(routes()).toEqual(['PATCH /entities/e1'])
 
     write({ tags: ['a', 'b', 'c'] })
-    const { answer } = await startSaving('PUT /entities/e1/tags')
+    const { answer } = await startSaving('PATCH /entities/e1/tags')
     write({ tags: ['a', 'b', 'c', 'd'] })
     await answer()
     expect(hook).toMatchObject({ dirty: true, draft: { tags: ['a', 'b', 'c', 'd'] } })
+  })
+
+  describe('tags that others add meanwhile', () => {
+    const named = (...names: string[]) => names.map((name) => ({ id: name, name }))
+    const stored = () => server.entities.e1.tags.map((tag) => tag.name)
+    const sentTags = () => server.sent.filter((s) => s.route.endsWith('/tags')).map((s) => s.body)
+
+    beforeEach(async () => {
+      server.entities.e1.tags = named('mine', 'old')
+      await start('/e1/edit')
+      server.entities.e1.tags = named('mine', 'old', 'theirs')
+    })
+
+    it('stay, and are shown after the save', async () => {
+      write({ tags: ['mine', 'new'] })
+      expect(await save()).toMatchObject({ tags: named('mine', 'new', 'theirs') })
+      expect(sentTags()).toEqual([{ add: ['new'], remove: ['old'] }])
+      expect(hook).toMatchObject({ dirty: false, draft: { tags: ['mine', 'new', 'theirs'] } })
+    })
+
+    it('are shown after a save that leaves the tags alone', async () => {
+      write({ body: 'one two' })
+      await save()
+      expect(sentTags()).toEqual([])
+      expect(hook).toMatchObject({ dirty: false, draft: { tags: ['mine', 'old', 'theirs'] } })
+    })
+
+    it('do not bring back what one of them removed, though the draft still has it', async () => {
+      server.entities.e1.tags = named('old')
+      write({ tags: ['mine', 'old', 'new'] })
+      await save()
+      expect(sentTags()).toEqual([{ add: ['new'], remove: [] }])
+      expect(stored()).toEqual(['new', 'old'])
+      expect(hook).toMatchObject({ dirty: false, draft: { tags: ['new', 'old'] } })
+    })
+
+    it('stay next to what is changed while the save runs', async () => {
+      write({ tags: ['mine', 'old', 'new'] })
+      const { answer } = await startSaving('PATCH /entities/e1/tags')
+      write({ tags: ['old', 'new', 'late'] })
+      await answer()
+      expect(hook).toMatchObject({ dirty: true, draft: { tags: ['new', 'old', 'theirs', 'late'] } })
+
+      await save()
+      expect(sentTags()[1]).toEqual({ add: ['late'], remove: ['mine'] })
+      expect(stored()).toEqual(['late', 'new', 'old', 'theirs'])
+      expect(hook.dirty).toBe(false)
+    })
+
+    it('stay when the tags fail and are saved again', async () => {
+      write({ tags: ['mine', 'new'] })
+      server.refuse['PATCH /entities/e1/tags'] = 'offline'
+      expect(await save()).toBeNull()
+      expect(hook.error).toBe('Saved, but not the tags: Could not reach the server — try again.')
+      expect(hook).toMatchObject({ dirty: true, draft: { tags: ['mine', 'new'] } })
+
+      server.refuse = {}
+      await save()
+      expect(sentTags()[1]).toEqual({ add: ['new'], remove: ['old'] })
+      expect(stored()).toEqual(['mine', 'new', 'theirs'])
+      expect(hook).toMatchObject({ error: null, dirty: false })
+    })
   })
 
   it.each([
@@ -709,6 +771,17 @@ describe('another tab', () => {
   })
 })
 
+describe('restoring an old version', () => {
+  it('leaves the tags alone', async () => {
+    server.entities.e1.tags = [{ id: 'sea', name: 'sea' }]
+    await start('/e1/edit?version=1')
+    server.entities.e1.tags = [{ id: 'sea', name: 'sea' }, { id: 'theirs', name: 'theirs' }]
+    await save()
+    expect(routes()).toEqual(['PATCH /entities/e1'])
+    expect(hook.draft.tags).toEqual(['sea', 'theirs'])
+  })
+})
+
 describe('leaving during a save', () => {
   it('asks, and goes on once everything is saved', async () => {
     await start('/e1/edit')
@@ -742,7 +815,7 @@ describe('leaving during a save', () => {
     server.entities.e1.tags = [{ id: 'sea', name: 'sea' }]
     await start('/e1/edit')
     write({ tags: [] })
-    const { answer } = await startSaving('PUT /entities/e1/tags')
+    const { answer } = await startSaving('PATCH /entities/e1/tags')
     write({ tags: ['sea'] })
     expect(hook).toMatchObject({ saving: true, dirty: true })
     await answer()
@@ -802,7 +875,7 @@ describe('leaving during a save', () => {
     await answer()
     await answerOld()
     await waitFor(() => expect(hook.status).toBe('ready'))
-    expect(routes()).toEqual(['PATCH /entities/e1', 'PUT /entities/e1/tags'])
+    expect(routes()).toEqual(['PATCH /entities/e1', 'PATCH /entities/e1/tags'])
     expect(hook.draft).toMatchObject({ body: 'one two', tags: ['sea'] })
   })
 })

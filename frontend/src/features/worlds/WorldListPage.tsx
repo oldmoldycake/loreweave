@@ -65,7 +65,7 @@ export default function WorldListPage() {
                             exactly as T3.1 built it — no gray placeholder. */}
                         {world.cover_status === 'ready' && (
                           <img
-                            src={worldCoverThumbUrl(world.id)}
+                            src={worldCoverThumbUrl(world.id, world.cover_version)}
                             alt=""
                             className="mb-3 aspect-video w-full rounded object-cover"
                           />

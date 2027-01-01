@@ -16,7 +16,9 @@ from app.services import auth as auth_service
 
 SESSION_COOKIE = "loreweave_session"
 
-DbSession = Annotated[AsyncSession, Depends(get_db)]
+# Closed when the handler returns, not after the response is sent: a slow
+# download must not hold a connection.
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def get_current_user(request: Request, db: DbSession) -> User:
@@ -62,6 +64,8 @@ def require_world_access(min_role: str = "viewer"):
                 select(World, WorldMember.role)
                 .join(WorldMember, WorldMember.world_id == World.id)
                 .where(World.id == world_id, WorldMember.user_id == user.id)
+                # For check_still_editor: not the World this session has already.
+                .execution_options(populate_existing=True)
             )
         ).first()
         if row is None:
@@ -72,6 +76,13 @@ def require_world_access(min_role: str = "viewer"):
         return WorldContext(world=world, role=role)
 
     return dependency
+
+
+async def check_still_editor(world_id: uuid.UUID, user: User, db: AsyncSession) -> WorldContext:
+    """The editor check again, for an upload that has waited its turn: the world
+    may be gone by now, or the uploader's access to it. Returns both as they are
+    in the database."""
+    return await require_world_access("editor")(world_id, user, db)
 
 
 def upload_route(max_bytes_setting: str) -> type[APIRoute]:

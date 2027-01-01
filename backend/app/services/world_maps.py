@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MapFeature, MapFeatureGroup, WorldMap
 from app.services.map_geometry import KIND_Z_ORDER, geometry_error, style_error
-from app.services.media import open_image
+from app.services.media import image_version, open_image
 
 # Maps exclude GIF (animation is meaningless for a map; the rendition
 # pipeline re-encodes to WebP). Same declared-type -> extension shape as
@@ -27,6 +27,13 @@ def image_dimensions(data: bytes) -> tuple[int, int]:
 
 def original_key(world_id: uuid.UUID, map_id: uuid.UUID, rev: str, ext: str) -> str:
     return f"worlds/{world_id}/maps/{map_id}/{rev}/original.{ext}"
+
+
+def map_image_version(world_map: WorldMap) -> str | None:
+    """See image_version. None for a map imported without its image."""
+    if world_map.size_bytes == 0:
+        return None
+    return image_version(world_map.object_key, world_map.image_status)
 
 
 async def get_map_in_world(

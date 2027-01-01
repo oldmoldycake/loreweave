@@ -2566,6 +2566,10 @@ export type PublicMapOut = {
      */
     image_status: string;
     /**
+     * Image Version
+     */
+    image_version: string | null;
+    /**
      * Width
      */
     width: number;
@@ -2938,6 +2942,10 @@ export type PublicWorldOut = {
      * Cover Status
      */
     cover_status?: string | null;
+    /**
+     * Cover Version
+     */
+    cover_version: string | null;
 };
 
 /**
@@ -3296,6 +3304,20 @@ export type ServerSettingsUpdate = {
 };
 
 /**
+ * TagChanges
+ */
+export type TagChanges = {
+    /**
+     * Add
+     */
+    add?: Array<string>;
+    /**
+     * Remove
+     */
+    remove?: Array<string>;
+};
+
+/**
  * TagCreate
  */
 export type TagCreate = {
@@ -3614,6 +3636,10 @@ export type WorldMapListItem = {
      */
     image_status: string;
     /**
+     * Image Version
+     */
+    image_version: string | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -3667,6 +3693,10 @@ export type WorldMapOut = {
      * Image Status
      */
     image_status: string;
+    /**
+     * Image Version
+     */
+    image_version: string | null;
     /**
      * Created At
      */
@@ -3743,6 +3773,10 @@ export type WorldOut = {
      * Cover Status
      */
     cover_status: string | null;
+    /**
+     * Cover Version
+     */
+    cover_version: string | null;
     /**
      * Created At
      */
@@ -5430,6 +5464,42 @@ export type DeleteTagResponses = {
 };
 
 export type DeleteTagResponse = DeleteTagResponses[keyof DeleteTagResponses];
+
+export type ChangeEntityTagsData = {
+    body: TagChanges;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/tags';
+};
+
+export type ChangeEntityTagsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ChangeEntityTagsError = ChangeEntityTagsErrors[keyof ChangeEntityTagsErrors];
+
+export type ChangeEntityTagsResponses = {
+    /**
+     * Response Change Entity Tags
+     *
+     * Successful Response
+     */
+    200: Array<TagOut>;
+};
+
+export type ChangeEntityTagsResponse = ChangeEntityTagsResponses[keyof ChangeEntityTagsResponses];
 
 export type SetEntityTagsData = {
     body: TagNamesIn;

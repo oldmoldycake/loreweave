@@ -1,7 +1,7 @@
 import re
 import uuid
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import Row, delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, EntityMention
@@ -176,15 +176,24 @@ async def list_links(db: AsyncSession, entity_id: uuid.UUID) -> tuple[list[Entit
     return list(resolved), list(unresolved)
 
 
-async def list_backlinks(db: AsyncSession, entity_id: uuid.UUID) -> list[Entity]:
-    """'Referenced by': source entities whose prose mentions this one."""
-    rows = await db.scalars(
-        select(Entity)
+async def list_backlinks(
+    db: AsyncSession, entity_id: uuid.UUID, *, public_only: bool = False, limit: int = 500
+) -> list[Row]:
+    """'Referenced by': source entities whose prose mentions this one, by
+    name. Only what a link or a card shows, never the texts: a hub page can
+    have thousands of these. The frontend calls a list of `limit` cut off, so
+    its BACKLINKS_LIMIT must be the same."""
+    query = (
+        select(Entity.id, Entity.name, Entity.slug, Entity.entity_type_id, Entity.summary)
         .join(EntityMention, EntityMention.source_entity_id == Entity.id)
         .where(EntityMention.target_entity_id == entity_id)
-        .order_by(Entity.name)
+        # The id decides which of two equal names makes the cut.
+        .order_by(Entity.name, Entity.id)
+        .limit(limit)
     )
-    return list(rows.all())
+    if public_only:
+        query = query.where(Entity.hidden_from_public.is_(False))
+    return list((await db.execute(query)).all())
 
 
 async def redrive_backlink_sources(db: AsyncSession, entity: Entity) -> None:

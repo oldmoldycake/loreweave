@@ -20,6 +20,7 @@ SURFACES = [
     "media",
     "members",
     "invitations",
+    "entity_tags",
 ]
 
 
@@ -59,6 +60,11 @@ async def test_viewer_403_on_every_editor_surface(surface, client, world, bob, g
             {"json": {"entity_type_id": person, "name": "Sam"}},
         ),
         "tags": ("POST", f"/api/worlds/{w}/tags", {"json": {"name": "#dead"}}),
+        "entity_tags": (
+            "PATCH",
+            f"/api/worlds/{w}/entities/{entity['id']}/tags",
+            {"json": {"add": ["x"]}},
+        ),
         "relationship_types": (
             "POST",
             f"/api/worlds/{w}/relationships/types",

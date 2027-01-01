@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Entity, Relationship, Tag
 from app.services.fields import merge_custom_fields
+from app.services.worlds import lock_world
 
 
 async def load_entities_in_world(
@@ -18,6 +19,7 @@ async def load_entities_in_world(
     unique_ids = set(entity_ids)
     query = select(Entity).where(Entity.world_id == world_id, Entity.id.in_(unique_ids))
     if lock:
+        await lock_world(db, world_id)
         query = query.order_by(Entity.id).with_for_update(key_share=True)
     entities = (await db.scalars(query)).all()
     if len(entities) != len(unique_ids):

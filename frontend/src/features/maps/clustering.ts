@@ -1,9 +1,17 @@
 /** Screen-space grid clustering — the automatic answer to "pin soup" at low
  * zoom (WA's most-upvoted complaint). Pure and transform-agnostic: callers
- * pass SCREEN coordinates; anything sharing a grid cell in >= minCluster
- * company collapses into one count chip at the members' centroid. */
+ * pass coordinates in SCREEN pixels, counted from a point that moves with the
+ * map, so that panning changes no cluster; anything sharing a grid cell in
+ * >= minCluster company collapses into one count chip at the members'
+ * centroid. */
 
-export type ClusterItem = { id: string; sx: number; sy: number }
+export type ClusterItem = {
+  id: string
+  sx: number
+  sy: number
+  /** Goes into no cluster, but keeps its place among the singles. */
+  alone?: boolean
+}
 
 export type ClusterChip = {
   key: string
@@ -22,13 +30,14 @@ export function clusterPins<T extends ClusterItem>(
   minCluster: number = CLUSTER_MIN,
 ): { singles: T[]; clusters: ClusterChip[] } {
   const cells = new Map<string, T[]>()
+  const singles = items.filter((item) => item.alone)
   for (const item of items) {
+    if (item.alone) continue
     const key = `${Math.floor(item.sx / cellPx)}:${Math.floor(item.sy / cellPx)}`
     const bucket = cells.get(key)
     if (bucket) bucket.push(item)
     else cells.set(key, [item])
   }
-  const singles: T[] = []
   const clusters: ClusterChip[] = []
   for (const [key, bucket] of cells) {
     if (bucket.length < minCluster) {

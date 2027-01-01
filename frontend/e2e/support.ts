@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test as base, expect, type APIResponse, type Page } from '@playwright/test'
+import type { EntityCreate } from '../src/api/generated/types.gen.ts'
 
 export { expect }
 
@@ -78,8 +79,15 @@ export async function api(
   return response.json()
 }
 
+/** What an entity can have from the start. The server ignores other fields. */
+type EntityFields = Partial<Omit<EntityCreate, 'name'>>
+
 /** A world with entities in it, by name and then what else they should have. */
-export async function newWorld(page: Page, name: string, entities: Record<string, object> = {}) {
+export async function newWorld(
+  page: Page,
+  name: string,
+  entities: Record<string, EntityFields> = {},
+) {
   const world = await api(page, 'POST', '/worlds', { name })
   const types: { id: string; key: string }[] = await api(
     page, 'GET', `/worlds/${world.id}/entities/types`,

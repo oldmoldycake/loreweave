@@ -1,7 +1,7 @@
 import re
 import uuid
 
-from sqlalchemy import Text, bindparam, cast, desc, func, literal, or_, select
+from sqlalchemy import Text, bindparam, cast, desc, func, literal, or_, select, union_all
 from sqlalchemy.dialects.postgresql import ARRAY, REGCONFIG
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,11 @@ _ENGLISH = cast(literal("english"), REGCONFIG)
 # ever injecting HTML from user content.
 _HEADLINE_OPTS = "StartSel=«, StopSel=», MaxWords=30, MinWords=10, ShortWord=2"
 _WORD_RE = re.compile(r"[\w']+", re.UNICODE)
+# A quote, or a minus that starts a word: syntax that only
+# `websearch_to_tsquery` understands. The hyphen in "Al-Rashid" isn't one.
+_OPERATOR_RE = re.compile(r'"|(?<!\S)-\w')
+# A dash between two words: `websearch_to_tsquery` would exclude the second.
+_LONE_MINUS_RE = re.compile(r"(?<!\S)-+(?!\S)")
 
 
 def _prefix_expression(q: str) -> str | None:
@@ -34,9 +39,20 @@ def _prefix_expression(q: str) -> str | None:
     return " & ".join(terms)
 
 
-def _ilike_pattern(q: str) -> str:
-    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
+def _name_term(q: str) -> str:
+    """The text that names are compared with: the query without extra
+    whitespace, and without the quotes when one pair wraps all of it. The
+    second of them may still be to come."""
+    term = " ".join(q.split())
+    quotes = term.count('"')
+    if term.startswith('"') and (quotes == 1 or (quotes == 2 and term.endswith('"'))):
+        term = term.strip('"').strip()
+    return term
+
+
+def _escape_like(text: str) -> str:
+    """So that `%`, `_` and `\\` in a LIKE pattern match themselves."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _strip_hidden_wikilinks(text: str, hidden_names_lower: set[str]) -> str:
@@ -74,17 +90,19 @@ async def _sanitized_headlines(db: AsyncSession, docs: list[str], headline_tsq) 
 async def search_entities(
     db: AsyncSession, world_id: uuid.UUID, q: str, *, limit: int = 20, public_only: bool = False
 ) -> list[dict]:
-    web_tsq = func.websearch_to_tsquery(_ENGLISH, q)
-    prefix_src = _prefix_expression(q)
-    match = Entity.search_tsv.op("@@")(web_tsq)
+    term = _name_term(q)
+    if not term:
+        return []
+    web_tsq = func.websearch_to_tsquery(_ENGLISH, _LONE_MINUS_RE.sub(" ", q))
+    prefix_src = None if _OPERATOR_RE.search(q) else _prefix_expression(q)
+    text_match = Entity.search_tsv.op("@@")(web_tsq)
     rank = func.ts_rank(Entity.search_tsv, web_tsq)
     headline_tsq = web_tsq
     if prefix_src is not None:
         prefix_tsq = func.to_tsquery(_ENGLISH, prefix_src)
-        match = or_(match, Entity.search_tsv.op("@@")(prefix_tsq))
+        text_match = or_(text_match, Entity.search_tsv.op("@@")(prefix_tsq))
         rank = func.greatest(rank, func.ts_rank(Entity.search_tsv, prefix_tsq))
         headline_tsq = prefix_tsq
-    name_hit = Entity.name.ilike(_ilike_pattern(q))
 
     # Matching/ranking always run against the raw tsvector — no text from it
     # ever ships, so a hidden entity's name embedded in a visible entity's
@@ -97,10 +115,9 @@ async def search_entities(
     # query more than private mode: 2 queries total when the world has no
     # hidden entities (this lookup + the fast-path select below), 3 when it
     # has any (this lookup + the row select + _sanitized_headlines). Private
-    # mode never runs it — 1 query, byte-identical to before this fix.
+    # mode never runs it: 1 query.
     #
-    # Residual vectors, accepted by design (not bugs — see controller
-    # adjudication, task-4-report.md "Fix wave 2"):
+    # What this leaves, by design:
     #   (a) Plain-prose, non-bracketed mentions of a hidden entity's name in
     #       a visible entity's summary/body are NOT redacted and WILL still
     #       appear in public snippets. Only `[[Target]]`/`[[Target|label]]`
@@ -131,38 +148,60 @@ async def search_entities(
             ).all()
         )
 
+    # An entity matches by its text or by any part of its name. Names need
+    # their own test: the full-text index stems words and drops stop words, so
+    # it can't find "Will" or half a word. The two are a union, not one OR-ed
+    # WHERE, so that the text test can use its index and only its hits have
+    # their (large) `search_tsv` read. Grouping gives one row per entity, and
+    # keeps the planner from testing the text of one entity after another.
+    scope = [Entity.world_id == world_id]
+    if public_only:
+        scope.append(Entity.hidden_from_public.is_(False))
+    literal_term = _escape_like(term)
+    name_contains = Entity.name.ilike(f"%{literal_term}%")
+    hits = union_all(
+        select(Entity.id, Entity.name, rank.label("rank")).where(*scope, text_match),
+        select(Entity.id, Entity.name, literal(0).label("rank")).where(*scope, name_contains),
+    ).subquery()
+    candidates = select(
+        hits.c.id,
+        hits.c.name,
+        hits.c.name.ilike(literal_term).label("exact"),
+        hits.c.name.ilike(f"{literal_term}%").label("starts"),
+        hits.c.name.ilike(f"%{literal_term}%").label("contains"),
+        func.max(hits.c.rank).label("rank"),
+    ).group_by(hits.c.id, hits.c.name)
+    # Picked before any snippet is made, so that only the rows returned pay
+    # for `ts_headline`.
+    top = candidates.order_by(
+        desc("exact"), desc("starts"), desc("contains"), desc("rank"), hits.c.name, hits.c.id
+    )
+    top = top.limit(limit).subquery()
+    columns = (Entity.id, Entity.name, Entity.slug, Entity.entity_type_id, top.c.rank)
+    # A join keeps no order, so it's given again.
+    best_first = (
+        desc(top.c.exact),
+        desc(top.c.starts),
+        desc(top.c.contains),
+        desc(top.c.rank),
+        Entity.name,
+        Entity.id,
+    )
+
     if not hidden_names:
         document = func.concat_ws(" ", Entity.name, Entity.summary, Entity.body)
+        snippet = func.ts_headline(_ENGLISH, document, headline_tsq, _HEADLINE_OPTS)
         stmt = (
-            select(
-                Entity.id,
-                Entity.name,
-                Entity.slug,
-                Entity.entity_type_id,
-                rank.label("rank"),
-                func.ts_headline(_ENGLISH, document, headline_tsq, _HEADLINE_OPTS).label("snippet"),
-            )
-            .where(Entity.world_id == world_id, match)
-            .order_by(desc(name_hit), desc("rank"), Entity.name)
-            .limit(limit)
+            select(*columns, snippet.label("snippet"))
+            .join(top, top.c.id == Entity.id)
+            .order_by(*best_first)
         )
-        if public_only:
-            stmt = stmt.where(Entity.hidden_from_public.is_(False))
         return [dict(row._mapping) for row in (await db.execute(stmt)).all()]
 
     stmt = (
-        select(
-            Entity.id,
-            Entity.name,
-            Entity.slug,
-            Entity.entity_type_id,
-            rank.label("rank"),
-            Entity.summary,
-            Entity.body,
-        )
-        .where(Entity.world_id == world_id, match, Entity.hidden_from_public.is_(False))
-        .order_by(desc(name_hit), desc("rank"), Entity.name)
-        .limit(limit)
+        select(*columns, Entity.summary, Entity.body)
+        .join(top, top.c.id == Entity.id)
+        .order_by(*best_first)
     )
     rows = (await db.execute(stmt)).all()
     if not rows:

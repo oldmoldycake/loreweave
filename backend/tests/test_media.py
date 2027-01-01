@@ -1,18 +1,32 @@
+import asyncio
 import io
+import os
+import subprocess
+import sys
+import threading
+import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 import pytest
-from PIL import Image, UnidentifiedImageError
+from asgi_lifespan import LifespanManager
+from botocore.exceptions import ClientError
+from PIL import Image, UnidentifiedImageError, features
 from PIL.PngImagePlugin import PngInfo
+from sqlalchemy import text
 
 from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.services import media as media_svc
 from app.services import storage
+from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
-from tests.conftest import CSRF_HEADER, app_client
+from tests import icc_profiles, see_through
+from tests.conftest import BOB_USER, CSRF_HEADER, app_client
 
 
 def _png(size=(64, 64), color=(200, 30, 30)) -> bytes:
@@ -276,6 +290,198 @@ def test_cleaned_image_is_not_cleaned_again(fmt, mode) -> None:
     assert media_svc.check_stored_image(clean, max_px=1000) == (clean, content_type)
 
 
+@pytest.mark.parametrize("name", see_through.CASES)
+def test_cleaned_image_keeps_its_transparency(name) -> None:
+    case = see_through.CASES[name]
+    clean = media_svc.sanitize_image(case.data, case.content_type, max_px=1000)
+
+    img = Image.open(io.BytesIO(clean))
+    assert set(img.info) <= {
+        "transparency",
+        "background",
+        "version",
+        "loop",
+        "duration",
+        "timestamp",
+        "jfif",
+        "jfif_version",
+        "jfif_unit",
+        "jfif_density",
+    }
+    assert not img.getexif()
+    assert see_through.alpha(img) == case.alpha
+    assert media_svc.check_stored_image(clean, max_px=1000) == (clean, case.content_type)
+
+
+def _saved(mode: str, color, fmt: str, **options) -> bytes:
+    buf = io.BytesIO()
+    Image.new(mode, (16, 16), color).save(buf, format=fmt, **options)
+    return buf.getvalue()
+
+
+def _cleaned(data: bytes, fmt: str) -> Image.Image:
+    clean = media_svc.sanitize_image(data, f"image/{fmt.lower()}", max_px=1000)
+    img = Image.open(io.BytesIO(clean))
+    img.load()
+    assert "icc_profile" not in img.info
+    return img
+
+
+def _near(color, expected) -> bool:
+    return all(abs(a - b) <= 3 for a, b in zip(color, expected, strict=True))
+
+
+# An sRGB red, as its numbers read in Display P3.
+_P3_RED = (234, 51, 35)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "mode", "color"),
+    [
+        ("JPEG", "RGB", _P3_RED),
+        ("PNG", "RGB", _P3_RED),
+        ("PNG", "RGBA", (*_P3_RED, 128)),
+        ("PNG", "P", _P3_RED),
+        ("WEBP", "RGB", _P3_RED),
+        ("WEBP", "RGBA", (*_P3_RED, 128)),
+    ],
+)
+def test_colors_are_converted_to_srgb(fmt, mode, color) -> None:
+    buf = io.BytesIO()
+    # An adaptive palette holds the colour itself, not the nearest web colour.
+    img = Image.new("RGBA" if mode == "RGBA" else "RGB", (16, 16), color)
+    if mode == "P":
+        img = img.convert("P", palette=Image.Palette.ADAPTIVE)
+    img.save(buf, format=fmt, icc_profile=icc_profiles.display_p3())
+
+    out = _cleaned(buf.getvalue(), fmt)
+
+    assert _near(out.convert("RGB").getpixel((8, 8)), (255, 0, 0))
+    if mode == "RGBA":
+        assert out.getpixel((8, 8))[3] == 128
+
+
+@pytest.mark.parametrize(
+    ("fmt", "mode", "color", "profile", "expected"),
+    [
+        ("JPEG", "L", 128, icc_profiles.linear_gray(), (188, 188, 188)),
+        ("PNG", "L", 128, icc_profiles.linear_gray(), (188, 188, 188)),
+        ("PNG", "LA", (128, 90), icc_profiles.linear_gray(), (188, 188, 188)),
+    ],
+)
+def test_gray_is_read_through_its_profile(fmt, mode, color, profile, expected) -> None:
+    out = _cleaned(_saved(mode, color, fmt, icc_profile=profile), fmt)
+
+    assert _near(out.convert("RGB").getpixel((8, 8)), expected)
+    assert out.mode == mode
+    if mode == "LA":
+        assert out.getpixel((8, 8))[1] == 90
+
+
+def _colored_noise() -> Image.Image:
+    """A conversion changes it. It leaves gray noise mostly alone."""
+    return Image.merge("RGB", [Image.effect_noise((80, 60), 60) for _ in range(3)])
+
+
+def _assert_stored_unconverted(image: Image.Image, fmt: str, profile: bytes) -> None:
+    content_type = f"image/{fmt.lower()}"
+    plain, tagged = io.BytesIO(), io.BytesIO()
+    image.save(plain, format=fmt)
+    # Attaching a profile doesn't change how the pixels are encoded.
+    image.save(tagged, format=fmt, icc_profile=profile)
+
+    assert media_svc.sanitize_image(
+        tagged.getvalue(), content_type, max_px=1000
+    ) == media_svc.sanitize_image(plain.getvalue(), content_type, max_px=1000)
+
+
+_P3 = icc_profiles.display_p3()
+_REFUSED = {
+    "junk": b"not a profile",
+    "cut off": _P3[:200],
+    "over 1 MB": icc_profiles.with_tag(_P3, b"junk", bytes(1024 * 1024)),
+    "gray": icc_profiles.linear_gray(),
+    "cmyk": icc_profiles.cmyk(),
+    "color space": icc_profiles.with_color_space(_P3, b"Lab "),
+    "tag count": _P3[:128] + b"\xff\xff\xff\xff" + _P3[132:],
+    **{
+        f"no {tag}": icc_profiles.renamed_tag(_P3, tag.encode(), b"junk")
+        for tag in ("rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC")
+    },
+    **{
+        tag: icc_profiles.with_tag(_P3, tag.encode(), icc_profiles.stages(1))
+        for tag in ("A2B0", "A2B1", "A2B2", "B2A0", "D2B0", "D2B3", "B2D0")
+    },
+    "sRGB": icc_profiles.srgb(),
+    "black": icc_profiles.zeroed_colorants(),
+}
+
+
+@pytest.mark.parametrize("profile", _REFUSED.values(), ids=_REFUSED)
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_pixels_are_left_alone_without_a_conversion_to_make(fmt, profile) -> None:
+    if fmt == "PNG" and len(profile) > 1024 * 1024:
+        pytest.skip("Pillow doesn't open a PNG with a profile that long")
+    _assert_stored_unconverted(_colored_noise(), fmt, profile)
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        _P3,
+        icc_profiles.with_color_space(icc_profiles.linear_gray(), b"RGB "),
+        icc_profiles.renamed_tag(icc_profiles.linear_gray(), b"kTRC", b"junk"),
+    ],
+    ids=["rgb", "color space", "no kTRC"],
+)
+def test_gray_is_left_alone_without_a_profile_to_use(profile) -> None:
+    _assert_stored_unconverted(Image.effect_noise((80, 60), 60), "JPEG", profile)
+
+
+@pytest.mark.parametrize("profile", [icc_profiles.cmyk(), _P3], ids=["cmyk", "rgb"])
+def test_cmyk_is_stored_without_conversion(profile) -> None:
+    _assert_stored_unconverted(_colored_noise().convert("CMYK"), "JPEG", profile)
+
+
+def test_adobe_rgb_is_converted() -> None:
+    data = _saved("RGB", (100, 180, 60), "JPEG", icc_profile=icc_profiles.adobe_rgb())
+
+    red, green, blue = _cleaned(data, "JPEG").getpixel((8, 8))
+
+    # Its green is further out than sRGB's, so the same numbers mean less red.
+    assert red < 80 and abs(green - 181) <= 4 and blue < 56
+
+
+def test_a_profile_with_a_table_is_refused_unread() -> None:
+    """However many steps the table has. The picture is kept unconverted."""
+    profile = icc_profiles.with_tag(icc_profiles.display_p3(), b"D2B0", icc_profiles.stages(16_000))
+    data = _saved("RGB", _P3_RED, "JPEG", icc_profile=profile)
+
+    started = time.monotonic()
+    out = _cleaned(data, "JPEG")
+
+    assert time.monotonic() - started < 5
+    assert _near(out.getpixel((8, 8)), _P3_RED)
+
+
+def test_turned_photo_with_a_profile_is_turned_and_converted() -> None:
+    exif = Image.Exif()
+    exif[274] = 6  # Orientation: rotate 90
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 32), _P3_RED).save(
+        buf, format="JPEG", exif=exif, icc_profile=icc_profiles.display_p3()
+    )
+
+    out = _cleaned(buf.getvalue(), "JPEG")
+
+    assert (out.size, len(out.getexif())) == ((32, 64), 0)
+    assert _near(out.getpixel((16, 32)), (255, 0, 0))
+
+
+def test_pillow_can_read_color_profiles() -> None:
+    assert features.check("littlecms2")
+
+
 def test_stored_image_with_metadata_is_cleaned() -> None:
     exif = Image.Exif()
     exif[271] = "SpyCam Industries"
@@ -388,10 +594,67 @@ async def test_serving_headers_and_304(media_env) -> None:
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/png"
     assert resp.headers["cache-control"] == "private, max-age=3600"
+    assert resp.headers["content-length"] == str(len(resp.content))
     etag = resp.headers["etag"]
     resp = await client.get(url, headers={"If-None-Match": etag})
     assert resp.status_code == 304
     assert resp.content == b""
+
+
+async def test_open_download_holds_no_connection(media_env) -> None:
+    client, _, world, entity = media_env
+    # Noise doesn't compress, so this is read from storage in many pieces.
+    buf = io.BytesIO()
+    Image.frombytes("RGB", (600, 600), os.urandom(600 * 600 * 3)).save(buf, format="PNG")
+    media = (await _upload(client, world["id"], entity["id"], data=buf.getvalue())).json()
+    path = f"/api/worlds/{world['id']}/media/{media['id']}/file"
+    cookies = "; ".join(f"{name}={value}" for name, value in client.cookies.items())
+    # Raw ASGI, because httpx's transport reads a whole response before
+    # returning it. The app has its own pool; the login is in the database.
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"test"), (b"cookie", cookies.encode())],
+        "client": ("127.0.0.1", 123),
+        "server": ("test", 80),
+    }
+    requests = [{"type": "http.request", "body": b"", "more_body": False}]
+    statuses: list[int] = []
+    received = bytearray()
+    first_chunk, read_on = asyncio.Event(), asyncio.Event()
+
+    async def receive():
+        if requests:
+            return requests.pop()
+        return await asyncio.Future()  # the client never disconnects
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            statuses.append(message["status"])
+        elif message.get("body"):
+            received.extend(message["body"])
+            first_chunk.set()
+            await read_on.wait()
+
+    app = create_app()
+    async with LifespanManager(app):
+        download = asyncio.create_task(app(scope, receive, send))
+        try:
+            await asyncio.wait_for(first_chunk.wait(), timeout=10)
+            assert statuses == [200]
+            assert len(received) < media["size_bytes"]  # still downloading
+            assert app.state.engine.pool.checkedout() == 0
+        finally:
+            read_on.set()
+            await asyncio.wait_for(download, timeout=10)
+    assert len(received) == media["size_bytes"]
 
 
 async def test_thumb_404_until_ready(media_env) -> None:
@@ -484,3 +747,295 @@ async def test_unknown_ids_404(media_env) -> None:
     assert (
         await client.get(f"/api/worlds/{world['id']}/media/{uuid.uuid4()}/file")
     ).status_code == 404
+
+
+class _Decodes:
+    """Takes the place of the two functions that decode an upload, and records
+    how many of them ran at once."""
+
+    def __init__(self) -> None:
+        self.running = self.most = 0
+        self.lock = threading.Lock()
+        self.meet: threading.Barrier | None = None
+
+    def work(self) -> None:
+        with self.lock:
+            self.running += 1
+            self.most = max(self.most, self.running)
+        try:
+            if self.meet:
+                self.meet.wait()  # gets through only if another is here too
+            else:
+                time.sleep(0.3)
+        finally:
+            with self.lock:
+                self.running -= 1
+
+    def clean(self, data: bytes, declared_type: str, *, max_px: int) -> bytes:
+        self.work()
+        return data
+
+    def check(self, data: bytes, *, max_px: int) -> tuple[bytes, str]:
+        self.work()
+        return data, "image/png"
+
+
+@pytest.fixture
+def decodes(monkeypatch) -> _Decodes:
+    stub = _Decodes()
+    monkeypatch.setattr(media_svc, "sanitize_image", stub.clean)
+    monkeypatch.setattr(media_svc, "check_stored_image", stub.check)
+    return stub
+
+
+async def _upload_as(client, world, entity, route: str, data: bytes) -> None:
+    files = {"file": ("art.png", data, "image/png")}
+    if route == "entity":
+        resp = await _upload(client, world["id"], entity["id"], data=data)
+    elif route == "map":
+        resp = await client.post(
+            f"/api/worlds/{world['id']}/maps", files=files, data={"name": "Coast"}
+        )
+    else:
+        resp = await client.post(f"/api/worlds/{world['id']}/cover", files=files)
+    assert resp.status_code in (200, 201), resp.text
+
+
+@pytest.mark.parametrize("route", ["entity", "map", "cover"])
+async def test_large_images_are_decoded_one_at_a_time(media_env, decodes, route) -> None:
+    client, _, world, entity = media_env
+    large = _png(size=(5000, 5000))
+    await asyncio.gather(*(_upload_as(client, world, entity, route, large) for _ in range(2)))
+    assert decodes.most == 1
+
+
+@pytest.mark.parametrize("route", ["entity", "map", "cover"])
+async def test_small_images_are_decoded_side_by_side(media_env, decodes, route) -> None:
+    client, _, world, entity = media_env
+    decodes.meet = threading.Barrier(2, timeout=10)
+    small = _png(size=(500, 500))
+    await asyncio.gather(*(_upload_as(client, world, entity, route, small) for _ in range(2)))
+    assert decodes.most == 2
+
+
+async def test_an_import_and_an_upload_take_turns(media_env, decodes) -> None:
+    client, _, world, entity = media_env
+    large = _png(size=(5000, 5000))
+    await _upload_as(client, world, entity, "cover", large)
+    exported = await client.get(f"/api/worlds/{world['id']}/export")
+    assert exported.status_code == 200, exported.text
+    decodes.most = 0
+
+    imported, _ = await asyncio.gather(
+        client.post("/api/worlds/import", files={"file": ("world.zip", exported.content)}),
+        _upload_as(client, world, entity, "cover", large),
+    )
+
+    assert imported.status_code == 201, imported.text
+    assert decodes.most == 1
+
+
+_PEAK_MEMORY = """
+import sys
+from app.services import media
+with open(sys.argv[1], "rb") as file:
+    media.sanitize_image(file.read(), "image/jpeg", max_px=16384)
+with open("/proc/self/status") as status:
+    print(next(line.split()[1] for line in status if line.startswith("VmHWM:")))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
+@pytest.mark.parametrize(
+    "profile", [None, icc_profiles.display_p3()], ids=["no profile", "Display P3"]
+)
+def test_cleaning_a_huge_upright_photo_holds_one_copy_of_it(tmp_path, profile) -> None:
+    photo = tmp_path / "huge.jpg"
+    image = Image.new("RGB", (64, 64), (10, 120, 200)).resize((10900, 10900))
+    image.save(photo, icc_profile=profile)
+    # A new interpreter, whose peak owes nothing to what ran before.
+    run = subprocess.run(
+        [sys.executable, "-c", _PEAK_MEMORY, str(photo)],
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert int(run.stdout) < 700 * 1024  # KiB
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the peak from /proc")
+def test_refusing_a_profile_with_a_table_takes_little_memory(tmp_path) -> None:
+    """It's refused unread, and the picture is kept unconverted."""
+    photo = tmp_path / "small.jpg"
+    Image.new("RGB", (16, 16)).save(photo, icc_profile=icc_profiles.huge_table())
+    run = subprocess.run(
+        [sys.executable, "-c", _PEAK_MEMORY, str(photo)],
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert int(run.stdout.split()[-1]) < 250 * 1024  # KiB
+
+
+@asynccontextmanager
+async def _waiting_upload(client, url: str, **fields) -> AsyncIterator[tuple]:
+    """(app, upload) with a large image held back from being decoded, as if
+    others were ahead of it. It gets its turn when the block ends."""
+    app = create_app()
+
+    async def record(*job: object) -> bool:
+        return True
+
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    files = {"file": ("art.png", _png(size=(5000, 5000)), "image/png")}
+    async with app_client(headers=CSRF_HEADER, app=app) as uploader:
+        uploader.cookies = client.cookies
+        async with media_svc._large_images:
+            upload = asyncio.create_task(uploader.post(url, files=files, data=fields))
+            async with asyncio.timeout(10):
+                while not media_svc._large_images.statistics().tasks_waiting:
+                    assert not upload.done(), upload.result().text
+                    await asyncio.sleep(0.01)
+            yield app, upload
+        await upload
+
+
+async def _upload_target(client, world, entity, kind: str) -> tuple[str, dict, str]:
+    """(where to upload, its form fields, what to delete to make that 404)"""
+    base = f"/api/worlds/{world['id']}"
+    if kind == "entity":
+        entity_url = f"{base}/entities/{entity['id']}"
+        return f"{entity_url}/media", {}, entity_url
+    if kind == "new map":
+        return f"{base}/maps", {"name": "Coast"}, base
+    if kind == "map image":
+        files = {"file": ("art.png", _png(), "image/png")}
+        created = await client.post(f"{base}/maps", files=files, data={"name": "Coast"})
+        map_url = f"{base}/maps/{created.json()['id']}"
+        return f"{map_url}/image", {}, map_url
+    return f"{base}/cover", {}, base
+
+
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_a_waiting_upload_holds_no_connection(media_env, kind) -> None:
+    client, _, world, entity = media_env
+    url, fields, _ = await _upload_target(client, world, entity, kind)
+    async with _waiting_upload(client, url, **fields) as (app, upload):
+        assert app.state.engine.pool.checkedout() == 0
+    assert upload.result().status_code in (200, 201), upload.result().text
+
+
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_no_connection_is_held_while_replaced_files_are_deleted(
+    media_env, monkeypatch, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, _, _ = await _upload_target(client, world, entity, kind)
+    app = create_app()
+
+    async def record(*job: object) -> bool:
+        return True
+
+    held: list[int] = []
+
+    async def delete_object(key: str) -> None:
+        held.append(app.state.engine.pool.checkedout())
+
+    app.dependency_overrides[get_enqueuer] = lambda: record
+    async with app_client(headers=CSRF_HEADER, app=app) as uploader:
+        uploader.cookies = client.cookies
+        monkeypatch.setattr(storage, "delete_object", delete_object)
+        for _ in range(2):  # a first cover replaces nothing
+            resp = await uploader.post(url, files={"file": ("art.png", _png(), "image/png")})
+            assert resp.status_code == 200, resp.text
+    assert held
+    assert set(held) == {0}
+
+
+_STORED_IMAGES = text(
+    "SELECT object_key FROM media UNION SELECT object_key FROM maps"
+    " UNION SELECT cover_object_key FROM worlds"
+)
+
+
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_replacements_at_the_same_time_leave_one_image(
+    media_env, database_engine, monkeypatch, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, _, _ = await _upload_target(client, world, entity, kind)
+    put_object, keys, together = storage.put_object, [], asyncio.Barrier(3)
+
+    async def put_and_wait(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+        async with asyncio.timeout(10):
+            await together.wait()
+
+    monkeypatch.setattr(storage, "put_object", put_and_wait)
+    files = {"file": ("art.png", _png(), "image/png")}
+    answers = await asyncio.gather(*(client.post(url, files=files) for _ in range(3)))
+    assert [answer.status_code for answer in answers] == [200] * 3
+    images = await asyncio.gather(*map(storage.get_object_bytes, keys), return_exceptions=True)
+    left = [key for key, image in zip(keys, images, strict=True) if isinstance(image, bytes)]
+    async with database_engine.connect() as conn:
+        assert left == [key for key in await conn.scalars(_STORED_IMAGES) if key]
+
+
+@pytest.mark.parametrize(
+    ("change", "answer"),
+    [("deleted", 404), ("removed", 404), ("demoted", 403), ("account deleted", 404)],
+)
+@pytest.mark.parametrize("kind", ["entity", "new map", "map image", "cover"])
+async def test_an_upload_no_longer_allowed_after_it_waited_changes_nothing(
+    media_env, bob, grant_role, database_engine, kind, change, answer
+) -> None:
+    client, _, world, entity = media_env
+    editor, editor_user = bob
+    await grant_role(world["id"], editor_user["id"], "editor")
+    url, fields, doomed = await _upload_target(client, world, entity, kind)
+    member = f"/api/worlds/{world['id']}/members/{editor_user['id']}"
+
+    async def stored_images() -> set:
+        async with database_engine.connect() as conn:
+            return set(await conn.scalars(_STORED_IMAGES))
+
+    async with _waiting_upload(editor, url, **fields) as (_, upload):
+        if change == "deleted":
+            resp = await client.delete(doomed)
+        elif change == "removed":
+            resp = await client.delete(member)
+        elif change == "demoted":
+            resp = await client.patch(member, json={"role": "viewer"})
+        else:
+            resp = await editor.post(
+                "/api/auth/delete-account", json={"password": BOB_USER["password"]}
+            )
+        assert resp.status_code in (200, 204), resp.text
+        before = await stored_images()
+    assert upload.result().status_code == answer, upload.result().text
+    assert await stored_images() == before
+
+
+@pytest.mark.parametrize("kind", ["map image", "cover"])
+async def test_a_replacement_that_waited_removes_the_image_it_replaces(
+    media_env, database_engine, kind
+) -> None:
+    client, _, world, entity = media_env
+    url, fields, _ = await _upload_target(client, world, entity, kind)
+    column = (
+        "SELECT object_key FROM maps"
+        if kind == "map image"
+        else ("SELECT cover_object_key FROM worlds")
+    )
+    async with _waiting_upload(client, url, **fields) as (_, upload):
+        # A small one doesn't wait, and replaces the image in the meantime.
+        meantime = await client.post(url, files={"file": ("new.png", _png(), "image/png")})
+        assert meantime.status_code == 200, meantime.text
+        async with database_engine.connect() as conn:
+            replaced = await conn.scalar(text(column))
+    assert upload.result().status_code == 200, upload.result().text
+    with pytest.raises(ClientError):
+        await storage.get_object_bytes(replaced)

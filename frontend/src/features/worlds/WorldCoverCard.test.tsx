@@ -7,7 +7,7 @@ import WorldCoverCard from './WorldCoverCard'
 const WORLD = (coverStatus: string | null = null) => ({
   id: 'w1', name: 'Aria', slug: 'aria', description: '', owner_id: 'u1',
   role: 'owner', published: false, entity_count: 0, hidden_entity_count: 0,
-  last_entity_edit: null, cover_status: coverStatus,
+  last_entity_edit: null, cover_status: coverStatus, cover_version: coverStatus && `v-${coverStatus}`,
   created_at: '2026-07-12T12:00:00Z', updated_at: '2026-07-12T12:00:00Z',
 })
 
@@ -58,7 +58,7 @@ describe('WorldCoverCard', () => {
     renderWithProviders(<WorldCoverCard worldId="w1" />)
 
     const img = await screen.findByRole('img', { name: 'World cover' })
-    expect(img).toHaveAttribute('src', '/api/worlds/w1/cover/thumb')
+    expect(img).toHaveAttribute('src', '/api/worlds/w1/cover/thumb?v=v-ready')
     expect(screen.getByLabelText('Replace cover')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
@@ -93,6 +93,22 @@ describe('WorldCoverCard', () => {
     // Upload response (cover_status='pending') is seeded into the world query,
     // so the card flips to the processing state without another round-trip.
     expect(await screen.findByText('Processing cover image…')).toBeInTheDocument()
+  })
+
+  it('shows a replaced cover under another address', async () => {
+    const replaced = { ...WORLD('ready'), cover_version: 'v-new' }
+    const fetchMock = stubApi('ready', { 'POST /api/worlds/w1/cover': () => jsonResponse(replaced) })
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<WorldCoverCard worldId="w1" />)
+
+    const file = new File(['png-bytes'], 'cover.png', { type: 'image/png' })
+    await userEvent.upload(await screen.findByLabelText('Replace cover'), file)
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'World cover' })).toHaveAttribute(
+        'src',
+        '/api/worlds/w1/cover/thumb?v=v-new',
+      ),
+    )
   })
 
   it('removes the cover via DELETE', async () => {

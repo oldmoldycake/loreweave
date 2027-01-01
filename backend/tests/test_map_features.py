@@ -3,6 +3,8 @@ routes are gone with no deprecation alias (self-hosted, pre-2.0)."""
 
 import uuid
 
+from sqlalchemy import text
+
 from tests.test_maps import ANA, _png, _upload_map, maps_env  # noqa: F401
 
 RING = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
@@ -246,8 +248,6 @@ async def test_patch_cannot_strand_a_label_feature(maps_env):  # noqa: F811
 
 
 async def test_cascades(maps_env, database_engine):  # noqa: F811
-    from sqlalchemy import text
-
     client, _, world = maps_env
     map_ = await _mk_map(client, world)
     frodo = await _mk_entity(client, world)
@@ -285,6 +285,43 @@ async def test_cascades(maps_env, database_engine):  # noqa: F811
     async with database_engine.connect() as conn:
         count = (await conn.execute(text("SELECT count(*) FROM map_features"))).scalar_one()
     assert count == 0
+
+
+async def test_deleting_a_map_keeps_the_shapes_that_say_more_than_its_link(
+    maps_env,  # noqa: F811
+    database_engine,
+):
+    client, _, world = maps_env
+    main = await _mk_map(client, world, name="Main")
+    city = await _mk_map(client, world, name="City")
+    frodo = await _mk_entity(client, world)
+    url = _features_url(world, main)
+
+    async def linked(kind, **anchor) -> str:
+        geometry = {"rings": [RING]} if kind == "region" else {"x": 0.5, "y": 0.5}
+        body = {"kind": kind, "geometry": geometry, "target_map_id": city["id"], **anchor}
+        resp = await client.post(url, json=body)
+        assert resp.status_code == 201, resp.text
+        return resp.json()["id"]
+
+    labelled = await linked("region", label="Kingdom of X")
+    of_entity = await linked("pin", entity_id=frodo["id"])
+    entity_and_blank = await linked("pin", entity_id=frodo["id"], label=" ")
+    await linked("pin")
+    await linked("region")
+    await linked("pin", label="   ")
+    await linked("pin", label="\t\n")
+    empty = await linked("pin", label="x")
+    async with database_engine.begin() as conn:  # the API refuses one; older rows may not
+        await conn.execute(text("UPDATE map_features SET label = '' WHERE id = :i"), {"i": empty})
+
+    assert (await client.delete(f"/api/worlds/{world['id']}/maps/{city['id']}")).status_code == 204
+
+    left = {f["id"]: f for f in (await client.get(url)).json()}
+    assert set(left) == {labelled, of_entity, entity_and_blank}
+    assert [f["target_map"] for f in left.values()] == [None, None, None]
+    assert left[labelled]["label"] == "Kingdom of X"
+    assert left[labelled]["geometry"] == {"rings": [RING]}
 
 
 async def test_delete_and_missing_ids(maps_env):  # noqa: F811

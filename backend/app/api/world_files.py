@@ -7,6 +7,7 @@ import anyio.to_thread
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
+from pydantic_core import from_json
 
 from app.api.worlds import world_out
 from app.core.config import Settings, get_settings
@@ -45,21 +46,32 @@ async def export_world(ctx: Owner, db: DbSession) -> StreamingResponse:
     )
 
 
+# Pydantic's words for a JSON file, where its words for parsed objects differ.
+_JSON_MESSAGES = {
+    "model_type": "Input should be an object",
+    "dict_type": "Input should be an object",
+    "list_type": "Input should be a valid array",
+}
+
+
 def _parse(data: bytes) -> WorldFile:
+    # Parsed once, for the header and then for the whole file.
     try:
-        header = FileHeader.model_validate_json(data)
-    except ValidationError:
+        content = from_json(data)
+        header = FileHeader.model_validate(content)
+    except ValueError:  # not JSON, or not the header of a world file
         raise WorldFileError("This isn't a world exported from Loreweave") from None
     if header.version > world_export.VERSION:
         raise WorldFileError(
             "This file was made by a newer version of Loreweave. Update this server first"
         )
     try:
-        return WorldFile.model_validate_json(data)
+        return WorldFile.model_validate(content)
     except ValidationError as exc:
         error = exc.errors(include_url=False, include_input=False, include_context=False)[0]
         where = ".".join(str(part) for part in error["loc"])
-        raise WorldFileError(f"The file has a mistake at {where}: {error['msg']}") from None
+        message = _JSON_MESSAGES.get(error["type"], error["msg"])
+        raise WorldFileError(f"The file has a mistake at {where}: {message}") from None
 
 
 @router.post("/import", status_code=status.HTTP_201_CREATED)

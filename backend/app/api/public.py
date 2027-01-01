@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from contextlib import suppress
 from typing import Annotated
 
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from sqlalchemy import func, select
 
-from app.api.media import stream_media_object
+from app.api.media import MEDIA_MAX_AGE, stream_media_object
 from app.deps import DbSession
 from app.models import (
     Calendar,
@@ -92,6 +93,21 @@ async def _portrait_map(db: DbSession, entity_ids: list[uuid.UUID]) -> dict[uuid
         )
     )
     return dict(rows.all())
+
+
+async def _tag_map(db: DbSession, entity_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """entity_id -> its tag names in order, for the entities named."""
+    names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    if entity_ids:
+        rows = await db.execute(
+            select(EntityTag.entity_id, Tag.name)
+            .join(Tag, Tag.id == EntityTag.tag_id)
+            .where(EntityTag.entity_id.in_(entity_ids))
+            .order_by(Tag.name)
+        )
+        for entity_id, name in rows:
+            names[entity_id].append(name)
+    return names
 
 
 def _entity_card(entity: Entity, portrait_media_id: uuid.UUID | None) -> PublicEntityCard:
@@ -212,11 +228,14 @@ async def public_get_world(world: PublishedWorld, db: DbSession) -> PublicWorldO
         tags=list(tag_names),
         calendar=_public_calendar_out(cal) if cal is not None else None,
         cover_status=world.cover_status,
+        cover_version=worlds_svc.cover_version(world),
     )
 
 
 @router.get("/{world_slug}/cover")
-async def get_public_world_cover(world: PublishedWorld, request: Request) -> Response:
+async def get_public_world_cover(
+    world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
     # A published world's cover is public; the whole route family is already
     # gated by _published_world (unpublished → 404, cover included).
     if world.cover_object_key is None:
@@ -224,6 +243,7 @@ async def get_public_world_cover(world: PublishedWorld, request: Request) -> Res
     ext = world.cover_object_key.rsplit(".", 1)[-1]
     return await stream_media_object(
         request,
+        db,
         world.cover_object_key,
         worlds_svc.cover_content_type(world.cover_object_key),
         f"cover.{ext}",
@@ -231,13 +251,15 @@ async def get_public_world_cover(world: PublishedWorld, request: Request) -> Res
 
 
 @router.get("/{world_slug}/cover/thumb")
-async def get_public_world_cover_thumb(world: PublishedWorld, request: Request) -> Response:
+async def get_public_world_cover_thumb(
+    world: PublishedWorld, db: DbSession, request: Request
+) -> Response:
     if world.cover_status != "ready" or world.cover_thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     thumb_type = "image/webp" if world.cover_thumb_key.endswith(".webp") else "image/jpeg"
     ext = "webp" if world.cover_thumb_key.endswith(".webp") else "jpg"
     return await stream_media_object(
-        request, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
+        request, db, world.cover_thumb_key, thumb_type, f"cover-thumb.{ext}"
     )
 
 
@@ -362,11 +384,12 @@ async def public_get_entity(
         direction = "forward" if forward else "inverse"
         visible_rels.append((rel, other, direction, label))
 
-    backlink_entities = [
-        e for e in await wikilinks.list_backlinks(db, entity.id) if not e.hidden_from_public
-    ]
-    portrait_ids = [other.id for _, other, _, _ in visible_rels] + [e.id for e in backlink_entities]
-    portraits = await _portrait_map(db, portrait_ids)
+    backlink_rows = await wikilinks.list_backlinks(db, entity.id, public_only=True)
+    backlink_ids = [e.id for e in backlink_rows]
+    portraits = await _portrait_map(
+        db, [other.id for _, other, _, _ in visible_rels] + backlink_ids
+    )
+    backlink_tags = await _tag_map(db, backlink_ids)
 
     relationships = [
         PublicRelationshipOut(
@@ -386,7 +409,18 @@ async def public_get_entity(
         )
         for rel, other, direction, label in visible_rels
     ]
-    backlinks = [_entity_card(e, portraits.get(e.id)) for e in backlink_entities]
+    backlinks = [
+        PublicEntityCard(
+            id=e.id,
+            slug=e.slug,
+            name=e.name,
+            summary=e.summary,
+            entity_type_id=e.entity_type_id,
+            tags=backlink_tags[e.id],
+            portrait_media_id=portraits.get(e.id),
+        )
+        for e in backlink_rows
+    ]
 
     resolved, unresolved = await wikilinks.list_links(db, entity.id)
     links = [
@@ -477,16 +511,12 @@ async def public_timeline(
     relationships: Annotated[bool, Query()] = False,
 ) -> PublicTimelineOut:
     cal = await calendar_store.get_active_calendar_def(db, world.id)
-    entities, ents_truncated = await timeline_svc.dated_entities(
-        db, world.id, types or [], cal, public_only=True
+    entities, pairs, truncated = await timeline_svc.load_timeline(
+        db, world.id, types or [], cal, relationships=relationships, public_only=True
     )
-    rel_items: list[PublicTimelineRelationshipItem] = []
-    rels_truncated = False
-    if relationships:
-        pairs, rels_truncated = await timeline_svc.dated_relationships(
-            db, world.id, cal, public_only=True
-        )
-        rel_items = [
+    return PublicTimelineOut(
+        entities=[PublicTimelineEntityItem.model_validate(e) for e in entities],
+        relationships=[
             PublicTimelineRelationshipItem(
                 id=rel.id,
                 type_key=rtype.key,
@@ -504,11 +534,8 @@ async def public_timeline(
                 end_day=rel.end_day,
             )
             for rel, rtype in pairs
-        ]
-    return PublicTimelineOut(
-        entities=[PublicTimelineEntityItem.model_validate(e) for e in entities],
-        relationships=rel_items,
-        truncated=ents_truncated or rels_truncated,
+        ],
+        truncated=truncated,
     )
 
 
@@ -533,7 +560,9 @@ async def public_media_file(
     media = await _visible_media(db, world, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
-    return await stream_media_object(request, media.object_key, media.content_type, media.filename)
+    return await stream_media_object(
+        request, db, media.object_key, media.content_type, media.filename, max_age=MEDIA_MAX_AGE
+    )
 
 
 @router.get("/{world_slug}/media/{media_id}/thumb")
@@ -545,7 +574,7 @@ async def public_media_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, media.thumb_key, thumb_type, f"thumb-{media.filename}"
+        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}", max_age=MEDIA_MAX_AGE
     )
 
 
@@ -579,6 +608,7 @@ def _public_map_out(world_map: WorldMap, feature_count: int) -> PublicMapOut:
         name=world_map.name,
         sort_order=world_map.sort_order,
         image_status=world_map.image_status,
+        image_version=maps_svc.map_image_version(world_map),
         width=world_map.width,
         height=world_map.height,
         feature_count=feature_count,
@@ -704,7 +734,7 @@ async def get_public_map_render(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     key = world_map.render_key or world_map.object_key
     content_type = "image/webp" if key.endswith(".webp") else world_map.content_type
-    return await stream_media_object(request, key, content_type, world_map.filename)
+    return await stream_media_object(request, db, key, content_type, world_map.filename)
 
 
 @router.get("/{world_slug}/maps/{map_id}/thumb")
@@ -716,5 +746,5 @@ async def get_public_map_thumb(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     thumb_type = "image/webp" if world_map.thumb_key.endswith(".webp") else "image/jpeg"
     return await stream_media_object(
-        request, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
+        request, db, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
     )

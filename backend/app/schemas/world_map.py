@@ -16,8 +16,6 @@ FillMode = Literal["band", "flat", "none"]
 
 
 class WorldMapOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: uuid.UUID
     name: str
     sort_order: int
@@ -27,6 +25,8 @@ class WorldMapOut(BaseModel):
     width: int
     height: int
     image_status: str
+    # As WorldOut's cover_version. None for a map imported without its image.
+    image_version: str | None
     created_at: datetime
     updated_at: datetime
     # object_key / render_key / thumb_key deliberately absent: storage layout

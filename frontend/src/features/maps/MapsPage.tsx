@@ -5,6 +5,7 @@ import { IconMap, IconPlus } from '@tabler/icons-react'
 import {
   createWorldMapMutation,
   deleteWorldMapMutation,
+  getWorldMapQueryKey,
   listWorldMapsOptions,
   listWorldMapsQueryKey,
   replaceWorldMapImageMutation,
@@ -150,6 +151,9 @@ function MapCard({
   const replace = useMutation({
     ...replaceWorldMapImageMutation(),
     onSuccess: async (updated) => {
+      // Or the map's own page would start with the old image, if it was open before.
+      const path = { world_id: worldId, map_id: map.id }
+      queryClient.setQueryData(getWorldMapQueryKey({ path }), updated)
       await invalidate()
       // Pins are stored as normalized [0,1] coordinates against the
       // ORIGINAL image's aspect ratio — a replacement with a different
@@ -169,6 +173,15 @@ function MapCard({
   const remove = useMutation({
     ...deleteWorldMapMutation(),
     onSuccess: async () => {
+      // Shapes elsewhere lost their link here, or went with the map. What's
+      // cached is dropped, not only marked stale, so no page shows it first.
+      const path = { world_id: worldId }
+      for (const _id of ['listMapFeatures', 'listEntityMapFeatures']) {
+        queryClient.removeQueries({ queryKey: [{ _id, path }] })
+      }
+      queryClient.removeQueries({
+        queryKey: getWorldMapQueryKey({ path: { ...path, map_id: map.id } }),
+      })
       await invalidate()
       toast.success('Map deleted')
       setDeleting(false)
@@ -184,7 +197,7 @@ function MapCard({
       >
         {map.image_status === 'ready' ? (
           <img
-            src={mapThumbUrl(worldId, map.id)}
+            src={mapThumbUrl(worldId, map.id, map.image_version)}
             alt={map.name}
             className="aspect-video w-full rounded object-cover"
           />
@@ -277,7 +290,7 @@ function MapCard({
           remove.reset()
         }}
         title={`Delete ${map.name}?`}
-        description="Its pins will be removed. This cannot be undone."
+        description="Everything drawn on it goes too, and so do pins and shapes on other maps that only lead here. This cannot be undone."
         confirmLabel="Delete"
         danger
         busy={remove.isPending}
