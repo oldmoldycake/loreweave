@@ -17,10 +17,12 @@ from botocore.exceptions import ClientError
 from PIL import Image, UnidentifiedImageError, features
 from PIL.PngImagePlugin import PngInfo
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import worker
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from app.models import Media
 from app.services import media as media_svc
 from app.services import storage
 from app.services.jobs import get_enqueuer
@@ -698,6 +700,59 @@ async def test_an_entity_deleted_as_its_upload_is_saved_leaves_no_file(
         await until_waiting(2)
     assert ((await upload).status_code, (await deletion).status_code) == (201, 204)
     assert not await _is_stored(keys[0])
+
+
+async def test_an_upload_cancelled_while_it_waits_for_a_lock_leaves_no_file(
+    media_env, database_engine, monkeypatch
+) -> None:
+    client, _, world, entity = media_env
+    put_object, keys = storage.put_object, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    held = "SELECT 1 FROM entities WHERE id = :id FOR UPDATE"
+    async with rows_held(database_engine, held, id=entity["id"]) as until_waiting:
+        upload = asyncio.create_task(_upload(client, world["id"], entity["id"]))
+        await until_waiting(1)
+        upload.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await upload
+    assert await _portraits_and_files(database_engine) == ([], [])
+    assert keys
+    assert not await _is_stored(keys[0])
+
+
+@pytest.mark.parametrize("took_effect", [True, False])
+async def test_an_upload_keeps_its_file_when_its_commit_gets_no_answer(
+    media_env, database_engine, monkeypatch, took_effect
+) -> None:
+    """The row may be there, or still come: better a file without a row than a
+    picture without its file."""
+    client, _, world, entity = media_env
+    put_object, commit, keys = storage.put_object, AsyncSession.commit, []
+
+    async def record_put(key: str, *args) -> None:
+        keys.append(key)
+        await put_object(key, *args)
+
+    async def commit_without_an_answer(session: AsyncSession) -> None:
+        rows = (*session.new, *session.identity_map.values())
+        if not any(isinstance(row, Media) for row in rows):
+            return await commit(session)
+        if took_effect:
+            await commit(session)
+        raise ConnectionError("the database went away")
+
+    monkeypatch.setattr(storage, "put_object", record_put)
+    monkeypatch.setattr(AsyncSession, "commit", commit_without_an_answer)
+    with pytest.raises(ConnectionError):
+        await _upload(client, world["id"], entity["id"])
+    assert await _is_stored(keys[0])
+    _, stored = await _portraits_and_files(database_engine)
+    assert stored == (keys if took_effect else [])
 
 
 async def test_an_upload_does_not_wait_for_a_change_to_the_calendars(

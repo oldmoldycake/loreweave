@@ -108,6 +108,7 @@ async def upload_entity_media(
         await db.rollback()
         log.exception("media_upload_storage_failed", key=object_key)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Object storage upload failed") from None
+    committing = False
     try:
         # Read afresh, as it may be gone by now, and held until the commit so
         # that it stays. Shared: two portraits at once must both reach the
@@ -130,15 +131,19 @@ async def upload_entity_media(
             object_key=object_key,
         )
         db.add(media)
+        await db.flush()  # what the database refuses, it refuses here
+        committing = True
         await db.commit()
     except BaseException as exc:
+        # Without an answer to the commit, there's no telling whether the row is
+        # there or still will be. Then the file stays: one too many is better
+        # than a picture without its file.
+        refused = isinstance(exc, IntegrityError)
         with anyio.CancelScope(shield=True):
             await db.rollback()
-            # A commit can fail after it took effect: the file goes only if
-            # the row isn't there.
-            if await db.get(Media, media_id) is None:
+            if refused or not committing:
                 await svc.delete_objects([object_key])
-        if isinstance(exc, IntegrityError):
+        if refused:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
                 "Another upload claimed the portrait slot concurrently",
