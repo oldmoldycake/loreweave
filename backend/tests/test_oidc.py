@@ -744,6 +744,7 @@ async def test_sign_in_before_a_registered_account_has_its_session(
 
         resp = await registering
         assert resp.status_code == 401, resp.text
+        assert resp.json()["detail"] == "This account has just switched to SSO; log in with that"
         assert not resp.cookies
         assert (await owner.get("/api/auth/me")).json()["has_password"] is False
         assert await _count(database_engine, "users") == 1

@@ -88,9 +88,11 @@ async def register(
             db, user, ttl_days=settings.session_ttl_days, verified_hash=user.password_hash
         )
     except auth_service.PasswordChangedError:
-        # Such as by a first SSO sign-in with this address.
+        # A first SSO sign-in with this address has just removed the password.
+        provider = settings.oidc_provider_name
         raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "This account was changed just now; try logging in"
+            status.HTTP_401_UNAUTHORIZED,
+            f"This account has just switched to {provider}; log in with that",
         ) from None
     _set_session_cookie(response, token, settings)
     return UserOut.model_validate(user)
