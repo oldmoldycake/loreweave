@@ -76,6 +76,11 @@ describe('sortKey / mergeItems', () => {
     expect(sortKey({ kind: 'entity', entity: undated }, SIMPLE)).toEqual([1, 0, 0, 0])
   })
 
+  it('lists dates the calendar does not have, or not yet, with the undated ones', () => {
+    for (const unknown of [entity('gone', 5), entity('ce', 5, 14)])
+      expect(sortKey({ kind: 'entity', entity: unknown }, SIMPLE)).toEqual([1, 0, 0, 0])
+  })
+
   it('interleaves entities and relationships in world-day order, entity-first on exact ties', () => {
     // Input order deliberately does NOT match chronological order within
     // either list, so a pass here can't be explained by "each list was
