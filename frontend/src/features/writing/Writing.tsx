@@ -238,6 +238,10 @@ export default function Writing({
               id={`${uid}-panel`}
               typeFieldId={`${uid}-type`}
               worldId={worldId}
+              world={world}
+              saved={saved}
+              saving={saving}
+              onUpdateAddress={work.updateAddress}
               draft={draft}
               change={change}
               types={types}

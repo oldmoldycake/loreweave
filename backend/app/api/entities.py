@@ -30,6 +30,7 @@ def entity_out(
     `portrait_media_id` defaults to None — correct as-is for a just-created
     entity, which cannot have media yet."""
     out = EntityOut.model_validate(entity)
+    out.slug_outdated = not svc.slug_fits(entity.slug, entity.name)
     out.custom_fields = fields_svc.strip_orphans(out.custom_fields, allowed_field_ids)
     out.portrait_media_id = portrait_media_id
     if role == "viewer":  # dev notes are editors-only (non-canon, private)
@@ -42,6 +43,7 @@ async def create_entity(
     payload: EntityCreate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
     date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
+    await lock_world(db, ctx.world.id, in_turn=True)  # first, as in update_entity
     calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, date_values)
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
@@ -134,6 +136,10 @@ async def update_entity(
     entity_id: uuid.UUID, payload: EntityUpdate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
     changes = payload.model_dump(exclude_unset=True)
+    if "name" in changes:
+        # First: lock_for_dates has a weaker lock on the world, and two renames
+        # that both had that one would wait for each other here.
+        await lock_world(db, ctx.world.id, in_turn=True)
     calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
     entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
     if entity is None:
@@ -163,6 +169,7 @@ async def update_entity(
     type_changed = (
         "entity_type_id" in changes and changes["entity_type_id"] != entity.entity_type_id
     )
+    was_visible = renamed and await svc.is_visible(db, entity)
     for field, value in changes.items():
         setattr(entity, field, value)
     by_type = await fields_svc.field_ids_by_type(db, ctx.world.id) if type_changed else None
@@ -181,12 +188,38 @@ async def update_entity(
         await wikilinks.redrive_backlink_sources(db, entity)
         await wikilinks.adopt_unresolved_mentions(db, entity)
     await entity_versions.keep_changes(db, [(entity, before)], user.id)
+    if renamed and not was_visible:
+        await _update_slug(db, entity)
     await db.commit()
     await db.refresh(entity)
     if by_type is None:
         by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
     portrait_id = await svc.get_portrait_media_id(db, entity.id)
     return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()), portrait_id)
+
+
+@router.post("/{entity_id}/slug")
+async def update_entity_slug(entity_id: uuid.UUID, ctx: Editor, db: DbSession) -> EntityOut:
+    """Gives the entity the public address that fits its name. Links to the old
+    one stop working. If it still fits, nothing changes."""
+    await lock_world(db, ctx.world.id, in_turn=True)
+    entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock="exclusive")
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")
+    await _update_slug(db, entity)
+    await db.commit()
+    by_type = await fields_svc.field_ids_by_type(db, ctx.world.id)
+    portrait_id = await svc.get_portrait_media_id(db, entity.id)
+    return entity_out(entity, ctx.role, by_type.get(entity.entity_type_id, set()), portrait_id)
+
+
+async def _update_slug(db: DbSession, entity: Entity) -> None:
+    try:
+        await svc.update_slug(db, entity)
+    except svc.SlugAllocationError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Could not allocate a unique slug — try again"
+        ) from None
 
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)

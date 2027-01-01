@@ -51,6 +51,7 @@ export function serve() {
     calendars: [] as unknown[],
     /** What the person may do in the world. */
     role: 'owner',
+    published: false,
     /** Relationships, from and to these ids. */
     edges: [] as { source: string; target: string }[],
     refuse: {} as Record<string, Refusal>,
@@ -103,7 +104,8 @@ export function serve() {
     if (path === '/search') return search(q)
     if (path === '')
       return {
-        id: 'w1', name: 'Aria', mood: 'ember', role: server.role, cover_status: null,
+        id: 'w1', name: 'Aria', slug: 'aria', published: server.published, mood: 'ember',
+        role: server.role, cover_status: null,
         entity_count: Object.keys(server.entities).length,
       }
     if (part === 'versions') return server.versions[number]
@@ -117,6 +119,8 @@ export function serve() {
       server.entities[id] = { ...was, tags }
       return tags
     }
+    if (part === 'slug')
+      return (server.entities[id] = { ...was, slug: was.name.toLowerCase(), slug_outdated: false })
     if (method === 'PATCH') {
       const custom = { ...was.custom_fields, ...(body.custom_fields as Json) }
       const known = server.fields[(body.entity_type_id as string) ?? was.entity_type_id]
@@ -124,6 +128,7 @@ export function serve() {
         ...was,
         ...body,
         ...(server.trims && { name: String(body.name).trim() }),
+        ...('name' in body && { slug_outdated: String(body.name).toLowerCase() !== was.slug }),
         // As the server does: null clears, and other types' fields go.
         custom_fields: Object.fromEntries(
           Object.entries(custom).filter(([k, v]) => v !== null && known.some((d) => d.id === k)),
@@ -137,7 +142,7 @@ export function serve() {
     const { pathname, searchParams } = new URL(request.url)
     const route = `${request.method} ${pathname.replace('/api/worlds/w1', '')}`
     const q = searchParams.get('q') ?? ''
-    const body = request.method === 'GET' ? {} : await request.json()
+    const body = JSON.parse((await request.text()) || '{}')
     if (request.method === 'GET') server.asked.push(route)
     else server.sent.push({ route, body })
     if (route === 'GET /search') server.searched.push(q)

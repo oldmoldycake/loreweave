@@ -562,6 +562,10 @@ export type EntityOut = {
      */
     slug: string;
     /**
+     * Slug Outdated
+     */
+    slug_outdated?: boolean;
+    /**
      * Summary
      */
     summary: string;
@@ -5302,6 +5306,40 @@ export type UpdateEntityResponses = {
 };
 
 export type UpdateEntityResponse = UpdateEntityResponses[keyof UpdateEntityResponses];
+
+export type UpdateEntitySlugData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/slug';
+};
+
+export type UpdateEntitySlugErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateEntitySlugError = UpdateEntitySlugErrors[keyof UpdateEntitySlugErrors];
+
+export type UpdateEntitySlugResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityOut;
+};
+
+export type UpdateEntitySlugResponse = UpdateEntitySlugResponses[keyof UpdateEntitySlugResponses];
 
 export type ListEntityVersionsData = {
     body?: never;

@@ -2272,6 +2272,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/entities/{entity_id}/slug": {
+      "post": {
+        "tags": [
+          "entities"
+        ],
+        "summary": "Update Entity Slug",
+        "description": "Gives the entity the public address that fits its name. Links to the old\none stop working. If it still fits, nothing changes.",
+        "operationId": "update_entity_slug",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/entities/{entity_id}/versions": {
       "get": {
         "tags": [
@@ -7353,6 +7407,11 @@
           "slug": {
             "type": "string",
             "title": "Slug"
+          },
+          "slug_outdated": {
+            "type": "boolean",
+            "title": "Slug Outdated",
+            "default": false
           },
           "summary": {
             "type": "string",

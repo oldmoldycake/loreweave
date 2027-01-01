@@ -110,11 +110,13 @@ async def lock_world(
     """Call before locking anything in the world, the order delete_world has:
     the other way round, two requests can end up waiting for each other.
 
-    What's done `in_turn` happens one at a time: deleting an entity, an entity
-    type, a map or a group of its shapes, as two of these can need the same
-    mentions, map shapes or old versions, and changing, switching or deleting a
-    calendar. Saving dates (`dated`) waits for that, as it needs the calendars
-    to stay as they are. Other saves don't."""
+    What's done `in_turn` happens one at a time: creating, duplicating, renaming
+    or deleting an entity, updating its slug, and deleting an entity type, a map
+    or a group of its shapes, as two of these can need the same slug, mentions,
+    map shapes or old versions, and changing, switching or deleting a calendar.
+    Saving dates (`dated`) waits for that, as it needs the calendars to stay as
+    they are. So does publishing the world or taking it back, which a rename
+    needs to know. Other saves don't."""
     await db.execute(
         select(World.id)
         .where(World.id == world_id)

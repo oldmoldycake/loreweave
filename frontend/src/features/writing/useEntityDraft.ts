@@ -7,7 +7,12 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { changeEntityTags, createEntity, updateEntity } from '../../api/generated/sdk.gen'
+import {
+  changeEntityTags,
+  createEntity,
+  updateEntity,
+  updateEntitySlug,
+} from '../../api/generated/sdk.gen'
 import {
   getEntityLinksQueryKey,
   getEntityOptions,
@@ -128,13 +133,21 @@ function fieldsOf({ clean, saved }: State, typeId: string): FieldDraft {
 }
 
 /** fetch() throws a TypeError if there's no answer at all. */
-const reason = (error: unknown) =>
+export const reason = (error: unknown) =>
   isLoggedOut(error)
     ? LOGGED_OUT
     : errorDetail(
         error,
         error instanceof TypeError ? 'Could not reach the server — try again.' : undefined,
       )
+
+/** Keeps what the server has just answered for the next page. */
+async function keepInCache(queryClient: QueryClient, worldId: string, entity: EntityOut) {
+  const queryKey = getEntityQueryKey({ path: { world_id: worldId, entity_id: entity.id } })
+  // An answer from before that must not come in after it.
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueryData(queryKey, entity)
+}
 
 /** Starts fetching what a save changes elsewhere. Also what isn't on screen:
  * the world's home page would otherwise open on the old list. */
@@ -175,6 +188,8 @@ export function useEntityDraft(
   error: string | null
   /** null: a problem, an error, or a save already running */
   save: () => Promise<EntityOut | null>
+  /** Makes the public address fit the saved name. Not during a save. */
+  updateAddress: () => Promise<void>
 } {
   const queryClient = useQueryClient()
   const [params] = useSearchParams()
@@ -309,6 +324,32 @@ export function useEntityDraft(
     networkMode: 'always',
   })
 
+  // A save waits for this one. Otherwise the older of the two answers could come
+  // last, and bring back the old address.
+  const addressUpdate = useRef<Promise<unknown>>(undefined)
+  const updateAddress = useCallback(async () => {
+    const { id, place, saved } = latest.current
+    if (!saved) return
+    addressUpdate.current = run(async () => {
+      const { data: entity } = await updateEntitySlug({
+        path: { world_id: place.worldId, entity_id: saved.id },
+        throwOnError: true,
+      })
+      await keepInCache(queryClient, place.worldId, entity)
+      // Only this. The rest may have been changed in another tab, and the draft
+      // doesn't start from that.
+      const { slug, slug_outdated } = entity
+      update((state) =>
+        state.id === id && state.saved
+          ? { ...state, saved: { ...state.saved, slug, slug_outdated } }
+          : state,
+      )
+      refreshAround(queryClient, place.worldId, entity.id)
+      return entity
+    })
+    await addressUpdate.current
+  }, [queryClient, update, run])
+
   // Always the same function, like `change`: a key binding of the editor is made
   // once and keeps the first. So it reads all it needs when it runs.
   const save = useCallback(async (): Promise<EntityOut | null> => {
@@ -346,10 +387,7 @@ export function useEntityDraft(
     /** Takes over what the server has now. While the tags are still to be sent,
      * theirs stay as they are, also if sending them fails. */
     async function keep(entity: EntityOut, tagsFollow: boolean) {
-      const queryKey = getEntityQueryKey({ path: { world_id: worldId, entity_id: entity.id } })
-      // An answer from before the save must not come in after it.
-      await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData(queryKey, entity)
+      await keepInCache(queryClient, worldId, entity)
       updateDraft((state) => {
         const stored = draftFrom(entity)
         return {
@@ -363,6 +401,7 @@ export function useEntityDraft(
     }
 
     async function send(): Promise<EntityOut | null> {
+      await addressUpdate.current?.catch(() => {})
       // Someone may have deleted a field since it was typed into. The server
       // would refuse the whole entity for that.
       const known = definitions?.fetchStatus === 'idle' ? definitions.data : undefined
@@ -442,5 +481,6 @@ export function useEntityDraft(
         (types.isLoadingError ? NO_TYPES : definitions.isLoadingError ? NO_FIELDS : null))
       : failure || null,
     save,
+    updateAddress,
   }
 }

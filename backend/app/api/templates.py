@@ -13,6 +13,7 @@ from app.services import entities as entities_svc
 from app.services import fields as fields_svc
 from app.services.entities import get_entity_in_world, get_type_in_world
 from app.services.entity_types import next_type_sort_order, unique_entity_type_key
+from app.services.worlds import lock_world
 
 router = APIRouter(prefix="/worlds/{world_id}", tags=["templates"])
 
@@ -30,6 +31,7 @@ async def duplicate_entity(
 ) -> EntityOut:
     """Use an entity as a template: copies content, custom-field values and
     tags — never relationships (a copy has its own social life) or history."""
+    await lock_world(db, ctx.world.id, in_turn=True)  # first, as in update_entity
     original = await get_entity_in_world(db, ctx.world.id, entity_id)
     if original is not None and (original.start_era_id or original.end_era_id):
         # Copying dates is saving them, so they must be the active calendar's.

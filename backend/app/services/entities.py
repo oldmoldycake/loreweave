@@ -1,19 +1,32 @@
 import uuid
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
-from app.models import Entity, EntityTag, EntityType, Media, Tag
+from app.models import Entity, EntityTag, EntityType, Media, Tag, World
 from app.services.slugs import slugify_key
 from app.services.worlds import lock_world
 
 EntitySort = Literal["name", "updated"]
 
 
+def _slug_base(name: str) -> str:
+    return slugify_key(name, "entity")[:200]
+
+
+def slug_fits(slug: str, name: str) -> bool:
+    """Whether an entity of this name can have got that slug: the one made from
+    the name, or that with a number behind it."""
+    base = _slug_base(name)
+    stem, _, number = slug.rpartition("-")
+    return slug == base or (stem == base and number.isdecimal())
+
+
 async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -> str:
-    base = slugify_key(name, "entity")[:200]
+    base = _slug_base(name)
     taken = set(
         (
             await db.scalars(
@@ -32,6 +45,9 @@ async def unique_entity_slug(db: AsyncSession, world_id: uuid.UUID, name: str) -
     return f"{base}-{n}"
 
 
+# Whoever gives an entity a slug does it in turn (lock_world), so nobody else
+# is about to take the same one. What follows is for those who don't.
+#
 # Postgres blocks a concurrent INSERT that targets an uncommitted (world_id,
 # slug) key rather than failing it immediately, so N racers on one name
 # resolve in lockstep: the loser cohort wakes together on the winner's
@@ -63,9 +79,8 @@ async def insert_with_unique_slug(
     unique violation.
 
     `unique_entity_slug` reads the taken set and picks the next free suffix,
-    so two concurrent creates of one name both see it free and race to the
-    same slug. The constraint catches the loser; previously nothing caught the
-    IntegrityError and it surfaced as a 500 on a double-clicked Create button.
+    so two creates of one name that don't take turns (lock_world) both see it
+    free and race to the same slug. The constraint catches the loser.
 
     Each attempt runs in a SAVEPOINT so a violation rolls back just the failed
     INSERT, leaving the caller's transaction (and its earlier work) intact.
@@ -81,6 +96,44 @@ async def insert_with_unique_slug(
             continue  # savepoint rolled back; recompute the suffix and retry
         return
     raise SlugAllocationError(name)
+
+
+async def is_visible(db: AsyncSession, entity: Entity) -> bool:
+    """Whether visitors can see it. To rely on that until the commit, lock the
+    world in turn (lock_world) and the entity first."""
+    return not entity.hidden_from_public and bool(
+        await db.scalar(select(World.published).where(World.id == entity.world_id))
+    )
+
+
+async def update_slug(db: AsyncSession, entity: Entity) -> None:
+    """Gives the entity a slug made from its name, unless the one it has still
+    fits. That alone is no edit, so `updated_at` stays. The caller has locked
+    the world in turn (lock_world) and the entity, and commits.
+
+    Do it last. From here until the commit nobody can link to the entity, unlike
+    during other changes (get_entity_in_world), and whoever has to wait for that
+    may have locked what the rest of a save needs.
+
+    Like insert_with_unique_slug, it tries again if the slug is taken at that
+    moment, and the rest of the save stays."""
+    if slug_fits(entity.slug, entity.name):
+        return
+    for _ in range(_SLUG_ATTEMPTS):
+        slug = await unique_entity_slug(db, entity.world_id, entity.name)
+        try:
+            async with db.begin_nested():
+                await db.execute(
+                    update(Entity)
+                    .where(Entity.id == entity.id)
+                    .values(slug=slug, updated_at=Entity.updated_at)
+                    .execution_options(synchronize_session=False)
+                )
+        except IntegrityError:
+            continue
+        set_committed_value(entity, "slug", slug)
+        return
+    raise SlugAllocationError(entity.name)
 
 
 async def get_type_in_world(

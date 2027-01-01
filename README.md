@@ -62,6 +62,11 @@ the private ones, so dev notes, member lists, and invitations have no
 path to a public response. Signed-in members browsing the public view
 get a banner back to the editor.
 
+An entity's public address is made from its name, and follows the name for
+as long as visitors can't see the entity. Once they can, renaming it leaves
+the address as it is, so that links to the page keep working. **Update public
+address** in the entity's details gives it one that fits the new name.
+
 ## Self-host with docker compose
 
 The fastest way to run your own instance. You need
