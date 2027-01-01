@@ -204,9 +204,11 @@ describe('Restoring', () => {
     expect(await screen.findByText('Entity saved')).toBeInTheDocument()
     expect(patches).toEqual([
       {
-        ...old,
-        // It has this now, but not back then
+        entity_type_id: 't-person', name: 'Frodo', summary: '', body: 'A hobbit.',
+        dev_notes: 'Old plan.',
+        // It has the last one now, but not back then
         custom_fields: { 'f-age': 33, 'f-alive': null },
+        // No dates: they're the same
       },
     ])
   })
