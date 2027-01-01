@@ -33,7 +33,7 @@ async def duplicate_entity(
     original = await get_entity_in_world(db, ctx.world.id, entity_id)
     if original is not None and (original.start_era_id or original.end_era_id):
         # Copying dates is saving them, so they must be the active calendar's.
-        await calendar_store.lock_calendars(db, ctx.world.id)
+        await calendar_store.lock_calendars(db, ctx.world.id, user)
         original = await db.get(Entity, entity_id, populate_existing=True)
     if original is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")

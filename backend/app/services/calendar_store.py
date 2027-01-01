@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
+from app.deps import require_world_access
 from app.models import (
     Calendar,
     CalendarEra,
@@ -22,6 +23,7 @@ from app.models import (
     EntityVersion,
     MapFeature,
     Relationship,
+    User,
     WorldMap,
 )
 from app.services import calendars as engine
@@ -149,17 +151,19 @@ async def get_active_calendar_def(db: AsyncSession, world_id: uuid.UUID) -> Cale
 
 
 async def lock_calendars(
-    db: AsyncSession, world_id: uuid.UUID, *, changing: bool = False
+    db: AsyncSession, world_id: uuid.UUID, user: User, *, changing: bool = False
 ) -> Calendar:
     """Keeps the world's calendars as they are until the caller commits, and
     returns the active one. Pass `changing` to edit, switch or delete one.
-    Raises HTTPException 404 if the world is gone.
 
     Call it first. What was loaded before it may have changed during the wait,
-    and the world is always locked before what's in it (lock_world)."""
+    and the world is always locked before what's in it (lock_world). The world
+    may be gone by then, or the user's access to it, so that is checked again,
+    with the same answers: owners change calendars, editors save dates."""
+    check_access = require_world_access("owner" if changing else "editor")
     while True:
-        if not await worlds.lock_world(db, world_id, dated=not changing, in_turn=changing):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
+        await worlds.lock_world(db, world_id, dated=not changing, in_turn=changing)
+        await check_access(world_id, user, db)
         cal = await db.scalar(
             select(Calendar)
             .where(Calendar.world_id == world_id, Calendar.is_active)
@@ -171,14 +175,14 @@ async def lock_calendars(
 
 
 async def lock_for_dates(
-    db: AsyncSession, world_id: uuid.UUID, changes: Iterable[str]
+    db: AsyncSession, world_id: uuid.UUID, user: User, changes: Iterable[str]
 ) -> CalendarDef | None:
     """What require_valid_dates needs, if one of the DATE_FIELDS is among the
     fields to save. Otherwise None, and nothing is locked. Call it before
     loading what they're saved on (lock_calendars)."""
     if set(dates_svc.DATE_FIELDS).isdisjoint(changes):
         return None
-    return load_def(await lock_calendars(db, world_id))
+    return load_def(await lock_calendars(db, world_id, user))
 
 
 def require_valid_dates(

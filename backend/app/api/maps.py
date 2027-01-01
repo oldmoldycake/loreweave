@@ -538,10 +538,10 @@ async def _feature_out_one(db, feature: MapFeature) -> MapFeatureOut:
 
 @router.post("/{map_id}/features", status_code=status.HTTP_201_CREATED)
 async def create_map_feature(
-    map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, db: DbSession
+    map_id: uuid.UUID, payload: MapFeatureCreate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> MapFeatureOut:
     date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
-    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, date_values)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, date_values)
     await _require_map(db, ctx.world.id, map_id)
     # MapFeatureCreate already checked these at the boundary; re-checking here
     # is the service-layer half the JSONB geometry needs (no DB CHECK exists),
@@ -570,10 +570,11 @@ async def update_map_feature(
     feature_id: uuid.UUID,
     payload: MapFeatureUpdate,
     ctx: Editor,
+    user: CurrentUser,
     db: DbSession,
 ) -> MapFeatureOut:
     changes = payload.model_dump(exclude_unset=True)
-    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, changes)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
     await _require_map(db, ctx.world.id, map_id)
     feature = await db.scalar(
         select(MapFeature).where(MapFeature.id == feature_id, MapFeature.map_id == map_id)

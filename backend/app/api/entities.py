@@ -42,7 +42,7 @@ async def create_entity(
     payload: EntityCreate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
     date_values = payload.model_dump(include=set(dates.DATE_FIELDS), exclude_none=True)
-    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, date_values)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, date_values)
     if await svc.get_type_in_world(db, ctx.world.id, payload.entity_type_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown entity type")
     try:
@@ -134,7 +134,7 @@ async def update_entity(
     entity_id: uuid.UUID, payload: EntityUpdate, ctx: Editor, user: CurrentUser, db: DbSession
 ) -> EntityOut:
     changes = payload.model_dump(exclude_unset=True)
-    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, changes)
+    calendar = await calendar_store.lock_for_dates(db, ctx.world.id, user, changes)
     entity = await svc.get_entity_in_world(db, ctx.world.id, entity_id, lock=True)
     if entity is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Entity not found")

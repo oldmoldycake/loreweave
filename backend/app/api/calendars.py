@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.text import counted
-from app.deps import DbSession, WorldContext, require_world_access
-from app.models import Calendar
+from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
+from app.models import Calendar, User
 from app.schemas.calendar import (
     ActivateOut,
     CalendarOut,
@@ -78,9 +78,9 @@ def calendar_out(cal: Calendar) -> CalendarOut:
 
 
 async def _calendar_to_change(
-    db: DbSession, world_id: uuid.UUID, calendar_id: uuid.UUID
+    db: DbSession, world_id: uuid.UUID, user: User, calendar_id: uuid.UUID
 ) -> Calendar:
-    await calendar_store.lock_calendars(db, world_id, changing=True)
+    await calendar_store.lock_calendars(db, world_id, user, changing=True)
     # Only now: whoever we waited for may have switched to it, or deleted it.
     cal = await db.scalar(
         select(Calendar).where(Calendar.id == calendar_id, Calendar.world_id == world_id)
@@ -136,11 +136,11 @@ async def create_calendar(payload: CalendarPayload, ctx: Owner, db: DbSession) -
 
 @router.patch("/{calendar_id}")
 async def update_calendar(
-    calendar_id: uuid.UUID, payload: CalendarPayload, ctx: Owner, db: DbSession
+    calendar_id: uuid.UUID, payload: CalendarPayload, ctx: Owner, user: CurrentUser, db: DbSession
 ) -> CalendarOut:
     """Wholesale nested replace — no per-child CRUD. Breaking edits on the
     active calendar are blocked with 409 + affected-date count."""
-    cal = await _calendar_to_change(db, ctx.world.id, calendar_id)
+    cal = await _calendar_to_change(db, ctx.world.id, user, calendar_id)
     try:
         await calendar_store.replace_definition(db, cal, payload)
         await db.commit()
@@ -168,8 +168,10 @@ async def update_calendar(
 
 
 @router.delete("/{calendar_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -> None:
-    cal = await _calendar_to_change(db, ctx.world.id, calendar_id)
+async def delete_calendar(
+    calendar_id: uuid.UUID, ctx: Owner, user: CurrentUser, db: DbSession
+) -> None:
+    cal = await _calendar_to_change(db, ctx.world.id, user, calendar_id)
     if cal.is_active:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cannot delete the active calendar")
     await db.delete(cal)  # anchored extras hold no date references
@@ -177,11 +179,13 @@ async def delete_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -> 
 
 
 @router.post("/{calendar_id}/activate")
-async def activate_calendar(calendar_id: uuid.UUID, ctx: Owner, db: DbSession) -> ActivateOut:
+async def activate_calendar(
+    calendar_id: uuid.UUID, ctx: Owner, user: CurrentUser, db: DbSession
+) -> ActivateOut:
     """Switch the storage calendar, converting every stored date through the
     world-day axis in one transaction. 409 + count if any date has no
     representation in the target."""
-    cal = await _calendar_to_change(db, ctx.world.id, calendar_id)
+    cal = await _calendar_to_change(db, ctx.world.id, user, calendar_id)
     try:
         converted = await calendar_store.activate_with_conversion(db, ctx.world.id, cal)
         await db.commit()

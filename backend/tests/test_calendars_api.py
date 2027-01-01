@@ -18,6 +18,8 @@ from app.models import (
     MapFeature,
     Relationship,
     RelationshipType,
+    User,
+    World,
     WorldMap,
 )
 from app.services import calendar_store
@@ -1026,13 +1028,80 @@ async def test_a_world_deleted_meanwhile_is_404(client, world, database_engine, 
     assert [resp.status_code for resp in answers] == [404] * len(sent)
 
 
+@pytest.mark.parametrize(("change", "answer"), [("removed", 404), ("demoted", 403)])
+async def test_dates_are_not_saved_by_who_may_not_edit_after_the_wait(
+    client, world, bob, grant_role, database_engine, active_eras, change, answer
+):
+    """They wait for a switch and, behind it, for the change to their role."""
+    editor, user = bob
+    await grant_role(world["id"], user["id"], "editor")
+    member = f"/api/worlds/{world['id']}/members/{user['id']}"
+    era = (await active_eras(world["id"]))["CE"]
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    dates = {"start_era_id": gregorian["eras"][1]["id"], "start_year": 5}
+    founding = await _event(client, world, "Founding", start_era_id=era, start_year=1000)
+    things = [await _dated_things(client, database_engine, world, n) for n in range(2)]
+    stored = [await _created(client, url, payload) for url, payload in things[0]]
+    requests = [
+        _activate(client, world, gregorian),
+        client.delete(member)
+        if change == "removed"
+        else client.patch(member, json={"role": "viewer"}),
+        *(editor.post(url, json=payload | dates) for url, payload in things[1]),
+        *(editor.patch(url, json=dates) for url in stored),
+        editor.post(f"/api/worlds/{world['id']}/entities/{founding['id']}/duplicate"),
+    ]
+    async with rows_held(database_engine, HOLD_ENTITY, id=founding["id"]) as until_waiting:
+        sent = []
+        for request in requests:
+            sent.append(asyncio.create_task(request))
+            await until_waiting(len(sent))
+    switched, changed, *saves = await asyncio.gather(*sent)
+    assert (switched.status_code, changed.status_code // 100) == (200, 2)
+    assert [resp.status_code for resp in saves] == [answer] * 7
+    dated = {model: len(rows) for model, rows in (await _stored_dates(database_engine)).items()}
+    assert dated == {Entity: 1, EntityVersion: 1, Relationship: 0, MapFeature: 0}
+
+
+async def test_calendars_are_not_changed_by_who_is_no_owner_after_the_wait(
+    client, world, bob, grant_role, database_engine, active_eras
+):
+    _, user = bob
+    await grant_role(world["id"], user["id"], "editor")
+    era = (await active_eras(world["id"]))["CE"]
+    founding = await _event(client, world, "Founding", start_era_id=era, start_year=5)
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    tally = await _calendar(client, world, _tally_payload())
+    url = f"/api/worlds/{world['id']}/calendars/{tally['id']}"
+    requests = [
+        _activate(client, world, gregorian),
+        client.post(f"/api/worlds/{world['id']}/transfer", json={"user_id": user["id"]}),
+        _activate(client, world, tally),
+        client.patch(url, json=_as_payload(tally) | {"name": "Renamed"}),
+        client.delete(url),
+    ]
+    async with rows_held(database_engine, HOLD_ENTITY, id=founding["id"]) as until_waiting:
+        sent = []
+        for request in requests:
+            sent.append(asyncio.create_task(request))
+            await until_waiting(len(sent))
+    answers = await asyncio.gather(*sent)
+    assert [resp.status_code for resp in answers] == [200, 200, 403, 403, 403]
+    after = {
+        c["id"]: (c["name"], c["is_active"]) for c in await _get_calendars(client, world["id"])
+    }
+    assert after[gregorian["id"]] == ("Gregorian", True)
+    assert after[tally["id"]] == (tally["name"], False)
+
+
 async def test_a_lock_on_the_calendars_outlasts_making_one(world, database_engine):
     """Making one commits, which lets go of all locks."""
     wid = uuid.UUID(world["id"])
     async with database_engine.begin() as conn:
         await conn.execute(text("DELETE FROM calendars WHERE world_id = :w"), {"w": wid})
     async with AsyncSession(database_engine, expire_on_commit=False) as db:
-        calendar = await calendar_store.lock_calendars(db, wid)
+        owner = await db.scalar(select(User).join(World, World.owner_id == User.id))
+        calendar = await calendar_store.lock_calendars(db, wid, owner)
         assert (calendar.name, calendar.is_active) == ("Simple Reckoning", True)
         async with database_engine.connect() as other:
             change = "SELECT 1 FROM worlds WHERE id = :w FOR NO KEY UPDATE NOWAIT"

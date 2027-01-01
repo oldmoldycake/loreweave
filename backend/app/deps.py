@@ -64,7 +64,8 @@ def require_world_access(min_role: str = "viewer"):
                 select(World, WorldMember.role)
                 .join(WorldMember, WorldMember.world_id == World.id)
                 .where(World.id == world_id, WorldMember.user_id == user.id)
-                # For check_still_editor: not the World this session has already.
+                # For who checks again after a wait (check_still_editor and
+                # lock_calendars): not the World this session has already.
                 .execution_options(populate_existing=True)
             )
         ).first()
