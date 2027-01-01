@@ -45,6 +45,11 @@ export interface CalendarDef {
   epoch_weekday: number
 }
 
+/** One that is stored, unlike what a form holds. */
+export interface StoredCalendarDef extends CalendarDef {
+  id: string
+}
+
 const fdiv = (a: number, b: number) => Math.floor(a / b)
 const mod = (a: number, b: number) => ((a % b) + b) % b
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
@@ -242,8 +247,9 @@ export function startSortKey(
 
 /** CalendarOut -> engine form. months arrive position-ordered, so a leap
  * rule's month_index IS its month_position. */
-export function engineDefFrom(out: CalendarOut): CalendarDef {
+export function engineDefFrom(out: CalendarOut): StoredCalendarDef {
   return {
+    id: out.id,
     anchor_day_offset: out.anchor_day_offset,
     epoch_weekday: out.epoch_weekday,
     eras: out.eras.map((e) => ({

@@ -176,8 +176,9 @@ def validate_range(cal: CalendarDef, dates: dict) -> str | None:
 _PickDay = Callable[[int, int], int]
 
 
-def _middle(first_day: int, last_day: int) -> int:
-    return (first_day + last_day) // 2
+def _middle(source: CalendarDef, target: CalendarDef) -> _PickDay:
+    later_one = source.id > target.id
+    return lambda first_day, last_day: (first_day + last_day + later_one) // 2
 
 
 def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tuple[dict, int]:
@@ -186,7 +187,16 @@ def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tupl
 
     A year becomes a year, and a month a month: the one its middle day is in,
     so that switching there and back gives the same one. By its first day it
-    would end up earlier, and again with every switch.
+    would end up earlier, and again each time. Where the years or months of the
+    two calendars don't pair up, as some are longer, one may still become its
+    neighbour, but it doesn't go on moving.
+
+    An even number of days has two in the middle. One way it's the earlier of
+    them, the other way the later. If it were the earlier both ways, a year
+    would go back by one each time we switch there and back between calendars
+    whose years start half a year apart. It doesn't matter which way gets which,
+    as long as that's always the same, so the calendars' ids decide. They have
+    the same order as strings, which the frontend compares (fmtConvertedStart).
 
     The middle can invert a range, like the last day of 919 to 919. Its start
     then goes by its first day and its end by its last, which can't."""
@@ -202,7 +212,8 @@ def convert_dates(source: CalendarDef, target: CalendarDef, dates: dict) -> tupl
                 impossible += 1
         return converted, impossible
 
-    converted, impossible = convert(_middle, _middle)
+    middle = _middle(source, target)
+    converted, impossible = convert(middle, middle)
     if (
         not impossible
         and not date_range_is_valid(target, converted)

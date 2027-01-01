@@ -34,12 +34,27 @@ SIMPLE = CalendarDef(
     months=tuple(MonthDef(i, f"Month {i + 1}", 31, False) for i in range(12)),
     weekdays=(),
     leap_rules=(),
+    id=uuid.uuid4(),
 )
-GREGORIAN, HOLLOW = (
-    replace(cal, eras=tuple(replace(era, id=uuid.uuid4()) for era in cal.eras))
-    for cal in (test_calendar_engine.GREGORIAN, test_calendar_engine.HOLLOW)
-)
+
+
+def _with_ids(cal: CalendarDef, **changes) -> CalendarDef:
+    eras = tuple(replace(era, id=uuid.uuid4()) for era in cal.eras)
+    return replace(cal, **{"id": uuid.uuid4(), "eras": eras, **changes})
+
+
+GREGORIAN = _with_ids(test_calendar_engine.GREGORIAN)
+HOLLOW = _with_ids(test_calendar_engine.HOLLOW)
 AD = GREGORIAN.eras[1].id
+# The lower one first. The frontend, which has the same two in dates.test.ts,
+# compares them as strings.
+IDS = (
+    uuid.UUID("9fffffff-0000-4000-8000-000000000000"),
+    uuid.UUID("a0000000-0000-4000-8000-000000000000"),
+)
+both_id_orders = pytest.mark.parametrize(
+    "ids", [IDS, IDS[::-1]], ids=["lower first", "higher first"]
+)
 
 
 def _range(se=None, sy=None, sm=None, sd=None, ee=None, ey=None, em=None, ed=None):
@@ -175,6 +190,7 @@ CALENDARS = {
         weekdays=(),
         leap_rules=(LeapRuleDef(4, 1, -1), LeapRuleDef(3, 3, -1), LeapRuleDef(2, 0, 2)),
         anchor_day_offset=40,
+        id=uuid.uuid4(),
     ),
     "four eras": CalendarDef(
         eras=(
@@ -186,6 +202,7 @@ CALENDARS = {
         months=(MonthDef(0, "Rest", 1, True), MonthDef(1, "Work", 3, False)),
         weekdays=(),
         leap_rules=(LeapRuleDef(2, 0, -1), LeapRuleDef(5, 1, 1)),
+        id=uuid.uuid4(),
     ),
 }
 
@@ -285,12 +302,63 @@ def test_converted_dates_keep_their_precision():
     assert _converted(SIMPLE, GREGORIAN, _range()) == _range()
 
 
-def test_years_and_months_survive_switching_there_and_back():
+@both_id_orders
+def test_years_and_months_survive_switching_there_and_back(ids):
+    simple, gregorian = replace(SIMPLE, id=ids[0]), replace(GREGORIAN, id=ids[1])
     for year in range(2, 2000):
         for month in (None, *range(1, 13)):
             stored = _range(se=CE, sy=year, sm=month, ee=CE, ey=year, em=month)
-            there = _converted(SIMPLE, GREGORIAN, stored)
-            assert _converted(GREGORIAN, SIMPLE, there) == stored
+            there = _converted(simple, gregorian, stored)
+            assert _converted(gregorian, simple, there) == stored
+
+
+@both_id_orders
+def test_the_middle_between_two_days_is_the_earlier_one_way_and_the_later_the_other(ids):
+    """The middle of 1000 is where 999 ends in the other calendar, and 1000
+    begins. The frontend has the same years in dates.test.ts."""
+    simple = replace(SIMPLE, id=ids[0])
+    later = _with_ids(SIMPLE, id=ids[1], anchor_day_offset=186)
+    there = _converted(simple, later, _range(CE, 1000))
+    assert there["start_year"] == (999 if ids == IDS else 1000)
+    assert _converted(later, simple, there) == _range(CE, 1000)
+
+
+@both_id_orders
+@pytest.mark.parametrize(
+    ("months", "days", "later_by"),
+    [(12, 31, 186), (12, 30, 180), (13, 28, 182), (12, 30, 15), (12, 30, 195)],
+)
+def test_dates_survive_switching_between_calendars_half_a_year_or_month_apart(
+    months, days, later_by, ids
+):
+    same_months = tuple(MonthDef(i, f"Month {i + 1}", days, False) for i in range(months))
+    first, second = (
+        _with_ids(SIMPLE, id=id, months=same_months, anchor_day_offset=offset)
+        for id, offset in zip(ids, (0, later_by), strict=True)
+    )
+    periods = [(year, month) for year in (5, 6, 7) for month in (None, *range(1, months + 1))]
+    for source, target in ((first, second), (second, first)):
+        era = source.eras[1].id
+
+        def there_and_back(stored: dict, source=source, target=target) -> dict:
+            there = _converted(source, target, stored)
+            assert dates.date_range_is_valid(target, there), stored
+            return _converted(target, source, there)
+
+        for start in periods:
+            assert there_and_back(_range(era, *start)) == _range(era, *start)
+            for end in periods:
+                stored = _range(era, *start, None, era, *end)
+                if not dates.date_range_is_valid(source, stored):
+                    continue
+                back = there_and_back(stored)
+                assert dates.date_range_is_valid(source, back), stored
+                if (start[1] is None) == (end[1] is None):
+                    assert back == stored
+                else:
+                    # From a month to the year it's in can't always be the same
+                    # two in the other calendar, but it changes only once.
+                    assert there_and_back(back) == back
 
 
 def _random_range(rng: random.Random, cal: CalendarDef) -> dict:
@@ -350,6 +418,7 @@ def test_dates_the_other_calendar_has_no_place_for_stay():
         months=(MonthDef(0, "Only", 372, False),),
         weekdays=(),
         leap_rules=(),
+        id=uuid.uuid4(),
     )
     stored = _range(CE, 10, None, None, CE, 11)
     converted, impossible = dates.convert_dates(SIMPLE, short, stored)
@@ -365,6 +434,7 @@ def test_a_converted_year_must_fit_its_column():
         months=(MonthDef(0, "Day", 1, False),),
         weekdays=(),
         leap_rules=(),
+        id=uuid.uuid4(),
     )
     for year in (dates.MAX_STORED_YEAR, dates.MAX_STORED_YEAR + 1):
         later = replace(SIMPLE, anchor_day_offset=year - 1)

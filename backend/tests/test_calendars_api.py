@@ -659,8 +659,9 @@ def _activate(client, world, calendar):
     return client.post(f"/api/worlds/{world['id']}/calendars/{calendar['id']}/activate")
 
 
+@pytest.mark.parametrize("other", ["gregorian", "half a year later"])
 async def test_switching_there_and_back_leaves_every_date_alone(
-    client, world, database_engine, active_eras
+    client, world, database_engine, active_eras, other
 ):
     era = (await active_eras(world["id"]))["CE"]
     dates = [
@@ -673,12 +674,17 @@ async def test_switching_there_and_back_leaves_every_date_alone(
     assert {len(rows) for rows in before.values()} == {len(dates)}
 
     [simple] = await _get_calendars(client, world["id"])
-    gregorian = await _calendar(client, world, _gregorian_payload())
-    for calendar in (gregorian, simple):
+    payload = _gregorian_payload()
+    if other == "half a year later":
+        payload = _as_payload(simple) | {"name": "Academic", "anchor_day_offset": 186}
+        for era_payload in payload["eras"]:
+            del era_payload["id"]
+    other_calendar = await _calendar(client, world, payload)
+    for calendar in (other_calendar, simple):
         resp = await _activate(client, world, calendar)
         assert resp.status_code == 200, resp.text
         assert resp.json()["converted_dates"] == 3 * 2 * len(dates)  # versions don't count
-        if calendar is gregorian:
+        if calendar is other_calendar:
             there = await _stored_dates(database_engine)
             assert all(not set(there[m].values()) & set(before[m].values()) for m in DATED)
     assert await _stored_dates(database_engine) == before

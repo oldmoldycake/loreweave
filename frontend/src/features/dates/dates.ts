@@ -5,6 +5,7 @@
  * calendar is available (loading) or an era id is stale. */
 import {
   type CalendarDef,
+  type StoredCalendarDef,
   axisYearOf,
   eraPosition,
   eraYearFromAxis,
@@ -81,10 +82,11 @@ export function fmtRange(parts: DateParts, cal?: CalendarDef | null): string {
 }
 
 /** Read-only conversion of a start date into an anchored extra calendar,
- * keeping the original's precision. A year or month goes by its middle day, as
- * in backend dates.convert_dates. Null when undated/unrepresentable. */
+ * keeping the original's precision. A year or month goes by its middle day, or
+ * one of the two it has there: backend dates.convert_dates says which and why.
+ * Null when undated/unrepresentable. */
 export function fmtConvertedStart(
-  active: CalendarDef, target: CalendarDef, parts: DateParts,
+  active: StoredCalendarDef, target: StoredCalendarDef, parts: DateParts,
 ): string | null {
   if (parts.start_year == null || parts.start_era_id == null) return null
   try {
@@ -92,7 +94,8 @@ export function fmtConvertedStart(
       active, eraPosition(active, parts.start_era_id), parts.start_year,
       parts.start_month != null ? parts.start_month - 1 : null, parts.start_day,
     )
-    const [eraPos, y, monthPos, d] = fromWorldDay(target, Math.floor((first + last) / 2))
+    const middle = Math.floor((first + last + (active.id > target.id ? 1 : 0)) / 2)
+    const [eraPos, y, monthPos, d] = fromWorldDay(target, middle)
     const abbr = target.eras[eraPos].abbreviation
     if (parts.start_day != null)
       return `${d} ${target.months[monthPos].name}, ${abbr} ${y}`
