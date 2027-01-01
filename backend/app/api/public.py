@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from sqlalchemy import Row, func, select
 
-from app.api.media import MEDIA_MAX_AGE, stream_media_object
+from app.api.media import MAX_DISPOSITION_NAME, MEDIA_MAX_AGE, stream_media_object
 from app.deps import DbSession
 from app.models import (
     Calendar,
@@ -562,9 +562,19 @@ async def public_timeline(
     )
 
 
-async def _visible_media(db: DbSession, world: World, media_id: uuid.UUID) -> Media | None:
-    """Resolve a media row only if it belongs to a visible entity in this
-    (already-published) world: media → its entity → world_id match and not
+def _public_filename(stem: str, object_key: str) -> str:
+    """What a visitor's browser suggests when they save the image. The name of
+    the uploaded file is for members only. `object_key` is the file that's sent,
+    as a thumbnail can be of another type than its original."""
+    extension = "." + object_key.rsplit(".", 1)[-1]
+    return stem[: MAX_DISPOSITION_NAME - len(extension)] + extension
+
+
+async def _visible_media(
+    db: DbSession, world: World, media_id: uuid.UUID
+) -> tuple[Media, Entity] | None:
+    """Resolve a media row, with its entity, only if that entity is visible in
+    this (already-published) world: media → its entity → world_id match and not
     hidden_from_public. Mirrors the world-existence-is-private pattern —
     unknown id, foreign-world id, and hidden-entity id all 404 identically."""
     media = await db.get(Media, media_id)
@@ -573,18 +583,20 @@ async def _visible_media(db: DbSession, world: World, media_id: uuid.UUID) -> Me
     entity = await db.get(Entity, media.entity_id)
     if entity is None or entity.world_id != world.id or entity.hidden_from_public:
         return None
-    return media
+    return media, entity
 
 
 @router.get("/{world_slug}/media/{media_id}/file")
 async def public_media_file(
     media_id: uuid.UUID, world: PublishedWorld, db: DbSession, request: Request
 ) -> Response:
-    media = await _visible_media(db, world, media_id)
-    if media is None:
+    visible = await _visible_media(db, world, media_id)
+    if visible is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Media not found")
+    media, entity = visible
+    filename = _public_filename(entity.slug, media.object_key)
     return await stream_media_object(
-        request, db, media.object_key, media.content_type, media.filename, max_age=MEDIA_MAX_AGE
+        request, db, media.object_key, media.content_type, filename, max_age=MEDIA_MAX_AGE
     )
 
 
@@ -592,12 +604,16 @@ async def public_media_file(
 async def public_media_thumb(
     media_id: uuid.UUID, world: PublishedWorld, db: DbSession, request: Request
 ) -> Response:
-    media = await _visible_media(db, world, media_id)
-    if media is None or media.thumb_status != "ready" or media.thumb_key is None:
+    visible = await _visible_media(db, world, media_id)
+    if visible is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
+    media, entity = visible
+    if media.thumb_status != "ready" or media.thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Thumbnail not ready")
     thumb_type = "image/webp" if media.thumb_key.endswith(".webp") else "image/jpeg"
+    filename = _public_filename(entity.slug, media.thumb_key)
     return await stream_media_object(
-        request, db, media.thumb_key, thumb_type, f"thumb-{media.filename}", max_age=MEDIA_MAX_AGE
+        request, db, media.thumb_key, thumb_type, filename, max_age=MEDIA_MAX_AGE
     )
 
 
@@ -757,7 +773,7 @@ async def get_public_map_render(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     key = world_map.render_key or world_map.object_key
     content_type = "image/webp" if key.endswith(".webp") else world_map.content_type
-    return await stream_media_object(request, db, key, content_type, world_map.filename)
+    return await stream_media_object(request, db, key, content_type, _public_filename("map", key))
 
 
 @router.get("/{world_slug}/maps/{map_id}/thumb")
@@ -768,6 +784,5 @@ async def get_public_map_thumb(
     if world_map.image_status != "ready" or world_map.thumb_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     thumb_type = "image/webp" if world_map.thumb_key.endswith(".webp") else "image/jpeg"
-    return await stream_media_object(
-        request, db, world_map.thumb_key, thumb_type, f"thumb-{world_map.filename}"
-    )
+    filename = _public_filename("map", world_map.thumb_key)
+    return await stream_media_object(request, db, world_map.thumb_key, thumb_type, filename)

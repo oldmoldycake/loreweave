@@ -23,6 +23,7 @@ from app.schemas.world_file import WorldFile
 from app.services import storage, world_import
 from app.services.jobs import get_enqueuer
 from app.services.world_import import WorldFileError
+from tests import animations
 from tests.conftest import ANA_USER, CSRF_HEADER, app_client
 from tests.test_maps import _gif, _png
 
@@ -601,6 +602,53 @@ async def test_photos_added_by_hand_lose_their_metadata(full_world, importer) ->
         assert b"SpyCam" not in stored[name] and b"taken at home" not in stored[name]
         assert Image.open(io.BytesIO(stored[name])).size == (300, 200)
     assert stored[data["maps"][0]["file"]] == images[data["maps"][0]["file"]]
+
+
+async def test_animated_images_added_by_hand_lose_their_metadata(full_world, importer) -> None:
+    ana, world_id = full_world
+    bob, _ = importer
+    data, images = _unzip(await _export(ana, world_id))
+    names = {
+        "PNG": data["world"]["cover"],
+        "WebP": data["maps"][0]["file"],
+        "GIF": data["entities"][0]["images"][0]["file"],
+    }
+    images |= {name: animations.CASES[fmt].tagged for fmt, name in names.items()}
+
+    resp = await _import(bob, _zip(data, images))
+    assert resp.status_code == 201, resp.text
+    exported, stored = _unzip(await _export(bob, resp.json()["id"]))
+
+    assert stored[exported["world"]["cover"]] == animations.CASES["PNG"].clean
+    assert stored[exported["maps"][0]["file"]] == animations.CASES["WebP"].clean
+    image = exported["entities"][0]["images"][0]["file"]
+    assert stored[image] == animations.CASES["GIF"].clean
+
+
+@pytest.mark.parametrize("name", animations.BROKEN_GIFS)
+async def test_a_broken_gif_travels_with_its_whole_frames(full_world, importer, name) -> None:
+    ana, world_id = full_world
+    bob, _ = importer
+    broken, whole = animations.BROKEN_GIFS[name]
+    data, images = _unzip(await _export(ana, world_id))
+    images[data["entities"][0]["images"][0]["file"]] = broken
+
+    resp = await _import(bob, _zip(data, images))
+    if not whole:
+        assert resp.status_code == 422
+        assert "File is not a valid image" in resp.json()["detail"]
+        return
+    stored = []
+    for _ in range(2):
+        assert resp.status_code == 201, resp.text
+        exported = await _export(bob, resp.json()["id"])
+        data, images = _unzip(exported)
+        stored.append(images[data["entities"][0]["images"][0]["file"]])
+        resp = await _import(bob, exported)
+
+    frames = animations.shown(animations.CASES["GIF"].clean)[3]
+    assert animations.shown(stored[0])[3] == frames[:whole]
+    assert stored[1] == stored[0]
 
 
 async def test_import_without_a_queue_stops_asking(full_world, importer) -> None:

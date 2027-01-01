@@ -25,9 +25,10 @@ from app.main import create_app
 from app.models import Media
 from app.services import media as media_svc
 from app.services import storage
+from app.services.animations import strip_metadata
 from app.services.jobs import get_enqueuer
 from app.services.world_maps import image_dimensions
-from tests import icc_profiles, see_through
+from tests import animations, icc_profiles, see_through
 from tests.conftest import BOB_USER, CSRF_HEADER, app_client, rows_held
 
 
@@ -507,6 +508,27 @@ def test_stored_image_with_metadata_is_cleaned() -> None:
             media_svc.check_stored_image(too_large, max_px=max_px)
 
 
+@pytest.mark.parametrize("name", animations.CASES)
+def test_animated_image_loses_its_metadata_and_nothing_else(name) -> None:
+    content_type, plain, tagged = animations.CASES[name]
+
+    clean = media_svc.sanitize_image(tagged, content_type, max_px=1000)
+
+    assert animations.MARK not in clean
+    assert animations.shown(clean) == animations.shown(tagged)
+    assert clean == plain
+    # Pillow reports no more than what comes with the first frame.
+    for data in (tagged, plain + animations.MARK):
+        assert media_svc.check_stored_image(data, max_px=1000) == (plain, content_type)
+
+
+@pytest.mark.parametrize("name", animations.CASES)
+def test_clean_animated_image_is_stored_as_it_is(name) -> None:
+    content_type, plain, _ = animations.CASES[name]
+    assert media_svc.sanitize_image(plain, content_type, max_px=1000) == plain
+    assert media_svc.check_stored_image(plain, max_px=1000) == (plain, content_type)
+
+
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "GIF"])
 async def test_cut_off_image_is_422(media_env, fmt) -> None:
     """A JPEG's structure check passes without decoding, so a partial file only
@@ -560,6 +582,81 @@ async def test_animated_gif_passes_through_unchanged(media_env) -> None:
     served = await client.get(f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file")
     # Byte-identical: animation frames survive (re-encode would drop them).
     assert served.content == gif
+
+
+@pytest.mark.parametrize("name", ["PNG", "WebP"])
+async def test_animated_image_cut_off_in_its_last_frame_is_422(media_env, name) -> None:
+    client, _, world, entity = media_env
+    content_type, plain, _ = animations.CASES[name]
+    resp = await _upload(
+        client, world["id"], entity["id"], data=plain[:-12], content_type=content_type
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "File is not a valid image"
+
+
+@pytest.mark.parametrize("name", animations.BROKEN_GIFS)
+async def test_a_broken_gif_keeps_its_whole_frames(media_env, name) -> None:
+    client, _, world, entity = media_env
+    data, whole = animations.BROKEN_GIFS[name]
+    resp = await _upload(
+        client, world["id"], entity["id"], data=data, content_type="image/gif", filename="a.gif"
+    )
+    if not whole:
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == "File is not a valid image"
+        return
+    assert resp.status_code == 201, resp.text
+    served = await client.get(f"/api/worlds/{world['id']}/media/{resp.json()['id']}/file")
+    clean = animations.CASES["GIF"].clean
+    assert animations.shown(served.content)[3] == animations.shown(clean)[3][:whole]
+    assert worker._render_thumbnail(served.content) == worker._render_thumbnail(clean)
+
+
+@pytest.mark.parametrize("name", ["GIF", "GIF, RGBA"])
+def test_a_gif_cut_off_anywhere_is_judged_by_its_whole_frames(name) -> None:
+    """Whatever Pillow makes of it, which depends on where the cut is."""
+    _, clean, _ = animations.CASES[name]
+    first_end = len(b"".join(animations.gif_parts(clean)[:4]))
+    for end in range(len(clean)):
+        # One byte less, and every pixel is still there
+        if end < first_end - 1:
+            for check in (
+                lambda data: media_svc.sanitize_image(data, "image/gif", max_px=1000),
+                lambda data: media_svc.check_stored_image(data, max_px=1000),
+            ):
+                with pytest.raises(ValueError, match="not a valid image"):
+                    check(clean[:end])
+            continue
+        uploaded = media_svc.sanitize_image(clean[:end], "image/gif", max_px=1000)
+        imported, _ = media_svc.check_stored_image(clean[:end], max_px=1000)
+        for kept in (uploaded, imported):
+            assert animations.shown(kept)[3][0][1] == animations.shown(clean)[3][0][1], end
+        if end >= first_end:
+            assert imported == strip_metadata(clean[:end], "image/gif"), end
+
+
+@pytest.mark.parametrize(
+    ("route", "name"),
+    [
+        *[("entity", name) for name in ("PNG", "WebP", "GIF")],
+        *[(route, name) for route in ("map", "cover") for name in ("PNG", "WebP")],
+    ],
+)
+async def test_animated_image_is_stored_without_its_metadata(media_env, route, name) -> None:
+    client, _, world, entity = media_env
+    content_type, plain, tagged = animations.CASES[name]
+    base = f"/api/worlds/{world['id']}"
+    media = await _upload_as(client, world, entity, route, tagged, content_type)
+    served = await client.get(
+        {
+            "entity": f"{base}/media/{media['id']}/file",
+            "map": f"{base}/maps/{media['id']}/file",
+            "cover": f"{base}/cover",
+        }[route]
+    )
+    assert served.status_code == 200
+    assert served.content == plain
 
 
 async def test_portrait_upload_swaps_existing(media_env) -> None:
@@ -984,10 +1081,14 @@ def decodes(monkeypatch) -> _Decodes:
     return stub
 
 
-async def _upload_as(client, world, entity, route: str, data: bytes) -> None:
-    files = {"file": ("art.png", data, "image/png")}
+async def _upload_as(
+    client, world, entity, route: str, data: bytes, content_type: str = "image/png"
+) -> dict:
+    files = {"file": ("art.png", data, content_type)}
     if route == "entity":
-        resp = await _upload(client, world["id"], entity["id"], data=data)
+        resp = await _upload(
+            client, world["id"], entity["id"], data=data, content_type=content_type
+        )
     elif route == "map":
         resp = await client.post(
             f"/api/worlds/{world['id']}/maps", files=files, data={"name": "Coast"}
@@ -995,6 +1096,7 @@ async def _upload_as(client, world, entity, route: str, data: bytes) -> None:
     else:
         resp = await client.post(f"/api/worlds/{world['id']}/cover", files=files)
     assert resp.status_code in (200, 201), resp.text
+    return resp.json()
 
 
 @pytest.mark.parametrize("route", ["entity", "map", "cover"])

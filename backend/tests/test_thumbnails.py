@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.services import media as media_svc
 from app.services import storage
 from app.worker import _render_map_rendition, _render_thumbnail, generate_thumbnail
-from tests import see_through
+from tests import animations, see_through
 
 
 def _image_bytes(mode: str, size, fmt: str) -> bytes:
@@ -130,6 +130,21 @@ def test_renders_keep_transparency(name) -> None:
         assert img.width == width
         assert img.mode == ("RGBA" if 0 in case.alpha else "RGB")
     assert see_through.alpha(Image.open(io.BytesIO(renders[0]))) == case.alpha
+
+
+@pytest.mark.parametrize("name", animations.CASES)
+def test_animated_images_render_the_same_without_their_metadata(name) -> None:
+    content_type, _, tagged = animations.CASES[name]
+    stored = media_svc.sanitize_image(tagged, content_type, max_px=1000)
+    for render in (
+        lambda data: _render_thumbnail(data)[0],
+        lambda data: _render_map_rendition(data, 20),
+    ):
+        # Not the bytes: a GIF's comment would end up in its JPEG.
+        before, after = (Image.open(io.BytesIO(render(data))) for data in (tagged, stored))
+        assert (after.format, after.mode, after.size) == (before.format, before.mode, before.size)
+        assert after.tobytes() == before.tobytes()
+        assert animations.MARK not in render(stored)
 
 
 @pytest.mark.parametrize("size", [(1000, 40), (400, 16)])

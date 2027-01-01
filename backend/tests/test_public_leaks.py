@@ -20,12 +20,16 @@ Adapted from the task-6 brief against the real code:
   graph/overview and the graph root route for the same reason).
 """
 
+import io
 from collections.abc import Awaitable, Callable
 
 import pytest
 from httpx import Response
+from PIL import Image
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.worker import generate_thumbnail, process_cover_image, process_map_image
 from tests.test_covers import _upload_cover
 from tests.test_maps import _upload_map
 
@@ -855,3 +859,96 @@ async def test_public_legend_omits_groups_with_no_visible_features(
     assert "Cult of the Drowned God" not in resp.text
     assert "Assassin routes" not in resp.text
     assert empty["id"] not in resp.text
+
+
+FILE_NAME = "SECRET-FILE-NAME-5c20 (spoiler)"
+
+
+def _png(mode: str, size: tuple[int, int] = (64, 48)) -> bytes:
+    buf = io.BytesIO()
+    Image.new(mode, size).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+async def _upload_picture(client, world, entity: dict, data: bytes) -> str:
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
+        files={"file": (f"{FILE_NAME}.png", data, "image/png")},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+async def test_public_images_are_named_after_what_they_show(
+    client, world, anon, active_eras, database_engine
+) -> None:
+    visible = (await _setup(client, world, active_eras))["visible"]
+    ctx = {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+    opaque = await _upload_picture(client, world, visible, _png("RGB"))
+    see_through = await _upload_picture(client, world, visible, _png("RGBA"))
+    for picture in (opaque, see_through):
+        await generate_thumbnail(ctx, picture)
+    maps = []
+    for size in ((64, 48), (4200, 8)):  # the second is too wide to send as it is
+        resp = await _upload_map(client, world, data=_png("RGB", size), filename=f"{FILE_NAME}.png")
+        maps.append(resp.json()["id"])
+        await process_map_image(ctx, maps[-1])
+    small, large = maps
+    await _upload_cover(client, world, filename=f"{FILE_NAME}.png")
+    await process_cover_image(ctx, world["id"])
+
+    expected = {
+        f"/media/{opaque}/file": ("visible-soul.png", "image/png"),
+        f"/media/{opaque}/thumb": ("visible-soul.jpg", "image/jpeg"),
+        f"/media/{see_through}/file": ("visible-soul.png", "image/png"),
+        f"/media/{see_through}/thumb": ("visible-soul.webp", "image/webp"),
+        f"/maps/{small}/render": ("map.png", "image/png"),
+        f"/maps/{large}/render": ("map.webp", "image/webp"),
+        f"/maps/{small}/thumb": ("map.jpg", "image/jpeg"),
+        "/cover": ("cover.png", "image/png"),
+        "/cover/thumb": ("cover-thumb.jpg", "image/jpeg"),
+    }
+    for path, (name, content_type) in expected.items():
+        url = f"/api/public/{world['slug']}{path}"
+        resp = await anon.get(url)
+        assert resp.status_code == 200, path
+        assert resp.headers["content-type"] == content_type, path
+        again = await anon.get(url, headers={"If-None-Match": resp.headers["etag"]})
+        assert again.status_code == 304, path
+        for headers in (resp.headers, again.headers):
+            assert headers["content-disposition"] == (
+                f"inline; filename=\"{name}\"; filename*=UTF-8''{name}"
+            ), path
+            assert "SECRET" not in str(headers), path
+
+
+async def test_members_get_the_name_of_the_uploaded_file(client, world) -> None:
+    person = await _person_type(client, world)
+    entity = await client.post(
+        f"/api/worlds/{world['id']}/entities", json={"entity_type_id": person, "name": "Sam"}
+    )
+    picture = await _upload_picture(client, world, entity.json(), _png("RGB"))
+    map_ = (await _upload_map(client, world, filename=f"{FILE_NAME}.png")).json()
+    for path in (f"media/{picture}/file", f"maps/{map_['id']}/file"):
+        resp = await client.get(f"/api/worlds/{world['id']}/{path}")
+        assert f'filename="{FILE_NAME}.png"' in resp.headers["content-disposition"], path
+
+
+async def test_a_public_image_of_a_long_named_entity_keeps_its_extension(
+    client, world, anon
+) -> None:
+    person = await _person_type(client, world)
+    entity = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": person, "name": "long " * 40},
+    )
+    assert entity.status_code == 201, entity.text
+    entity = entity.json()
+    assert len(entity["slug"]) == 199  # sanity: longer than a name in a header gets
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    picture = await _upload_picture(client, world, entity, _png("RGB"))
+
+    resp = await anon.get(f"/api/public/{world['slug']}/media/{picture}/file")
+
+    name = resp.headers["content-disposition"].split('"')[1]
+    assert name == f"{entity['slug'][:146]}.png"
