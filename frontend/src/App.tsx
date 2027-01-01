@@ -58,8 +58,8 @@ function MembersRedirect() {
   return <Navigate to={`/worlds/${worldId}/settings`} replace />
 }
 
-// Invitation links used to have their token in the path. Behind the '#' it's
-// not sent to a server again.
+// Links with the token in the path still work. It moves behind the '#', which
+// isn't sent to a server.
 function OldJoinLink() {
   const { token } = useParams()
   return <Navigate to={`/join#${token}`} replace />

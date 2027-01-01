@@ -133,8 +133,11 @@ With SSO set up (`OIDC_*` in `.env`), the first SSO sign-in with the address of
 an existing account leads into that account, if the provider says it has
 verified the address. Worlds and roles stay, but the account then signs in
 through SSO only: its password is removed, it is signed out everywhere, and
-password reset links and a requested address change stop working. Later SSO
-sign-ins change nothing.
+password reset links and a requested address change stop working. Later
+sign-ins with the same SSO account change nothing. If you change `OIDC_ISSUER`
+to another provider, everyone's next SSO sign-in is a first one again: into an
+existing account it needs an address the new provider has verified, and it ends
+all access from before, a new password included.
 
 Someone who wants to use a password as well needs a new one after that first
 sign-in, from an admin's reset link or the command below. "Forgot your
