@@ -44,7 +44,7 @@ export default function DetailsPanel({
   /** None yet for a new entity. */
   saved: EntityOut | undefined
   saving: boolean
-  onUpdateAddress: () => Promise<void>
+  onUpdateAddress: () => Promise<boolean>
   draft: EntityDraft
   change: (patch: Partial<EntityDraft>) => void
   types: EntityTypeOut[]
@@ -171,7 +171,7 @@ export default function DetailsPanel({
           onCheckedChange={(hidden) => change({ hidden })}
         />
         <p className="-mt-1.5 text-xs text-ink-faint">
-          Visitors don't see it, even if the world is published.
+          If checked, visitors don't see it, even in a published world.
         </p>
       </div>
       {world?.published && saved && !saved.hidden_from_public && (

@@ -1017,6 +1017,42 @@ describe('the public address', () => {
     expect(button('Update public address')).toHaveFocus()
     expect(sent(UPDATE_SLUG)).toHaveLength(1)
   })
+
+  it.each([
+    [
+      'two presses at once',
+      () => {
+        const update = button('Update public address')
+        act(() => {
+          update.focus()
+          update.click()
+          update.click()
+        })
+      },
+    ],
+    [
+      'another in a panel opened again',
+      async () => {
+        await press('Update public address')
+        await openPanel() // which closes it
+        expect(panel()).toBeNull()
+        await openPanel()
+        await press('Update public address')
+      },
+    ],
+  ])('is updated once for %s', async (_, pressTwice) => {
+    Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
+    const answer = server.hold(UPDATE_SLUG)
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await pressTwice()
+    await answer()
+    await waitFor(() => expect(link()).toHaveTextContent(`${ADDRESS}mira`))
+    expect(await screen.findAllByText('Public address updated')).toHaveLength(1)
+    expect(sent(UPDATE_SLUG)).toHaveLength(1)
+    expect(link()).toHaveFocus()
+  })
 })
 
 describe('typing', () => {

@@ -791,7 +791,7 @@ describe('updating the address', () => {
     Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
     await start('/e1/edit')
     const answer = server.hold(UPDATE_SLUG)
-    let updated!: Promise<void>
+    let updated!: Promise<unknown>
     await act(async () => void (updated = hook.updateAddress()))
     write({ name: 'Mirabel' })
     let saved!: ReturnType<typeof hook.save>
@@ -802,6 +802,23 @@ describe('updating the address', () => {
     await act(() => Promise.all([updated, saved]))
     expect(routes()).toEqual([UPDATE_SLUG, 'PATCH /entities/e1'])
     expect(address()).toEqual(['mira', true])
+  })
+
+  it('can be done again once it is over, and for the next entity at once', async () => {
+    server.entities.e1.slug_outdated = true
+    const router = await start('/e1/edit')
+    server.refuse[UPDATE_SLUG] = 'offline'
+    await act(() => expect(hook.updateAddress()).rejects.toThrow())
+    server.refuse = {}
+    const answer = server.hold(UPDATE_SLUG)
+    let updated!: Promise<unknown>
+    await act(async () => void (updated = hook.updateAddress()))
+    await go(router, '/e2/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    await act(() => hook.updateAddress())
+    expect(routes()).toEqual([UPDATE_SLUG, UPDATE_SLUG, 'POST /entities/e2/slug'])
+    await answer()
+    await updated
   })
 
   it('does not keep a save from being sent if it fails', async () => {

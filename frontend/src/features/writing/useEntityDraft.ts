@@ -188,8 +188,9 @@ export function useEntityDraft(
   error: string | null
   /** null: a problem, an error, or a save already running */
   save: () => Promise<EntityOut | null>
-  /** Makes the public address fit the saved name. Not during a save. */
-  updateAddress: () => Promise<void>
+  /** Makes the public address fit the saved name. Not during a save. While that
+   * is running, another call only waits for it, and gives false. */
+  updateAddress: () => Promise<boolean>
 } {
   const queryClient = useQueryClient()
   const [params] = useSearchParams()
@@ -326,11 +327,15 @@ export function useEntityDraft(
 
   // A save waits for this one. Otherwise the older of the two answers could come
   // last, and bring back the old address.
-  const addressUpdate = useRef<Promise<unknown>>(undefined)
+  const addressUpdate = useRef<{ id: number; running: Promise<unknown> }>(undefined)
   const updateAddress = useCallback(async () => {
     const { id, place, saved } = latest.current
-    if (!saved) return
-    addressUpdate.current = run(async () => {
+    if (!saved) return false
+    if (addressUpdate.current?.id === id) {
+      await addressUpdate.current.running
+      return false
+    }
+    const running = run(async () => {
       const { data: entity } = await updateEntitySlug({
         path: { world_id: place.worldId, entity_id: saved.id },
         throwOnError: true,
@@ -347,7 +352,14 @@ export function useEntityDraft(
       refreshAround(queryClient, place.worldId, entity.id)
       return entity
     })
-    await addressUpdate.current
+    const mine = { id, running }
+    addressUpdate.current = mine
+    try {
+      await running
+    } finally {
+      if (addressUpdate.current === mine) addressUpdate.current = undefined
+    }
+    return true
   }, [queryClient, update, run])
 
   // Always the same function, like `change`: a key binding of the editor is made
@@ -401,7 +413,7 @@ export function useEntityDraft(
     }
 
     async function send(): Promise<EntityOut | null> {
-      await addressUpdate.current?.catch(() => {})
+      await addressUpdate.current?.running.catch(() => {})
       // Someone may have deleted a field since it was typed into. The server
       // would refuse the whole entity for that.
       const known = definitions?.fetchStatus === 'idle' ? definitions.data : undefined

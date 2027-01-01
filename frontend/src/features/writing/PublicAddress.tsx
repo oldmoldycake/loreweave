@@ -15,7 +15,8 @@ export default function PublicAddress({
   /** As it's saved. */
   entity: EntityOut
   saving: boolean
-  onUpdate: () => Promise<void>
+  /** Gives false if it only waited for one that was running already. */
+  onUpdate: () => Promise<boolean>
 }) {
   const here = useRef<HTMLDivElement>(null)
   const link = useRef<HTMLAnchorElement>(null)
@@ -56,7 +57,7 @@ function UpdateAddress({
   onUpdated,
 }: {
   saving: boolean
-  onUpdate: () => Promise<void>
+  onUpdate: () => Promise<boolean>
   onUpdated: () => void
 }) {
   const uid = useId()
@@ -64,8 +65,8 @@ function UpdateAddress({
   const update = useMutation({
     mutationFn: onUpdate,
     networkMode: 'always', // as for a save
-    onSuccess: () => {
-      toast.success('Public address updated')
+    onSuccess: (isFirst) => {
+      if (isFirst) toast.success('Public address updated')
       onUpdated()
     },
   })
@@ -76,7 +77,7 @@ function UpdateAddress({
       <Button
         type="button"
         variant="secondary"
-        className="mt-1 min-h-11 w-full aria-disabled:cursor-not-allowed"
+        className="mt-1 min-h-11 w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         aria-describedby={`${uid}-error ${uid}-note`}
         // Not `disabled`, which would take the focus away.
         aria-disabled={busy}
