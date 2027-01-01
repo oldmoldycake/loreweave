@@ -15,6 +15,7 @@ import {
   getEntityVersionOptions,
   getGraphOverviewQueryKey,
   getWorldQueryKey,
+  listCalendarsQueryKey,
   listEntitiesQueryKey,
   listEntityTypesOptions,
   listEntityTypesQueryKey,
@@ -407,8 +408,13 @@ export function useEntityDraft(
       return await run(send)
     } catch (error) {
       finish(explain(error))
-      // It may have been refused because the fields are others by now.
+      // It may have been refused because the fields are others by now, or the
+      // calendar.
       refetchDefinitions()
+      void queryClient.refetchQueries({
+        queryKey: listCalendarsQueryKey({ path: { world_id: worldId } }),
+        exact: true,
+      })
       return null
     }
   }, [queryClient, update, run])

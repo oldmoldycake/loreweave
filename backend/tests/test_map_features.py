@@ -481,11 +481,13 @@ async def test_dates_that_make_no_sense_are_422(maps_env, active_eras):  # noqa:
     start = {"start_era_id": ce, "start_year": 200}
     resp = await client.post(url, json={**body, **start})
     one = f"{url}/{resp.json()['id']}"
+    changed = "The world's calendar has changed — choose the {} date again"
     for bad, message in (
         ({"start_era_id": None}, "start year requires a start era"),
         ({"start_day": 3}, "start day requires a start month"),
         ({"start_month": 13}, "start date: unknown month"),
-        ({"start_era_id": str(uuid.uuid4())}, "start date: unknown era"),
+        ({"start_era_id": str(uuid.uuid4())}, changed.format("start")),
+        ({"end_era_id": str(uuid.uuid4()), "end_year": 201}, changed.format("end")),
         ({"end_era_id": ce, "end_year": 199}, "End date precedes start date"),
     ):
         created = await client.post(url, json={**body, **start, **bad})

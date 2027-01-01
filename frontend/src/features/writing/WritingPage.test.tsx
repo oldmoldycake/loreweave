@@ -787,6 +787,32 @@ describe('the panel', () => {
     expect(screen.getByText(/Dated entities appear on the timeline\./)).toBeInTheDocument()
   })
 
+  it('offers the eras of the new calendar after a save that was refused because of it', async () => {
+    server.calendars = [CALENDAR]
+    Object.assign(server.entities.e1, { start_era_id: 'era-1', start_year: 5 })
+    open(EDIT)
+    await ready()
+    await openPanel()
+    const from = within(screen.getByTestId('date-start'))
+    await from.findByLabelText('Era')
+
+    const changed = "The world's calendar has changed — choose the start date again"
+    server.calendars = [
+      { ...CALENDAR, id: 'cal-2', eras: [{ ...CALENDAR.eras[0], id: 'era-2', abbreviation: 'SA' }] },
+    ]
+    server.refuse[UPDATE] = { status: 422, detail: changed }
+    await userEvent.type(from.getByLabelText('Year'), '0')
+    await save()
+    expect(await screen.findByText(changed)).toBeInTheDocument()
+
+    server.refuse = {}
+    await userEvent.click(from.getByLabelText('Era'))
+    await userEvent.click(await screen.findByRole('option', { name: 'SA' }))
+    await save()
+    await waitFor(() => expect(sent(UPDATE)).toHaveLength(2))
+    expect(sent(UPDATE)[1]).toMatchObject({ start_era_id: 'era-2', start_year: 50 })
+  })
+
   it('saves notes, and whether the entity is hidden, with everything else', async () => {
     open(NEW)
     await userEvent.type(await ready(), 'Nan')

@@ -68,7 +68,11 @@ async def test_hierarchy_and_calendar_validation(client, world, active_eras):
         ({"start_era_id": ce, "start_year": 5, "start_month": 13}, "unknown month"),
         ({"start_era_id": ce, "start_year": 5, "start_month": 1, "start_day": 32}, "has 31 days"),
         ({"start_era_id": ce, "start_year": 0}, "1 or greater"),
-        ({"start_era_id": str(uuid.uuid4()), "start_year": 5}, "unknown era"),
+        ({"start_era_id": str(uuid.uuid4()), "start_year": 5}, "choose the start date again"),
+        (
+            {"start_era_id": ce, "start_year": 5, "end_era_id": str(uuid.uuid4()), "end_year": 6},
+            "choose the end date again",
+        ),
     ]
     for extra, fragment in cases:
         resp = await _create(client, world, **extra)
@@ -77,15 +81,17 @@ async def test_hierarchy_and_calendar_validation(client, world, active_eras):
 
 
 async def test_foreign_world_era_rejected(client, bob, world, active_eras):
-    """An era id from ANOTHER world's calendar is 422 'unknown era' — dates
-    are stored in THIS world's active calendar only."""
+    """An era id from ANOTHER world's calendar is 422 — dates are stored in
+    THIS world's active calendar only."""
     bob_client, _ = bob
     resp = await bob_client.post("/api/worlds", json={"name": "Bobland"})
     assert resp.status_code == 201
     bob_eras = await active_eras(resp.json()["id"])
     resp = await _create(client, world, start_era_id=bob_eras["CE"], start_year=5)
     assert resp.status_code == 422
-    assert "unknown era" in resp.json()["detail"]
+    assert resp.json()["detail"] == (
+        "The world's calendar has changed — choose the start date again"
+    )
 
 
 async def test_end_before_start_rejected_across_eras(client, world, active_eras):

@@ -1182,8 +1182,9 @@ async def test_dates_saved_during_a_switch_wait_for_the_new_calendar(
 
     assert (await switch).status_code == 200
     answers = await asyncio.gather(*saves)
+    message = "The world's calendar has changed — choose the start date again"
     for resp in answers[: len(refused)]:
-        assert (resp.status_code, resp.json()["detail"]) == (422, "start date: unknown era")
+        assert (resp.status_code, resp.json()["detail"]) == (422, message)
     assert [resp.status_code for resp in answers[len(refused) :]] == [201] * 3 + [200] * 3
     assert await _eras_in_use(database_engine) == {new["start_era_id"]}
 

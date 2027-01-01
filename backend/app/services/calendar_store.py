@@ -198,6 +198,12 @@ def require_valid_dates(
         return
     dates = {f: changes.get(f, getattr(row, f, None)) for f in dates_svc.DATE_FIELDS}
     error = dates_svc.validate_range(cal, dates)
+    eras = {None, *(era.id for era in cal.eras)}
+    for side in ("end", "start"):
+        # From a page that was opened before the calendars were switched, most
+        # likely. "Unknown era" wouldn't say what to do about it.
+        if dates[f"{side}_era_id"] not in eras:
+            error = f"The world's calendar has changed — choose the {side} date again"
     if error is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, error)
 
