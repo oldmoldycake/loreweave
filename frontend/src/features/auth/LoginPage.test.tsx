@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
+import { getWorldQueryKey, listWorldsQueryKey } from '../../api/generated/@tanstack/react-query.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { keepInvitation, keptInvitation } from '../invitations/keptInvitation'
 import LoginPage from './LoginPage'
@@ -45,6 +46,27 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /log in/i }))
 
     expect(await screen.findByText('HOME PAGE')).toBeInTheDocument()
+  })
+
+  it('drops what was loaded before, once someone logs in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => jsonResponse(USER)),
+    )
+    const { queryClient } = renderLogin()
+    const list = listWorldsQueryKey()
+    const single = getWorldQueryKey({ path: { world_id: 'w1' } })
+    const world = { id: 'w1', name: 'Aria' }
+    queryClient.setQueryData<unknown>(list, [world])
+    queryClient.setQueryData<unknown>(single, world)
+
+    await userEvent.type(screen.getByLabelText(/email/i), 'ana@example.com')
+    await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')
+    await userEvent.click(screen.getByRole('button', { name: /log in/i }))
+
+    expect(await screen.findByText('HOME PAGE')).toBeInTheDocument()
+    expect(queryClient.getQueryData(list)).toBeUndefined()
+    expect(queryClient.getQueryData(single)).toBeUndefined()
   })
 
   it('shows the server error message on failed login', async () => {

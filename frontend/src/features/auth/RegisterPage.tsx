@@ -32,8 +32,9 @@ export default function RegisterPage() {
 
   const register = useMutation({
     ...registerMutation(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries()
+    onSuccess: () => {
+      // Whatever is loaded may be someone else's.
+      queryClient.clear()
       navigate(next)
     },
   })

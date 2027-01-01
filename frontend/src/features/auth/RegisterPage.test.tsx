@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
+import { getWorldQueryKey, listWorldsQueryKey } from '../../api/generated/@tanstack/react-query.gen'
 import { jsonResponse, renderWithProviders } from '../../test/helpers'
 import { keepInvitation } from '../invitations/keptInvitation'
 import RegisterPage from './RegisterPage'
@@ -55,6 +56,25 @@ describe('RegisterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByText('JOIN PAGE')).toBeInTheDocument()
+  })
+
+  it('drops what was loaded before, once someone registers', async () => {
+    vi.stubGlobal('fetch', stubApi())
+    const { queryClient } = renderRegister()
+    const list = listWorldsQueryKey()
+    const single = getWorldQueryKey({ path: { world_id: 'w1' } })
+    const world = { id: 'w1', name: 'Aria' }
+    queryClient.setQueryData<unknown>(list, [world])
+    queryClient.setQueryData<unknown>(single, world)
+
+    await userEvent.type(screen.getByLabelText(/display name/i), 'Bea')
+    await userEvent.type(screen.getByLabelText(/email/i), 'bea@example.com')
+    await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(await screen.findByText('HOME PAGE')).toBeInTheDocument()
+    expect(queryClient.getQueryData(list)).toBeUndefined()
+    expect(queryClient.getQueryData(single)).toBeUndefined()
   })
 
   it('propagates next to the login cross-link', async () => {

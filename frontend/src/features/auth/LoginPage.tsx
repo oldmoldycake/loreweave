@@ -31,8 +31,9 @@ export default function LoginPage() {
 
   const login = useMutation({
     ...loginMutation(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries()
+    onSuccess: () => {
+      // Whatever is loaded may be someone else's.
+      queryClient.clear()
       navigate(next)
     },
   })
