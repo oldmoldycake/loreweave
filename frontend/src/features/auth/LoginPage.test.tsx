@@ -59,6 +59,7 @@ describe('LoginPage', () => {
     const world = { id: 'w1', name: 'Aria' }
     queryClient.setQueryData<unknown>(list, [world])
     queryClient.setQueryData<unknown>(single, world)
+    queryClient.setQueryData<unknown>(['something else'], 'from before')
 
     await userEvent.type(screen.getByLabelText(/email/i), 'ana@example.com')
     await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery')
@@ -67,6 +68,7 @@ describe('LoginPage', () => {
     expect(await screen.findByText('HOME PAGE')).toBeInTheDocument()
     expect(queryClient.getQueryData(list)).toBeUndefined()
     expect(queryClient.getQueryData(single)).toBeUndefined()
+    expect(queryClient.getQueryData(['something else'])).toBeUndefined()
   })
 
   it('shows the server error message on failed login', async () => {

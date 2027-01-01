@@ -710,6 +710,25 @@ async def test_two_identities_sign_in_to_one_account_at_once(
         assert await _count(database_engine, "sessions") == 1
 
 
+async def test_an_identity_gets_no_session_after_another_took_its_place(
+    sso, database_engine, monkeypatch
+) -> None:
+    async with sso() as before, sso() as old, sso() as old_too, sso() as owner:
+        await _register_ana(before)
+        signing_in = []
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as waits:
+            for browser, claims in ((old, OLD_CLAIMS), (old_too, OLD_CLAIMS), (owner, ANA_CLAIMS)):
+                _provider_says(monkeypatch, claims)
+                signing_in.append(asyncio.create_task(_sso_sign_in(browser)))
+                await waits(len(signing_in))
+        await asyncio.gather(*signing_in)
+
+        assert (await old.get("/api/auth/me")).status_code == 401
+        assert (await old_too.get("/api/auth/me")).status_code == 401
+        assert (await owner.get("/api/auth/me")).status_code == 200
+        assert await _count(database_engine, "sessions") == 1
+
+
 def _pause_first_session(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
     """(set once the first session is about to be stored, to be set to let it)"""
     create_session = auth_service.create_session

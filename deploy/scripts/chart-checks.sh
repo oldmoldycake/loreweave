@@ -64,6 +64,11 @@ for script in "$PROBE" "$HEALTHCHECK"; do
   ! check_redis "$script" "$NOT_LOGGED_IN"    || fail "redis health check notices a failed login"
   ! check_redis "$script" 'Could not connect' || fail "redis health check notices a dead redis"
 done
+# With a password that isn't REDIS_PASSWORD, it can still be the one in REDIS_URL
+# in Compose. The chart sets both.
+NO_LOGIN='NOAUTH Authentication required.'
+check_redis "$HEALTHCHECK" "$NO_LOGIN"        || fail "docker-compose.yml allows a redis password of your own"
+! check_redis "$PROBE" "$NO_LOGIN"            || fail "the chart's redis probe notices a missing login"
 NEW_KEY="$(helm template rel "$CHART" "${SETS[@]}" --set secrets.secretKey=y)"
 [ "$(redis_password "$NEW_KEY")" != "$DERIVED" ] || fail "redis password should follow secretKey"
 OWN_PASSWORD="$(helm template rel "$CHART" "${SETS[@]}" --set secrets.redisPassword='p@ss w$rd')"
