@@ -1,13 +1,16 @@
 """Changing a name, email address or password, resetting a password, and
 deleting an account."""
 
+import asyncio
 import re
+import threading
 
 import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import security
 from app.core.config import Settings, get_settings
 from app.main import create_app
 from app.services.auth import delete_expired_sessions
@@ -17,11 +20,12 @@ from app.services.email import (
     get_reset_email_sender,
 )
 from scripts.reset_password import reset_link
-from tests.conftest import ANA_USER, BOB_USER, CSRF_HEADER, app_client
+from tests.conftest import ANA_USER, BOB_USER, CSRF_HEADER, app_client, rows_held
 from tests.test_maps import _png
 
 NEW_PASSWORD = "a brand new passphrase"
 NEW_EMAIL = "ana.new@example.com"
+ANA_ROW = f"SELECT id FROM users WHERE email = '{ANA_USER['email']}' FOR UPDATE"
 
 
 @pytest.fixture
@@ -181,6 +185,22 @@ async def test_who_can_change_their_email(make_client):
             assert await _confirm(client, "#x") == 403
 
 
+@pytest.mark.parametrize("settings", [{}, {"smtp_host": "mail.example.com"}])
+async def test_the_password_goes_while_the_email_changes(make_client, database_engine, settings):
+    client = await make_client(**settings)
+    await client.post("/api/auth/register", json=ANA_USER)
+    change = "UPDATE users SET password_hash = 'changed'"
+    async with rows_held(database_engine, change) as until_waiting:
+        changing = asyncio.create_task(_change_email(client))
+        await until_waiting(1)
+    resp = await changing
+    assert (resp.status_code, resp.json()) == (403, {"detail": "That isn't your password"})
+    assert await _email(client) == ANA_USER["email"]
+    assert make_client.sent == []
+    async with database_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM email_changes")) == 0
+
+
 # --- the email address, with a link
 
 
@@ -286,6 +306,24 @@ async def test_change_password_needs_the_current_one(client, world):
     ):
         assert (await client.post("/api/auth/password", json=body)).status_code == expected
     assert await _login(client, ANA_USER["password"]) == 200
+
+
+async def test_two_password_changes_at_once(make_client, database_engine):
+    first, second = await make_client(), await make_client()
+    await first.post("/api/auth/register", json=ANA_USER)
+    assert await _login(second, ANA_USER["password"]) == 200
+    changes = []
+    async with rows_held(database_engine, ANA_ROW) as until_waiting:
+        for client, password in ((first, NEW_PASSWORD), (second, "yet another passphrase")):
+            body = {"current_password": ANA_USER["password"], "new_password": password}
+            changes.append(asyncio.create_task(client.post("/api/auth/password", json=body)))
+            await until_waiting(len(changes))
+    done, refused = await asyncio.gather(*changes)
+    assert (done.status_code, refused.status_code) == (204, 403)
+    assert refused.json() == {"detail": "That isn't your current password"}
+    assert await _signed_in(first)
+    assert not await _signed_in(second)
+    assert await _login(second, NEW_PASSWORD) == 200
 
 
 async def test_change_password_needs_a_session(client):
@@ -444,6 +482,59 @@ async def test_delete_account_without_a_password(client, database_engine):
     await client.post("/api/auth/register", json=ANA_USER)
     await _make_sso_only(database_engine)
     assert (await client.post("/api/auth/delete-account", json={})).status_code == 204
+
+
+async def test_a_password_is_set_while_an_account_without_one_is_deleted(client, database_engine):
+    await client.post("/api/auth/register", json=ANA_USER)
+    await _make_sso_only(database_engine)
+    change = "UPDATE users SET password_hash = 'set'"
+    async with rows_held(database_engine, change) as until_waiting:
+        deleting = asyncio.create_task(client.post("/api/auth/delete-account", json={}))
+        await until_waiting(1)
+    assert (await deleting).status_code == 403
+    assert await _signed_in(client)
+
+
+async def test_two_admins_deleting_themselves_at_once_leaves_one(client, bob, database_engine):
+    bob_client, _ = bob
+    # The last one on a server may go even as its only admin.
+    await client.post("/api/auth/register", json={**ANA_USER, "email": "cleo@example.com"})
+    await client.post("/api/auth/register", json=ANA_USER)
+    async with database_engine.begin() as conn:
+        await conn.execute(text("UPDATE users SET is_admin = (email != 'cleo@example.com')"))
+    async with rows_held(database_engine, "SELECT id FROM users FOR UPDATE") as until_waiting:
+        deletions = [
+            asyncio.create_task(
+                each.post("/api/auth/delete-account", json={"password": user["password"]})
+            )
+            for each, user in ((client, ANA_USER), (bob_client, BOB_USER))
+        ]
+        await until_waiting(2)
+    answers = await asyncio.gather(*deletions)
+    assert sorted(answer.status_code for answer in answers) == [204, 409]
+
+
+async def test_becoming_the_only_admin_while_deleting_the_account(
+    client, bob, database_engine, before_hashing
+):
+    bob_client, _ = bob  # the first account, so an admin
+    await client.post("/api/auth/register", json=ANA_USER)
+    go = threading.Event()
+    before_hashing(lambda: go.wait(10))
+    deleting = asyncio.create_task(
+        client.post("/api/auth/delete-account", json={"password": ANA_USER["password"]})
+    )
+    try:
+        async with asyncio.timeout(5):
+            while not security._hashing.borrowed_tokens:
+                assert not deleting.done(), deleting.result().text
+                await asyncio.sleep(0.01)
+        async with database_engine.begin() as conn:
+            await conn.execute(text("UPDATE users SET is_admin = NOT is_admin"))
+    finally:
+        go.set()
+    assert (await deleting).status_code == 409
+    assert await _signed_in(client)
 
 
 async def test_delete_account_refused_while_owning_a_world(client, world):

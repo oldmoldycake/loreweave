@@ -1,7 +1,9 @@
 import asyncio
 import os
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 # Override with LOREWEAVE_TEST_DB_URL to run suites in parallel checkouts
 # against the same Postgres server without database-name collisions.
@@ -41,6 +43,7 @@ def _configure_without_cache(**kwargs) -> None:
 structlog.configure = _configure_without_cache
 
 from alembic import command  # noqa: E402
+from app.core import security  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -238,6 +241,26 @@ def executed_sql():
     event.listen(Engine, "before_cursor_execute", record)
     yield statements
     event.remove(Engine, "before_cursor_execute", record)
+
+
+@pytest.fixture
+def before_hashing(monkeypatch):
+    """A function that takes what to do ahead of each argon2 call from then on,
+    wherever that call runs."""
+    hasher = security._hasher
+
+    def _before(action: Callable[[], object]) -> None:
+        def hash(password: str) -> str:
+            action()
+            return hasher.hash(password)
+
+        def verify(password_hash: str, password: str) -> bool:
+            action()
+            return hasher.verify(password_hash, password)
+
+        monkeypatch.setattr(security, "_hasher", SimpleNamespace(hash=hash, verify=verify))
+
+    return _before
 
 
 @pytest.fixture

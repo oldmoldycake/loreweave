@@ -568,8 +568,8 @@ async def test_password_changed_while_signing_in(sso, database_engine) -> None:
 async def test_password_login_finished_while_signing_in(sso, database_engine) -> None:
     async with sso() as before, sso() as other, sso() as owner:
         await _register_ana(before)
-        # Holds back the sign-in, but not a login, which only adds a session.
-        held = f"{ANA_ROW} FOR NO KEY UPDATE"
+        # Holds back the sign-in, but not a login, which only reads the account.
+        held = f"{ANA_ROW} FOR SHARE"
         async with rows_held(database_engine, held) as until_waiting:
             signing_in = asyncio.create_task(_sso_sign_in(owner))
             await until_waiting(1)
@@ -578,6 +578,40 @@ async def test_password_login_finished_while_signing_in(sso, database_engine) ->
 
         assert (await other.get("/api/auth/me")).status_code == 401
         assert (await owner.get("/api/auth/me")).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "answer"),
+    [
+        ("login", ANA_LOGIN, 401),
+        (
+            "password",
+            {"current_password": ANA_USER["password"], "new_password": "a new passphrase"},
+            403,
+        ),
+        ("email", {"email": "new@example.com", "password": ANA_USER["password"]}, 403),
+        ("delete-account", {"password": ANA_USER["password"]}, 403),
+    ],
+)
+async def test_old_password_checked_while_signing_in(
+    sso, database_engine, path, body, answer
+) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        async with rows_held(database_engine, f"{ANA_ROW} FOR UPDATE") as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+            # The password still holds when it's checked, but not after the wait.
+            late = asyncio.create_task(before.post(f"/api/auth/{path}", json=body))
+            await until_waiting(2)
+        await signing_in
+
+        resp = await late
+        assert resp.status_code == answer, resp.text
+        assert not resp.cookies
+        me = (await owner.get("/api/auth/me")).json()
+        assert (me["email"], me["has_password"]) == (ANA_USER["email"], False)
+        assert await _count(database_engine, "sessions") == 1
 
 
 async def test_reset_link_opened_while_signing_in(sso, database_engine) -> None:
@@ -676,9 +710,8 @@ async def test_two_identities_sign_in_to_one_account_at_once(
         assert await _count(database_engine, "sessions") == 1
 
 
-async def test_sign_in_before_a_new_account_has_its_session(
-    sso, database_engine, monkeypatch
-) -> None:
+def _pause_first_session(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
+    """(set once the first session is about to be stored, to be set to let it)"""
     create_session = auth_service.create_session
     reached, resume = asyncio.Event(), asyncio.Event()
 
@@ -689,6 +722,55 @@ async def test_sign_in_before_a_new_account_has_its_session(
         return await create_session(*args, **kwargs)
 
     monkeypatch.setattr("app.services.auth.create_session", pause_the_first)
+    return reached, resume
+
+
+async def test_sign_in_before_a_registered_account_has_its_session(
+    sso, database_engine, monkeypatch
+) -> None:
+    reached, resume = _pause_first_session(monkeypatch)
+    async with sso() as before, sso() as owner:
+        registering = asyncio.create_task(before.post("/api/auth/register", json=ANA_USER))
+        async with asyncio.timeout(5):
+            await reached.wait()
+        # Stops the sign-in halfway, when it has locked the account.
+        held = "LOCK TABLE identities IN SHARE MODE"
+        async with rows_held(database_engine, held) as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+            resume.set()
+            await until_waiting(2)
+        await signing_in
+
+        resp = await registering
+        assert resp.status_code == 401, resp.text
+        assert not resp.cookies
+        assert (await owner.get("/api/auth/me")).json()["has_password"] is False
+        assert await _count(database_engine, "users") == 1
+        assert await _count(database_engine, "sessions") == 1
+
+
+@pytest.mark.parametrize("linked", [False, True])
+async def test_account_deleted_while_signing_in(sso, database_engine, linked: bool) -> None:
+    async with sso() as before, sso() as owner:
+        await _register_ana(before)
+        if linked:
+            await _sso_sign_in(before)
+        old = (await before.get("/api/auth/me")).json()
+        async with rows_held(database_engine, "DELETE FROM users") as until_waiting:
+            signing_in = asyncio.create_task(_sso_sign_in(owner))
+            await until_waiting(1)
+        await signing_in
+
+        me = (await owner.get("/api/auth/me")).json()
+        assert me["email"] == old["email"]
+        assert me["id"] != old["id"]
+
+
+async def test_sign_in_before_a_new_account_has_its_session(
+    sso, database_engine, monkeypatch
+) -> None:
+    reached, resume = _pause_first_session(monkeypatch)
     async with sso() as old, sso() as owner:
         _provider_says(monkeypatch, {**OLD_CLAIMS, "email_verified": False})
         making = asyncio.create_task(_sso_sign_in(old))  # makes the account

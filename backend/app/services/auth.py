@@ -40,6 +40,15 @@ class EmailAlreadyRegisteredError(Exception):
     pass
 
 
+class WrongPasswordError(Exception):
+    pass
+
+
+class PasswordChangedError(WrongPasswordError):
+    """It was right when it was checked, but the account has another password
+    by now, or none, or is gone."""
+
+
 class OwnsWorldsError(Exception):
     pass
 
@@ -76,10 +85,12 @@ def email_change_mode(settings: Settings) -> EmailChangeMode:
 
 
 async def register_user(db: AsyncSession, *, email: str, password: str, display_name: str) -> User:
+    await db.commit()  # hashing may take long: hold no database connection meanwhile
+    password_hash = await hash_password(password)
     is_first_user = (await db.scalar(select(func.count()).select_from(User))) == 0
     user = User(
         email=_normalize_email(email),
-        password_hash=hash_password(password),
+        password_hash=password_hash,
         display_name=display_name,
         is_admin=is_first_user,
     )
@@ -89,21 +100,37 @@ async def register_user(db: AsyncSession, *, email: str, password: str, display_
     except IntegrityError as exc:
         await db.rollback()
         raise EmailAlreadyRegisteredError from exc
-    await db.refresh(user)
     return user
 
 
 async def authenticate(db: AsyncSession, *, email: str, password: str) -> User | None:
+    """The user as they were when the password was checked: pass their
+    `password_hash` on to create_session."""
     user = await db.scalar(select(User).where(User.email == _normalize_email(email)))
+    await db.commit()  # as in register_user
     if user is None or user.password_hash is None:
-        dummy_password_verify()
+        await dummy_password_verify()
         return None
-    if not verify_password(password, user.password_hash):
+    if not await verify_password(password, user.password_hash):
         return None
     return user
 
 
-async def create_session(db: AsyncSession, user: User, *, ttl_days: int) -> str:
+async def check_password(db: AsyncSession, user: User, password: str) -> None:
+    """For a signed-in user who has one. Ends the transaction, so what follows
+    takes `user.password_hash` along to see whether it still holds."""
+    await db.commit()  # as in register_user
+    if not await verify_password(password, user.password_hash):
+        raise WrongPasswordError
+
+
+async def create_session(
+    db: AsyncSession, user: User, *, ttl_days: int, verified_hash: str | None = None
+) -> str:
+    """`verified_hash` is what the password was checked against, and None for an
+    SSO sign-in, which doesn't depend on one."""
+    if verified_hash is not None:
+        await lock_verified(db, user, verified_hash, shared=True)
     token = generate_session_token()
     db.add(
         UserSession(
@@ -132,11 +159,23 @@ async def delete_expired_sessions(db: AsyncSession) -> int:
     return result.rowcount
 
 
-async def _lock_user(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Call before using up a link of the account's. An SSO sign-in that takes
-    the account over (see drop_all_access) locks the user and then the links,
-    so the other order would deadlock."""
-    await db.get(User, user_id, with_for_update=True, populate_existing=True)
+async def _lock_user(db: AsyncSession, user_id: uuid.UUID, *, shared: bool = False) -> User | None:
+    """Call before changing a session or link of the account's. An SSO sign-in
+    that takes the account over (see drop_all_access) locks the user and then
+    those, so the other order would deadlock. Returns the user as they are in
+    the database, None if the account is gone."""
+    return await db.get(User, user_id, with_for_update={"read": shared}, populate_existing=True)
+
+
+async def lock_verified(
+    db: AsyncSession, user: User, verified_hash: str | None, *, shared: bool = False
+) -> None:
+    """Call between checking a password and doing what it was asked for. Until
+    the transaction ends, the account keeps the password it was checked against
+    (None: has none). `shared` is for who only reads the account."""
+    locked = await _lock_user(db, user.id, shared=shared)
+    if locked is None or locked.password_hash != verified_hash:
+        raise PasswordChangedError
 
 
 async def drop_all_access(db: AsyncSession, user: User) -> None:
@@ -148,17 +187,27 @@ async def drop_all_access(db: AsyncSession, user: User) -> None:
 
 
 async def set_password(
-    db: AsyncSession, user: User, password: str, *, keep_session: str | None = None
+    db: AsyncSession, user: User, password_hash: str, *, keep_session: str | None = None
 ) -> None:
     """Signs the user out everywhere, except the session with the token given
-    as `keep_session`, and voids any reset links still out there."""
-    user.password_hash = hash_password(password)
+    as `keep_session`, and voids any reset links still out there. Lock the user
+    first, but hash the password before that, or others wait for both."""
+    user.password_hash = password_hash
     sessions = delete(UserSession).where(UserSession.user_id == user.id)
     if keep_session is not None:
         sessions = sessions.where(UserSession.token_hash != hash_session_token(keep_session))
     await db.execute(sessions)
     await db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
     await db.commit()
+
+
+async def change_password(
+    db: AsyncSession, user: User, password: str, *, verified_hash: str, keep_session: str | None
+) -> None:
+    """Right after check_password, which has ended the transaction."""
+    password_hash = await hash_password(password)
+    await lock_verified(db, user, verified_hash)
+    await set_password(db, user, password_hash, keep_session=keep_session)
 
 
 async def find_user_to_email_reset(db: AsyncSession, email: str) -> User | None:
@@ -204,12 +253,14 @@ async def reset_password(db: AsyncSession, token: str, password: str) -> bool:
     user_id = await db.scalar(select(PasswordReset.user_id).where(*link))
     if user_id is None:
         return False
+    await db.commit()  # as in register_user
+    password_hash = await hash_password(password)
     await _lock_user(db, user_id)
     # DELETE ... RETURNING, so that a link can't be used twice at once.
     if await db.scalar(delete(PasswordReset).where(*link).returning(PasswordReset.id)) is None:
         return False
     user = await db.get_one(User, user_id)
-    await set_password(db, user, password)
+    await set_password(db, user, password_hash)
     return True
 
 
@@ -233,7 +284,6 @@ async def set_email(db: AsyncSession, user: User, email: str) -> None:
     except IntegrityError as exc:
         await db.rollback()
         raise EmailAlreadyRegisteredError from exc
-    await db.refresh(user)
 
 
 async def create_email_change(db: AsyncSession, user: User, email: str) -> str:
@@ -304,6 +354,16 @@ async def delete_user(db: AsyncSession, user: User) -> None:
     except IntegrityError as exc:  # a world created in between
         await db.rollback()
         raise OwnsWorldsError from exc
+
+
+async def delete_own_account(db: AsyncSession, user: User, *, verified_hash: str | None) -> None:
+    """`verified_hash` is None for an account without a password."""
+    # Locks all the admins in turn, this one included. Two admins who each lock
+    # themselves first and then the others would deadlock.
+    if user.is_admin:
+        await is_another_admin(db, user.id)
+    await lock_verified(db, user, verified_hash)
+    await delete_user(db, user)
 
 
 async def get_session_user(db: AsyncSession, token: str) -> User | None:
