@@ -240,25 +240,31 @@ async def test_dates_follow_the_calendar(client, world, active_eras) -> None:
 
 async def test_an_old_date_the_calendar_no_longer_has(client, world, active_eras) -> None:
     eras = await active_eras(world["id"])
-    entity = await _create(client, world, start_era_id=eras["CE"], start_year=5, start_month=12)
-    await _edit(client, entity, start_era_id=None, start_year=None, start_month=None)
+    last_day = {"start_year": 5, "start_month": 12, "start_day": 31}
+    entity = await _create(client, world, start_era_id=eras["CE"], **last_day)
+    await _edit(client, entity, start_era_id=None, **dict.fromkeys(last_day))
     calendars = f"/api/worlds/{world['id']}/calendars"
     [old] = (await client.get(calendars)).json()
     definition = {
         k: old[k] for k in old if k not in ("id", "is_active", "created_at", "updated_at")
     }
-    short = {**definition, "months": old["months"][:11]}
+    *months, last = old["months"]
+    short = {**definition, "months": [*months, {**last, "day_count": 30}]}
     # Only what entities say now stands in the way of that.
     resp = await client.patch(f"{calendars}/{old['id']}", json=short)
     assert resp.status_code == 200, resp.text
-    new_eras = [{k: v for k, v in era.items() if k != "id"} for era in old["eras"]]
-    resp = await client.post(calendars, json={**short, "name": "Another", "eras": new_eras})
+    parts = {
+        name: [{k: v for k, v in part.items() if k != "id"} for part in short[name]]
+        for name in ("eras", "months")
+    }
+    resp = await client.post(calendars, json={**short, "name": "Another", **parts})
     assert resp.status_code == 201, resp.text
     new = resp.json()
     resp = await client.post(f"{calendars}/{new['id']}/activate")
     assert resp.status_code == 200, resp.text
     first = await _version(client, entity, 1)
-    assert (first["start_era_id"], first["start_year"], first["start_month"]) == (eras["CE"], 5, 12)
+    assert {k: first[k] for k in last_day} == last_day
+    assert first["start_era_id"] == eras["CE"]
 
 
 async def test_deleting_an_entity_or_its_world_takes_the_history(

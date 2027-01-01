@@ -37,8 +37,9 @@ is exactly +1/4, −1/100, +1/400), and your own weekdays. One calendar is
 and stored in it, and the timeline zooms era/century/decade/year along
 its axis. Extra calendars can be anchored to the shared day-axis by an
 offset and appear as read-only conversions; **activating** one converts
-every stored date through the day-axis in a single transaction. Edits
-that would strand existing dates (deleting a referenced era, shrinking a
+every stored date through the day-axis in a single transaction. Dates
+stay in their month when you add, move or remove others. Edits that would
+strand existing dates (deleting a referenced era or month, shrinking a
 month below a used day) are refused with a count of the affected dates.
 New worlds start on "Simple Reckoning" (12 uniform months of 31 days) —
 replace it from world settings.

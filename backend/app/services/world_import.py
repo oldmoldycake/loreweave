@@ -36,6 +36,7 @@ from app.models import (
     WorldMap,
     WorldMember,
 )
+from app.schemas.calendar import MonthIn
 from app.services import calendar_store, storage, wikilinks
 from app.services import dates as dates_svc
 from app.services import fields as fields_svc
@@ -330,11 +331,12 @@ async def _create_calendars(db: AsyncSession, ctx: _Import, items: list[Any]) ->
         )
         db.add(calendar)
         await db.flush()
-        new_eras = [era.model_copy(update={"id": None}) for era in item.eras]
+        new = {
+            "eras": [era.model_copy(update={"id": None}) for era in item.eras],
+            "months": [MonthIn(**month.model_dump()) for month in item.months],
+        }
         try:
-            await calendar_store.replace_definition(
-                db, calendar, item.model_copy(update={"eras": new_eras})
-            )
+            await calendar_store.replace_definition(db, calendar, item.model_copy(update=new))
         except CalendarDateError as exc:
             raise WorldFileError(f"Calendar “{item.name}”: {exc}") from exc
         ctx.eras.update({old.id: new.id for old, new in zip(item.eras, calendar.eras, strict=True)})

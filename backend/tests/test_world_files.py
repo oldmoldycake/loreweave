@@ -632,6 +632,24 @@ async def test_a_mood_travels_and_older_files_get_ember(full_world, importer) ->
     assert (await _import(bob, _zip(data, images))).json()["mood"] == "ember"
 
 
+async def test_months_have_no_ids_in_a_file(full_world, importer) -> None:
+    """Should one have some anyway, they say nothing."""
+    ana, world_id = full_world
+    bob, _ = importer
+    data, images = _unzip(await _export(ana, world_id))
+    months = [month for calendar in data["calendars"] for month in calendar["months"]]
+    assert {tuple(month) for month in months} == {("name", "day_count", "is_intercalary")}
+
+    stored = (await ana.get(f"/api/worlds/{world_id}/calendars")).json()
+    ids = {month["id"] for calendar in stored for month in calendar["months"]}
+    for month, month_id in zip(months, ids, strict=True):
+        month["id"] = month_id
+    resp = await _import(bob, _zip(data, images))
+    assert resp.status_code == 201, resp.text
+    imported = (await bob.get(f"/api/worlds/{resp.json()['id']}/calendars")).json()
+    assert ids.isdisjoint(m["id"] for c in imported for m in c["months"])
+
+
 def _set(path: str, value):
     """An edit to world.json: 'entities.0.slug' and what to put there."""
 

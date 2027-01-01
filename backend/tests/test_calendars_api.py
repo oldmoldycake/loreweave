@@ -1,7 +1,7 @@
 """Calendar CRUD: nested create, wholesale PATCH diffed in place (kept eras
-keep their ids), breaking edits 409 with affected counts, activate converts
-every stored date through the shared day-axis in one transaction, which saves
-with dates wait for."""
+and months keep their ids, and stored dates their month), breaking edits 409
+with affected counts, activate converts every stored date through the shared
+day-axis in one transaction, which saves with dates wait for."""
 
 import asyncio
 import uuid
@@ -98,7 +98,7 @@ async def _get_calendars(client, wid) -> list[dict]:
 
 def _as_payload(cal: dict) -> dict:
     """CalendarOut -> CalendarPayload (wholesale PATCH round-trip shape).
-    Era ids are KEPT — that is how the diff knows which rows survive."""
+    Era and month ids are KEPT — that is how the diff knows which rows survive."""
     return {
         "name": cal["name"],
         "description": cal["description"],
@@ -115,11 +115,37 @@ def _as_payload(cal: dict) -> dict:
             for e in cal["eras"]
         ],
         "months": [
-            {"name": m["name"], "day_count": m["day_count"], "is_intercalary": m["is_intercalary"]}
+            {
+                "id": m["id"],
+                "name": m["name"],
+                "day_count": m["day_count"],
+                "is_intercalary": m["is_intercalary"],
+            }
             for m in cal["months"]
         ],
         "weekdays": cal["weekdays"],
         "leap_rules": cal["leap_rules"],
+    }
+
+
+def _as_new(cal: dict) -> dict:
+    """The payload for another calendar like this one: its parts are new."""
+    payload = _as_payload(cal)
+    for part in (*payload["eras"], *payload["months"]):
+        del part["id"]
+    return payload
+
+
+def _with_months(cal: dict, months: list[dict]) -> dict:
+    """The payload to give `cal` these months, its own or new ones, in this
+    order. Leap rules stay with their month, and go if that's gone."""
+    order = [month.get("id") for month in months]
+    rules = [(rule, cal["months"][rule["month_index"]]["id"]) for rule in cal["leap_rules"]]
+    return _as_payload(cal) | {
+        "months": months,
+        "leap_rules": [
+            {**rule, "month_index": order.index(month)} for rule, month in rules if month in order
+        ],
     }
 
 
@@ -370,12 +396,29 @@ async def test_patch_breaking_edits_409_with_count(client, world, active_eras):
     resp = await client.patch(url, json=payload)
     assert resp.status_code == 422
 
-    # unknown era id in the payload is 422, not a silent insert
+
+@pytest.mark.parametrize(("part", "what"), [("eras", "era"), ("months", "month")])
+async def test_an_id_names_one_part_of_the_calendar(client, world, part, what):
+    """Otherwise it's refused, and not taken for a new one."""
+    [active] = await _get_calendars(client, world["id"])
+    other = await _calendar(client, world, _gregorian_payload())
+    calendars = f"/api/worlds/{world['id']}/calendars"
+    # A new calendar has no parts yet.
+    resp = await client.post(calendars, json=_as_new(active) | {part: _as_payload(active)[part]})
+    assert (resp.status_code, resp.json()["detail"]) == (422, f"unknown {what} id")
+    for unknown in (str(uuid.uuid4()), other[part][0]["id"]):
+        payload = _as_payload(active)
+        payload[part][0]["id"] = unknown
+        resp = await client.patch(f"{calendars}/{active['id']}", json=payload)
+        assert (resp.status_code, resp.json()["detail"]) == (422, f"unknown {what} id")
+
     payload = _as_payload(active)
-    payload["eras"][0]["id"] = str(uuid.uuid4())
-    resp = await client.patch(url, json=payload)
-    assert resp.status_code == 422
-    assert "unknown era id" in resp.json()["detail"]
+    payload[part].insert(1, {**payload[part][1], "name": "Twin"})
+    if part == "eras":
+        payload[part][1]["year_count"] = 5  # only the last can be open-ended
+    resp = await client.patch(f"{calendars}/{active['id']}", json=payload)
+    assert (resp.status_code, resp.json()["detail"]) == (422, f"repeated {what} id")
+    assert active in await _get_calendars(client, world["id"])
 
 
 async def test_delete_rules(client, world):
@@ -678,9 +721,7 @@ async def test_switching_there_and_back_leaves_every_date_alone(
     [simple] = await _get_calendars(client, world["id"])
     payload = _gregorian_payload()
     if other == "half a year later":
-        payload = _as_payload(simple) | {"name": "Academic", "anchor_day_offset": 186}
-        for era_payload in payload["eras"]:
-            del era_payload["id"]
+        payload = _as_new(simple) | {"name": "Academic", "anchor_day_offset": 186}
     other_calendar = await _calendar(client, world, payload)
     for calendar in (other_calendar, simple):
         resp = await _activate(client, world, calendar)
@@ -751,6 +792,193 @@ async def test_an_edit_that_inverts_a_range_is_refused(client, world, database_e
     gregorian = await _calendar(client, world, _gregorian_payload())
     resp = await _activate(client, world, gregorian)
     assert (resp.status_code, resp.json()["converted_dates"]) == (200, 2), resp.text
+
+
+async def _active_gregorian(client, world) -> dict:
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    resp = await _activate(client, world, gregorian)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["calendar"]
+
+
+def _in_words(stored: dict[type, dict[tuple, tuple]], calendar: dict) -> dict:
+    """_stored_dates, with the names of the months instead of their numbers."""
+    names = {None: None} | {m["position"] + 1: m["name"] for m in calendar["months"]}
+    return {
+        model: {
+            key: (*row[:2], names[row[2]], *row[3:6], names[row[6]], row[7])
+            for key, row in rows.items()
+        }
+        for model, rows in stored.items()
+    }
+
+
+async def _last_edits(engine) -> dict[type, set]:
+    """When each thing was last edited, and which versions there are."""
+    async with AsyncSession(engine) as db:
+        return {
+            model: {
+                tuple(row)
+                for row in await db.execute(
+                    select(
+                        *inspect(model).primary_key,
+                        model.created_at if model is EntityVersion else model.updated_at,
+                    )
+                )
+            }
+            for model in DATED
+        }
+
+
+FESTIVAL = {"name": "Midsummer", "day_count": 3, "is_intercalary": True}
+
+
+@pytest.mark.parametrize(
+    ("edit", "august"),
+    [
+        (lambda months: [*months[:7], FESTIVAL, *months[7:]], 9),
+        (lambda months: [*months[:7], months[8], months[7], *months[9:]], 9),
+        (lambda months: months[1:], 7),
+        (lambda months: [*months[:0:-1], FESTIVAL], 5),
+    ],
+    ids=["insert one before August", "swap it with September", "remove January", "all of it"],
+)
+async def test_dates_stay_in_their_month(client, world, database_engine, edit, august):
+    calendar = await _active_gregorian(client, world)
+    era = calendar["eras"][1]["id"]
+    dates = [(10,), (10, 8), (10, 8, 20), (10, 8, 31), (12, 2, 29), (12, 9), (12, 12, 31)]
+    ranges = [_range(era, d, d) for d in dates]
+    ranges += [_range(era, (10, 8, 20), (11, 9, 5)), _range(era, (10, 9, 30), (11, 8))]
+    ranges += [
+        {**_range(era, (10, 8, 20), (None,)), "end_era_id": None},
+        {**_range(era, (None,), (10, 8, 20)), "start_era_id": None},
+    ]
+    await _store_on_everything(database_engine, world, ranges)
+    before, edits = [await f(database_engine) for f in (_stored_dates, _last_edits)]
+    assert {len(rows) for rows in before.values()} == {len(ranges)}
+
+    payload = _with_months(calendar, edit(_as_payload(calendar)["months"]))
+    url = f"/api/worlds/{world['id']}/calendars/{calendar['id']}"
+    resp = await client.patch(url, json=payload)
+    assert resp.status_code == 200, resp.text
+    edited = resp.json()
+    assert edited in await _get_calendars(client, world["id"])
+    kept = {m["id"]: m["name"] for m in calendar["months"]}
+    for position, (month, sent) in enumerate(zip(edited["months"], payload["months"], strict=True)):
+        assert (month["position"], month["name"]) == (position, sent["name"])
+        assert month["id"] == sent.get("id", month["id"])
+        assert ("id" in sent) == (month["id"] in kept)
+    assert {edited["months"][r["month_index"]]["name"] for r in edited["leap_rules"]} == {
+        "February"
+    }
+    assert edited["months"][august - 1]["name"] == "August"
+
+    after = await _stored_dates(database_engine)
+    for model in DATED:
+        assert _in_words(after, edited)[model] == _in_words(before, calendar)[model], model
+        assert (10, august, 20) in {row[1:4] for row in after[model].values()}
+    # It isn't the people who wrote these that changed them.
+    assert await _last_edits(database_engine) == edits
+
+
+async def test_a_month_that_dates_use_cannot_go(client, world, database_engine):
+    calendar = await _active_gregorian(client, world)
+    era = calendar["eras"][1]["id"]
+    await _store_on_everything(
+        database_engine,
+        world,
+        [
+            _range(era, (10, 8, 20), (11, 8)),
+            _range(era, (10, 8, 1), (10, 9, 30)),
+            _range(era, (10,), (11, 7)),
+        ],
+    )
+    before = await _stored_dates(database_engine)
+    months = _as_payload(calendar)["months"]
+    url = f"/api/worlds/{world['id']}/calendars/{calendar['id']}"
+    without_august = [*months[:7], *months[8:]]
+    for august in ([], [{**months[7], "id": None}]):  # gone, or a new one in its place
+        payload = _with_months(calendar, [*months[:7], *august, *months[8:]])
+        resp = await client.patch(url, json=payload)
+        # On an entity, a relationship and a map shape. Versions don't count.
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"] == "9 stored dates would become invalid — fix them first"
+    assert await _stored_dates(database_engine) == before
+    assert calendar in await _get_calendars(client, world["id"])
+
+    # Once only old versions have it, they keep the year.
+    async with database_engine.begin() as conn:
+        for table in ("entities", "relationships", "map_features"):
+            await conn.execute(text(f"UPDATE {table} SET start_month = 7 WHERE start_month = 8"))
+            await conn.execute(text(f"UPDATE {table} SET end_month = 7 WHERE end_month = 8"))
+    resp = await client.patch(url, json=_with_months(calendar, without_august))
+    assert resp.status_code == 200, resp.text
+    after = await _stored_dates(database_engine)
+    assert {row[1:4] + row[5:] for row in after[EntityVersion].values()} == {
+        (10, None, None, 11, None, None),
+        (10, None, None, 10, 8, 30),
+        (10, None, None, 11, 7, None),
+    }
+    assert {row[1:4] + row[5:] for row in after[Entity].values()} == {
+        (10, 7, 20, 11, 7, None),
+        (10, 7, 1, 10, 8, 30),
+        (10, None, None, 11, 7, None),
+    }
+
+
+async def test_dates_are_judged_in_their_new_month(client, world, database_engine):
+    calendar = await _active_gregorian(client, world)
+    era = calendar["eras"][1]["id"]
+    await _event(client, world, "Harvest", **_range(era, (10, 8, 31), (10, 9, 5)))
+    months = _as_payload(calendar)["months"]
+    url = f"/api/worlds/{world['id']}/calendars/{calendar['id']}"
+    one = (409, "1 stored date would become invalid — fix it first")
+
+    shorter = [*months[:7], FESTIVAL, {**months[7], "day_count": 30}, *months[8:]]
+    resp = await client.patch(url, json=_with_months(calendar, shorter))
+    assert (resp.status_code, resp.json()["detail"]) == one
+    # It would end before it starts.
+    swapped = [*months[:7], months[8], months[7], *months[9:]]
+    resp = await client.patch(url, json=_with_months(calendar, swapped))
+    assert (resp.status_code, resp.json()["detail"]) == one
+
+
+async def test_only_dates_of_the_edited_calendar_change(
+    client, world, database_engine, active_eras
+):
+    """An inactive calendar has none. Old versions can still have some that
+    couldn't be converted, or whose era is gone."""
+    eras = await active_eras(world["id"])
+    gregorian = await _calendar(client, world, _gregorian_payload())
+    [simple] = [c for c in await _get_calendars(client, world["id"]) if c["is_active"]]
+    await _store_on_everything(
+        database_engine,
+        world,
+        [_range(eras["CE"], (10, 8, 20), (11, 8)) for _ in range(3)],
+    )
+    async with database_engine.begin() as conn:
+        for name, era in (("E1", gregorian["eras"][1]["id"]), ("E2", None)):
+            await conn.execute(
+                text("UPDATE entity_versions SET start_era_id = :era WHERE name = :name"),
+                {"era": era, "name": name},
+            )
+    before = await _stored_dates(database_engine)
+    for calendar in (gregorian, simple):
+        payload = _with_months(calendar, [FESTIVAL, *_as_payload(calendar)["months"]])
+        resp = await client.patch(
+            f"/api/worlds/{world['id']}/calendars/{calendar['id']}", json=payload
+        )
+        assert resp.status_code == 200, resp.text
+        assert [m["id"] for m in resp.json()["months"]][1:] == [m["id"] for m in calendar["months"]]
+        after = await _stored_dates(database_engine)
+        if calendar is gregorian:
+            assert after == before
+    ce = uuid.UUID(eras["CE"])
+    for model in DATED:
+        for key, row in after[model].items():
+            start_month = 9 if row[0] == ce else 8
+            assert row == (row[0], 10, start_month, 20, ce, 11, 9, None), (model, key)
+    assert len({row[0] for row in after[EntityVersion].values()}) == 3
 
 
 async def test_a_year_too_large_to_store_is_not_representable(client, world, active_eras):
@@ -950,6 +1178,76 @@ async def test_a_switch_also_converts_the_version_of_a_save_it_waited_for(
     version = (await client.get(f"{url}/versions/2")).json()
     assert (version["body"], version["start_year"]) == ("By nobody.", 1018)
     assert await _eras_in_use(database_engine) == {gregorian["eras"][1]["id"]}
+
+
+async def test_a_text_saved_during_an_edit_of_the_months_has_the_new_ones(
+    client, world, database_engine
+):
+    """In the entity and in the version that's kept of it, whoever is first.
+    The edit changes the eras too, which a version refers to: it has to wait
+    for the entity before that."""
+    calendar = await _active_gregorian(client, world)
+    era = calendar["eras"][1]["id"]
+    founding = await _event(
+        client, world, "Founding", body="By [[Nobody]].", **_range(era, (10, 8, 20), (11, 9))
+    )
+    url = f"/api/worlds/{world['id']}/entities/{founding['id']}"
+    edits = f"/api/worlds/{world['id']}/calendars/{calendar['id']}"
+    # Stops the save when it already has the entity, but not yet the version.
+    held = "SELECT 1 FROM entity_mentions WHERE source_entity_id = :id FOR UPDATE"
+    for number, (hold, first) in enumerate([(held, "text"), (HOLD_ENTITY, "months")], start=2):
+        months = [FESTIVAL, *_as_payload(calendar)["months"]]
+        body = "By nobody." if first == "text" else "By somebody."
+        requests = {
+            "text": client.patch(url, json={"body": body}),
+            "months": client.patch(edits, json=_with_months(calendar, months)),
+        }
+        sent = []
+        async with rows_held(database_engine, hold, id=founding["id"]) as until_waiting:
+            for name in (first, *(requests.keys() - {first})):
+                sent.append(asyncio.create_task(requests[name]))
+                await until_waiting(len(sent))
+        answers = await asyncio.gather(*sent)
+        assert [resp.status_code for resp in answers] == [200, 200]
+        calendar = next(c for c in await _get_calendars(client, world["id"]) if c["is_active"])
+        assert calendar["months"][6 + number]["name"] == "August"
+        for path in (url, f"{url}/versions/1", f"{url}/versions/{number}"):
+            saved = (await client.get(path)).json()
+            assert (saved["start_month"], saved["end_month"]) == (7 + number, 8 + number)
+        assert saved["body"] == body
+
+
+async def test_edits_of_the_months_and_batches_take_entities_in_the_same_order(
+    client, world, database_engine, active_eras
+):
+    """That of their ids, and not the one they were stored in. Otherwise each
+    could hold what the other one still needs."""
+    era = (await active_eras(world["id"]))["CE"]
+    async with AsyncSession(database_engine) as db:
+        wid = uuid.UUID(world["id"])
+        type_id = await db.scalar(select(EntityType.id).where(EntityType.world_id == wid).limit(1))
+        ids = [uuid.UUID(int=number) for number in (3, 2, 1)]
+        for number, entity_id in enumerate(ids):
+            dates = _range(uuid.UUID(era), (5, 8), (5, 9))
+            names = {"name": f"E{number}", "slug": f"e{number}"}
+            db.add(Entity(id=entity_id, world_id=wid, entity_type_id=type_id, **names, **dates))
+            await db.flush()
+        await db.commit()
+    [calendar] = await _get_calendars(client, world["id"])
+    payload = _with_months(calendar, [FESTIVAL, *_as_payload(calendar)["months"]])
+    tags = {"operation": "add_tags", "entity_ids": [str(i) for i in ids], "tags": ["old"]}
+    base = f"/api/worlds/{world['id']}"
+    async with rows_held(database_engine, HOLD_ENTITY, id=ids[1]) as until_waiting:
+        sent = []
+        for request in (
+            client.patch(f"{base}/calendars/{calendar['id']}", json=payload),
+            client.post(f"{base}/entities/batch", json=tags),
+        ):
+            sent.append(asyncio.create_task(request))
+            await until_waiting(len(sent))
+    assert [(await request).status_code for request in sent] == [200, 200]
+    months = {row[2] for row in (await _stored_dates(database_engine))[Entity].values()}
+    assert months == {9}
 
 
 async def test_changes_to_calendars_take_turns(client, world, database_engine, active_eras):
@@ -1165,3 +1463,77 @@ async def test_saves_and_switches_all_at_once(client, world, database_engine, ac
         assert {f: version[f] for f in DATE_FIELDS} == {f: entity[f] for f in DATE_FIELDS}
     resp = await client.get(f"/api/worlds/{world['id']}/timeline?relationships=true")
     assert resp.status_code == 200, resp.text
+
+
+async def test_edits_of_the_months_and_saves_all_at_once(client, world, database_engine):
+    """Nobody waits for each other in a circle, and a date that nobody changes
+    stays in its month."""
+    calendar = await _active_gregorian(client, world)
+    era = calendar["eras"][1]["id"]
+    things = [await _dated_things(client, database_engine, world, n) for n in range(6)]
+    stored = [
+        await _created(client, url, payload | _range(era, (10 + n, 8, 20), (11 + n, 9)))
+        for n, several in enumerate(things)
+        for url, payload in several
+    ]
+    dated, untouched = stored[:9], {url.rsplit("/", 1)[1] for url in stored[9:]}
+    entities = [url for url in stored if "/entities/" in url]
+    ids = [url.rsplit("/", 1)[1] for url in entities]
+    base = f"/api/worlds/{world['id']}"
+    new = {month["name"]: month for month in [*_gregorian_payload()["months"], FESTIVAL]}
+    *year, festival = new
+    orders = [
+        [*year[::-1], festival],
+        year,
+        [festival, *year[6:], *year[:6]],
+        [*year[1:], festival],
+    ]
+
+    def edit(names: list[str]):
+        kept = {month["name"]: month for month in _as_payload(calendar)["months"]}
+        payload = _with_months(calendar, [kept.get(name, new[name]) for name in names])
+        return client.patch(f"{base}/calendars/{calendar['id']}", json=payload)
+
+    def batch(operation: str, entity_ids: list[str]):
+        payload = {"operation": operation, "entity_ids": entity_ids, "tags": ["a"]}
+        return client.post(f"{base}/entities/batch", json=payload)
+
+    text_field = {"entities": "body", "relationships": "note", "features": "label"}
+    first_edits = []
+    for turn in range(1, 7):
+        answers = await asyncio.gather(
+            edit(orders[turn % 4]),
+            *(
+                client.patch(url, json={text_field[url.split("/")[-2]]: f"[[Siege 1]] {turn}"})
+                for url in stored
+            ),
+            *(
+                client.patch(url, json=_range(era, (20 + turn, 2 + n, 28), (22 + turn,)))
+                for n, url in enumerate(dated)
+            ),
+            client.post(
+                things[0][0][0], json=things[0][0][1] | _range(era, (30, turn, 1), (30, turn, 2))
+            ),
+            batch("add_tags", ids),
+            batch("remove_tags", ids[::-1]),
+            edit(orders[(turn + 1) % 4]),
+        )
+        assert {resp.status_code for resp in answers} <= {200, 201, 404, 409, 422}
+        first_edits.append(answers[0].status_code)
+
+        [calendar] = [c for c in await _get_calendars(client, world["id"]) if c["is_active"]]
+        in_words = _in_words(await _stored_dates(database_engine), calendar)
+        months = [
+            (row[2], row[6])
+            for model in (Entity, Relationship, MapFeature)
+            for (key,), row in in_words[model].items()
+            if str(key) in untouched
+        ]
+        assert months == [("August", "September")] * len(untouched)
+    assert first_edits.count(200) >= 2, first_edits
+    # What an entity says now is what its newest version says.
+    for url in entities:
+        entity = (await client.get(url)).json()
+        newest = (await client.get(f"{url}/versions")).json()["total"]
+        version = (await client.get(f"{url}/versions/{newest}")).json()
+        assert {f: version[f] for f in DATE_FIELDS} == {f: entity[f] for f in DATE_FIELDS}

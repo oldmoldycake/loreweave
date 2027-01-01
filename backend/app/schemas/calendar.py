@@ -11,8 +11,9 @@ from app.services.calendars import MAX_LEAP_RULES
 # the two engines diverge by a day. Bound it where the twin can still be exact.
 JS_MAX_SAFE_INTEGER = 9_007_199_254_740_991
 
-# Far more than a calendar needs. World files are held to the same limit.
+# Far more than a calendar needs. World files are held to the same limits.
 MAX_ERAS = 100
+MAX_MONTHS = 400
 
 
 class EraIn(BaseModel):
@@ -25,10 +26,16 @@ class EraIn(BaseModel):
     counts_backward: bool = False
 
 
-class MonthIn(BaseModel):
+class Month(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     day_count: int = Field(ge=1)
     is_intercalary: bool = False
+
+
+class MonthIn(Month):
+    # As for eras: with an id it's that month, without one a new month. Stored
+    # dates have the number of their month, and get the new one if it moves.
+    id: uuid.UUID | None = None
 
 
 class LeapRuleIn(BaseModel):
@@ -46,7 +53,7 @@ class CalendarPayload(BaseModel):
     anchor_day_offset: int = Field(default=0, ge=-JS_MAX_SAFE_INTEGER, le=JS_MAX_SAFE_INTEGER)
     epoch_weekday: int = Field(default=0, ge=0)
     eras: FailFastList[EraIn] = Field(min_length=1, max_length=MAX_ERAS)
-    months: FailFastList[MonthIn] = Field(min_length=1, max_length=400)
+    months: FailFastList[MonthIn] = Field(min_length=1, max_length=MAX_MONTHS)
     weekdays: FailFastList[Annotated[str, Field(min_length=1, max_length=50)]] = Field(
         default_factory=list, max_length=100
     )

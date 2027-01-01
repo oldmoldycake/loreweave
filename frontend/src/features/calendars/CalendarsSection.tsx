@@ -51,14 +51,32 @@ export default function CalendarsSection({
   const [activating, setActivating] = useState<CalendarOut | null>(null)
   const [deleting, setDeleting] = useState<CalendarOut | null>(null)
 
-  const invalidate = () =>
+  const calendarsKey = listCalendarsQueryKey({ path: { world_id: worldId } })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: calendarsKey })
+  // Activating a calendar rewrites every stored date server-side, and editing
+  // the active one those whose month gets another number. So mounted consumers
+  // of entities and relationships need a refetch too.
+  const invalidateDates = () => {
     queryClient.invalidateQueries({
-      queryKey: listCalendarsQueryKey({ path: { world_id: worldId } }),
+      queryKey: listEntitiesQueryKey({ path: { world_id: worldId } }),
     })
-  const closeEditor = () => {
+    queryClient.invalidateQueries({
+      queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
+    })
+    queryClient.invalidateQueries({
+      queryKey: getTimelineQueryKey({ path: { world_id: worldId } }),
+    })
+  }
+  const closeEditor = (saved: CalendarOut) => {
     setEditing(null)
     setFormError(null)
+    // The editor can be opened again before the new list is there. With the old
+    // one, the next save would take out the eras and months that were just added.
+    queryClient.setQueryData<CalendarOut[]>(calendarsKey, (list) =>
+      list?.map((cal) => (cal.id === saved.id ? saved : cal)),
+    )
     invalidate()
+    if (saved.is_active) invalidateDates()
     toast.success('Calendar saved')
   }
   const create = useMutation({ ...createCalendarMutation(), onSuccess: closeEditor })
@@ -77,17 +95,7 @@ export default function CalendarsSection({
       toast.success(`Calendar activated — ${plural(out.converted_dates, 'date')} converted.`)
       setActivating(null)
       invalidate()
-      // activate_with_conversion rewrites every stored entity/relationship
-      // date server-side, so mounted consumers of those need a refetch too.
-      queryClient.invalidateQueries({
-        queryKey: listEntitiesQueryKey({ path: { world_id: worldId } }),
-      })
-      queryClient.invalidateQueries({
-        queryKey: listRelationshipsQueryKey({ path: { world_id: worldId } }),
-      })
-      queryClient.invalidateQueries({
-        queryKey: getTimelineQueryKey({ path: { world_id: worldId } }),
-      })
+      invalidateDates()
     },
   })
 
@@ -123,8 +131,8 @@ export default function CalendarsSection({
     update.reset()
   }
 
-  const mutationError =
-    [create, update].find((m) => m.isError)?.error ?? null
+  const refusal = [create, update].find((m) => m.isError)?.error
+  const error = formError ?? (refusal ? errorDetail(refusal, 'Calendar change failed') : null)
   const pending = create.isPending || update.isPending
 
   return (
@@ -183,9 +191,6 @@ export default function CalendarsSection({
             </li>
           ))}
         </ul>
-        <ErrorText>
-          {mutationError ? errorDetail(mutationError, 'Calendar change failed') : null}
-        </ErrorText>
         {isOwner && editing === null && (
           <div className="mt-3">
             <Button type="button" icon={IconPlus} onClick={() => openEditor(null)}>
@@ -201,7 +206,7 @@ export default function CalendarsSection({
               onSubmit={submit}
               onCancel={cancelEditor}
               submitLabel="Save calendar"
-              error={formError}
+              error={error}
               pending={pending}
             />
           </div>

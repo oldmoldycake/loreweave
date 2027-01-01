@@ -4,7 +4,7 @@
 import type { CalendarOut, CalendarPayload } from '../../api/generated/types.gen'
 
 export interface EraDraft {
-  id: string | null
+  id: string | null // null = new
   name: string
   abbreviation: string
   yearCount: string // '' = open-ended
@@ -12,6 +12,7 @@ export interface EraDraft {
 }
 
 export interface MonthDraft {
+  id: string | null // null = new
   name: string
   dayCount: string
   isIntercalary: boolean
@@ -38,7 +39,7 @@ export function emptyDraft(): CalendarDraft {
   return {
     name: 'New Calendar', description: '', anchorDayOffset: '0', epochWeekday: '0',
     eras: [{ id: null, name: 'First Era', abbreviation: 'FE', yearCount: '', countsBackward: false }],
-    months: [{ name: 'First Month', dayCount: '30', isIntercalary: false }],
+    months: [{ id: null, name: 'First Month', dayCount: '30', isIntercalary: false }],
     weekdays: [],
     rules: [],
   }
@@ -56,7 +57,7 @@ export function draftFromCalendar(out: CalendarOut): CalendarDraft {
       countsBackward: e.counts_backward,
     })),
     months: out.months.map((m) => ({
-      name: m.name, dayCount: String(m.day_count), isIntercalary: m.is_intercalary,
+      id: m.id, name: m.name, dayCount: String(m.day_count), isIntercalary: m.is_intercalary,
     })),
     weekdays: [...out.weekdays],
     rules: out.leap_rules.map((r) => ({
@@ -100,7 +101,10 @@ export function draftToPayload(
     const dayCount = int(m.dayCount)
     if (dayCount == null || dayCount < 1)
       return { error: 'Month day counts must be whole numbers' }
-    months.push({ name: m.name.trim(), day_count: dayCount, is_intercalary: m.isIntercalary })
+    months.push({
+      id: m.id ?? undefined, name: m.name.trim(),
+      day_count: dayCount, is_intercalary: m.isIntercalary,
+    })
   }
   if (d.weekdays.some((w) => !w.trim()))
     return { error: 'Every weekday needs a name' }
@@ -128,4 +132,40 @@ export function moveItem<T>(list: T[], index: number, delta: number): T[] {
   const next = [...list]
   ;[next[index], next[target]] = [next[target], next[index]]
   return next
+}
+
+// Leap rules and the first weekday say by its place in the list which month or
+// weekday they mean. The next three keep them on the same one.
+
+/** moveItem for the months. */
+export function moveMonth(d: CalendarDraft, index: number, delta: number): CalendarDraft {
+  const target = index + delta
+  if (target < 0 || target >= d.months.length) return { ...d }
+  const places = new Map([[String(index), String(target)], [String(target), String(index)]])
+  return {
+    ...d,
+    months: moveItem(d.months, index, delta),
+    rules: d.rules.map((r) => ({ ...r, monthIndex: places.get(r.monthIndex) ?? r.monthIndex })),
+  }
+}
+
+const withoutPlace = (place: string, removed: number) =>
+  Number(place) > removed ? String(Number(place) - 1) : place
+
+/** Its leap rules go with it. */
+export function removeMonth(d: CalendarDraft, index: number): CalendarDraft {
+  return {
+    ...d,
+    months: d.months.filter((_, i) => i !== index),
+    rules: d.rules
+      .filter((r) => r.monthIndex !== String(index))
+      .map((r) => ({ ...r, monthIndex: withoutPlace(r.monthIndex, index) })),
+  }
+}
+
+/** If it's the first weekday, the one that follows it in the week takes over. */
+export function removeWeekday(d: CalendarDraft, index: number): CalendarDraft {
+  const weekdays = d.weekdays.filter((_, i) => i !== index)
+  const first = withoutPlace(d.epochWeekday, index)
+  return { ...d, weekdays, epochWeekday: Number(first) < weekdays.length ? first : '0' }
 }

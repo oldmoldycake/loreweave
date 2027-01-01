@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Integer, and_, case, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -261,8 +261,8 @@ class BreakingEditError(Exception):
 
 
 def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
-    """Engine-form candidate from a wholesale CalendarPayload. Kept eras
-    carry their existing ids; new eras mint fresh ones (also used as the
+    """Engine-form candidate from a wholesale CalendarPayload. Kept eras and
+    months carry their existing ids; new ones mint fresh ones (also used as the
     inserted row ids so stored-date FKs line up)."""
     return CalendarDef(
         id=cal.id,
@@ -285,6 +285,7 @@ def build_candidate_def(cal: Calendar, payload) -> CalendarDef:
                 name=m.name,
                 day_count=m.day_count,
                 is_intercalary=m.is_intercalary,
+                id=m.id or uuid.uuid4(),
             )
             for i, m in enumerate(payload.months)
         ),
@@ -326,19 +327,33 @@ def _dates_of(row: Entity | Relationship | MapFeature | EntityVersion) -> dict[s
     return {f: getattr(row, f) for f in dates_svc.DATE_FIELDS}
 
 
+def _new_month_numbers(current: CalendarDef, candidate: CalendarDef) -> dict[int, int]:
+    """The numbers that stored dates have for the months of `current`, and the
+    ones they need in `candidate`. A month that isn't there anymore has none."""
+    new = {m.id: m.position + 1 for m in candidate.months}
+    return {m.position + 1: new[m.id] for m in current.months if m.id in new}
+
+
 async def count_invalid_dates(
     db: AsyncSession, world_id: uuid.UUID, current: CalendarDef, candidate: CalendarDef
 ) -> int:
     """How many stored date SIDES would be invalid under the candidate
-    definition (deleted era, out-of-range year, missing month, day past the
-    leap-adjusted month length). A range whose sides are valid, but which would
-    end before it starts, counts once, unless it does so already: then the edit
-    isn't to blame. O(dated rows) — fine at world scale."""
+    definition (deleted era, out-of-range year, deleted month, day past the
+    leap-adjusted month length), once they have the new numbers of their
+    months. A range whose sides are valid, but which would end before it
+    starts, counts once, unless it does so already: then the edit isn't to
+    blame. O(dated rows) — fine at world scale."""
+    numbers = _new_month_numbers(current, candidate)
     count = 0
     for model in DATED_MODELS:
         rows = await db.scalars(dated_rows_stmt(model, world_id))
         for row in rows:
-            dates, invalid = _dates_of(row), 0
+            before, invalid = _dates_of(row), 0
+            dates = before | {
+                name: numbers.get(before[name], 0)  # 0 is no month of any calendar
+                for name in ("start_month", "end_month")
+                if before[name] is not None
+            }
             for side in ("start", "end"):
                 era_id = dates[f"{side}_era_id"]
                 if era_id is None:
@@ -357,36 +372,105 @@ async def count_invalid_dates(
             if (
                 not invalid
                 and dates_svc.validate_range(candidate, dates)
-                and not dates_svc.validate_range(current, dates)
+                and not dates_svc.validate_range(current, before)
             ):
                 invalid = 1
             count += invalid
     return count
 
 
+async def _renumber_months(db: AsyncSession, current: CalendarDef, candidate: CalendarDef) -> None:
+    """Keeps every stored date of the calendar in its month when that gets
+    another number. One in a deleted month keeps its year: only old versions of
+    entities can have those (count_invalid_dates).
+
+    Nobody edited the things that have these dates, so that isn't recorded: no
+    version is added, and `updated_at` stays."""
+    numbers = _new_month_numbers(current, candidate)
+    old_numbers = [m.position + 1 for m in current.months]
+    changes = {old: numbers.get(old) for old in old_numbers if numbers.get(old) != old}
+    if not changes:
+        return
+    era_ids = [e.id for e in current.eras]
+    for model in (*DATED_MODELS, EntityVersion):
+        affected, values = [], {}
+        for side in ("start", "end"):
+            era, month, day = (getattr(model, f"{side}_{p}") for p in ("era_id", "month", "day"))
+            is_affected = and_(era.in_(era_ids), month.in_(changes))
+            # The type is for the None of a deleted month.
+            number = case({old: literal(new, Integer) for old, new in changes.items()}, value=month)
+            values[month] = case((is_affected, number), else_=month)
+            values[day] = case((and_(is_affected, number.is_(None)), None), else_=day)
+            affected.append(is_affected)
+        if model is not EntityVersion:
+            # In id order, like load_entities_in_world. That also waits for
+            # saves that add a version with the dates as they were.
+            await db.execute(
+                select(model.id)
+                .where(or_(*affected))
+                .order_by(model.id)
+                .with_for_update(key_share=True)
+            )
+            values[model.updated_at] = model.updated_at
+        await db.execute(
+            update(model)
+            .where(or_(*affected))
+            .values(values)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def _check_ids(what: str, parts: Iterable[Any], rows: Iterable[Any]) -> None:
+    ids = [part.id for part in parts if part.id is not None]
+    if not {row.id for row in rows}.issuperset(ids):
+        raise engine.CalendarDateError(f"unknown {what} id")
+    if len(set(ids)) < len(ids):
+        raise engine.CalendarDateError(f"repeated {what} id")
+
+
+def _update_in_place(
+    rows: list[Any], specs: Iterable[EraDef | MonthDef], model: type[CalendarEra | CalendarMonth]
+) -> None:
+    """Makes the rows say what the specs do, adding one for each new spec. The
+    fields of the specs are columns of the rows."""
+    by_id = {row.id: row for row in rows}
+    for spec in specs:
+        row = by_id.get(spec.id)
+        if row is None:
+            rows.append(model(**vars(spec)))
+        else:
+            for name, value in vars(spec).items():
+                setattr(row, name, value)
+
+
 async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
     """Wholesale nested replace in one transaction (caller commits).
 
-    Eras are diffed by id and updated IN PLACE — naive delete-and-recreate
-    would trip the ON DELETE RESTRICT backstop on referenced eras even for
-    legal edits. Months/weekdays/rules are recreated (nothing references
-    them; stored dates address months by NUMBER). Raises CalendarDateError
-    (422) on a bad definition or unknown era id, BreakingEditError (409)
-    when editing the active calendar would strand stored dates.
+    Eras and months are diffed by id and updated IN PLACE. Stored dates refer
+    to eras: naive delete-and-recreate would trip the ON DELETE RESTRICT
+    backstop even for legal edits. They address months by NUMBER, which is
+    rewritten for the active calendar where a month gets another one.
+    Weekdays/rules are recreated (nothing references them). Raises
+    CalendarDateError (422) on a bad definition or an unknown or repeated id,
+    BreakingEditError (409) when editing the active calendar would strand
+    stored dates.
 
     `cal` is either new, and nobody else can see it yet, or was loaded after
     lock_calendars(changing=True).
     """
-    existing_ids = {e.id for e in cal.eras}
-    for era in payload.eras:
-        if era.id is not None and era.id not in existing_ids:
-            raise engine.CalendarDateError("unknown era id")
+    _check_ids("era", payload.eras, cal.eras)
+    _check_ids("month", payload.months, cal.months)
     candidate = build_candidate_def(cal, payload)
     engine.validate_definition(candidate)
     if cal.is_active:
-        invalid = await count_invalid_dates(db, cal.world_id, load_def(cal), candidate)
+        current = load_def(cal)
+        invalid = await count_invalid_dates(db, cal.world_id, current, candidate)
         if invalid:
             raise BreakingEditError(invalid)
+        # Before the eras are changed: a save that has its entity already may
+        # still need to look at the era, and would wait for us while we wait
+        # for the entity.
+        await _renumber_months(db, current, candidate)
 
     cal.name = payload.name
     cal.description = payload.description
@@ -395,53 +479,26 @@ async def replace_definition(db: AsyncSession, cal: Calendar, payload) -> None:
 
     # Children out first: the (calendar_id, position) unique constraints are
     # not deferred, so deletes must flush before replacement inserts, and
-    # kept eras park on offset positions before taking their final ones.
+    # kept eras and months park on offset positions before taking their final
+    # ones.
     cal.leap_rules.clear()
-    cal.months.clear()
     cal.weekdays.clear()
-    by_id = {e.id: e for e in cal.eras}
-    keep_ids = {spec.id for spec in candidate.eras}
-    for row in [e for e in cal.eras if e.id not in keep_ids]:
-        cal.eras.remove(row)  # delete-orphan; RESTRICT backstops references
-    for row in cal.eras:
-        row.position += 1000
+    for rows, specs in ((cal.eras, candidate.eras), (cal.months, candidate.months)):
+        keep_ids = {spec.id for spec in specs}
+        for row in [r for r in rows if r.id not in keep_ids]:
+            rows.remove(row)  # delete-orphan; RESTRICT backstops references to eras
+        for row in rows:
+            row.position += 1000
     await db.flush()
 
-    for spec in candidate.eras:
-        row = by_id.get(spec.id)
-        if row is None:
-            cal.eras.append(
-                CalendarEra(
-                    id=spec.id,
-                    position=spec.position,
-                    name=spec.name,
-                    abbreviation=spec.abbreviation,
-                    year_count=spec.year_count,
-                    counts_backward=spec.counts_backward,
-                )
-            )
-        else:
-            row.position = spec.position
-            row.name = spec.name
-            row.abbreviation = spec.abbreviation
-            row.year_count = spec.year_count
-            row.counts_backward = spec.counts_backward
-    month_rows = [
-        CalendarMonth(
-            position=i,
-            name=m.name,
-            day_count=m.day_count,
-            is_intercalary=m.is_intercalary,
-        )
-        for i, m in enumerate(payload.months)
-    ]
-    cal.months.extend(month_rows)
+    _update_in_place(cal.eras, candidate.eras, CalendarEra)
+    _update_in_place(cal.months, candidate.months, CalendarMonth)
     cal.weekdays.extend(CalendarWeekday(position=i, name=n) for i, n in enumerate(payload.weekdays))
     await db.flush()
     cal.leap_rules.extend(
         CalendarLeapRule(
             every_n_years=r.every_n_years,
-            month_id=month_rows[r.month_index].id,
+            month_id=candidate.months[r.month_index].id,
             day_delta=r.day_delta,
         )
         for r in payload.leap_rules

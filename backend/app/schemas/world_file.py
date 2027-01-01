@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app.schemas.calendar import MAX_ERAS, CalendarPayload, EraIn
+from app.schemas.calendar import MAX_ERAS, MAX_MONTHS, CalendarPayload, EraIn, Month
 from app.schemas.entity import EntityCreate
 from app.schemas.entity_type import EntityTypeCreate
 from app.schemas.field import FieldDefinitionCreate
@@ -51,6 +51,8 @@ class FileEra(EraIn):
 class FileCalendar(CalendarPayload):
     is_active: bool
     eras: FailFastList[FileEra] = Field(min_length=1, max_length=MAX_ERAS)
+    # Without ids: nothing in a file refers to a month by one.
+    months: FailFastList[Month] = Field(min_length=1, max_length=MAX_MONTHS)
 
 
 class FileField(FieldDefinitionCreate):
