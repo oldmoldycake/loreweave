@@ -1,5 +1,71 @@
 # Changelog
 
+## [2.3.0](https://github.com/oldmoldycake/loreweave/compare/v2.2.0...v2.3.0) (2027-01-01)
+
+
+### Features
+
+* give every world its own look, and a full-window page to write on ([6309784](https://github.com/oldmoldycake/loreweave/commit/6309784d6046f4ee20aa1bba64c47b4eef66c41c))
+
+
+### Bug Fixes
+
+* **auth:** lead to the login again once a session has ended ([f62b041](https://github.com/oldmoldycake/loreweave/commit/f62b041bf40c1d6228e418f203f4c8f8951d399f))
+* **calendars:** check access again once the calendars are locked ([d3074ff](https://github.com/oldmoldycake/loreweave/commit/d3074ff7ad3134475904aac11636de940c8f29eb))
+* **calendars:** forget a refusal when another calendar is opened ([5674e00](https://github.com/oldmoldycake/loreweave/commit/5674e005692a8d72d9c222b5d54e0e47da5f8c2a))
+* **calendars:** keep dates in their month when months change ([eeb1dc6](https://github.com/oldmoldycake/loreweave/commit/eeb1dc6a8b0cf965b4f9848fbd539dfeafc6a91b))
+* **calendars:** keep edit times when switching calendars ([e1e1bb0](https://github.com/oldmoldycake/loreweave/commit/e1e1bb0e3465a096b22472976fb18473384ac51e))
+* **calendars:** keep every date in place when switching ([ea4c7c2](https://github.com/oldmoldycake/loreweave/commit/ea4c7c2dee98b2744b9ee1857fa5aaff45566d7c))
+* **calendars:** keep old versions in their month in every calendar ([c39f61a](https://github.com/oldmoldycake/loreweave/commit/c39f61a6e1ad40830b6b00bb25ae7d64c5a0d427))
+* **calendars:** let a date between two years go back where it came from ([76cefe6](https://github.com/oldmoldycake/loreweave/commit/76cefe66d7ee8b51673882af82884ef5858d7a7d))
+* **calendars:** repair dates left in an inactive calendar ([876ecac](https://github.com/oldmoldycake/loreweave/commit/876ecacc145f7433ef462e091b2f88fa6663c61f))
+* **calendars:** say what to do when the calendar was switched meanwhile ([cc68ccf](https://github.com/oldmoldycake/loreweave/commit/cc68ccf344ff002dfd2654bfee299527e26bf79d))
+* **calendars:** say when an edit would only invert date ranges ([60ca3eb](https://github.com/oldmoldycake/loreweave/commit/60ca3ebc4e1435a0770ab83ab16411ef86941f22))
+* **dates:** only check dates that are being changed ([e0dfa15](https://github.com/oldmoldycake/loreweave/commit/e0dfa15597cf3999abf43c05cea1b33bbb0b3450))
+* delete map groups and entity types in turn with calendar changes ([78642a3](https://github.com/oldmoldycake/loreweave/commit/78642a36c44090340fe05b9113cdd68fa3a5515a))
+* **deploy:** restart every service, and give up on hanging storage ([cb7970f](https://github.com/oldmoldycake/loreweave/commit/cb7970ff159745c14fa76d6d569ca05d146d744d))
+* **entities:** keep a deleted entity off the screen ([bd79015](https://github.com/oldmoldycake/loreweave/commit/bd7901570358c9cff14226630cb9659a31411389))
+* **entities:** keep the page when a refresh fails ([4a18a5b](https://github.com/oldmoldycake/loreweave/commit/4a18a5b43fea07ad2400aeccaeb0d4dff5243323))
+* **entities:** lock an entity before deleting it ([387d5a4](https://github.com/oldmoldycake/loreweave/commit/387d5a4a13a661de98ea7e2b150e088ad2179411))
+* **entities:** say that all shapes on maps go with an entity ([45901a1](https://github.com/oldmoldycake/loreweave/commit/45901a1822abe62b77866641eb6ab1663584a74d))
+* **import:** stop at the first mistake in a list ([1c6f592](https://github.com/oldmoldycake/loreweave/commit/1c6f5924961df8d3fd9b65e61d0f71dabb582006))
+* keep every date in place when calendars and their months change ([2e786bf](https://github.com/oldmoldycake/loreweave/commit/2e786bf8394bd62f6900417a73fc9f57dcfecd22))
+* keep images, tags and maps as people left them, and find every name ([c8eca44](https://github.com/oldmoldycake/loreweave/commit/c8eca448ca09f0f1d5e75afa43766fecf53ef5b5))
+* **maps:** keep shapes on other maps when a map is deleted ([d096175](https://github.com/oldmoldycake/loreweave/commit/d09617535946293f27a6efa6a274b199105a0c5f))
+* **maps:** let Ctrl+click open the menu without moving anything ([071e222](https://github.com/oldmoldycake/loreweave/commit/071e22292df15b6385966bdb48b4ce13966820d6))
+* **maps:** let go only of what a lost pointer holds ([1de369a](https://github.com/oldmoldycake/loreweave/commit/1de369a81ef68650e9c597d18a2ee15234c19148))
+* **maps:** let map deletes in one world take turns ([e5f9fe0](https://github.com/oldmoldycake/loreweave/commit/e5f9fe07f6ef756feb4dc00ea93db5310e7e653e))
+* **maps:** never move a pin by swipe or right-click ([78b7bcd](https://github.com/oldmoldycake/loreweave/commit/78b7bcd3bd6c4b898e7d4df9d07498c03719dabe))
+* **maps:** start every press on the map from a clean state ([fbcc5d1](https://github.com/oldmoldycake/loreweave/commit/fbcc5d1def67dd33f816bcb8cb325cf827353822))
+* **media:** check access again once an image has waited its turn ([6d0d223](https://github.com/oldmoldycake/loreweave/commit/6d0d223df7b27bad4f820e705e027b4c6701fd17))
+* **media:** decode one large image at a time ([a2f131c](https://github.com/oldmoldycake/loreweave/commit/a2f131cdbe6afb2497d65cb3a55202f3fc3b2cb9))
+* **media:** hold no database connection while an image waits its turn ([b3e0966](https://github.com/oldmoldycake/loreweave/commit/b3e0966c82b5b528ea894d0316600785f90118fd))
+* **media:** hold no database connection while an upload is stored ([dc5e653](https://github.com/oldmoldycake/loreweave/commit/dc5e6530344fc076db0edec5255a9cb6e3c436b7))
+* **media:** keep an upload's file exactly when its row may be there ([c98527a](https://github.com/oldmoldycake/loreweave/commit/c98527a60c3780e359f3f7d926e55f4c86503b5b))
+* **media:** keep transparency and colours of uploaded images ([9a5dc39](https://github.com/oldmoldycake/loreweave/commit/9a5dc39313f7d0912f1dedf61ead2b358b416867))
+* **media:** let browsers notice an image that storage cuts off ([4bb1df3](https://github.com/oldmoldycake/loreweave/commit/4bb1df38cafc329a70ebef8a95f8b7bb96b9ff25))
+* **media:** show a replaced cover or map image at once ([0ba3a97](https://github.com/oldmoldycake/loreweave/commit/0ba3a9726cc2f27122ed27dbe3e78662f6d5042d))
+* **media:** store an upload before changing the entity's pictures ([8bdf27c](https://github.com/oldmoldycake/loreweave/commit/8bdf27cd4d6a437b5842876472270ea6c2e6523f))
+* **public:** give the page to the content, not the cover ([5215f9a](https://github.com/oldmoldycake/loreweave/commit/5215f9ada8892f0dc42a99e72a3761ce28ba0c1d))
+* **public:** show the first entities below the cover ([ab429b2](https://github.com/oldmoldycake/loreweave/commit/ab429b2b62c59a61065ce29a42e10c45fba67d90))
+* release the database connection before a response is sent ([2e9a3cd](https://github.com/oldmoldycake/loreweave/commit/2e9a3cdcd4a856b95275e56a6eded6a79530fc59))
+* **search:** find entities by any part of their name ([4261cdc](https://github.com/oldmoldycake/loreweave/commit/4261cdc250a4fc5e5ebac92f32de3170ddd10931))
+* **search:** keep letters typed while the address updates ([1c7f150](https://github.com/oldmoldycake/loreweave/commit/1c7f150a52329835de138c909610d502e8fc6c0f))
+* **search:** read a lone minus as a dash, and one quote as unfinished ([c6f0cc2](https://github.com/oldmoldycake/loreweave/commit/c6f0cc251a9ff76505d464a29489e21a64633731))
+* **storage:** give storage ten seconds to take in more of an upload ([409de68](https://github.com/oldmoldycake/loreweave/commit/409de6840d8ff1dcce841b050f69feca82ad1e55))
+* **tags:** send added and removed tags, not the whole list ([e68824e](https://github.com/oldmoldycake/loreweave/commit/e68824e53dd01f62c767aa30a0f1da1448a3202a))
+* **tags:** send changes of one entity in order ([efc7aff](https://github.com/oldmoldycake/loreweave/commit/efc7affdae5814f66b8685018b430c2e9cdc5766))
+* take locks in one order when deleting ([1d802ff](https://github.com/oldmoldycake/loreweave/commit/1d802ffd43d7313d83395fdc90abea452f3197b0))
+* **timeline:** read only what the timeline and backlinks show ([48e52c2](https://github.com/oldmoldycake/loreweave/commit/48e52c269dd2c65c1a9e49a5c30b32c0e1fa80ba))
+* **writing:** restore old versions from a fresh copy ([817a2a7](https://github.com/oldmoldycake/loreweave/commit/817a2a7e2fd2f16df87d75549d1cb21dba22c02d))
+* **writing:** tell people who may only read before they write ([c5aa39b](https://github.com/oldmoldycake/loreweave/commit/c5aa39b56ac391fa7f447706439b52b8ff6e5ea1))
+
+
+### Performance Improvements
+
+* **timeline:** let the database order and cut the timeline ([5d7bdbe](https://github.com/oldmoldycake/loreweave/commit/5d7bdbeb359f34d9228334dd7d57c6f3a1e24e98))
+* **types:** count the entities of one world only ([0535226](https://github.com/oldmoldycake/loreweave/commit/0535226ff430e9d1ea91995512302bacb309e244))
+
 ## [2.2.0](https://github.com/oldmoldycake/loreweave/compare/v2.1.0...v2.2.0) (2026-12-30)
 
 
