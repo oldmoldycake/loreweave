@@ -136,7 +136,7 @@ async def test_deleted_account_leaves_its_worlds_to_the_admin(ana, bob):
         f"/api/worlds/{worlds[1]['id']}/invitations",
         json={"email": ANA_USER["email"], "role": "viewer"},
     )
-    await client.post(f"/api/invitations/{invitation.json()['token']}/accept")
+    await client.post("/api/invitations/accept", json={"token": invitation.json()["token"]})
 
     assert (await client.delete(f"/api/admin/users/{bob_user['id']}")).status_code == 204
     assert (await bob_client.get("/api/auth/me")).status_code == 401
@@ -147,6 +147,26 @@ async def test_deleted_account_leaves_its_worlds_to_the_admin(ana, bob):
         assert (world["role"], world["owner_id"]) == ("owner", ana_user["id"])
         members = (await client.get(f"/api/worlds/{world['id']}/members")).json()
         assert [(m["display_name"], m["role"]) for m in members] == [("Ana", "owner")]
+
+
+async def test_inheriting_a_world_withdraws_nothing(ana, bob):
+    """Ana made the invitation when the world was hers the first time."""
+    client, _ = ana
+    bob_client, bob_user = bob
+    world = (await client.post("/api/worlds", json={"name": "Aria"})).json()
+    base = f"/api/worlds/{world['id']}"
+    to_bob, to_carol = [
+        (await client.post(f"{base}/invitations", json={"email": email, "role": "editor"})).json()
+        for email in (BOB_USER["email"], "carol@example.com")
+    ]
+    await bob_client.post("/api/invitations/accept", json={"token": to_bob["token"]})
+    resp = await client.post(f"{base}/transfer", json={"user_id": bob_user["id"]})
+    assert resp.status_code == 200, resp.text
+
+    assert (await client.delete(f"/api/admin/users/{bob_user['id']}")).status_code == 204
+    assert (await client.get(base)).json()["role"] == "owner"
+    resp = await client.post("/api/invitations/preview", json={"token": to_carol["token"]})
+    assert resp.status_code == 200
 
 
 async def test_admin_deletes_neither_themselves_nor_nobody(ana):
@@ -183,7 +203,8 @@ async def test_only_invited_people_can_sign_up(ana, anon):
     resp = await anon.post("/api/auth/register", json={**EVE, "invitation": used["token"]})
     assert resp.status_code == 201, resp.text
     # Signing up doesn't use the invitation up; joining the world does.
-    assert (await anon.post(f"/api/invitations/{used['token']}/accept")).status_code == 200
+    joined = await anon.post("/api/invitations/accept", json={"token": used["token"]})
+    assert joined.status_code == 200
     again = {**EVE, "email": "eve2@example.com", "invitation": used["token"]}
     assert (await anon.post("/api/auth/register", json=again)).status_code == 403
 

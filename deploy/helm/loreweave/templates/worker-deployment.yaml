@@ -16,6 +16,10 @@ spec:
       labels:
         {{- include "loreweave.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: worker
+      {{- with include "loreweave.redisPasswordChecksum" . }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
       containers:
         - name: worker

@@ -2272,6 +2272,60 @@
         }
       }
     },
+    "/api/worlds/{world_id}/entities/{entity_id}/slug": {
+      "post": {
+        "tags": [
+          "entities"
+        ],
+        "summary": "Update Entity Slug",
+        "description": "Gives the entity the public address that fits its name. Links to the old\none stop working. If it still fits, nothing changes.",
+        "operationId": "update_entity_slug",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "world_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "World Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds/{world_id}/entities/{entity_id}/versions": {
       "get": {
         "tags": [
@@ -4067,24 +4121,23 @@
         }
       }
     },
-    "/api/invitations/{token}": {
-      "get": {
+    "/api/invitations/preview": {
+      "post": {
         "tags": [
           "invitations"
         ],
         "summary": "Preview Invitation",
         "operationId": "preview_invitation",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Token"
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationToken"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4109,24 +4162,23 @@
         }
       }
     },
-    "/api/invitations/{token}/accept": {
+    "/api/invitations/accept": {
       "post": {
         "tags": [
           "invitations"
         ],
-        "summary": "Accept Invitation Route",
-        "operationId": "accept_invitation_route",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Token"
+        "summary": "Accept Invitation",
+        "operationId": "accept_invitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationToken"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7356,6 +7408,11 @@
             "type": "string",
             "title": "Slug"
           },
+          "slug_outdated": {
+            "type": "boolean",
+            "title": "Slug Outdated",
+            "default": false
+          },
           "summary": {
             "type": "string",
             "title": "Summary"
@@ -8974,6 +9031,19 @@
         ],
         "title": "InvitationPreview"
       },
+      "InvitationToken": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "InvitationToken"
+      },
       "LeapRuleIn": {
         "properties": {
           "every_n_years": {
@@ -10171,6 +10241,10 @@
             "type": "string",
             "title": "Label"
           },
+          "field_type": {
+            "type": "string",
+            "title": "Field Type"
+          },
           "value": {
             "title": "Value"
           }
@@ -10178,6 +10252,7 @@
         "type": "object",
         "required": [
           "label",
+          "field_type",
           "value"
         ],
         "title": "PublicCustomFieldOut"
@@ -10707,22 +10782,17 @@
             "title": "Name"
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Slug"
           }
         },
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "slug"
         ],
-        "title": "PublicLinkOut"
+        "title": "PublicLinkOut",
+        "description": "Where a wikilink in the body or a markdown field leads. `name` is its\ntarget as written there, without extra whitespace. What leads nowhere, or\nto a hidden entity, is no link in those texts and isn't listed."
       },
       "PublicMapFeatureOut": {
         "properties": {

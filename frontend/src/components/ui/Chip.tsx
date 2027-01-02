@@ -13,8 +13,8 @@ export const chipLinkClass =
 /** Unified pill for filters and tags. With `onClick` it's a toggle button
  * (aria-pressed); without, a read-only span. `color` is a DB-driven
  * entity-type color; wash math mirrors Badge (see Badge.tsx contrast note).
- * `disabled` only applies to the button variant (e.g. while a toggle's
- * mutation is in flight) — the read-only span ignores it.
+ * `disabled` disables the pill's buttons (e.g. while a tag is being
+ * removed) — a read-only span without one ignores it.
  * `onRemove` adds a built-in ✕ affordance for removable tag/pick chips: a
  * real focusable button, disabled together with the chip, whose click can
  * never trigger the chip's own `onClick` (or an ancestor's). Its accessible

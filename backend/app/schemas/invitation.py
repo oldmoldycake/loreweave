@@ -27,6 +27,10 @@ class InvitationCreated(InvitationOut):
     email_sent: bool
 
 
+class InvitationToken(BaseModel):
+    token: str
+
+
 class InvitationPreview(BaseModel):
     world_name: str
     role: str

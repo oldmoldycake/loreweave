@@ -20,9 +20,16 @@ Adapted from the task-6 brief against the real code:
   graph/overview and the graph root route for the same reason).
 """
 
-import pytest
-from sqlalchemy import text
+import io
+from collections.abc import Awaitable, Callable
 
+import pytest
+from httpx import Response
+from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.worker import generate_thumbnail, process_cover_image, process_map_image
 from tests.test_covers import _upload_cover
 from tests.test_maps import _upload_map
 
@@ -43,6 +50,20 @@ async def _relate(client, world, src_id, dst_id) -> None:
         },
     )
     assert resp.status_code == 201, resp.text
+
+
+async def _person_type(client, world) -> str:
+    types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
+    return next(t["id"] for t in types if t["key"] == "person")
+
+
+async def _field(client, world, type_id: str, label: str, field_type: str) -> str:
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities/types/{type_id}/fields",
+        json={"label": label, "field_type": field_type, "config": {}},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
 
 
 async def _setup(client, world, active_eras) -> dict:
@@ -104,10 +125,10 @@ async def test_no_private_markers_leak(client, world, anon, active_eras, path) -
     if path != "/entities/visible-soul":
         assert HIDDEN_NAME not in text, path
     else:
-        # the body text itself may mention the name; the LINK must be dead
+        # A link without display text leaves its name in the text, as plain text.
         detail = resp.json()
-        row = next(link for link in detail["links"] if link["name"] == HIDDEN_NAME)
-        assert row["slug"] is None
+        assert detail["body"] == f"Knows {HIDDEN_NAME}."
+        assert detail["links"] == []
         assert HIDDEN_NAME not in [b["name"] for b in detail["backlinks"]]
         assert HIDDEN_NAME not in [r["other"]["name"] for r in detail["relationships"]]
 
@@ -119,6 +140,337 @@ async def test_everything_404s_when_unpublished(client, world, anon, active_eras
     await client.patch(f"/api/worlds/{world['id']}", json={"published": False})
     resp = await anon.get(f"/api/public/{world['slug']}{resolved}")
     assert resp.status_code == 404, path
+
+
+PATRON = "Aldous the Usurper"
+PROSE = "The ford was quiet. "  # 20 characters
+# A word to search for, and a link beside it. All of them lead to PATRON.
+LINKS_TO_PATRON = {
+    "lighthouse": f"[[{PATRON}|a masked patron]]",
+    "windmill": "[[Aldous\nthe Usurper|a masked patron]]",
+    "harbour": "[[ aldous  the USURPER |a masked patron]]",
+    "quarry": f"[[Aldous{chr(0xFEFF)}the Usurper| a masked patron ]]",
+}
+
+
+@pytest.mark.parametrize("fate", ["hidden", "renamed", "deleted"])
+async def test_a_link_with_display_text_never_names_a_hidden_entity(
+    client, world, anon, fate
+) -> None:
+    person = await _person_type(client, world)
+    url = f"/api/worlds/{world['id']}/entities"
+    oath = await _field(client, world, person, "Oath", "markdown")
+    patron = (
+        await client.post(
+            url, json={"entity_type_id": person, "name": PATRON, "hidden_from_public": True}
+        )
+    ).json()
+    corin = await client.post(
+        url,
+        json={
+            "entity_type_id": person,
+            "name": "Ser Corin",
+            "body": "\n\n".join(
+                f"At the {word} he met {link}." for word, link in LINKS_TO_PATRON.items()
+            ),
+            "custom_fields": {oath: f"**Sworn** to {' and '.join(LINKS_TO_PATRON.values())}"},
+        },
+    )
+    assert corin.status_code == 201, corin.text
+    if fate == "renamed":
+        await client.patch(f"{url}/{patron['id']}", json={"name": "The Innkeeper"})
+    elif fate == "deleted":
+        await client.delete(f"{url}/{patron['id']}")
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+
+    page = await anon.get(f"/api/public/{world['slug']}/entities/ser-corin")
+    detail = page.json()
+    assert detail["body"] == "\n\n".join(
+        f"At the {word} he met a masked patron." for word in LINKS_TO_PATRON
+    )
+    assert detail["custom_fields"] == [
+        {
+            "label": "Oath",
+            "field_type": "markdown",
+            "value": "**Sworn** to " + " and ".join(["a masked patron"] * len(LINKS_TO_PATRON)),
+        }
+    ]
+    assert detail["links"] == []
+    for q in (*LINKS_TO_PATRON, "corin", "usurper"):
+        found = await anon.get(f"/api/public/{world['slug']}/search?q={q}")
+        assert found.status_code == 200
+        assert "usurper" not in found.text.lower(), q
+        if q in LINKS_TO_PATRON:
+            assert f"«{q}» he met a masked patron." in found.json()[0]["snippet"]
+
+
+@pytest.mark.parametrize("queen", ["visible", "hidden", "missing"])
+async def test_a_link_in_the_display_text_changes_nothing_about_that(
+    client, world, anon, queen
+) -> None:
+    person = await _person_type(client, world)
+    url = f"/api/worlds/{world['id']}/entities"
+    oath = await _field(client, world, person, "Oath", "markdown")
+    others = {PATRON: True, "Sam": False}
+    if queen != "missing":
+        others["the Queen"] = queen == "hidden"
+    for name, hidden in others.items():
+        await client.post(
+            url, json={"entity_type_id": person, "name": name, "hidden_from_public": hidden}
+        )
+    text = f"[[Sam]] keeps the lighthouse for [[{PATRON}|a friend of [[the Queen]]]]."
+    made = await client.post(
+        url,
+        json={
+            "entity_type_id": person,
+            "name": "Ser Corin",
+            "body": text,
+            "custom_fields": {oath: text},
+        },
+    )
+    assert made.status_code == 201, made.text
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+
+    page = await anon.get(f"/api/public/{world['slug']}/entities/ser-corin")
+    found = await anon.get(f"/api/public/{world['slug']}/search?q=lighthouse")
+    assert "usurper" not in (page.text + found.text).lower()
+    detail = page.json()
+    shown = "[[the Queen]]" if queen == "visible" else "the Queen"
+    assert detail["body"] == f"[[Sam]] keeps the lighthouse for a friend of {shown}."
+    assert detail["custom_fields"][0]["value"] == detail["body"]
+    assert [link["name"] for link in detail["links"]] == (
+        ["Sam", "the Queen"] if queen == "visible" else ["Sam"]
+    )
+    snippet = found.json()[0]["snippet"]
+    in_snippet = "a friend of [[the Queen]]." if queen == "visible" else "a friend of."
+    assert snippet.endswith(f" keeps the «lighthouse» for {in_snippet}")
+
+
+async def _publish_patron_and_sam(client, world) -> Callable[..., Awaitable[None]]:
+    """He is hidden, Sam isn't. Returns a function that makes an entity from its
+    name, its body and up to two markdown fields."""
+    person = await _person_type(client, world)
+    url = f"/api/worlds/{world['id']}/entities"
+    oath = await _field(client, world, person, "Oath", "markdown")
+    fate = await _field(client, world, person, "Fate", "markdown")
+
+    async def make(name: str, body: str = "", *fields: str, **extra) -> None:
+        custom_fields = dict(zip((oath, fate), fields, strict=False))
+        made = await client.post(
+            url,
+            json={
+                "entity_type_id": person,
+                "name": name,
+                "body": body,
+                "custom_fields": custom_fields,
+                **extra,
+            },
+        )
+        assert made.status_code == 201, made.text
+
+    await make(PATRON, hidden_from_public=True)
+    await make("Sam")
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    return make
+
+
+async def _texts(anon, world, slug: str) -> tuple[list[str], Response]:
+    """Body and markdown fields of a public page, and the whole answer."""
+    answer = await anon.get(f"/api/public/{world['slug']}/entities/{slug}")
+    detail = answer.json()
+    return [detail["body"], *(field["value"] for field in detail["custom_fields"])], answer
+
+
+async def test_a_public_page_shows_5_000_links_whole(client, world, anon) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    texts = ["[[Sam]] " * 3_000, "[[Sam]] " * 1_999, f"[[{PATRON}|He]] fell. [no link]"]
+    await make("Ser Corin", *texts)
+    assert (await _texts(anon, world, "ser-corin"))[0] == [*texts[:2], "He fell. [no link]"]
+
+
+LINKS = [
+    "[[Sam]]",
+    f"[[{PATRON}]]",
+    f"[[{PATRON}|a masked patron]]",
+    f"[[Aldous|[[{PATRON}|a masked patron]]]]",
+]
+
+
+@pytest.mark.parametrize("link", LINKS)
+async def test_a_public_page_shows_its_texts_up_to_the_5_000th_link(
+    client, world, anon, link
+) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Bree")
+    rest = f"and {link} met [[Bree]]."
+    links = "[[Sam]] " * 5_000
+    await make("In Body", links + rest, f"He swore. {link}", f"No link. {link}")
+    await make("In Field", links[:24_000], links[24_000:] + rest, f"No link. {link}")
+    for slug, texts in (
+        ("in-body", [f"{links}and \n\n…", "He swore. \n\n…", "No link. \n\n…"]),
+        ("in-field", [links[:24_000], f"{links[24_000:]}and \n\n…", "No link. \n\n…"]),
+    ):
+        shown, answer = await _texts(anon, world, slug)
+        assert shown == texts
+        assert [link["name"] for link in answer.json()["links"]] == ["Sam"]
+        for hidden in ("usurper", "aldous", "patron", "bree"):
+            assert hidden not in answer.text.lower()
+
+
+async def test_a_public_page_shows_1_000_000_characters_whole(client, world, anon) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    texts = [PROSE * 30_000, PROSE * 19_995, f"[[{PATRON}|He]] met [[Sam]].".ljust(100, "!")]
+    assert sum(map(len, texts)) == 1_000_000
+    await make("Ser Corin", *texts)
+    last = texts[2].replace(f"[[{PATRON}|He]]", "He")
+    assert (await _texts(anon, world, "ser-corin"))[0] == [*texts[:2], last]
+
+    await make("Ser Bors", f"{texts[0]}!", *texts[1:])
+    shown = (await _texts(anon, world, "ser-bors"))[0]
+    assert shown == [f"{texts[0]}!", texts[1], f"{last[:-1]}\n\n…"]
+
+
+@pytest.mark.parametrize("link", LINKS)
+async def test_a_public_page_shows_its_texts_up_to_the_1_000_000th_character(
+    client, world, anon, link
+) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Bree")
+    rest = f"{link} met [[Bree]]."
+    await make("In Body", PROSE * 50_000 + rest, f"He swore. {link}", link)
+    await make("In Field", PROSE * 30_000, PROSE * 20_000 + rest, link)
+    # The link begins before the 1,000,000th character and ends after it.
+    await make("In Link", PROSE * 30_000, (PROSE * 20_000)[: 3 - len(link)] + rest, link)
+    for slug, texts in (
+        ("in-body", [PROSE * 50_000 + "\n\n…", "\n\n…", "\n\n…"]),
+        ("in-field", [PROSE * 30_000, PROSE * 20_000 + "\n\n…", "\n\n…"]),
+        ("in-link", [PROSE * 30_000, (PROSE * 20_000)[: 3 - len(link)] + "\n\n…", "\n\n…"]),
+    ):
+        shown, answer = await _texts(anon, world, slug)
+        assert shown == texts
+        assert answer.json()["links"] == []
+        for hidden in ("usurper", "aldous", "patron", "bree", "[["):
+            assert hidden not in answer.text.lower()
+
+
+async def test_a_link_open_at_the_5_000th_is_not_shown(client, world, anon) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Ser Corin", "[[Sam]] " * 4_999 + f"He met [[{PATRON}|a friend of [[the Queen]]]].")
+    (body, *_), answer = await _texts(anon, world, "ser-corin")
+    assert body == "[[Sam]] " * 4_999 + "He met \n\n…"
+    assert "usurper" not in answer.text.lower()
+
+
+async def test_the_links_of_a_public_page_are_those_in_its_texts(client, world, anon) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Bree")
+    oath = f"He met [[{PATRON}|one of [[Bree]]"
+    await make("Whole", "[[Sam]] " * 4_997, f"{oath} and [[sam]]]].")
+    await make("At The Cut", "[[Sam]] " * 4_998, f"{oath} and [[the Queen]]]].")
+    for slug, shown, names in (
+        ("whole", "He met one of [[Bree]] and [[sam]].", ["Sam", "Bree", "sam"]),
+        ("at-the-cut", "He met \n\n…", ["Sam"]),
+    ):
+        (_, text), answer = await _texts(anon, world, slug)
+        assert text == shown
+        assert [link["name"] for link in answer.json()["links"]] == names
+
+
+async def test_a_public_search_reads_its_results_up_to_the_5_000th_link(
+    client, world, anon
+) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    keeper = f"Kept by [[{PATRON}|a stranger]] and [[Sam]] in turn"
+    for n in range(4):
+        await make(f"Lighthouse {n}", keeper + " [[Sam]]" * (2_496 if n < 2 else 0))
+    found = await anon.get(f"/api/public/{world['slug']}/search?q=lighthouse")
+    assert "usurper" not in found.text.lower()
+    snippets = [row["snippet"] for row in found.json()]
+    for n in (0, 1):
+        assert snippets[n].startswith(f"«Lighthouse» {n}  Kept by a stranger and [[Sam]]")
+    # 2 * 2,498 links are in those, so there are four left.
+    assert snippets[2:] == [
+        "«Lighthouse» 2  Kept by a stranger and [[Sam]] in turn",
+        "«Lighthouse» 3  Kept by a stranger and [[Sam]] in turn",
+    ]
+    await make("Lighthouse 4", keeper)
+    found = await anon.get(f"/api/public/{world['slug']}/search?q=lighthouse")
+    assert found.json()[4]["snippet"].rstrip() == "«Lighthouse» 4  Kept by"
+
+
+async def test_a_public_search_reads_1_000_000_characters_of_one_result(
+    client, world, anon
+) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    await make("Ser Corin", f"{PROSE * 49_900}He kept the [[{PATRON}|old]] lighthouse.")
+    await make("Ser Bors", f"{PROSE * 50_000}He kept the abbey.")
+    # This link begins before the 1,000,000th character and ends after it.
+    await make("Ser Gale", f"{PROSE * 49_998}The mill [[{PATRON}|burnt]] down.")
+    snippets = {}
+    for word in ("lighthouse", "abbey", "mill"):
+        found = await anon.get(f"/api/public/{world['slug']}/search?q={word}")
+        assert "usurper" not in found.text.lower()
+        (row,) = found.json()
+        snippets[word] = row["snippet"].rstrip(". ")
+    assert snippets["lighthouse"].endswith(" The ford was quiet. He kept the old «lighthouse»")
+    assert snippets["abbey"].startswith("Ser Bors  The ford was quiet.")
+    assert snippets["mill"].endswith(" The ford was quiet. The «mill»")
+
+
+async def test_the_results_of_a_public_search_share_1_000_000_characters(
+    client, world, anon
+) -> None:
+    make = await _publish_patron_and_sam(client, world)
+    for n in range(20):
+        beacon = f"A beacon for [[{PATRON}|lost]] ships. "
+        await make(f"Keeper {n}", f"{PROSE * 2_400}{beacon}{PROSE * 200}He left the abbey.")
+    for word, excerpt in (
+        ("beacon", "«beacon» for lost ships. The ford was quiet."),  # in the first 50,000
+        ("abbey", "  The ford was quiet. The ford was quiet"),
+    ):
+        found = await anon.get(f"/api/public/{world['slug']}/search?q={word}")
+        assert "usurper" not in found.text.lower()
+        snippets = [row["snippet"] for row in found.json()]
+        assert len(snippets) == 20
+        for snippet in snippets:
+            assert excerpt in snippet
+            assert snippet.startswith("Keeper ") == (word == "abbey")
+
+
+@pytest.mark.parametrize("hidden_first", [True, False])
+async def test_a_shared_name_is_a_link_when_it_leads_to_the_visible_entity(
+    client, world, anon, hidden_first
+) -> None:
+    person = await _person_type(client, world)
+    url = f"/api/worlds/{world['id']}/entities"
+    for hidden in (hidden_first, not hidden_first):  # the first gets the lowest slug
+        made = await client.post(
+            url, json={"entity_type_id": person, "name": "Mira", "hidden_from_public": hidden}
+        )
+        assert made.status_code == 201, made.text
+    await client.post(
+        url,
+        json={
+            "entity_type_id": person,
+            "name": "Ser Corin",
+            "body": "Knows [[Mira]], and [[mira|her]] brother.",
+        },
+    )
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+
+    detail = (await anon.get(f"/api/public/{world['slug']}/entities/ser-corin")).json()
+    (hit,) = (await anon.get(f"/api/public/{world['slug']}/search?q=brother")).json()
+    if hidden_first:
+        assert detail["body"] == "Knows Mira, and her brother."
+        assert detail["links"] == []
+        assert "Mira" not in hit["snippet"]
+    else:
+        assert detail["body"] == "Knows [[Mira]], and [[mira|her]] brother."
+        assert detail["links"] == [
+            {"name": "Mira", "slug": "mira"},
+            {"name": "mira", "slug": "mira"},
+        ]
+        assert "Knows [[Mira]], and [[mira|her]] «brother»" in hit["snippet"]
 
 
 async def test_overview_degree_and_has_more_ignore_hidden_ties(
@@ -522,3 +874,96 @@ async def test_public_legend_omits_groups_with_no_visible_features(
     assert "Cult of the Drowned God" not in resp.text
     assert "Assassin routes" not in resp.text
     assert empty["id"] not in resp.text
+
+
+FILE_NAME = "SECRET-FILE-NAME-5c20 (spoiler)"
+
+
+def _png(mode: str, size: tuple[int, int] = (64, 48)) -> bytes:
+    buf = io.BytesIO()
+    Image.new(mode, size).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+async def _upload_picture(client, world, entity: dict, data: bytes) -> str:
+    resp = await client.post(
+        f"/api/worlds/{world['id']}/entities/{entity['id']}/media",
+        files={"file": (f"{FILE_NAME}.png", data, "image/png")},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+async def test_public_images_are_named_after_what_they_show(
+    client, world, anon, active_eras, database_engine
+) -> None:
+    visible = (await _setup(client, world, active_eras))["visible"]
+    ctx = {"sessionmaker": async_sessionmaker(database_engine, expire_on_commit=False)}
+    opaque = await _upload_picture(client, world, visible, _png("RGB"))
+    see_through = await _upload_picture(client, world, visible, _png("RGBA"))
+    for picture in (opaque, see_through):
+        await generate_thumbnail(ctx, picture)
+    maps = []
+    for size in ((64, 48), (4200, 8)):  # the second is too wide to send as it is
+        resp = await _upload_map(client, world, data=_png("RGB", size), filename=f"{FILE_NAME}.png")
+        maps.append(resp.json()["id"])
+        await process_map_image(ctx, maps[-1])
+    small, large = maps
+    await _upload_cover(client, world, filename=f"{FILE_NAME}.png")
+    await process_cover_image(ctx, world["id"])
+
+    expected = {
+        f"/media/{opaque}/file": ("visible-soul.png", "image/png"),
+        f"/media/{opaque}/thumb": ("visible-soul.jpg", "image/jpeg"),
+        f"/media/{see_through}/file": ("visible-soul.png", "image/png"),
+        f"/media/{see_through}/thumb": ("visible-soul.webp", "image/webp"),
+        f"/maps/{small}/render": ("map.png", "image/png"),
+        f"/maps/{large}/render": ("map.webp", "image/webp"),
+        f"/maps/{small}/thumb": ("map.jpg", "image/jpeg"),
+        "/cover": ("cover.png", "image/png"),
+        "/cover/thumb": ("cover-thumb.jpg", "image/jpeg"),
+    }
+    for path, (name, content_type) in expected.items():
+        url = f"/api/public/{world['slug']}{path}"
+        resp = await anon.get(url)
+        assert resp.status_code == 200, path
+        assert resp.headers["content-type"] == content_type, path
+        again = await anon.get(url, headers={"If-None-Match": resp.headers["etag"]})
+        assert again.status_code == 304, path
+        for headers in (resp.headers, again.headers):
+            assert headers["content-disposition"] == (
+                f"inline; filename=\"{name}\"; filename*=UTF-8''{name}"
+            ), path
+            assert "SECRET" not in str(headers), path
+
+
+async def test_members_get_the_name_of_the_uploaded_file(client, world) -> None:
+    person = await _person_type(client, world)
+    entity = await client.post(
+        f"/api/worlds/{world['id']}/entities", json={"entity_type_id": person, "name": "Sam"}
+    )
+    picture = await _upload_picture(client, world, entity.json(), _png("RGB"))
+    map_ = (await _upload_map(client, world, filename=f"{FILE_NAME}.png")).json()
+    for path in (f"media/{picture}/file", f"maps/{map_['id']}/file"):
+        resp = await client.get(f"/api/worlds/{world['id']}/{path}")
+        assert f'filename="{FILE_NAME}.png"' in resp.headers["content-disposition"], path
+
+
+async def test_a_public_image_of_a_long_named_entity_keeps_its_extension(
+    client, world, anon
+) -> None:
+    person = await _person_type(client, world)
+    entity = await client.post(
+        f"/api/worlds/{world['id']}/entities",
+        json={"entity_type_id": person, "name": "long " * 40},
+    )
+    assert entity.status_code == 201, entity.text
+    entity = entity.json()
+    assert len(entity["slug"]) == 199  # sanity: longer than a name in a header gets
+    await client.patch(f"/api/worlds/{world['id']}", json={"published": True})
+    picture = await _upload_picture(client, world, entity, _png("RGB"))
+
+    resp = await anon.get(f"/api/public/{world['slug']}/media/{picture}/file")
+
+    name = resp.headers["content-disposition"].split('"')[1]
+    assert name == f"{entity['slug'][:146]}.png"

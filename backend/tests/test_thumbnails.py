@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.services import media as media_svc
 from app.services import storage
 from app.worker import _render_map_rendition, _render_thumbnail, generate_thumbnail
-from tests import see_through
+from tests import animations, see_through
 
 
 def _image_bytes(mode: str, size, fmt: str) -> bytes:
@@ -130,6 +130,21 @@ def test_renders_keep_transparency(name) -> None:
         assert img.width == width
         assert img.mode == ("RGBA" if 0 in case.alpha else "RGB")
     assert see_through.alpha(Image.open(io.BytesIO(renders[0]))) == case.alpha
+
+
+@pytest.mark.parametrize("name", animations.CASES)
+def test_animated_images_render_the_same_without_their_metadata(name) -> None:
+    content_type, _, tagged = animations.CASES[name]
+    stored = media_svc.sanitize_image(tagged, content_type, max_px=1000)
+    for render in (
+        lambda data: _render_thumbnail(data)[0],
+        lambda data: _render_map_rendition(data, 20),
+    ):
+        # Not the bytes: a GIF's comment would end up in its JPEG.
+        before, after = (Image.open(io.BytesIO(render(data))) for data in (tagged, stored))
+        assert (after.format, after.mode, after.size) == (before.format, before.mode, before.size)
+        assert after.tobytes() == before.tobytes()
+        assert animations.MARK not in render(stored)
 
 
 @pytest.mark.parametrize("size", [(1000, 40), (400, 16)])
@@ -271,11 +286,9 @@ async def test_stale_rev_guard_cleans_up_the_thumb_it_wrote(
 async def test_real_arq_worker_end_to_end(client, world, database_engine) -> None:
     """Gated: needs compose redis. `client` uses the REAL enqueuer, so the
     upload pushes an actual job; a burst worker drains it inline."""
-    from arq.connections import RedisSettings
-    from arq.worker import Worker
+    from arq.worker import create_worker
 
-    from app.core.config import get_settings
-    from app.worker import WorkerSettings, shutdown, startup
+    from app.worker import WorkerSettings
 
     types = (await client.get(f"/api/worlds/{world['id']}/entities/types")).json()
     person = next(t["id"] for t in types if t["key"] == "person")
@@ -293,20 +306,13 @@ async def test_real_arq_worker_end_to_end(client, world, database_engine) -> Non
         "image/png",
         "real.png",
     )
-    worker = Worker(
-        # Mirror the production worker's full function set, not just
-        # generate_thumbnail: this burst worker drains the *shared* Redis
-        # queue, which also holds process_map_image/process_cover_image jobs
-        # that other tests enqueued through the real enqueuer. Registering a
-        # subset makes run_check() raise FailedJobs("function ... not found")
-        # on those leftovers; their rows are truncated, so they no-op here.
-        functions=WorkerSettings.functions,
-        redis_settings=RedisSettings.from_dsn(get_settings().redis_url),
-        on_startup=startup,
-        on_shutdown=shutdown,
-        burst=True,
-        poll_delay=0.01,
-    )
+    # The production worker's full function set, not just generate_thumbnail:
+    # this burst worker drains the *shared* Redis queue, which also holds
+    # process_map_image/process_cover_image jobs that other tests enqueued
+    # through the real enqueuer. Registering a subset makes run_check() raise
+    # FailedJobs("function ... not found") on those leftovers; their rows are
+    # truncated, so they no-op here.
+    worker = create_worker(WorkerSettings, cron_jobs=[], burst=True, poll_delay=0.01)
     try:
         assert await worker.run_check() >= 1  # raises FailedJobs on failure
     finally:

@@ -31,14 +31,21 @@ test('someone who is invited can read, and write once they may', async ({
   const world = await newWorld(owner, 'Aria', { Mira: { dev_notes: 'Dies in chapter 12.' } })
   const guest = await openBrowser()
   const email = newEmail('Bram')
+  const asked: string[] = []
+  guest.on('request', (request) => {
+    // What the server gets to see: not the part after the '#'.
+    asked.push(request.url().split('#')[0], request.headers().referer ?? '')
+  })
+  let token = ''
 
   await test.step('invite them', async () => {
     await owner.goto(`${world.url}/settings`)
     await owner.getByLabel('Invite by email').fill(email)
     await choose(owner, 'Role', 'viewer')
     await owner.getByRole('button', { name: 'Create invitation' }).click()
-    const link = await owner.getByLabel('join link').inputValue()
-    await guest.goto(new URL(link).pathname)
+    const link = new URL(await owner.getByLabel('join link').inputValue())
+    token = link.hash.slice(1)
+    await guest.goto(link.pathname + link.hash)
   })
 
   await test.step('they sign up from the link', async () => {
@@ -50,6 +57,19 @@ test('someone who is invited can read, and write once they may', async ({
     await guest.getByRole('button', { name: 'Create account' }).click()
     await guest.getByRole('button', { name: 'Accept invitation as Bram' }).click()
     await expect(guest.getByRole('heading', { name: 'Aria' })).toBeVisible()
+  })
+
+  await test.step('no address on the way had the token in it', () => {
+    expect(token).toMatch(/^[\w-]{43}$/)
+    expect(asked.filter((url) => url.endsWith('/join')).length).toBeGreaterThan(0)
+    expect(asked.filter((url) => url.endsWith('/api/invitations/accept'))).toHaveLength(1)
+    expect(asked.filter((url) => url.includes(token))).toEqual([])
+  })
+
+  await test.step('the link works once, for one person', async () => {
+    const next = await newPerson('Cleo')
+    await next.goto(`/join#${token}`)
+    await expect(next.getByRole('heading', { name: /invalid or has expired/ })).toBeVisible()
   })
 
   const entity = `${world.url}/entities/${world.ids.Mira}`
@@ -89,11 +109,8 @@ test('a published world shows visitors what it should, and no more', async ({
 
   await test.step('hide one entity', async () => {
     await owner.goto(`${world.url}/entities/${world.ids['The Traitor']}`)
-    await owner.getByRole('button', { name: 'Hidden from public' }).click()
-    await expect(owner.getByRole('button', { name: 'Hidden from public' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await owner.getByRole('button', { name: /^Visible once published/ }).click()
+    await expect(owner.getByRole('button', { name: /^Hidden from public/ })).toBeVisible()
   })
 
   await test.step('publish the world', async () => {

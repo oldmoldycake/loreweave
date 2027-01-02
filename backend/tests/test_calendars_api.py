@@ -1211,6 +1211,7 @@ async def test_a_copy_made_during_a_switch_has_the_new_dates(
 async def test_saves_without_dates_go_on_during_a_switch(
     client, world, database_engine, active_eras
 ):
+    """Except for a new entity or a new name, which wait their turn (lock_world)."""
     era = (await active_eras(world["id"]))["CE"]
     founding = await _event(client, world, "Founding", start_era_id=era, start_year=5)
     plain = await _event(client, world, "Legend")
@@ -1224,11 +1225,10 @@ async def test_saves_without_dates_go_on_during_a_switch(
         tags = {"operation": "add_tags", "entity_ids": [plain["id"]], "tags": ["old"]}
         saves = [
             client.patch(f"{entities}/{plain['id']}", json={"body": "Long ago."}),
-            client.post(f"{entities}/{plain['id']}/duplicate"),
             client.post(f"{entities}/batch", json=tags),
             client.patch(shapes[0], json={"note": "So they say."}),
             client.patch(shapes[1], json={"label": "Old camp"}),
-            *(client.post(url, json=payload) for url, payload in things[1]),
+            *(client.post(url, json=payload) for url, payload in things[1][1:]),
         ]
         async with asyncio.timeout(5):
             answers = await asyncio.gather(*saves)

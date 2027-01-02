@@ -62,6 +62,22 @@ describe('legacy /members route', () => {
   })
 })
 
+it('moves the token of an old invitation link behind the #', async () => {
+  const requests: string[] = []
+  const answer = stubApi()
+  vi.stubGlobal('fetch', async (request: Request) => {
+    requests.push(new URL(request.url).pathname)
+    return request.url.endsWith('/preview')
+      ? jsonResponse({ world_name: 'Aria', role: 'viewer', inviter_display_name: 'Ana', email_hint: '' })
+      : answer(request)
+  })
+  const { router } = renderWithProviders(<App />, { route: '/join/tok-1' })
+  expect(await screen.findByRole('heading', { name: 'Ana invited you' })).toBeInTheDocument()
+  expect(router.state.location).toMatchObject({ pathname: '/join', hash: '#tok-1' })
+  expect(router.state.historyAction).toBe('REPLACE')
+  expect(requests.filter((path) => path.includes('tok-1'))).toEqual([])
+})
+
 describe('header', () => {
   it.each([true, false])('links to the admin page for admins only (%s)', async (isAdmin) => {
     vi.stubGlobal('fetch', stubApi({ isAdmin }))

@@ -58,6 +58,13 @@ function MembersRedirect() {
   return <Navigate to={`/worlds/${worldId}/settings`} replace />
 }
 
+// Links with the token in the path still work. It moves behind the '#', which
+// isn't sent to a server.
+function OldJoinLink() {
+  const { token } = useParams()
+  return <Navigate to={`/join#${token}`} replace />
+}
+
 // The map viewer holds per-map interaction state — a placed-but-unsaved draft
 // pin, the current selection, the one-shot `?pin=` deep-link latch. `maps` and
 // `maps/:mapId` are SIBLING routes, so a mapId change reuses the instance and
@@ -102,7 +109,8 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-          <Route path="/join/:token" element={<JoinPage />} />
+          <Route path="/join" element={<JoinPage />} />
+          <Route path="/join/:token" element={<OldJoinLink />} />
           {/* No auth gate: mounts outside the authenticated layout so an
               `/api/auth/me` failure never redirects a public visitor to
               /login. World-not-found / not-published both 404 inside

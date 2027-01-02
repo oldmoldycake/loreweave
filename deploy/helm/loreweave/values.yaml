@@ -41,6 +41,7 @@ config:
   sessionTtlDays: "30"
   cookieSecure: "true"
   invitationTtlDays: "7"
+  invitationEmailsPerHour: "20"
   mediaMaxBytes: "20971520"
   mapMaxBytes: "52428800"
   mapRenderMaxPx: "4096"
@@ -70,13 +71,16 @@ config:
 # Secret material. EITHER set values here (chart renders its own Secret)
 # OR point existingSecret at a Secret you manage; it must contain the keys
 # SECRET_KEY, DATABASE_URL, S3_ACCESS_KEY, S3_SECRET_KEY and (optional)
-# SMTP_PASSWORD, OIDC_CLIENT_SECRET, POSTGRES_PASSWORD.
+# SMTP_PASSWORD, OIDC_CLIENT_SECRET, POSTGRES_PASSWORD, REDIS_PASSWORD.
 secrets:
   existingSecret: ""
   secretKey: ""          # REQUIRED when existingSecret is empty (openssl rand -hex 32)
   storageSecretKey: ""   # REQUIRED when storage.enabled and no existingSecret
   smtpPassword: ""
   oidcClientSecret: ""
+  # Empty: the in-cluster Redis gets one derived from secretKey, an external one
+  # is used without (or with the one in externalRedis.url, which comes first).
+  redisPassword: ""
 
 # --- In-cluster PostgreSQL (single-node StatefulSet; PostgreSQL License,
 # FOSS-clean). For production-grade HA/backups consider the CloudNativePG

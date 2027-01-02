@@ -27,12 +27,17 @@ class Settings(BaseSettings):
     # Background jobs (arq). The API only ENQUEUES — it boots fine without
     # Redis; the worker process (app/worker.py) consumes the queue.
     redis_url: str = "redis://localhost:6379/0"
+    # Used if the address above has no password in it. Empty means none.
+    redis_password: str = ""
 
     # Browser-facing base URL: join links and the OIDC redirect_uri are built
     # from it (the backend's own host/port is compose-internal).
     app_base_url: str = "http://localhost:5173"
 
     invitation_ttl_days: int = 7
+    # Invitations one account can have emailed: this many at once, and then as
+    # many again over each hour. Without SMTP none are, so none count. 0 disables.
+    invitation_emails_per_hour: int = 20
 
     media_max_bytes: int = 20 * 1024 * 1024  # 20 MiB
 

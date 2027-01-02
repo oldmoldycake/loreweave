@@ -7,6 +7,7 @@ from sqlalchemy import case, select
 from app.deps import CurrentUser, DbSession, WorldContext, require_world_access
 from app.models import User, WorldMember
 from app.schemas.member import MemberOut, MemberRoleUpdate
+from app.services.invitations import withdraw_from_member
 from app.services.worlds import lock_membership
 
 router = APIRouter(prefix="/worlds/{world_id}/members", tags=["members"])
@@ -63,6 +64,8 @@ async def update_member_role(
     member, user = pair
     if member.user_id == ctx.world.owner_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "The owner's role cannot be changed")
+    if member.role == "editor" and payload.role == "viewer":
+        await withdraw_from_member(db, ctx.world.id, user_id)
     member.role = payload.role
     await db.commit()
     return _member_out(member, user)
@@ -82,4 +85,5 @@ async def remove_member(user_id: uuid.UUID, ctx: Viewer, user: CurrentUser, db: 
     if member.user_id == ctx.world.owner_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "The owner cannot leave their own world")
     await db.delete(member)
+    await withdraw_from_member(db, ctx.world.id, user_id)
     await db.commit()

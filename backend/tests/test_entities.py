@@ -358,8 +358,7 @@ async def test_patch_entity_returns_real_portrait_media_id(jobs_recording_client
 
 
 async def test_concurrent_creates_with_one_name_all_succeed(client, world) -> None:
-    """unique_entity_slug is check-then-insert; the unique constraint is the
-    real guard. Racing creates must retry the suffix, not 500 — duplicate
+    """unique_entity_slug is check-then-insert, so creations take turns. Duplicate
     entity NAMES are legal (the slug disambiguates)."""
     type_id = await _type_id(client, world, "creature")
     payload = {"entity_type_id": type_id, "name": "Dragon"}

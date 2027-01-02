@@ -48,10 +48,9 @@ export default function InvitationsSection({ worldId }: { worldId: string }) {
   })
   const revoke = useMutation({
     ...revokeInvitationMutation(),
-    onSuccess: () => {
-      invalidate()
-      toast.success('Invitation revoked')
-    },
+    onSuccess: () => toast.success('Invitation revoked'),
+    // Refused if it was accepted or withdrawn in the meantime, so it goes too.
+    onSettled: invalidate,
   })
 
   return (

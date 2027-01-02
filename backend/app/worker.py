@@ -6,7 +6,6 @@ thumb_status='failed' in a fresh commit and is swallowed after logging
 retrying against a broken original). A job that never gets that far, because
 the worker was killed or the queue was lost, is rescue_stuck_images' to fix."""
 
-import asyncio
 import io
 import uuid
 from datetime import timedelta
@@ -14,9 +13,8 @@ from datetime import timedelta
 import anyio.to_thread
 import structlog
 from arq import ArqRedis, cron
-from arq.connections import RedisSettings
-from arq.constants import default_queue_name
-from arq.jobs import Job
+from arq.constants import default_queue_name, job_key_prefix
+from arq.jobs import DeserializationError, deserialize_job_raw
 from PIL import Image, ImageMath
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -27,6 +25,7 @@ from app.models import Media, World, WorldMap
 from app.services import auth as auth_svc
 from app.services import media as media_svc
 from app.services import storage
+from app.services.jobs import deserialize_job, redis_settings, serialize_job
 
 # Importing the constant also applies services.media's Image.MAX_IMAGE_PIXELS,
 # so the worker decodes under the same limit the API validated against.
@@ -244,19 +243,49 @@ _IMAGE_JOBS = (
 
 
 async def _queued_jobs(redis: ArqRedis) -> set[tuple]:
-    """(function name, first argument) of every job waiting or running."""
+    """(function name, first argument) of every job waiting or running, except
+    those arq will drop because it can't read them."""
     ids = await redis.zrange(default_queue_name, 0, -1)
-    # None for a job that waited over a day: arq drops those without running them.
-    jobs = await asyncio.gather(*(Job(i.decode(), redis).info() for i in ids))
-    return {(job.function, *job.args[:1]) for job in jobs if job is not None}
+    if not ids:
+        return set()
+    queued, unreadable = set(), 0
+    for data in await redis.mget([job_key_prefix.encode() + job_id for job_id in ids]):
+        if data is None:  # waited over a day, so arq will drop it too
+            continue
+        try:
+            name, args, *_ = deserialize_job_raw(data, deserializer=deserialize_job)
+        except DeserializationError:
+            unreadable += 1
+            continue
+        queued.add((name, *args[:1]))
+    if unreadable:
+        log.warning("unreadable_jobs_in_queue", count=unreadable)
+    return queued
+
+
+# In the id of a job queued by the rescue, ahead of the key of its image.
+_RESCUE = ":rescue:"
+
+
+def _rescue_marker(object_key: str) -> str:
+    return f"loreweave:rescue-started:{object_key}"
+
+
+async def note_rescue(ctx: dict) -> None:
+    """Runs before every job, and notes if it's an image's second try. Done here
+    rather than when the job is queued: one that was lost on the way, or dropped
+    by a worker of another version, says nothing about the image."""
+    _, _, object_key = ctx["job_id"].partition(_RESCUE)
+    if object_key:
+        await ctx["redis"].set(_rescue_marker(object_key), 1, ex=timedelta(days=7))
 
 
 async def rescue_stuck_images(ctx: dict) -> None:
     """Finds images still 'pending' although their job is gone: Redis lost it,
-    the worker was off for over a day, or every try was cut short (out of
-    memory, or over arq's time limit). Each gets one more job. If that one
-    disappears too the image is marked 'failed', so that a file which kills
-    the worker can't keep doing so."""
+    no worker could read it, the worker was off for over a day, or every try was
+    cut short (out of memory, or over arq's time limit). Each gets one more job.
+    If a worker starts on that one and it disappears too, the image is marked
+    'failed', so that a file which kills the worker can't keep doing so."""
     redis: ArqRedis = ctx["redis"]
     # One worker at a time, or a second could take the job this one is about
     # to queue for a lost one.
@@ -276,9 +305,10 @@ async def rescue_stuck_images(ctx: dict) -> None:
             for row_id, key in stuck.all():
                 if (name, str(row_id)) in queued:
                     continue
-                if await redis.set(f"loreweave:rescued:{key}", 1, nx=True, ex=timedelta(days=7)):
+                if not await redis.exists(_rescue_marker(key)):
                     log.warning("stuck_image_requeued", job=name, id=str(row_id))
-                    await redis.enqueue_job(name, str(row_id))
+                    job_id = f"{uuid.uuid4().hex}{_RESCUE}{key}"
+                    await redis.enqueue_job(name, str(row_id), _job_id=job_id)
                     continue
                 log.error("stuck_image_given_up", job=name, id=str(row_id))
                 await db.execute(
@@ -316,6 +346,9 @@ class WorkerSettings:
     ]
     on_startup = startup
     on_shutdown = shutdown
-    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    on_job_start = note_rescue
+    redis_settings = redis_settings()
+    job_serializer = serialize_job
+    job_deserializer = deserialize_job
     # One job at a time: each may decode an image of half a gigabyte or more.
     max_jobs = 1

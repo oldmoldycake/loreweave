@@ -225,6 +225,7 @@ def _etag(object_key: str) -> str:
 # safely carry, plus the quote/backslash that would break out of the quoted
 # string and the CR/LF that would inject a header.
 _UNSAFE_IN_DISPOSITION = re.compile(r'[^\x20-\x7e]|["\\]')
+MAX_DISPOSITION_NAME = 150  # longer names are cut
 
 
 def _content_disposition(filename: str) -> str:
@@ -235,7 +236,7 @@ def _content_disposition(filename: str) -> str:
     user-supplied filename raw raises UnicodeEncodeError and 500s every serve
     route — including the public ones, permanently, since no API exposes
     `filename` for renaming."""
-    trimmed = filename[:150]
+    trimmed = filename[:MAX_DISPOSITION_NAME]
     fallback = _UNSAFE_IN_DISPOSITION.sub("_", trimmed) or "download"
     return f"inline; filename=\"{fallback}\"; filename*=UTF-8''{quote(trimmed, safe='')}"
 

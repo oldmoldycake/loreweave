@@ -95,12 +95,17 @@ class PublicEntityListPage(BaseModel):
 
 
 class PublicLinkOut(BaseModel):
+    """Where a wikilink in the body or a markdown field leads. `name` is its
+    target as written there, without extra whitespace. What leads nowhere, or
+    to a hidden entity, is no link in those texts and isn't listed."""
+
     name: str
-    slug: str | None = None
+    slug: str
 
 
 class PublicCustomFieldOut(BaseModel):
     label: str
+    field_type: str
     value: Any
 
 

@@ -21,7 +21,7 @@ const MEMBERS = [
 const CREATED = {
   id: 'i1', email: 'eve@example.com', role: 'editor',
   expires_at: '2026-07-19T12:00:00Z', created_at: '2026-07-12T12:00:00Z',
-  token: 'tok-once', join_url: 'http://localhost:5173/join/tok-once',
+  token: 'tok-once', join_url: 'http://localhost:5173/join#tok-once',
   email_sent: false,
 }
 const INVITATIONS = [
@@ -36,6 +36,7 @@ function stubApi({
   meId = 'u1',
   published = false,
   entities = 0,
+  members = MEMBERS,
   overviewFails = false,
   // What the server says to a change of the world.
   patch = (world: object, body: object): Response | Promise<Response> =>
@@ -82,7 +83,7 @@ function stubApi({
     if (req?.method === 'PATCH' && url.includes('/members/u2'))
       return jsonResponse({ ...MEMBERS[1], role: 'editor' })
     if (req?.method === 'DELETE') return new Response(null, { status: 204 })
-    if (url.includes('/members')) return jsonResponse(MEMBERS)
+    if (url.includes('/members')) return jsonResponse(members)
     if (url.includes('/entities'))
       return jsonResponse({ items: [], total: 0, limit: 200, offset: 0 })
     return jsonResponse([])
@@ -175,6 +176,25 @@ describe('WorldSettingsPage', () => {
     expect(await screen.findByText(/shown only once/i)).toBeInTheDocument()
     expect(screen.getByLabelText('join link')).toHaveValue(CREATED.join_url)
     expect(screen.getByText(/not configured — share this link/i)).toBeInTheDocument()
+  })
+
+  it('looks again which invitations are open after a lower role or a removal', async () => {
+    // Both withdraw the ones that could undo them.
+    const [ana, bob] = MEMBERS
+    const fetchMock = stubApi({ members: [ana, { ...bob, role: 'editor' }] })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    await screen.findByText('old@example.com')
+    const asked = () =>
+      fetchMock.mock.calls.filter((c) => (c[0] as Request).url.endsWith('/invitations')).length
+    expect(asked()).toBe(1)
+    await userEvent.click(screen.getByLabelText('role Bob'))
+    await userEvent.click(await screen.findByRole('option', { name: 'viewer' }))
+    await waitFor(() => expect(asked()).toBe(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bob' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Bob?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(asked()).toBe(3))
   })
 
   it('offers Leave world to a non-owner and navigates home', async () => {

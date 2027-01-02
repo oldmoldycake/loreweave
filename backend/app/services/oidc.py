@@ -1,7 +1,9 @@
 """OIDC account resolution + the Authlib client singleton.
 
 Resolution order (locked): identity (issuer, sub) → verified-email attach →
-create (password_hash NULL). Unverified-email collisions are REFUSED — no
+create (password_hash NULL). Attaching ends every earlier way into the account:
+the provider has shown who owns the address, while a password or session only
+shows that someone typed it. Unverified-email collisions are REFUSED — no
 silent account takeover via a spoofable claim."""
 
 from authlib.integrations.starlette_client import OAuth
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.models import Identity, User
+from app.services.auth import drop_all_access
 
 
 class OidcAccountError(Exception):
@@ -59,6 +62,18 @@ def get_oidc_client(settings: Settings):
     return _oauth.oidc
 
 
+async def _linked_user(db: AsyncSession, issuer: str, subject: str) -> User | None:
+    """The user and then the identity stay locked until the transaction ends,
+    with the new session. So an identity that is just being removed can't get
+    one: this waits, and then no longer finds it."""
+    return await db.scalar(
+        select(User)
+        .join(Identity, Identity.user_id == User.id)
+        .where(Identity.issuer == issuer, Identity.subject == subject)
+        .with_for_update(read=True, key_share=True)
+    )
+
+
 async def resolve_oidc_user(
     db: AsyncSession,
     *,
@@ -68,21 +83,36 @@ async def resolve_oidc_user(
     email_verified: bool,
     display_name: str,
 ) -> User:
-    identity = await db.scalar(
-        select(Identity).where(Identity.issuer == issuer, Identity.subject == subject)
-    )
-    if identity is not None:
-        user = await db.get(User, identity.user_id)
-        assert user is not None  # FK CASCADE guarantees it
+    """Leaves the transaction open, for the caller to commit together with the
+    session (create_session does). Its locks keep another sign-in from removing
+    the identity in between."""
+    user = await _linked_user(db, issuer, subject)
+    if user is not None:
         return user
+    # An identity removed during the wait leaves its user locked. Let go, or
+    # two such sign-ins deadlock when they lock that row again below.
+    await db.commit()
 
     email_n = email.strip().lower() if email else ""
     if not email_n:
         raise OidcAccountError("The identity provider returned no email address")
-    user = None
-    if email_verified:
-        user = await db.scalar(select(User).where(User.email == email_n))
     try:
+        if email_verified:
+            # Locked and read afresh: if the address changes while this waits,
+            # the account is no longer found by it.
+            user = await db.scalar(
+                select(User)
+                .where(User.email == email_n)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if user is not None:
+                # Asked again: the same first sign-in may have run while this
+                # one waited, and then there is nothing left to take over.
+                linked = await _linked_user(db, issuer, subject)
+                if linked is not None:
+                    return linked
+                await drop_all_access(db, user)
         if user is None:
             is_first = (await db.scalar(select(func.count()).select_from(User))) == 0
             user = User(
@@ -94,7 +124,7 @@ async def resolve_oidc_user(
             db.add(user)
             await db.flush()
         db.add(Identity(user_id=user.id, issuer=issuer, subject=subject))
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         if not email_verified:

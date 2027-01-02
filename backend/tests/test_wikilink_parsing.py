@@ -1,8 +1,18 @@
-import httpx
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+import random
+import uuid
+from collections import Counter
 
-from app.services.wikilinks import parse_wikilinks
+import httpx
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from app.services.wikilinks import (
+    WIKILINK_RE,
+    parse_wikilinks,
+    resolve_names,
+    text_for_visitors,
+)
 
 
 def test_parse_targets_aliases_and_dedupe() -> None:
@@ -37,6 +47,219 @@ def test_parse_collapses_whitespace_parity_with_frontend():
     assert parse_wikilinks("[[The\x85Shire]]") == ["The Shire"]  # NEL
     bom = chr(0xFEFF)
     assert parse_wikilinks(f"[[The{bom}Shire]]") == ["The Shire"]  # BOM, JS-only \s char
+
+
+@pytest.mark.parametrize(
+    ("link", "shown"),
+    [
+        ("[[Aldous|a masked patron]]", "a masked patron"),
+        ("[[Aldous| a|b ]]", "a|b"),
+        ("[[Aldous|a\nmasked patron]]", "a\nmasked patron"),
+        (r"[[Aldous|\1 \g<0>]]", r"\1 \g<0>"),
+        ("[[ALDOUS|a stranger]]", "a stranger"),
+        ("[[Aldous|\x85]]", "\x85"),  # no whitespace to the frontend, so no missing text
+        (f"[[{'x' * 250}|a long story]]", "a long story"),
+    ],
+)
+def test_visitors_get_the_display_text_of_other_links(link, shown) -> None:
+    for drop_bare in (False, True):
+        result = text_for_visitors(f"Ask {link}.", {"Mira"}, drop_bare=drop_bare)
+        assert result == f"Ask {shown}."
+
+
+@pytest.mark.parametrize("display", ["", "|", "| \n", f"|{chr(0xFEFF)}"])
+def test_a_link_without_display_text_is_its_name_or_dropped(display) -> None:
+    link = f"Ask [[ Aldous\nthe  Usurper{display}]]."
+    assert text_for_visitors(link, set()) == "Ask Aldous the Usurper."
+    assert text_for_visitors(link, set(), drop_bare=True) == "Ask ."
+
+
+def test_visible_links_and_what_is_no_link_stay_as_typed() -> None:
+    body = "[[Mira]] [[ Mira\n|her]] [[Old  Mira|]] [[]] [[ ]] [[ |x]] [[Aldous [I]]] [[unclosed"
+    for drop_bare in (False, True):
+        assert text_for_visitors(body, ["Mira", "Old Mira"], drop_bare=drop_bare) == body
+
+
+@pytest.mark.parametrize(
+    ("body", "page", "snippet"),
+    [
+        ("[[Aldous|a friend of [[the Queen]]]]", "a friend of the Queen", "a friend of"),
+        (
+            "[[Aldous|a friend of [[X|the Queen]]]]",
+            "a friend of the Queen",
+            "a friend of the Queen",
+        ),
+        ("[[Aldous|a friend of [[Mira]]]]", "a friend of [[Mira]]", "a friend of [[Mira]]"),
+        ("[[Aldous|one of [[X|[[Y|[[Mira|her]] men]]]]]]", "one of [[Mira|her]] men", None),
+        ("[[Mira|a friend of [[X|the Queen]]]]", "[[Mira|a friend of the Queen]]", None),
+        ("[[Mira|a friend of [[Mira]]]]", "[[Mira|a friend of [[Mira]]]]", None),
+        ("[[[[Aldous]]|a masked patron]]", "a masked patron", "[[|a masked patron]]"),
+        ("[[[[Mira]]|a masked patron]]", "[[[[Mira]]|a masked patron]]", None),
+        ("[[[X]][Aldous|a masked patron]]", "[X[Aldous|a masked patron]]", "a masked patron"),
+        ("[[[X]][Mira]]", "[X[Mira]]", "[[Mira]]"),
+        ("[[Aldous|[[X]] ]]", "X", ""),
+        ("[[Aldous|[[X|1042]]]]. [[Y|[[X|-]] no]]", r"1042\. \- no", "1042. - no"),
+    ],
+)
+def test_a_link_in_a_display_text_leaves_no_other_link(body, page, snippet) -> None:
+    assert text_for_visitors(f"Ask {body}.", {"Mira"}) == f"Ask {page}."
+    in_search = text_for_visitors(f"Ask {body}.", {"Mira"}, drop_bare=True)
+    assert in_search == f"Ask {page if snippet is None else snippet}."
+
+
+@pytest.mark.parametrize(
+    ("body", "drop_bare"),
+    [
+        (
+            "Ask [1] [[Mira]] of [[Aldous|a [[Mira|friend]] of [[Aldous|[[the Queen]]]]]] now.",
+            False,
+        ),
+        ("Ask [1] [[Mira]] of [[Aldous|a [[Mira|friend]] of [[Aldous|[[the Queen]]]]]] now.", True),
+        ("Ask [[[X]][Aldous|a [[Mira|friend]] of [[X]]]] now.", True),
+    ],
+)
+def test_a_link_that_a_cut_leaves_open_is_left_out(body, drop_bare) -> None:
+    whole = text_for_visitors(body, {"Mira"}, drop_bare=drop_bare)
+    for end in range(len(body) + 1):
+        result = text_for_visitors(body[:end], {"Mira"}, drop_bare=drop_bare, cut=True)
+        assert "Aldous" not in result, body[:end]
+        assert whole.startswith(result.rstrip("[]")), body[:end]
+    assert result == whole
+    # One that nobody closed stays as typed.
+    assert text_for_visitors("Ask [[Mira", set(), drop_bare=drop_bare) == "Ask [[Mira"
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "He typed [[ and went on. " + "The ford was quiet. " * 20,
+        "He typed [[ before [[Mira]] came. ",
+        "He typed [[ before [[Mira|she]] came, and | too. ",
+    ],
+)
+def test_brackets_that_cannot_open_a_link_at_the_cut_take_nothing_along(start) -> None:
+    for end in ("", "[[Aldous", "[[Aldous|a friend of [[the Qu"):
+        assert text_for_visitors(start + end, {"Mira"}, cut=True) == start
+
+
+def test_all_of_an_open_link_goes_with_what_is_in_it() -> None:
+    for link in ("[[Aldous|a friend of [[B", "[[Aldous|one of [[Mira]] and [[B", "[[Aldous]"):
+        assert text_for_visitors(f"Ask {link}", {"Mira"}, cut=True) == "Ask "
+
+
+def test_wherever_a_text_is_cut_it_names_nobody_that_it_does_not_name_whole() -> None:
+    def piece(depth: int) -> str:
+        if depth and rng.random() < 0.5:
+            inside = "".join(piece(depth - 1) for _ in range(rng.randint(1, 3)))
+            return f"[[{rng.choice(['QQQ', 'Mira'])}|{inside}]]"
+        return rng.choice(plain)
+
+    plain = ["[[", "]]", "[", "]", "|", " ", "ab ", "\n", "[[Mira]]", "[[QQQ|x]]", "z" * 201]
+    rng = random.Random(8)
+    cuts = 0
+    while cuts < 20_000:
+        body = "".join(piece(2) for _ in range(rng.randint(1, 6)))
+        if "QQQ" not in body or "Q" in text_for_visitors(body, {"Mira"}):
+            continue
+        for end in range(len(body)):
+            result = text_for_visitors(body[:end], {"Mira"}, cut=True)
+            assert "Q" not in result, (body[:end], body)
+        cuts += len(body)
+
+
+def _links(body: str) -> Counter[str]:
+    """The links as typed, without those that have no target."""
+    return Counter(m[0] for m in WIKILINK_RE.finditer(body) if parse_wikilinks(m[0]))
+
+
+def _assert_only_visible_links(body: str) -> None:
+    visible = {"Mira", "***"}
+    typed = _links(body.replace("\0", ""))  # which no stored text has
+    kept = Counter(
+        {link: n for link, n in typed.items() if visible.issuperset(parse_wikilinks(link))}
+    )
+    for drop_bare in (False, True):
+        result = text_for_visitors(body, visible, drop_bare=drop_bare, cut=True)
+        assert visible.issuperset(parse_wikilinks(result)), (body, result)
+        result = text_for_visitors(body, visible, drop_bare=drop_bare)
+        assert visible.issuperset(parse_wikilinks(result)), (body, result)
+        assert kept <= _links(result), (body, result)
+
+
+def test_whatever_the_text_only_visible_links_are_left() -> None:
+    pieces = [
+        "[",
+        "]",
+        "[[",
+        "]]",
+        "]]",
+        "|",
+        "Aldous",
+        "Mira",
+        "***",
+        "1",
+        ".",
+        " ",
+        "\n",
+        "\\",
+        "\0",
+        "\0(",
+    ]
+    pieces += ["[[Mira]]", "[[Aldous|", "[[Mira|", "[[***|", "|Mira]]"]
+    rng = random.Random(34)
+    for _ in range(5000):
+        _assert_only_visible_links("".join(rng.choices(pieces, k=rng.randint(2, 25))))
+
+
+def test_links_nested_deeper_than_anyone_writes_them() -> None:
+    for depth in (9, 10, 11, 12, 20_000):
+        _assert_only_visible_links("[[Aldous|" * depth + "[[Mira]] and him" + "]]" * depth)
+
+
+@pytest.mark.parametrize(
+    ("name", "markdown"),
+    [
+        ("1. Legion", r"1\. Legion"),
+        ("12) Bridge Street", r"12\) Bridge Street"),
+        ("# 9", r"\# 9"),
+        ("- Silence -", r"\- Silence -"),
+        ("> All <", r"\> All <"),
+        ("<redacted>", r"\<redacted>"),
+        ("<!--a:b>", r"\<!--a:b>"),
+        ("<?a:b>", r"\<?a:b>"),
+        ("</a:b>", r"\</a:b>"),
+        ("<https://example.com>", "<https://example.com>"),
+        ("<mira@example.com>", "<mira@example.com>"),
+        ("*Star* of 1. Legion", "*Star* of 1. Legion"),
+        ("9.5 Fathoms", "9.5 Fathoms"),
+        ("-40", "-40"),
+        ("***", r"\*\*\*"),
+        ("* * *", r"\* \* \*"),
+        ("__", r"\_\_"),
+        ("~~~", r"\~\~\~"),
+        ("```", r"\`\`\`"),
+        ("---", r"\-\-\-"),
+        ("=", r"\="),
+        ("**???**", "**???**"),
+        (r"\*\*\*", r"\*\*\*"),
+        ("???", "???"),
+    ],
+)
+def test_a_shown_text_becomes_no_markup_that_it_was_not_in_the_link(name, markdown) -> None:
+    for link in (f"[[{name}]]", f"[[X|{name}]]", f"[[X|[[Y|{name}]]]]"):
+        assert text_for_visitors(f"{link} fell.", set()) == f"{markdown} fell."
+    # Snippets are shown as typed, not rendered.
+    assert text_for_visitors(f"[[X|{name}]] fell.", set(), drop_bare=True) == f"{name} fell."
+
+
+@pytest.mark.parametrize("link", ["[[1042]]", "[[X|1042]]", "[[X|[[1042]]]]"])
+def test_a_number_before_a_full_stop_starts_no_list(link) -> None:
+    for mark in (".", ")"):
+        assert text_for_visitors(f"{link}{mark} The fall", set()) == rf"1042\{mark} The fall"
+        assert text_for_visitors(f"[[X|{link}{mark} The]] fall", set()) == rf"1042\{mark} The fall"
+    for after in (" fell.", "", ", a year", "]"):
+        assert text_for_visitors(f"{link}{after}", set()) == f"1042{after}"
+    assert text_for_visitors("[[X|1042]]. The fall", set(), drop_bare=True) == "1042. The fall"
 
 
 async def _entity(client: httpx.AsyncClient, world: dict, key: str, name: str, **extra) -> dict:
@@ -119,6 +342,54 @@ async def test_resolution_prefers_exact_case_then_lowest_slug(
     tie = await _entity(client, world, "person", "Bilbo", body="Loves [[ROSE]].")
     # No exact-case match: lowest slug wins.
     assert await _mentions(database_engine, tie["id"]) == {(upper["id"], None)}
+
+
+async def test_resolve_names_picks_what_saving_a_text_picks(
+    client, bob, world, database_engine
+) -> None:
+    await _entity(client, world, "person", "Rose")
+    await _entity(client, world, "person", "rose")
+    await _entity(client, world, "person", "Mira")
+    await _entity(client, world, "person", "Mira")
+    await _entity(client, world, "person", "Two  Spaces")
+    other_client, _ = bob
+    other_world = (await other_client.post("/api/worlds", json={"name": "Elsewhere"})).json()
+    await _entity(other_client, other_world, "person", "Bilbo")
+
+    names = ["rose", "ROSE", "Rose", "Mira", "mira", "Two Spaces", "Bilbo", "100%", "_ira"]
+    saved = {}
+    for name in names:
+        source = await _entity(client, world, "person", f"About {name}", body=f"[[{name}]]")
+        ((target_id, _),) = await _mentions(database_engine, source["id"])
+        if target_id is not None:
+            saved[name] = uuid.UUID(target_id)
+    assert list(saved) == ["rose", "ROSE", "Rose", "Mira", "mira"]
+
+    async with AsyncSession(database_engine) as db:
+        assert await resolve_names(db, uuid.UUID(world["id"]), names) == saved
+
+
+async def test_resolve_names_compares_capitals_of_any_language(
+    client, world, database_engine
+) -> None:
+    names = ["ΟΔΥΣΣΕΥΣ", "İstanbul", "ÉOWYN", "ЖЕНЯ"]
+    ids = [(await _entity(client, world, "person", name))["id"] for name in names]
+    async with AsyncSession(database_engine) as db:
+        found = await resolve_names(db, uuid.UUID(world["id"]), [*names, "éowyn", "Женя"])
+    assert [str(found[name]) for name in names] == ids
+    assert (found["éowyn"], found["Женя"]) == (found["ÉOWYN"], found["ЖЕНЯ"])
+
+
+async def test_resolve_names_can_leave_out_hidden_entities(client, world, database_engine) -> None:
+    await _entity(client, world, "person", "Mira", hidden_from_public=True)
+    await _entity(client, world, "person", "Mira")
+    sam = await _entity(client, world, "person", "Sam")
+    async with AsyncSession(database_engine) as db:
+        found = await resolve_names(
+            db, uuid.UUID(world["id"]), ["Mira", "Sam", "Nobody"], public_only=True
+        )
+    # [[Mira]] leads to the hidden one, and not to the other instead.
+    assert found == {"Sam": uuid.UUID(sam["id"])}
 
 
 async def test_self_mentions_are_skipped(client, world, database_engine) -> None:

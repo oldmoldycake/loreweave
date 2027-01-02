@@ -68,6 +68,27 @@ describe('EntityMediaSection', () => {
     ).toBe(true)
   })
 
+  it.each([true, false])('says once why an upload was refused (page still open: %s)', async (open) => {
+    let refuse!: () => void
+    const answer = new Promise<Response>((resolve) => {
+      refuse = () => resolve(jsonResponse({ detail: 'File is not a valid image' }, 422))
+    })
+    const api = stubApi([])
+    vi.stubGlobal('fetch', async (req: Request) => (req.method === 'POST' ? answer : api(req)))
+    const { rerender } = renderSection()
+    await userEvent.click(await screen.findByRole('button', { name: /add image/i }))
+    const file = new File(['png-bytes'], 'hero.png', { type: 'image/png' })
+    await userEvent.upload(screen.getByLabelText('Upload image'), file)
+    await screen.findByText('Uploading…')
+    if (!open) rerender(<p>another page</p>)
+
+    refuse()
+    expect(await screen.findAllByText(/File is not a valid image/)).toHaveLength(1)
+    expect(screen.queryAllByText('Could not upload hero.png: File is not a valid image')).toHaveLength(
+      open ? 0 : 1,
+    )
+  })
+
   it('deletes on request', async () => {
     const fetchMock = stubApi([READY])
     vi.stubGlobal('fetch', fetchMock)

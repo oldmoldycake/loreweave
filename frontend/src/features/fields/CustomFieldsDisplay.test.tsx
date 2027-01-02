@@ -109,6 +109,8 @@ describe('CustomFieldsDisplay', () => {
     expect(link).toHaveAttribute('href', '/worlds/w1/entities/e-shire')
     // Bold markdown actually renders, unlike the old raw String(value).
     expect(screen.getByText('The Shire').closest('strong')).not.toBeNull()
+    // Tailwind's reset leaves lists and headings without a look of their own.
+    expect(link.closest('.prose-loom')).not.toBeNull()
   })
 
   it('leaves non-markdown text values as plain String(value)', () => {

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Media
 from app.services import storage
+from app.services.animations import strip_metadata
 
 log = structlog.get_logger()
 
@@ -238,6 +239,17 @@ def _fix_transparent_color(img: Image.Image, data: bytes) -> None:
         img.info["transparency"] = tuple(value >> 8 for value in key)
 
 
+def _is_animated(img: Image.Image) -> bool:
+    # MPO counts as animated too, but is a photo (see _open_checked).
+    if img.format == "MPO":
+        return False
+    try:
+        return getattr(img, "is_animated", False)
+    except Exception:
+        # Pillow looks for the second frame of a GIF, which is cut off or damaged.
+        return True
+
+
 def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     """Two-factor validation + metadata strip. Pure CPU that decodes the image:
     async code calls sanitize() instead. Raises ValueError with a user-facing
@@ -251,10 +263,13 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
       highly-compressible image can still claim an enormous canvas; max_px
       bounds per-side geometry for every upload path (entity media and
       world maps alike). Checked before the animated branch below, so
-      GIF/animated-WebP pass-through is covered too.
-    - Animated images (GIF / animated WebP) pass through UN-re-encoded:
-      re-encoding keeps only frame one, and GIF has no EXIF; animated-WebP
-      EXIF is an accepted gap.
+      animated images are covered too.
+    - Animated images (GIF, PNG, WebP) are not re-encoded, which would keep
+      only frame one. strip_metadata copies the parts that show the picture,
+      colour profile included, and drops the rest: EXIF, with the orientation
+      in it, XMP, text and comments. Frames are not decoded to check them, but
+      a PNG or WebP whose parts can't be followed to its end is refused. Such
+      a GIF is kept up to its last whole frame, and refused if it has none.
     - Otherwise: bake orientation (exif_transpose), convert to sRGB if there's
       a colour profile made of a matrix and curves (never CMYK), drop info{}
       except the transparency (Pillow's encoders embed info['exif'] and
@@ -264,11 +279,12 @@ def sanitize_image(data: bytes, declared_type: str, *, max_px: int) -> bytes:
     if sniffed != declared_type:
         raise ValueError("File content does not match its declared type")
     try:
-        # MPO counts as animated too, but must not skip the metadata strip.
-        if img.format != "MPO" and getattr(img, "is_animated", False):
-            return data
+        if _is_animated(img):
+            return strip_metadata(data, sniffed)
         # Not every orientation needs transposing, so decode here by name.
         img.load()
+        if img.mode == "P" and img.palette is None:
+            raise ValueError("The palette is missing")
         _fix_transparent_color(img, data)
         # In place, or the whole image is copied even when nothing turns.
         ImageOps.exif_transpose(img, in_place=True)
@@ -316,10 +332,22 @@ def check_stored_image(data: bytes, *, max_px: int) -> tuple[bytes, str]:
     """(image, content type) for an image that was most likely cleaned before,
     as those in a world file were. Kept as it is unless it carries metadata:
     cleaning it again would cost a JPEG or WebP quality and size every time a
-    world is moved. Same limits, and the same ValueErrors, as sanitize_image."""
+    world is moved. An animated image is always cleaned: what Pillow reports is
+    from its first frame, and cleaning costs it nothing. A GIF needs a whole
+    frame, and ends after its last one. Same limits, and the same ValueErrors, as
+    sanitize_image."""
     img, content_type = _open_checked(data, max_px)
     try:
+        if _is_animated(img):
+            return strip_metadata(data, content_type), content_type
         clean = img.format != "MPO" and not img.getexif() and set(img.info) <= _HARMLESS_INFO
+        if clean and content_type == "image/gif":
+            # Only its start was read: it may be cut off in its only frame, or
+            # after the first of several.
+            try:
+                data = strip_metadata(data, content_type)
+            except ValueError:
+                clean = False  # decoding it tells if all of the picture is there
     except Exception as exc:
         raise ValueError("File is not a valid image") from exc
     if not clean:

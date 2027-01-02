@@ -17,7 +17,8 @@ export function jsonResponse(body: unknown, status = 200): Response {
 // its only route from outside.
 const Rendered = createContext<ReactNode>(null)
 
-/** Also gives the router, for going back or looking at the address. */
+/** Also gives the router, for going back or looking at the address, and the
+ * query client, for what is in its cache. */
 export function renderWithProviders(ui: ReactElement, { route = '/' } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -40,7 +41,7 @@ export function renderWithProviders(ui: ReactElement, { route = '/' } = {}) {
       </ToastProvider>
     </QueryClientProvider>
   )
-  return { ...render(ui, { wrapper }), router }
+  return { ...render(ui, { wrapper }), router, queryClient }
 }
 
 /** Opens a confirm dialog and confirms it, which the stubbed server turns down

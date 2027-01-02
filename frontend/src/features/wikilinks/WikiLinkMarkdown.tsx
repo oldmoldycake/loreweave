@@ -41,9 +41,8 @@ export default function WikiLinkMarkdown({
   })
   const { canEdit } = useWorldRole(resolveLink ? undefined : worldId)
   // Prose spellings match resolved entries case-insensitively (the server
-  // resolves that way and stores the target's current name) — foldName is
-  // shared with the public page's resolveLink so both sides of any lookup
-  // fold identically (see wikilinkText.ts).
+  // resolves that way and stores the target's current name), so both sides of
+  // the lookup are folded (see wikilinkText.ts).
   const resolvedByName = useMemo(
     () =>
       new Map<string, EntityRef>(

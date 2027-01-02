@@ -3,7 +3,7 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-l
 import userEvent from '@testing-library/user-event'
 import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Route, Routes } from 'react-router'
 import {
   getGraphOverviewQueryKey,
@@ -859,6 +859,199 @@ describe('the panel', () => {
     expect(sent('PATCH /entities/e1/tags')).toEqual([{ add: ['sea'], remove: [] }])
     expect(screen.getByLabelText('Tags')).toHaveValue('')
     expect(screen.getByText('1 word, saved')).toBeInTheDocument()
+  })
+})
+
+describe('the public address', () => {
+  const ADDRESS = `${window.location.origin}/p/aria/e/`
+  const link = () => within(panel()!).queryByRole('link')
+  const failure = () => within(panel()!).getByRole('alert')
+  const UPDATE_SLUG = 'POST /entities/e1/slug'
+
+  beforeEach(() => {
+    server.published = true
+  })
+
+  it.each([
+    ['a new entity', () => NEW],
+    ['a hidden one', () => ((server.entities.e1.hidden_from_public = true), EDIT)],
+    ['one in a world that is not published', () => ((server.published = false), EDIT)],
+  ])('is not there for %s', async (_, route) => {
+    open(route())
+    await ready()
+    await openPanel()
+    expect(await screen.findByText('Aria')).toBeInTheDocument()
+    expect(screen.queryByText('Public address')).toBeNull()
+    expect(link()).toBeNull()
+  })
+
+  it('opens the public page in a new tab', async () => {
+    open(EDIT)
+    await ready()
+    await openPanel()
+    expect(link()).toHaveTextContent(`${ADDRESS}mira`)
+    expect(link()).toHaveAttribute('href', `${ADDRESS}mira`)
+    expect(link()).toHaveAttribute('target', '_blank')
+    expect(screen.queryByRole('button', { name: 'Update public address' })).toBeNull()
+  })
+
+  it('goes by what is saved, not by what is typed', async () => {
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await userEvent.type(name(), ' of Aldmoor')
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Hidden from public' }))
+    expect(link()).toHaveTextContent(`${ADDRESS}mira`)
+    expect(screen.queryByRole('button', { name: 'Update public address' })).toBeNull()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Hidden from public' }))
+    await save()
+    await screen.findByText('Entity saved')
+    expect(link()).toHaveTextContent(`${ADDRESS}mira`)
+    expect(button('Update public address')).toHaveAccessibleDescription(/old links .* stop working/i)
+  })
+
+  it('is updated on its own, and leaves unsaved text alone', async () => {
+    Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
+    open(EDIT)
+    await ready()
+    await openPanel()
+    write(' She keeps bees.')
+    await userEvent.type(name(), 'bel')
+    // Meanwhile in another tab.
+    server.entities.e1.summary = 'A beekeeper.'
+    await press('Update public address')
+    await waitFor(() => expect(link()).toHaveTextContent(`${ADDRESS}mira`))
+    expect(await screen.findByText('Public address updated')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update public address' })).toBeNull()
+    expect(link()).toHaveFocus() // the button is gone
+    expect(server.sent.map((s) => s.route)).toEqual([UPDATE_SLUG])
+    expect(name()).toHaveValue('Mirabel')
+    expect(text()).toBe('one She keeps bees.')
+    expect(await screen.findByText('4 words, not saved yet')).toBeInTheDocument()
+
+    await save()
+    await screen.findByText('Entity saved')
+    expect(sent(UPDATE)).toEqual([{ name: 'Mirabel', body: 'one She keeps bees.' }])
+  })
+
+  it.each([
+    ['works', undefined, 'Public address updated'],
+    ['fails', 'offline', 'Could not reach the server — try again.'],
+  ] as const)('leaves the cursor with someone who went on writing when it %s', async (_, refusal, said) => {
+    server.entities.e1.slug_outdated = true
+    if (refusal) server.refuse[UPDATE_SLUG] = refusal
+    const answer = server.hold(UPDATE_SLUG)
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await press('Update public address')
+    act(() => editor().focus())
+    await answer()
+    await screen.findByText(said)
+    expect(story()).toHaveFocus()
+  })
+
+  it.each([
+    [{ status: 403, detail: 'Insufficient role' }, /^Insufficient role/],
+    [{ status: 401, detail: 'Not authenticated' }, /^You're logged out\. Log in in another tab/],
+    ['offline', /^Could not reach the server/],
+  ] as const)('says at once why it could not be updated (%o)', async (refusal, reason) => {
+    server.entities.e1.slug_outdated = true
+    server.refuse[UPDATE_SLUG] = refusal
+    open(EDIT)
+    await ready()
+    await openPanel()
+    // The browser may be wrong about that, so it isn't asked.
+    act(() => onlineManager.setOnline(false))
+    try {
+      await press('Update public address')
+      await waitFor(() => expect(failure()).toHaveTextContent(reason))
+      expect(button('Update public address')).toHaveAccessibleDescription(reason)
+      expect(link()).toHaveTextContent(`${ADDRESS}mira`)
+      server.refuse = {}
+      await press('Update public address')
+      await screen.findByText('Public address updated')
+      expect(screen.queryByText(reason)).toBeNull()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+  })
+
+  it('forgets why once the address fits the name', async () => {
+    Object.assign(server.entities.e1, { name: 'Nan', slug_outdated: true })
+    server.refuse[UPDATE_SLUG] = 'offline'
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await press('Update public address')
+    await waitFor(() => expect(failure()).not.toBeEmptyDOMElement())
+    for (const [now, outdated] of [['Mira', false], ['Bel', true]] as const) {
+      await userEvent.clear(name())
+      await userEvent.type(name(), now)
+      await save()
+      await waitFor(() =>
+        expect(screen.queryAllByRole('button', { name: 'Update public address' })).toHaveLength(
+          outdated ? 1 : 0,
+        ),
+      )
+      expect(screen.queryByText(/Could not reach the server/)).toBeNull()
+    }
+  })
+
+  it('keeps the focus on the button while it runs, and if it fails', async () => {
+    server.entities.e1.slug_outdated = true
+    server.refuse[UPDATE_SLUG] = 'offline'
+    const answer = server.hold(UPDATE_SLUG)
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await press('Update public address')
+    const running = await screen.findByRole('button', { name: 'Updating…' })
+    // A disabled one would lose it.
+    expect(running).toBeEnabled()
+    expect(running).toHaveAttribute('aria-disabled', 'true')
+    expect(running).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await answer()
+    await waitFor(() => expect(failure()).not.toBeEmptyDOMElement())
+    expect(button('Update public address')).toHaveFocus()
+    expect(sent(UPDATE_SLUG)).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      'two presses at once',
+      () => {
+        const update = button('Update public address')
+        act(() => {
+          update.focus()
+          update.click()
+          update.click()
+        })
+      },
+    ],
+    [
+      'another in a panel opened again',
+      async () => {
+        await press('Update public address')
+        await openPanel() // which closes it
+        expect(panel()).toBeNull()
+        await openPanel()
+        await press('Update public address')
+      },
+    ],
+  ])('is updated once for %s', async (_, pressTwice) => {
+    Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
+    const answer = server.hold(UPDATE_SLUG)
+    open(EDIT)
+    await ready()
+    await openPanel()
+    await pressTwice()
+    await answer()
+    await waitFor(() => expect(link()).toHaveTextContent(`${ADDRESS}mira`))
+    expect(await screen.findAllByText('Public address updated')).toHaveLength(1)
+    expect(sent(UPDATE_SLUG)).toHaveLength(1)
+    expect(link()).toHaveFocus()
   })
 })
 

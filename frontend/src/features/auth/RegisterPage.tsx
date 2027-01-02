@@ -1,20 +1,19 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import {
   getAuthConfigOptions,
   registerMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { errorDetail } from '../../api/errors'
 import { BrandMark, Button, Card, ErrorText, Input, Label } from '../../components/ui'
-import { invitationIn, safeNext } from './nextParam'
+import { useNext } from './nextParam'
 import { PASSWORD_HINT, emailError, passwordError, requiredError } from '../forms/validation'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
-  const next = safeNext(searchParams.get('next'))
+  const { next, invitation } = useNext()
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,12 +29,12 @@ export default function RegisterPage() {
   const config = useQuery(getAuthConfigOptions())
   const showPasswordForm = config.data?.password_auth !== false
   const signUp = config.data?.sign_up ?? 'open'
-  const invitation = invitationIn(next)
 
   const register = useMutation({
     ...registerMutation(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries()
+    onSuccess: () => {
+      // Whatever is loaded may be someone else's.
+      queryClient.clear()
       navigate(next)
     },
   })

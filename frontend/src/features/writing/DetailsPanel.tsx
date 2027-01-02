@@ -1,11 +1,17 @@
 import { useEffect, useId, useRef } from 'react'
 import { IconX } from '@tabler/icons-react'
-import type { EntityTypeOut, FieldDefinitionOut } from '../../api/generated/types.gen'
+import type {
+  EntityOut,
+  EntityTypeOut,
+  FieldDefinitionOut,
+  WorldOut,
+} from '../../api/generated/types.gen'
 import { Checkbox, Chip, IconButton, Input, Label, Select, Textarea } from '../../components/ui'
 import type { CalendarDef } from '../calendars/engine'
 import DateRangeFields from '../dates/DateRangeFields'
 import CustomFieldInputs from '../fields/CustomFieldInputs'
 import { addTags, type DraftProblem, type EntityDraft } from './draft'
+import PublicAddress from './PublicAddress'
 
 // The kit's fields, as high as a finger needs. A checkbox is, with its label.
 const FIELDS =
@@ -17,6 +23,10 @@ export default function DetailsPanel({
   id,
   typeFieldId,
   worldId,
+  world,
+  saved,
+  saving,
+  onUpdateAddress,
   draft,
   change,
   types,
@@ -30,6 +40,11 @@ export default function DetailsPanel({
   id: string
   typeFieldId: string
   worldId: string
+  world: WorldOut | undefined
+  /** None yet for a new entity. */
+  saved: EntityOut | undefined
+  saving: boolean
+  onUpdateAddress: () => Promise<boolean>
   draft: EntityDraft
   change: (patch: Partial<EntityDraft>) => void
   types: EntityTypeOut[]
@@ -156,9 +171,17 @@ export default function DetailsPanel({
           onCheckedChange={(hidden) => change({ hidden })}
         />
         <p className="-mt-1.5 text-xs text-ink-faint">
-          Visitors don't see it, even if the world is published.
+          If checked, visitors don't see it, even in a published world.
         </p>
       </div>
+      {world?.published && saved && !saved.hidden_from_public && (
+        <PublicAddress
+          worldSlug={world.slug}
+          entity={saved}
+          saving={saving}
+          onUpdate={onUpdateAddress}
+        />
+      )}
       <p className="text-xs text-ink-faint">
         In the story, type [[ to link another entity. [[Name|other words]] shows other words.
       </p>

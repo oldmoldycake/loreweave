@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -100,21 +101,29 @@ async def create_world(db: AsyncSession, owner: User, *, name: str, description:
 async def lock_membership(db: AsyncSession, world: World) -> None:
     """Call before changing who is in a world or what they may do. Changes
     then happen one at a time and see the current owner; otherwise someone
-    could leave just as they're made the owner."""
-    await db.refresh(world, with_for_update=True)
+    could leave just as they're made the owner. Raises HTTPException 404 if the
+    world has been deleted meanwhile."""
+    if await db.get(World, world.id, populate_existing=True, with_for_update=True) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "World not found")
 
 
 async def lock_world(
     db: AsyncSession, world_id: uuid.UUID, *, dated: bool = False, in_turn: bool = False
 ) -> None:
-    """Call before locking anything in the world, the order delete_world has:
-    the other way round, two requests can end up waiting for each other.
+    """Call before locking anything in the world or any account. Everyone locks
+    in this order, or two requests can end up waiting for each other:
+    1. worlds, by id if there are several (auth.lock_worlds_of)
+    2. accounts: the admins together with the one that changes, by id
+       (auth.is_only_admin), or just that one
+    3. everything else
 
-    What's done `in_turn` happens one at a time: deleting an entity, an entity
-    type, a map or a group of its shapes, as two of these can need the same
-    mentions, map shapes or old versions, and changing, switching or deleting a
-    calendar. Saving dates (`dated`) waits for that, as it needs the calendars
-    to stay as they are. Other saves don't."""
+    What's done `in_turn` happens one at a time: creating, duplicating, renaming
+    or deleting an entity, updating its slug, and deleting an entity type, a map
+    or a group of its shapes, as two of these can need the same slug, mentions,
+    map shapes or old versions, and changing, switching or deleting a calendar.
+    Saving dates (`dated`) waits for that, as it needs the calendars to stay as
+    they are. So does publishing the world or taking it back, which a rename
+    needs to know. Other saves don't."""
     await db.execute(
         select(World.id)
         .where(World.id == world_id)

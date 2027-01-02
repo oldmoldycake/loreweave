@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { keepInvitation } from '../invitations/keptInvitation'
 import { invitationIn, safeNext } from './nextParam'
 
 describe('safeNext', () => {
@@ -20,9 +21,19 @@ describe('safeNext', () => {
 })
 
 describe('invitationIn', () => {
+  afterEach(() => sessionStorage.clear())
+
+  it('finds the token that the join page kept, and only for that page', () => {
+    expect(invitationIn('/join')).toBeNull()
+    keepInvitation('tok-1_x')
+    expect(invitationIn('/join')).toBe('tok-1_x')
+    expect(invitationIn('/')).toBeNull()
+  })
+
   it('finds the token of a join link, and nothing else', () => {
+    expect(invitationIn('/join#tok-1_x')).toBe('tok-1_x')
     expect(invitationIn('/join/tok-1_x')).toBe('tok-1_x')
-    for (const next of ['/', '/join/', '/join/a/b', '/worlds/join/a']) {
+    for (const next of ['/', '/join/', '/join#', '/join/a/b', '/worlds/join/a']) {
       expect(invitationIn(next)).toBeNull()
     }
   })

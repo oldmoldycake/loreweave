@@ -60,6 +60,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `config.sessionTtlDays` | `"30"` | Session cookie lifetime, in days. |
 | `config.cookieSecure` | `"true"` | Marks the session cookie `Secure` (requires HTTPS). |
 | `config.invitationTtlDays` | `"7"` | World invitation link lifetime, in days. |
+| `config.invitationEmailsPerHour` | `"20"` | Invitations one account can have emailed at once, and then again over each hour; `"0"` disables the limit. |
 | `config.mediaMaxBytes` | `"20971520"` | Max upload size the backend accepts (bytes; 20 MiB default). |
 | `config.mapMaxBytes` | `"52428800"` | Max world-map image upload size (bytes; 50 MiB default). |
 | `config.mapRenderMaxPx` | `"4096"` | Display-rendition cap for world maps (longest side, px); the worker also reads this. |
@@ -86,6 +87,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `secrets.storageSecretKey` | `""` | S3 secret key shared by the in-cluster storage server and the backend. Required when `storage.enabled` and `existingSecret` is empty. |
 | `secrets.smtpPassword` | `""` | SMTP password. |
 | `secrets.oidcClientSecret` | `""` | OIDC client secret. |
+| `secrets.redisPassword` | `""` | Redis password. When empty, the in-cluster Redis gets one derived from `secrets.secretKey`, and an external one is used without. |
 | `postgres.enabled` | `true` | Deploy in-cluster PostgreSQL as a StatefulSet. |
 | `postgres.image` | see `values.yaml` | Postgres image (PostgreSQL 17). |
 | `postgres.database` | `loreweave` | Database name. |
@@ -110,7 +112,7 @@ Every key lives in `values.yaml`; the defaults below match that file.
 | `redis.enabled` | `true` | Deploy in-cluster Redis as a Deployment (no PVC — see Scaling). |
 | `redis.image` | see `values.yaml` | Redis image (Redis 7). |
 | `redis.resources` | `{}` | Redis container resource requests/limits. |
-| `externalRedis.url` | `""` | `redis://` URL, used when `redis.enabled=false`. |
+| `externalRedis.url` | `""` | `redis://` URL, used when `redis.enabled=false`. Its password can go in `secrets.redisPassword` instead; one in the URL comes first. |
 | `ingress.enabled` | `true` | Render an Ingress routing a single `/` path to the `web` service (which serves both the SPA and `/api`). |
 | `ingress.className` | `""` | `ingressClassName` on the Ingress (empty = cluster default). |
 | `ingress.annotations` | `{}` | Extra Ingress annotations (e.g. `cert-manager.io/cluster-issuer`), merged after the chart's own `proxy-body-size` annotation. |
@@ -318,6 +320,10 @@ per-replica like the others — a horizontally scaled backend allows
 `replicas × burst` attempts, not the configured burst total (see
 `app/core/ratelimit.py`).
 
+Invitation emails are counted per account instead of per IP
+(`INVITATION_EMAILS_PER_HOUR`), by each replica for itself as well. Only
+invitations that are emailed count, so without SMTP there is no limit.
+
 ## Secrets management
 
 By default the chart renders its own Secret from `secrets.*` /
@@ -333,6 +339,26 @@ of its own. The Secret must contain these keys:
 - `OIDC_CLIENT_SECRET` — required if OIDC is enabled, otherwise can be empty.
 - `POSTGRES_PASSWORD` — only required when `postgres.enabled=true` (the
   in-cluster StatefulSet reads it back out of the same Secret).
+- `REDIS_PASSWORD` — optional, but recommended: without it the in-cluster Redis
+  has no password. With `redis.enabled=false` it's the password of your external
+  Redis; leave it out if that has none, or has it in `externalRedis.url`.
+
+To add or change the password of the in-cluster Redis, put it in your Secret,
+called `my-secret` here. (If another tool writes that Secret, add it there.)
+Pods read the Secret when they start, so restart all that use it together. For a
+release named `loreweave`:
+
+```bash
+kubectl patch secret my-secret --type=merge \
+  -p "{\"stringData\": {\"REDIS_PASSWORD\": \"$(openssl rand -hex 24)\"}}"
+kubectl rollout restart deployment -l app.kubernetes.io/instance=loreweave
+```
+
+With an external Redis, patch in its own password instead; the restart is the
+same.
+
+Images uploaded during that minute may fail to process; upload those again. With
+the chart's own Secret, `helm upgrade` does the restart for you.
 
 ## Backups
 

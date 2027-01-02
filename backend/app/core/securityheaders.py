@@ -57,7 +57,8 @@ class SecurityHeadersMiddleware:
                 headers["Content-Security-Policy"] = _FOR_EVERY_PAGE if is_docs else self.policy
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
-                # Addresses here can hold an invitation token or a world's name.
+                # Addresses here can hold a world's name or, in older links, an
+                # invitation token.
                 headers["Referrer-Policy"] = "same-origin"
             await send(message)
 

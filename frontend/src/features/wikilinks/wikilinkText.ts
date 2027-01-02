@@ -58,8 +58,7 @@ export function wikilinkName(href: string): string | null {
  * drift from how it was typed in prose). NFC-normalize first so
  * visually-identical names typed with different Unicode composition (e.g.
  * NFC vs. NFD accents from different input sources) still compare equal.
- * Shared by WikiLinkMarkdown's private-query matcher and the public page's
- * resolveLink — fold BOTH sides of any lookup with this. */
+ * Fold BOTH sides of any lookup with this. */
 export function foldName(name: string): string {
   return name.normalize('NFC').toLowerCase()
 }

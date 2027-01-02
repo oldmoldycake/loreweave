@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Menu } from '@base-ui/react/menu'
 import {
@@ -72,6 +72,14 @@ export default function EntityMediaSection({
   const [role, setRole] = useState<UploadRole>('gallery')
   const [deleting, setDeleting] = useState<MediaOut | null>(null)
   const [showUpload, setShowUpload] = useState(false)
+  // An upload can be refused after someone has gone on to another page.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
 
   const media = useQuery({
     ...listEntityMediaOptions({
@@ -92,6 +100,10 @@ export default function EntityMediaSection({
     onSuccess: () => {
       invalidate()
       toast.success('Media uploaded')
+    },
+    onError: (error, { body }) => {
+      if (here.current) return
+      toast.error(`Could not upload ${(body.file as File).name}: ${errorDetail(error)}`)
     },
   })
   const patch = useMutation({ ...updateMediaMutation() })

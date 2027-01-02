@@ -770,6 +770,70 @@ it('shows another version that is picked after one could not be restored', async
   expect(hook).toMatchObject({ error: null, dirty: false })
 })
 
+describe('updating the address', () => {
+  const UPDATE_SLUG = 'POST /entities/e1/slug'
+  const address = () => [hook.saved?.slug, hook.saved?.slug_outdated]
+
+  it('changes nothing else, for the next page too', async () => {
+    Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
+    await start('/e1/edit')
+    write({ body: 'one more' })
+    const { draft } = hook
+    await act(() => hook.updateAddress())
+    expect(address()).toEqual(['mira', false])
+    expect(hook.draft).toEqual(draft)
+    expect(hook.dirty).toBe(true)
+    expect(client.getQueryData(ENTITY_KEY)).toMatchObject({ slug: 'mira', body: 'one' })
+  })
+
+  it('is done before a save, so that the last answer is the newest', async () => {
+    server.published = true
+    Object.assign(server.entities.e1, { slug: 'nan', slug_outdated: true })
+    await start('/e1/edit')
+    const answer = server.hold(UPDATE_SLUG)
+    let updated!: Promise<unknown>
+    await act(async () => void (updated = hook.updateAddress()))
+    write({ name: 'Mirabel' })
+    let saved!: ReturnType<typeof hook.save>
+    await act(async () => void (saved = hook.save()))
+    expect(hook.saving).toBe(true)
+    expect(routes()).toEqual([UPDATE_SLUG])
+    await answer()
+    await act(() => Promise.all([updated, saved]))
+    expect(routes()).toEqual([UPDATE_SLUG, 'PATCH /entities/e1'])
+    expect(address()).toEqual(['mira', true])
+  })
+
+  it('can be done again once it is over, and for the next entity at once', async () => {
+    server.entities.e1.slug_outdated = true
+    const router = await start('/e1/edit')
+    server.refuse[UPDATE_SLUG] = 'offline'
+    await act(() => expect(hook.updateAddress()).rejects.toThrow())
+    server.refuse = {}
+    const answer = server.hold(UPDATE_SLUG)
+    let updated!: Promise<unknown>
+    await act(async () => void (updated = hook.updateAddress()))
+    await go(router, '/e2/edit')
+    await waitFor(() => expect(hook.status).toBe('ready'))
+    await act(() => hook.updateAddress())
+    expect(routes()).toEqual([UPDATE_SLUG, UPDATE_SLUG, 'POST /entities/e2/slug'])
+    await answer()
+    await updated
+  })
+
+  it('does not keep a save from being sent if it fails', async () => {
+    await start('/e1/edit')
+    server.refuse[UPDATE_SLUG] = 'offline'
+    write({ name: 'Mirabel' })
+    await act(async () => {
+      const updated = hook.updateAddress()
+      await Promise.all([expect(updated).rejects.toThrow(), hook.save()])
+    })
+    expect(server.entities.e1.name).toBe('Mirabel')
+    expect(hook.dirty).toBe(false)
+  })
+})
+
 describe('another tab', () => {
   it('does not start over when the entity is fetched again', async () => {
     await start('/e1/edit')

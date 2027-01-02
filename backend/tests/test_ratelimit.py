@@ -34,7 +34,23 @@ def test_prune_bounds_memory() -> None:
     for i in range(100):
         limiter.allow(f"ip{i}", now=100.0)
     limiter.allow("fresh", now=100.0 + 3600)
-    assert len(limiter._buckets) < 100  # stale full buckets dropped
+    assert list(limiter._buckets) == ["fresh"]  # full buckets dropped
+
+
+@pytest.mark.parametrize("full_after", [20.0, 3600.0, 86400.0])
+def test_a_key_is_remembered_until_its_bucket_is_full(full_after: float) -> None:
+    limiter = TokenBucketLimiter(capacity=20, refill_per_sec=20 / full_after)
+
+    def spend_at(time: float) -> int:
+        # Each new key has the limiter look for others to forget.
+        limiter.allow(f"new at {time}", now=time * full_after)
+        return [limiter.allow("ann", now=time * full_after) for _ in range(30)].count(True)
+
+    assert spend_at(0) == 20
+    assert spend_at(0.525) == 10  # and a half
+    assert spend_at(1.225) == 14
+    limiter.allow("last", now=2.25 * full_after)
+    assert list(limiter._buckets) == ["last"]
 
 
 def _key(peer: str, *forwarded: str, trusted_proxies: int = 1) -> str:

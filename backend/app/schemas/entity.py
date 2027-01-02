@@ -92,6 +92,8 @@ class EntityOut(BaseModel):
     entity_type_id: uuid.UUID
     name: str
     slug: str
+    # Whether the name would give another one. Not a column: see entity_out.
+    slug_outdated: bool = False
     summary: str
     body: str
     dev_notes: str

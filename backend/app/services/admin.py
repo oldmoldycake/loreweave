@@ -17,7 +17,7 @@ async def list_users(db: AsyncSession) -> list[tuple[User, int]]:
 
 
 async def set_admin(db: AsyncSession, user: User, is_admin: bool) -> None:
-    if not is_admin and not await auth_service.is_another_admin(db, user.id):
+    if not is_admin and await auth_service.is_only_admin(db, user.id):
         raise auth_service.OnlyAdminError
     user.is_admin = is_admin
     await db.commit()
@@ -26,16 +26,13 @@ async def set_admin(db: AsyncSession, user: User, is_admin: bool) -> None:
 async def delete_user(db: AsyncSession, user: User, *, heir_id: uuid.UUID) -> None:
     """The worlds they own go to `heir_id`, who can hand them on or delete
     them. Deleting them here would take other members' work along."""
-    worlds = await db.scalars(
-        select(World)
-        .where(World.owner_id == user.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    for world in worlds.all():
-        world.owner_id = heir_id
-        await db.merge(WorldMember(world_id=world.id, user_id=heir_id, role="owner"))
-    await auth_service.delete_user(db, user)
+    worlds = await auth_service.lock_worlds_of(db, user.id)
+    only_admin = await auth_service.is_only_admin(db, user.id)
+    for world in worlds:
+        if world.owner_id == user.id:
+            world.owner_id = heir_id
+            await db.merge(WorldMember(world_id=world.id, user_id=heir_id, role="owner"))
+    await auth_service.delete_user(db, user, worlds=worlds, only_admin=only_admin)
 
 
 async def set_open_signup(db: AsyncSession, open_signup: bool) -> None:

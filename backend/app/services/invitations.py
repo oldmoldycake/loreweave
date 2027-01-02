@@ -1,15 +1,23 @@
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
+from app.core.ratelimit import TokenBucketLimiter
 from app.core.security import hash_session_token
 from app.models import Invitation, User, World, WorldMember
+from app.services.worlds import NotTheOwnerError, lock_membership
 
 
 class AlreadyMemberError(Exception):
+    pass
+
+
+class TooManyEmailsError(Exception):
     pass
 
 
@@ -17,6 +25,38 @@ def mask_email(email: str) -> str:
     """A hint, not the address: 'frodo@shire.me' → 'f…@shire.me'."""
     local, _, domain = email.partition("@")
     return f"{local[:1]}…@{domain}"
+
+
+def join_url(app_base_url: str, token: str) -> str:
+    """See password_reset_url for the '#'."""
+    return f"{app_base_url.rstrip('/')}/join#{token}"
+
+
+async def _withdraw(db: AsyncSession, world_id: uuid.UUID, which: ColumnElement[bool]) -> None:
+    await db.execute(
+        delete(Invitation).where(
+            Invitation.world_id == world_id, Invitation.accepted_at.is_(None), which
+        )
+    )
+
+
+async def withdraw_from_member(db: AsyncSession, world_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Call when someone gets a lower role or is no longer a member, or an open
+    invitation could undo that: one to their address, to an address whose
+    invitation they accepted in this world, or one they made while it was
+    theirs, as whoever makes one is shown its link. After lock_membership or
+    auth.lock_worlds_of; the caller commits."""
+    accepted = aliased(Invitation)
+    theirs = (
+        select(User.email)
+        .where(User.id == user_id)
+        .union(
+            select(accepted.email).where(
+                accepted.world_id == world_id, accepted.accepted_by == user_id
+            )
+        )
+    )
+    await _withdraw(db, world_id, Invitation.email.in_(theirs) | (Invitation.created_by == user_id))
 
 
 async def create_invitation(
@@ -27,10 +67,17 @@ async def create_invitation(
     email: str,
     role: str,
     ttl_days: int,
+    email_limiter: TokenBucketLimiter | None,
 ) -> tuple[Invitation, str]:
     """Returns (row, RAW token). Only the sha256 is stored; the raw token is
-    shown exactly once (session-token rule, app/core/security.py)."""
+    shown exactly once (session-token rule, app/core/security.py). It replaces
+    an open invitation to the same address.
+
+    Pass `email_limiter` if the invitation will be emailed."""
     email_n = email.strip().lower()
+    await lock_membership(db, world)
+    if world.owner_id != created_by.id:  # handed over a moment ago
+        raise NotTheOwnerError
     already = await db.scalar(
         select(WorldMember)
         .join(User, User.id == WorldMember.user_id)
@@ -38,6 +85,9 @@ async def create_invitation(
     )
     if already is not None:
         raise AlreadyMemberError
+    if email_limiter is not None and not email_limiter.allow(str(created_by.id)):
+        raise TooManyEmailsError
+    await _withdraw(db, world.id, Invitation.email == email_n)
     token = secrets.token_urlsafe(32)
     invitation = Invitation(
         world_id=world.id,
@@ -49,30 +99,52 @@ async def create_invitation(
     )
     db.add(invitation)
     await db.commit()
-    await db.refresh(invitation)
+    # No db.refresh: the lock is gone, so the row may be too, and the INSERT
+    # has already returned created_at.
     return invitation, token
 
 
-async def get_valid_invitation(db: AsyncSession, token: str) -> Invitation | None:
+def _is_valid(token: str) -> tuple[ColumnElement[bool], ...]:
     """Valid = hash match, unexpired, unaccepted. Revoked rows are deleted,
     so all invalid states are indistinguishable (None → 404, no oracle)."""
-    return await db.scalar(
-        select(Invitation).where(
-            Invitation.token_hash == hash_session_token(token),
-            Invitation.expires_at > datetime.now(UTC),
-            Invitation.accepted_at.is_(None),
-        )
+    return (
+        Invitation.token_hash == hash_session_token(token),
+        Invitation.expires_at > datetime.now(UTC),
+        Invitation.accepted_at.is_(None),
     )
 
 
-async def accept_invitation(db: AsyncSession, invitation: Invitation, user: User) -> None:
-    """Membership + acceptance mark in ONE commit; the members-PK violation
+async def get_valid_invitation(db: AsyncSession, token: str) -> Invitation | None:
+    return await db.scalar(select(Invitation).where(*_is_valid(token)))
+
+
+async def accept_invitation(db: AsyncSession, token: str, user: User) -> uuid.UUID | None:
+    """Returns the id of the world they're in now, or None if the token isn't
+    valid. Membership + acceptance mark in ONE commit; the members-PK violation
     (already a member) rolls back BOTH, keeping the invitation usable."""
-    db.add(WorldMember(world_id=invitation.world_id, user_id=user.id, role=invitation.role))
-    invitation.accepted_by = user.id
-    invitation.accepted_at = datetime.now(UTC)
+    world = await db.scalar(
+        select(World).join(Invitation, Invitation.world_id == World.id).where(*_is_valid(token))
+    )
+    if world is None:
+        return None
+    await lock_membership(db, world)
     try:
-        await db.commit()
+        # UPDATE ... RETURNING, so that a link can't be used twice at once. It
+        # may also have been withdrawn while this waited its turn.
+        claim = await db.execute(
+            update(Invitation)
+            .where(*_is_valid(token))
+            .values(accepted_by=user.id, accepted_at=datetime.now(UTC))
+            .returning(Invitation.email, Invitation.role)
+        )
+        claimed = claim.one_or_none()
+        if claimed is None:
+            return None
+        db.add(WorldMember(world_id=world.id, user_id=user.id, role=claimed.role))
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         raise AlreadyMemberError from None
+    await _withdraw(db, world.id, Invitation.email.in_([claimed.email, user.email]))
+    await db.commit()
+    return world.id

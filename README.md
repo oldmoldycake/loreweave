@@ -50,6 +50,8 @@ Worlds are private by default. Flip **Published** in world settings and
 the world gets a read-only public site at `/p/{slug}` — no account
 needed — with the entity browser, individual entity pages, the graph,
 the timeline, and maps. Turning it back off drops the link immediately.
+An entity's page shows its text and markdown fields up to 1,000,000
+characters or 5,000 links in all, whichever comes first.
 
 Individual entities can be marked hidden from public, which means
 invisible everywhere: not in public lists, search, backlinks,
@@ -59,6 +61,11 @@ no-auth router with hand-written allowlist schemas rather than reuse of
 the private ones, so dev notes, member lists, and invitations have no
 path to a public response. Signed-in members browsing the public view
 get a banner back to the editor.
+
+An entity's public address is made from its name, and follows the name for
+as long as visitors can't see the entity. Once they can, renaming it leaves
+the address as it is, so that links to the page keep working. **Update public
+address** in the entity's details gives it one that fits the new name.
 
 ## Self-host with docker compose
 
@@ -74,6 +81,11 @@ docker compose up --build
 > **Change `SECRET_KEY`** in `.env` before exposing the instance to anyone
 > but yourself — it's used to sign sessions and other backend crypto, and
 > the checked-in default (`dev-only-change-me`) is public.
+
+Set `REDIS_PASSWORD` in `.env` as well, so that only Loreweave can use its job
+queue. You can also do that later, or change it: `docker compose up -d` restarts
+everything that uses it. Images uploaded during that minute may fail to process;
+upload those again.
 
 Once the stack is healthy, open <http://localhost:5173>, register an
 account, and create your first world — **the first account registered
@@ -114,6 +126,22 @@ If you sign in with SSO, your email address comes from there and can't be
 changed here. It also can't on a server that has SSO, no SMTP, and
 `REGISTRATION_ENABLED=false`: a first SSO sign-in leads to the account with
 that address, so someone could claim another person's.
+
+### Single sign-on
+
+With SSO set up (`OIDC_*` in `.env`), the first SSO sign-in with the address of
+an existing account leads into that account, if the provider says it has
+verified the address. Worlds and roles stay, but the account then signs in
+through SSO only: its password is removed, it is signed out everywhere, and
+password reset links and a requested address change stop working. Later
+sign-ins with the same SSO account change nothing. If you change `OIDC_ISSUER`
+to another provider, everyone's next SSO sign-in is a first one again: into an
+existing account it needs an address the new provider has verified, and it ends
+all access from before, a new password included.
+
+Someone who wants to use a password as well needs a new one after that first
+sign-in, from an admin's reset link or the command below. "Forgot your
+password?" doesn't send links to accounts without a password.
 
 ### Forgotten passwords
 
@@ -329,6 +357,9 @@ uv run pytest
 uv run alembic upgrade head            # creates or updates the tables
 uv run uvicorn app.main:app --reload   # dev server on :8000
 ```
+
+If you set a `REDIS_PASSWORD` in `.env` for compose, the server and the worker
+below need it in their environment too.
 
 Uploaded images and maps stay on "processing" until a worker has gone through
 them. It runs next to the server:

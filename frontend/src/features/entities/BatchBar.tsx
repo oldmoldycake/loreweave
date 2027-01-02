@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   batchUpdateEntitiesMutation,
+  getWorldQueryKey,
   listEntitiesQueryKey,
   listFieldDefinitionsOptions,
   listRelationshipTypesOptions,
@@ -83,6 +84,13 @@ export default function BatchBar({
     onSuccess: async (res) => {
       setResult(res)
       toast.success(`Updated ${res.updated} · skipped ${res.skipped}`)
+      // Also what isn't on screen: an entity's page, or the world's count of
+      // hidden ones, would otherwise open as it was before.
+      for (const queryKey of [
+        [{ _id: 'getEntity', path: { world_id: worldId } }],
+        getWorldQueryKey({ path: { world_id: worldId } }),
+      ])
+        void queryClient.invalidateQueries({ queryKey, refetchType: 'all' })
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: listEntitiesQueryKey({ path: { world_id: worldId } }),
@@ -162,7 +170,7 @@ export default function BatchBar({
               { value: 'set_field', label: 'Set field' },
               { value: 'add_relationship', label: 'Add relationship' },
               { value: 'hide_from_public', label: 'Hide from public' },
-              { value: 'show_to_public', label: 'Show to public' },
+              { value: 'show_to_public', label: 'Stop hiding from public' },
             ]}
             value={operation}
             onValueChange={(v) => {

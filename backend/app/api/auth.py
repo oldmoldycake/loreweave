@@ -15,7 +15,6 @@ from fastapi.responses import RedirectResponse
 from joserfc.errors import JoseError
 
 from app.core.config import Settings, get_settings
-from app.core.security import verify_password
 from app.deps import SESSION_COOKIE, CurrentUser, DbSession
 from app.schemas.auth import (
     AccountDelete,
@@ -84,7 +83,17 @@ async def register(
     except auth_service.EmailAlreadyRegisteredError:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered") from None
 
-    token = await auth_service.create_session(db, user, ttl_days=settings.session_ttl_days)
+    try:
+        token = await auth_service.create_session(
+            db, user, ttl_days=settings.session_ttl_days, verified_hash=user.password_hash
+        )
+    except auth_service.PasswordChangedError:
+        # A first SSO sign-in with this address has just removed the password.
+        provider = settings.oidc_provider_name
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            f"This account has just switched to {provider}; log in with that",
+        ) from None
     _set_session_cookie(response, token, settings)
     return UserOut.model_validate(user)
 
@@ -96,10 +105,15 @@ async def login(
     if not settings.password_auth_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
     user = await auth_service.authenticate(db, email=payload.email, password=payload.password)
+    wrong = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
-
-    token = await auth_service.create_session(db, user, ttl_days=settings.session_ttl_days)
+        raise wrong
+    try:
+        token = await auth_service.create_session(
+            db, user, ttl_days=settings.session_ttl_days, verified_hash=user.password_hash
+        )
+    except auth_service.PasswordChangedError:
+        raise wrong from None
     _set_session_cookie(response, token, settings)
     return UserOut.model_validate(user)
 
@@ -144,8 +158,11 @@ async def change_email(
     mode = _require_email_change(settings)
     if user.password_hash is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This account has no password")
-    if not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password")
+    try:
+        await auth_service.check_password(db, user, payload.password)
+        await auth_service.lock_verified(db, user, user.password_hash)
+    except auth_service.WrongPasswordError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password") from None
     if await auth_service.is_email_taken(db, payload.email):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered")
     if mode == "by_link":
@@ -200,11 +217,17 @@ async def change_password(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Password auth is disabled")
     if user.password_hash is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This account has no password")
-    if not verify_password(payload.current_password, user.password_hash):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your current password")
-    await auth_service.set_password(
-        db, user, payload.new_password, keep_session=request.cookies.get(SESSION_COOKIE)
-    )
+    try:
+        await auth_service.check_password(db, user, payload.current_password)
+        await auth_service.change_password(
+            db,
+            user,
+            payload.new_password,
+            verified_hash=user.password_hash,
+            keep_session=request.cookies.get(SESSION_COOKIE),
+        )
+    except auth_service.WrongPasswordError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your current password") from None
 
 
 @router.post("/password/forgot", status_code=status.HTTP_204_NO_CONTENT)
@@ -242,19 +265,25 @@ async def reset_password(
 @router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_account(
     payload: AccountDelete,
+    request: Request,
     response: Response,
     user: CurrentUser,
     db: DbSession,
     settings: AppSettings,
 ) -> None:
-    if (
-        settings.password_auth_enabled
-        and user.password_hash is not None
-        and not verify_password(payload.password or "", user.password_hash)
-    ):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password")
     try:
-        await auth_service.delete_user(db, user)
+        if settings.password_auth_enabled and user.password_hash is not None:
+            await auth_service.check_password(db, user, payload.password or "")
+        await auth_service.delete_own_account(
+            db,
+            user,
+            verified_hash=user.password_hash,
+            session_token=request.cookies[SESSION_COOKIE],
+        )
+    except auth_service.WrongPasswordError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "That isn't your password") from None
+    except auth_service.SessionEndedError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated") from None
     except auth_service.OwnsWorldsError:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Hand over or delete the worlds you own first"

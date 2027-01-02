@@ -1,20 +1,28 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { publicGetEntityOptions } from '../../api/generated/@tanstack/react-query.gen'
-import type { PublicRelationshipOut } from '../../api/generated/types.gen'
+import type { PublicCustomFieldOut, PublicRelationshipOut } from '../../api/generated/types.gen'
 import NotFoundPage from '../../components/NotFoundPage'
 import { Badge, Chip, chipLinkClass, SectionRule, SkeletonDetail } from '../../components/ui'
 import { BACKLINKS_LIMIT } from '../wikilinks/backlinks'
 import WikiLinkMarkdown from '../wikilinks/WikiLinkMarkdown'
-import { foldName } from '../wikilinks/wikilinkText'
 import { fmtRange } from '../dates/dates'
 import { publicEngineDefFrom } from './publicCalendar'
 import { usePublicHeadOverride } from './publicHead'
 import { publicMediaFileUrl, publicMediaThumbUrl } from './urls'
 import { usePublicWorld } from './publicWorld'
 
-function fmtCustomFieldValue(value: unknown): string {
+function fieldValueView(
+  { field_type, value }: PublicCustomFieldOut,
+  resolveLink: (name: string) => string | null,
+): ReactNode {
+  if (field_type === 'markdown')
+    return (
+      <div className="prose prose-loom prose-sm">
+        <WikiLinkMarkdown resolveLink={resolveLink}>{String(value)}</WikiLinkMarkdown>
+      </div>
+    )
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (Array.isArray(value)) return value.map(String).join(', ')
   if (value == null) return ''
@@ -30,19 +38,14 @@ export default function PublicEntityPage() {
 
   const calendar = world.calendar ? publicEngineDefFrom(world.calendar) : null
 
-  // Keyed by the same case/composition-folded name WikiLinkMarkdown's own
-  // private-query matcher uses — the backend resolves case-insensitively
-  // and reports each target's current canonical name, which can drift from
-  // how a wikilink was actually typed in prose (e.g. `[[sam]]` vs. the
-  // canonical `Sam`). Fold BOTH sides of the lookup or a case mismatch
-  // silently falls through to plain text on the public page while the
-  // private page still links it.
-  const bySlug = useMemo(
-    () => new Map((entity.data?.links ?? []).map((l) => [foldName(l.name), l.slug])),
+  // By the names as the texts have them: [[Rose]] and [[rose]] may lead to two
+  // entities. What's missing leads nowhere that a visitor may know of.
+  const slugs = useMemo(
+    () => new Map((entity.data?.links ?? []).map((l) => [l.name, l.slug])),
     [entity.data],
   )
   const resolveLink = (name: string) => {
-    const slug = bySlug.get(foldName(name))
+    const slug = slugs.get(name)
     return slug ? `/p/${world.slug}/e/${slug}` : null
   }
 
@@ -114,13 +117,13 @@ export default function PublicEntityPage() {
       </article>
 
       {customFields.length > 0 && (
-        <dl className="grid gap-x-6 gap-y-2 rounded border border-hairline p-4 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded border border-hairline p-4 sm:grid-cols-2">
           {customFields.map((f) => (
             <div key={f.label}>
               <dt className="font-display text-xs font-semibold tracking-wide text-ink-faint uppercase">
                 {f.label}
               </dt>
-              <dd className="text-sm text-ink">{fmtCustomFieldValue(f.value)}</dd>
+              <dd className="text-sm text-ink">{fieldValueView(f, resolveLink)}</dd>
             </div>
           ))}
         </dl>

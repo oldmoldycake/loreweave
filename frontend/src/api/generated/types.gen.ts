@@ -562,6 +562,10 @@ export type EntityOut = {
      */
     slug: string;
     /**
+     * Slug Outdated
+     */
+    slug_outdated?: boolean;
+    /**
      * Summary
      */
     summary: string;
@@ -1453,6 +1457,16 @@ export type InvitationPreview = {
 };
 
 /**
+ * InvitationToken
+ */
+export type InvitationToken = {
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * LeapRuleIn
  */
 export type LeapRuleIn = {
@@ -2103,6 +2117,10 @@ export type PublicCustomFieldOut = {
      */
     label: string;
     /**
+     * Field Type
+     */
+    field_type: string;
+    /**
      * Value
      */
     value: unknown;
@@ -2426,6 +2444,10 @@ export type PublicLeapRuleOut = {
 
 /**
  * PublicLinkOut
+ *
+ * Where a wikilink in the body or a markdown field leads. `name` is its
+ * target as written there, without extra whitespace. What leads nowhere, or
+ * to a hidden entity, is no link in those texts and isn't listed.
  */
 export type PublicLinkOut = {
     /**
@@ -2435,7 +2457,7 @@ export type PublicLinkOut = {
     /**
      * Slug
      */
-    slug?: string | null;
+    slug: string;
 };
 
 /**
@@ -5285,6 +5307,40 @@ export type UpdateEntityResponses = {
 
 export type UpdateEntityResponse = UpdateEntityResponses[keyof UpdateEntityResponses];
 
+export type UpdateEntitySlugData = {
+    body?: never;
+    path: {
+        /**
+         * Entity Id
+         */
+        entity_id: string;
+        /**
+         * World Id
+         */
+        world_id: string;
+    };
+    query?: never;
+    url: '/api/worlds/{world_id}/entities/{entity_id}/slug';
+};
+
+export type UpdateEntitySlugErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateEntitySlugError = UpdateEntitySlugErrors[keyof UpdateEntitySlugErrors];
+
+export type UpdateEntitySlugResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntityOut;
+};
+
+export type UpdateEntitySlugResponse = UpdateEntitySlugResponses[keyof UpdateEntitySlugResponses];
+
 export type ListEntityVersionsData = {
     body?: never;
     path: {
@@ -6369,15 +6425,10 @@ export type RevokeInvitationResponses = {
 export type RevokeInvitationResponse = RevokeInvitationResponses[keyof RevokeInvitationResponses];
 
 export type PreviewInvitationData = {
-    body?: never;
-    path: {
-        /**
-         * Token
-         */
-        token: string;
-    };
+    body: InvitationToken;
+    path?: never;
     query?: never;
-    url: '/api/invitations/{token}';
+    url: '/api/invitations/preview';
 };
 
 export type PreviewInvitationErrors = {
@@ -6398,35 +6449,30 @@ export type PreviewInvitationResponses = {
 
 export type PreviewInvitationResponse = PreviewInvitationResponses[keyof PreviewInvitationResponses];
 
-export type AcceptInvitationRouteData = {
-    body?: never;
-    path: {
-        /**
-         * Token
-         */
-        token: string;
-    };
+export type AcceptInvitationData = {
+    body: InvitationToken;
+    path?: never;
     query?: never;
-    url: '/api/invitations/{token}/accept';
+    url: '/api/invitations/accept';
 };
 
-export type AcceptInvitationRouteErrors = {
+export type AcceptInvitationErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type AcceptInvitationRouteError = AcceptInvitationRouteErrors[keyof AcceptInvitationRouteErrors];
+export type AcceptInvitationError = AcceptInvitationErrors[keyof AcceptInvitationErrors];
 
-export type AcceptInvitationRouteResponses = {
+export type AcceptInvitationResponses = {
     /**
      * Successful Response
      */
     200: InvitationAccepted;
 };
 
-export type AcceptInvitationRouteResponse = AcceptInvitationRouteResponses[keyof AcceptInvitationRouteResponses];
+export type AcceptInvitationResponse = AcceptInvitationResponses[keyof AcceptInvitationResponses];
 
 export type ListMapFeatureGroupsData = {
     body?: never;
